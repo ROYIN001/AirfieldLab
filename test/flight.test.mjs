@@ -72,8 +72,13 @@ test('parked on every type (plan C7): at rest in equilibrium on all three wheels
 // B2 (numerical trim, 2026-11-25): the start state is an exact trim (α −0.031°, δe +0.020°, thr −0.0006 against the
 // linear formula), scores unchanged; REF calm 312.5/−133.9, head 302.2/−150.4, xr 305.1/−101.8, xl 304.1/−111.5 →
 // 312.4/−134.0, 302.3/−147.8, 305.2/−100.1, 304.9/−106.3.
-const FLOOR = { calm: 95, head: 90, xr: 90, xl: 85 };
-const REF = { calm: { s: 312.4, fpm: -134.0 }, head: { s: 302.3, fpm: -147.8 }, xr: { s: 305.2, fpm: -100.1 }, xl: { s: 304.9, fpm: -106.3 } };
+// glide-path fix 2026-12-01 (the Autopilot's speed-bleed feed-forward, `thBias`, `test/gpsag.test.mjs`): the antenna no
+// longer sinks 1.35 m under the beam while the target bleeds Vapp → Vref, so the touchdowns are 28–85 m longer and the
+// scores move (calm 100 → 100, head 100 → 96, xr 97 → 97, xl 85 → 90; seed 5 as above; only `xl` rises, `head` loses 4 speed points because it touches below Vref − 8 kt): REF calm 312.4/−134.0,
+// head 302.3/−147.8, xr 305.2/−100.1, xl 304.9/−106.3 → 346.4/−133.7, 330.6/−159.9, 347.2/−119.3, 390.2/−63.3. The xl floor
+// goes up to its new score; the others stay (the floors are never lowered).
+const FLOOR = { calm: 95, head: 90, xr: 90, xl: 90 };
+const REF = { calm: { s: 346.4, fpm: -133.7 }, head: { s: 330.6, fpm: -159.9 }, xr: { s: 347.2, fpm: -119.3 }, xl: { s: 390.2, fpm: -63.3 } };
 for (const [key, sc] of Object.entries(SCENARIOS)) {
   test(`autoland, ${key} (${sc.label}): lands, stops on the runway, score ≥ ${FLOOR[key]}`, () => {
     const f = new Flight({ wind: sc, pilot: 'ap', seed: 5 });

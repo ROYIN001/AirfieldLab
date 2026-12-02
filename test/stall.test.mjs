@@ -136,7 +136,12 @@ test('stall warning release: on at once, held for aWarnMinOn s and within aWarnH
 // about 23–44 ft (A9 log-law wind, 2026-11-25; A8 before it: first onsets 38–43 ft, APP onsets 25–43 ft, and 21L and
 // 03R added one and two FLARE onsets at 10.8–21.9 ft; dry ISA before A8: first onsets 45–50 ft, all onsets in APP at
 // 29–50 ft; each change moves seed 5's gusts or the wind they ride on). Only 03R reaches the 3 onsets, one of them in
-// FLARE (11.4 ft), so all onsets lie at 11–44 ft. Round 2's `stall_warning` check
+// FLARE (11.4 ft), so those onsets lay at 11–44 ft (history, before the glide-path fix). Since the glide-path fix
+// (2026-12-01, `test/gpsag.test.mjs`) the first onsets are 43.9–47.9 ft (21R 47.3, 21L 46.3, 03L 47.9, 03R 43.9), the
+// APP onsets span 28.2–47.9 ft, there are two onsets on every end and none in FLARE (03R's 11.4 ft is gone); the highest,
+// 47.9 ft on 03L, is 2.1 ft under the 50 ft guard (before the fix 43.8 ft, a margin of 6.2 ft); it is the same gust at the same moment (111.9 s), met 4.1 ft higher
+// because the antenna is no longer 5.3 ft under the beam; by the beam's wheel path it is 49.1 ft before and after, so the
+// 50 ft guard now sits almost at the beam's own height. Round 2's `stall_warning` check
 // (02-light-aircraft/08-handling.md, any phase above 20 ft) would flag these flights; the threshold stays at the T-A-07
 // design value until the owner chooses (flap α_warn 7.77°, about 5 kt, or a Vref gust additive). The 50 ft limit and
 // the 3 onsets are an A5 regression choice (no source) that holds for seed 5 only.

@@ -378,7 +378,8 @@ class Approach {
   // VAPP + the ground speed mini. Holding VAPP to the flare alone was tried and makes things worse while the trainer's flare
   // loses only about 2 kt where the research expects 5 to 8: in the calm 21R autoland at the cards' default
   // masses the 737 then touches down at Vref + 3.5 kt and the A320ceo at 132.1 kt, outside the touchdown speeds of T-K-07
-  // (Vref − 5 to + 2) and T-K-08 (125 to 131 kt), which they meet today (Vref − 1.5, 126.9 kt).
+  // (Vref − 5 to + 2) and T-K-08 (125 to 131 kt), which they meet today (Vref − 2.0, 126.4 kt; before
+  // the glide-path fix of 2026-12-01 Vref − 1.5, 126.9 kt; the hold was tried before that fix, not since).
   // The hold and the flare's thrust retard belong together: plan M2 (flare law per type) and M5 (A/THR).
   target(hWheel) { return lerp(this.vref + this.keep, this.vapp + this.extra, smoothstep(15, 61, hWheel)); }
   // the approach speed commanded now, in the HUD's unit (the FMA's SPD)
@@ -1162,6 +1163,22 @@ class Autopilot {
     if (this.mode === 'APP' || this.mode === 'FLARE') {
       const kg = this.mode === 'FLARE' ? 2.6 : 1.4;
       this.thBias += (gammaCmd - a.gamma) * (this.mode === 'FLARE' ? 1.4 : 0.55) * dt;
+      const vTgt = this.appr ? this.appr.target(a.hWheel) : lerp(AC.Vref, AC.Vapp, smoothstep(15, 61, a.hWheel));   // cross the threshold at Vref (plus Boeing's gust allowance)
+      if (this.mode === 'APP') {
+        // Speed-bleed feed-forward. On the path lift holds the weight, CL_W = 2W/(ρV²S), so while the target is under its
+        // far value (the bleed from 61 m down to the flare) the wing's extra ΔCL_W goes on θ at once, over the trimmed lift
+        // slope CLα − CLδe·Cmα/Cmδe; the γ integrator alone found it only after the antenna had sunk up to 1.5 m under
+        // the beam (1.3–1.4 m over the threshold; trainer, 95 to 88 kt). V: TAS whose changes follow the inertial speed at
+        // once and the air data over 5 s (an estimate), so most gusts stay out. An approach flown at one speed is
+        // unchanged, bit for bit.
+        const x = ac.x, vg = Math.hypot(x[3], x[4], x[5]);
+        this.vF = this.vF == null ? a.V : this.vF + (vg - this.vgPrev) + (a.V - this.vF) * dt / 5;
+        this.vgPrev = vg;
+        const clW = 2 * AC.m * G0 / (a.rho * this.vF * this.vF * AC.S);
+        const vFar = this.appr ? this.appr.target(Infinity) : lerp(AC.Vref, AC.Vapp, 1);
+        if (vTgt < vFar && this.clW != null) this.thBias += (clW - this.clW) / (AC.CLa - AC.CLde * AC.Cma / AC.Cmde);
+        this.clW = clW;
+      }
       this.thBias = clamp(this.thBias, -8 * DEG, 14 * DEG);
       this.thCmd = clamp(this.thBias + kg * (gammaCmd - a.gamma), -10 * DEG, 14 * DEG);
       if (a.alpha > (AC.aStall + AC.aStallFlap * ac.flaps - 4) * DEG) this.thCmd = Math.min(this.thCmd, a.theta);
@@ -1169,7 +1186,6 @@ class Autopilot {
       this.deI = clamp(this.deI - 0.6 * e * dt, -AC.deUp, AC.deDn);
       c.de = this.deI - 2.0 * e + 0.85 * a.q;
       if (this.mode === 'APP') {
-        const vTgt = this.appr ? this.appr.target(a.hWheel) : lerp(AC.Vref, AC.Vapp, smoothstep(15, 61, a.hWheel));   // cross the threshold at Vref (plus Boeing's gust allowance)
         const err = vTgt - a.ias / KT;
         this.thrI = clamp(this.thrI + 0.0045 * err * dt, AC.idle, 1);
         c.thr = clamp(this.thrI + 0.035 * err, AC.idle, 1);
@@ -1426,6 +1442,7 @@ class Flight {
     if (p === 'ap') {           // hand back: re-seed the autopilot from the current state
       const a = this.ac.air;
       this.ap.thBias = a.theta - (a.alpha || 0) * 0; this.ap.thCmd = a.theta; this.ap.deI = this.ac.de; this.ap.thrI = this.ac.thr;
+      this.ap.clW = this.ap.vF = null;   // the speed-bleed feed-forward restarts here (no step from the hand-flown part)
       if (this.ap.mode === 'STOP') this.ap.mode = 'ROLLOUT';
     } else {
       this.laws.thHold = this.ac.air.theta; this.laws.deI = this.ac.de; this.laws.trimDe = this.ac.de; this.laws.spdI = this.ac.thr;

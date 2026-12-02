@@ -72,13 +72,13 @@ test('P-05 eye and antenna follow the attitude; the displayed G/S deviation is t
   assert.ok(Math.abs(ac.air.gsDots) < 0.01, `antenna on the beam → G/S ${ac.air.gsDots.toFixed(3)} dots (CG-based ${ilsAt(ac.x[0], ac.x[1], -ac.x[2]).gsDots.toFixed(3)})`);
 });
 
-test('P-06 calm autoland on every runway lands in the touchdown zone; on the 21R ILS the PAPI reads low from about −740 m (aip), earlier with tc; with ils 2 white from 2 NM to 200 m out', (t) => {
+test('P-06 calm autoland on every runway lands in the touchdown zone; on the 21R ILS the PAPI reads low from about −740 m (aip), earlier with tc; with ils 2 white from 2 NM to the threshold', (t) => {
   // one flight per end; the siting only moves the PAPI (papiSeen), not the flight, so each tick reads all three
   try {
     for (const id of ['21R', '21L', '03L', '03R']) {
       setActiveRunway(id);
       const f = new Flight({ wind: SCENARIOS.calm, pilot: 'ap', seed: 5 });
-      const R = Object.fromEntries(PAPI_SITINGS.map((m) => [m, { drop: null, at2nm: null, atThr: null, far: 4, antLow: -Infinity }]));
+      const R = Object.fromEntries(PAPI_SITINGS.map((m) => [m, { drop: null, at2nm: null, atThr: null, far: 4, antMin: Infinity }]));
       let eye2k = null, th2k = null;
       while (f.ac.t < 260 && !f.ev.done && !f.crashed) {
         f.tick(f.dt);
@@ -90,7 +90,7 @@ test('P-06 calm autoland on every runway lands in the touchdown zone; on the 21R
           if (r.at2nm === null && a.s > -3704) r.at2nm = nW;
           if (r.drop === null && a.s > -2000 && nW < 2) r.drop = a.s;
           if (a.s > -3704 && a.s < -200) r.far = Math.min(r.far, nW);                         // 2 NM to 200 m out
-          if (a.s > -3704 && nW < 2) r.antLow = Math.max(r.antLow, a.antH - gpHeight(a.antS));  // antenna vs beam then
+          if (a.s > -3704) r.antMin = Math.min(r.antMin, a.antH - gpHeight(a.antS));            // antenna vs beam, lowest so far
           r.atThr = nW;
         }
         // the eye above the path at its own place along the track, 2 km out (antenna on the beam)
@@ -99,21 +99,22 @@ test('P-06 calm autoland on every runway lands in the touchdown zone; on the 21R
       setPapiSiting('aip');
       const td = f.ev.td, sc = f.ev.score(), { aip, tc, ils } = R, fx = (v) => (v === null ? '—' : v.toFixed(0));
       assert.ok(!f.crashed && td && td.s > 250 && td.s < 400 && sc && sc.total >= 93, `${id} autoland td ${td && td.s.toFixed(0)} m score ${sc && sc.total}`);
-      t.diagnostic(`${id} on the ${FIELD.appr}: PAPI 2 NM / below 2 white from / over the threshold: aip ${aip.at2nm}/${fx(aip.drop)} m/${aip.atThr}, tc ${tc.at2nm}/${fx(tc.drop)} m/${tc.atThr}, ils ${ils.at2nm}/${fx(ils.drop)} m/${ils.atThr} (antenna ≤ ${ils.antLow.toFixed(2)} m from the beam meanwhile); eye ${eye2k.toFixed(3)} m above the path 2 km out at pitch ${th2k.toFixed(2)}°`);
+      t.diagnostic(`${id} on the ${FIELD.appr}: PAPI 2 NM / below 2 white from / over the threshold: aip ${aip.at2nm}/${fx(aip.drop)} m/${aip.atThr}, tc ${tc.at2nm}/${fx(tc.drop)} m/${tc.atThr}, ils ${ils.at2nm}/${fx(ils.drop)} m/${ils.atThr} (antenna at most ${(-ils.antMin).toFixed(2)} m under the beam from 2 NM to the threshold); eye ${eye2k.toFixed(3)} m above the path 2 km out at pitch ${th2k.toFixed(2)}°`);
       // eye 1.3 m above the antenna, while MEHT over the 21R threshold is 3.5 m above the beam
       if (id === '21R') assert.ok(aip.at2nm === 2 && aip.drop !== null && near(aip.drop, -740, 80), `21R: ${aip.at2nm} white at 2 NM, below 2 white from ${aip.drop && aip.drop.toFixed(0)} m (expect −740 ± 80 m)`);
       // tc stands 4.6 to 5.2 m farther away, so the PAPI reads low earlier on every end. 21R: −788 m measured on
       // 2026-11-26 (regression band ± 80 m)
       assert.ok(tc.at2nm === 2 && tc.drop !== null && aip.drop !== null && tc.drop < aip.drop, `${id}: tc below 2 white from ${fx(tc.drop)} m, aip from ${fx(aip.drop)} m`);
       if (id === '21R') assert.ok(near(tc.drop, -788, 80), `21R tc: below 2 white from ${tc.drop.toFixed(0)} m (expect −788 ± 80 m)`);
-      // ils: 2 white from 2 NM to 200 m out on every end, and whenever it shows fewer than 2 white the antenna is
-      // more than 0.9 m under the beam: the PAPI then says what the ILS says, and an eye on its path sees 2 white all
-      // the way (P-09). How the autopilot flies the last 200 m is not pinned here. Measured on 2026-11-26: it slows
-      // from Vapp to Vref below 61 m and sinks 1.06 to 1.09 m under the beam by the time the PAPI shows 1 white, 111
-      // to 132 m out, and 1.3 to 1.4 m over the threshold, where the PAPI shows 1 white (the diagnostic above). On the
-      // physics stack (PR #21: humid air and QNH, log-law wind; merged 2026-11-27) 110 to 132 m out, 1.06 to 1.08 m under.
-      assert.ok(ils.at2nm === 2 && ils.far === 2 && (ils.drop === null || ils.drop > -200) && ils.antLow < -0.9,
-        `${id} ils: ${ils.at2nm} white at 2 NM, at least ${ils.far} white to 200 m out, below 2 white from ${fx(ils.drop)} m with the antenna ${ils.antLow.toFixed(2)} m from the beam`);
+      // ils: 2 white from 2 NM to the threshold on every end. The autopilot now holds the antenna on the beam through the
+      // speed bleed (Vapp to Vref below 61 m: the feed-forward on the path loop, test/gpsag.test.mjs), so the PAPI of the ils
+      // siting, which stands on the eye path of the aircraft flown, never shows fewer than 2 white (`drop` stays null, 2 white
+      // over the threshold). Glide-path fix 2026-12-01; before it the autopilot sank 1.06 to 1.09 m under the beam (measured
+      // 2026-11-26 and again on the physics stack, 2026-11-27) and the PAPI showed 1 white from 110 to 132 m out and over
+      // the threshold, where the antenna was 1.3 to 1.4 m under the beam. aip and tc read low earlier because their PAPI
+      // stands for the AIP's MEHT, not the eye path (checked above).
+      assert.ok(ils.at2nm === 2 && ils.far === 2 && ils.drop === null && ils.atThr === 2,
+        `${id} ils: ${ils.at2nm} white at 2 NM, at least ${ils.far} white to 200 m out, below 2 white from ${fx(ils.drop)} m, ${ils.atThr} white over the threshold (antenna at most ${(-ils.antMin).toFixed(2)} m under the beam)`);
       // the eye's height above the path is the H2 the ils siting is built on (pitch 0), within the pitch effect
       assert.ok(near(eye2k, eyeAboveBeam(AC, 0), 0.06) && near(eye2k, eyeAboveBeam(AC, th2k), 0.002), `${id}: eye ${eye2k.toFixed(4)} m above the path 2 km out, H2(0°) ${eyeAboveBeam(AC, 0).toFixed(4)} m, H2(${th2k.toFixed(2)}°) ${eyeAboveBeam(AC, th2k).toFixed(4)} m`);
     }

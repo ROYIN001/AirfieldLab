@@ -25,7 +25,7 @@ const card = (id) => JSON.parse(fs.readFileSync(path.join(DIR, `${id}.json`), 'u
 const trainer = () => JSON.parse(fs.readFileSync(AIRCRAFT_CARD, 'utf8'));
 after(() => setAircraft(trainer()));
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
-const TY = new Function('"use strict";\n' + read('src/22-types.js') + '\nreturn { AIRLINER_TYPES, typeInfo, modelSpec, massOptions, ratingOptions, ratingName, EXP_NOTES, AP_CALM, AP_WIND };')();
+const TY = new Function('"use strict";\n' + read('src/22-types.js') + '\nreturn { AIRLINER_TYPES, typeInfo, modelSpec, massOptions, ratingOptions, ratingName, EXP_NOTES, AP_CALM, AP_CALM_SOME, AP_WIND };')();
 const near = (x, want, tol, what) => assert.ok(Math.abs(x - want) <= tol, `${what}: ${x} (want ${want} ± ${tol})`);
 
 // CLmax of the blend on the simulator's lift line, as the research scripts measure it: δe 0, q 0, α̇ 0, h 1,000 m (out of
@@ -239,15 +239,35 @@ test('every airliner loads, trims on a 3° glide at its Vapp (flaps 1, gear down
 // (195.0 → 195.1 m), A321ceo 61 → 81 (177.7 → 189.4 m; it still lands), A321neo crashes at 113.7 m (was 125.9), the A330
 // still stalls (its event 3.34 km out, was 3.44) but comes down at 1.53 km, 55 s after the start (was 2.96 km, 35 s).
 // No other row moved (calm, `xr` and `xl` give no mini, or under 0.1 kt in `xl`). Measured 2026-11-27.
+// Glide-path fix 2026-12-01 (the Autopilot's speed-bleed feed-forward, `thBias`, `test/gpsag.test.mjs`; seed 5): the path loop no
+// longer sags while the target bleeds Vapp → Vref (61 → 15 m), so every type that bleeds flies the beam into the flare, touches
+// longer (+18.6 to +64.0 m on the rows that moved; the ATR's `xl` 3.9 m shorter) and mostly softer (the A320ceo's 21R `xl` is harder,
+// −517 → −536 fpm, and the A321ceo's 03L `head` too, −248 → −385 fpm), and the table moves as follows (old -> new; crash flag, score, point):
+// a320ceo 55/57/57/57, 60, 58, 60 at 190.7/185.0/196.7/167.6, 181.2, 194.7, 185.4 m -> 69/63/71/63, 71, 69, 57 at
+// 224.8/219.1/230.8/201.7, 229.6, 228.4, 215.1 m (still lands everywhere); b737_800 crashes in calm air and in every wind but `xl`
+// as before, 72/64/72/64, 79, 73, 68 at 223.5/217.7/229.3/200.2, 230.0, 228.1, 214.3 m -> 76/76/76/76, 83, 76, 78 at 251.2/245.3/
+// 257.0/227.9, 258.6, 255.8, 252.4 m; a320neo 56/56/56/56, 61, 56, crash 35 at 189.7/183.9/195.5/166.4, 195.1, 189.9, 173.2 m -> 68/60/
+// 68/60, 71, 71, crash 65 at 223.2/217.3/229.0/199.9, 227.8, 224.4, 215.6 m; a321neo (calm 35 on all four ends, `head` crash)
+// now bounces to a crash in calm air on 21R, 21L and 03L (222.7/217.5/228.2 m, score 35; before it landed at 192.7/187.1/197.9
+// m with the 35 of a hard touchdown), in `head` (crash 35 at 113.7 m -> crash 73 at 177.7 m) and in `xr` (landed 35 at 192.2 m
+// -> crash 35 at 226.3 m), and lands only on 03R (35 at 200.9 m, was 171.1) and in `xl` (35 at 221.4 m, was 182.4); a321ceo crashes
+// in calm air as before, 35/35/35/35 at 186.5/181.0/192.4/163.9 m -> 56/35/65/55 at 219.1/213.2/224.9/195.8 m, `head` 81 at 189.4 m
+// -> 81 at 238.7 m, `xr` crash 55 -> 71 at 185.6 -> 222.2 m, `xl` crash 35 -> 77 at 159.3 -> 211.2 m (hard touchdown still
+// flagged); the ATR does not bleed in calm air or `xr` (Vref = Vapp there: bit for bit, 86/86/86/86 at 283.4/277.7/289.2/260.3 m,
+// 77 at 287.4 m), `head` 86 at 259.8 m -> 83 at 278.4 m, and its `xl` keeps the nose-first touchdown (NOSE_FIRST) and the crash
+// (35 at 462.9 m -> 459.0 m) but the near-stall event that came in the bounce is gone (events 'stall,crash' -> 'crash'); the
+// A330 is bit for bit (it still stalls). The a321neo's Thai note changes from AP_WIND to the new AP_CALM_SOME (crashes in calm
+// air on three of the four ends and in winds: 'แม้ลมสงบ ในบางทางวิ่ง และในลมบางแบบ'); AP_CALM stays on the 737 and the
+// A321ceo (all four ends), AP_WIND on the A320neo and the ATR, and the A320ceo has no note. Measured 2026-12-01.
 const NOSE_FIRST = new Set(['atr72_600 21R xl']);
 const AIRLINER_AUTOLAND = {
-  a320ceo: [[0, 55, 190.7, ''], [0, 57, 185.0, ''], [0, 57, 196.7, ''], [0, 57, 167.6, ''], [0, 60, 181.2, ''], [0, 58, 194.7, ''], [0, 60, 185.4, '']],
-  b737_800: [[1, 72, 223.5, 'crash'], [1, 64, 217.7, 'crash'], [1, 72, 229.3, 'crash'], [1, 64, 200.2, 'crash'], [1, 79, 230.0, 'crash'], [1, 73, 228.1, 'crash'], [0, 68, 214.3, '']],
-  a320neo: [[0, 56, 189.7, ''], [0, 56, 183.9, ''], [0, 56, 195.5, ''], [0, 56, 166.4, ''], [0, 61, 195.1, ''], [0, 56, 189.9, ''], [1, 35, 173.2, 'crash']],
+  a320ceo: [[0, 69, 224.8, ''], [0, 63, 219.1, ''], [0, 71, 230.8, ''], [0, 63, 201.7, ''], [0, 71, 229.6, ''], [0, 69, 228.4, ''], [0, 57, 215.1, '']],
+  b737_800: [[1, 76, 251.2, 'crash'], [1, 76, 245.3, 'crash'], [1, 76, 257.0, 'crash'], [1, 76, 227.9, 'crash'], [1, 83, 258.6, 'crash'], [1, 76, 255.8, 'crash'], [0, 78, 252.4, '']],
+  a320neo: [[0, 68, 223.2, ''], [0, 60, 217.3, ''], [0, 68, 229.0, ''], [0, 60, 199.9, ''], [0, 71, 227.8, ''], [0, 71, 224.4, ''], [1, 65, 215.6, 'crash']],
   a330_300: [[1, 20, -2700.5, 'stall,crash'], [1, 20, -2701.1, 'stall,crash'], [1, 20, -2699.9, 'stall,crash'], [1, 20, -2702.4, 'stall,crash'], [1, 19, -1534.6, 'stall,crash'], [1, 20, -3176.6, 'stall,crash'], [1, 8, -3299.8, 'stall,crash']],
-  a321neo: [[0, 35, 192.7, ''], [0, 35, 187.1, ''], [0, 35, 197.9, ''], [0, 35, 171.1, ''], [1, 35, 113.7, 'crash'], [0, 35, 192.2, ''], [0, 35, 182.4, '']],
-  atr72_600: [[0, 86, 283.4, ''], [0, 86, 277.7, ''], [0, 86, 289.2, ''], [0, 86, 260.3, ''], [0, 86, 259.8, ''], [0, 77, 287.4, ''], [1, 35, 462.9, 'stall,crash']],
-  a321ceo: [[1, 35, 186.5, 'crash'], [1, 35, 181.0, 'crash'], [1, 35, 192.4, 'crash'], [1, 35, 163.9, 'crash'], [0, 81, 189.4, ''], [1, 55, 185.6, 'crash'], [1, 35, 159.3, 'crash']],
+  a321neo: [[1, 35, 222.7, 'crash'], [1, 35, 217.5, 'crash'], [1, 35, 228.2, 'crash'], [0, 35, 200.9, ''], [1, 73, 177.7, 'crash'], [1, 35, 226.3, 'crash'], [0, 35, 221.4, '']],
+  atr72_600: [[0, 86, 283.4, ''], [0, 86, 277.7, ''], [0, 86, 289.2, ''], [0, 86, 260.3, ''], [0, 83, 278.4, ''], [0, 77, 287.4, ''], [1, 35, 459.0, 'crash']],
+  a321ceo: [[1, 56, 219.1, 'crash'], [1, 35, 213.2, 'crash'], [1, 65, 224.9, 'crash'], [1, 55, 195.8, 'crash'], [0, 81, 238.7, ''], [1, 71, 222.2, 'crash'], [1, 77, 211.2, 'crash']],
 };
 const AL_RUNS = [['21R', 'calm'], ['21L', 'calm'], ['03L', 'calm'], ['03R', 'calm'], ['03L', 'head'], ['03L', 'xr'], ['21R', 'xl']];
 test('known gap: the trainer\'s Autopilot on each airliner, seed 5, calm on all four ends and three winds (regression table for phase M; the Thai note follows it)', (t) => {
@@ -274,7 +294,10 @@ test('known gap: the trainer\'s Autopilot on each airliner, seed 5, calm on all 
       const rows = AIRLINER_AUTOLAND[id], calmCrash = rows.slice(0, 4).some((r) => r[0]), windCrash = rows.slice(4).some((r) => r[0]);
       const notes = TY.typeInfo(id, card(id), acFromCard(card(id))).notes;
       const stall = rows.every((r) => r[3].includes('stall'));
-      assert.equal(notes.includes(TY.AP_CALM), calmCrash && !stall, `${id}: AP_CALM`);
+      const calmAll = rows.slice(0, 4).every((r) => r[0]);
+      assert.equal(notes.includes(TY.AP_CALM), calmAll && !stall, `${id}: AP_CALM`);
+      assert.equal(notes.includes(TY.AP_CALM_SOME), calmCrash && !calmAll && windCrash && !stall, `${id}: AP_CALM_SOME`);
+      if ((calmCrash || windCrash) && !stall) assert.ok(notes.some((n) => [TY.AP_CALM, TY.AP_CALM_SOME, TY.AP_WIND].includes(n)), `${id}: crashes without a stall, so a crash note`);
       assert.equal(notes.includes(TY.AP_WIND), !calmCrash && windCrash, `${id}: AP_WIND`);
       assert.equal(notes.some((n) => /^ออโต้ไพลอตของเครื่องฝึกพาแบบนี้ stall ระหว่างร่อน/.test(n)), stall, `${id}: stall note`);
     }

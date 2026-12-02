@@ -591,12 +591,18 @@ test('per-type regression lock: every card at its training mass (V_SR, climb, gl
 // risk R3: the c172s and c172r hear it low, the DA40s from about 930 ft because their landing flaps leave only 2.4–2.8° of
 // α under the warning angle). Bands: calm score ± 7 (one step of the 300 m window) and touchdown ± 4 m; `xl` score ± 5,
 // touchdown ± 8 m, horn height ± 20 ft. Measured 2026-11-26 on the plan C1 model; the horn rows move with any change to the
-// gust filter or the warning angle.
+// gust filter or the warning angle. Glide-path fix 2026-12-01 (the Autopilot's speed-bleed feed-forward, `test/gpsag.test.mjs`):
+// the types that bleed Vapp → Vref (c172s, c172r, da42_tae125) land 10–21 m longer in calm air and 4–22 m longer in `xl`, and
+// the calm scores 93 → 100 on 21L (c172s, c172r, da42_tae125); c172s calm 100/93/100/93 → 100/100/100/93 at 301.5/295.7/
+// 307.2/278.2 → 314.3/308.5/320.2/291.0 m, `xl` 79 at 293.1 m, horn 36 ft → 86 at 306.7 m, 35 ft; c172r calm 302.7/296.9/308.5/279.5 →
+// 312.7/306.8/318.5/289.4 m (100/93/100/93 → 100/100/100/93), `xl` 72 at 271.0 m, horn 67 ft → 72 at 275.0 m, 65 ft; da42_tae125
+// calm 300.7/294.8/306.5/277.4 → 321.7/315.9/327.4/298.5 m (100/93/100/93 → 100/100/100/93), `xl` 81 at 282.6 m → 87 at
+// 304.6 m, no horn. The other three types (Vref = Vapp) print the same values as before.
 const AUTOLAND = {
-  c172s: { calm: [[100, 301.5], [93, 295.7], [100, 307.2], [93, 278.2]], xl: [79, 293.1, 36] },
-  c172r: { calm: [[100, 302.7], [93, 296.9], [100, 308.5], [93, 279.5]], xl: [72, 271.0, 67] },
+  c172s: { calm: [[100, 314.3], [100, 308.5], [100, 320.2], [93, 291.0]], xl: [86, 306.7, 35] },
+  c172r: { calm: [[100, 312.7], [100, 306.8], [100, 318.5], [93, 289.4]], xl: [72, 275.0, 65] },
   da42ng: { calm: [[100, 329.1], [100, 323.2], [100, 334.8], [100, 305.8]], xl: [96, 325.7, 0] },
-  da42_tae125: { calm: [[100, 300.7], [93, 294.8], [100, 306.5], [93, 277.4]], xl: [81, 282.6, 0] },
+  da42_tae125: { calm: [[100, 321.7], [100, 315.9], [100, 327.4], [93, 298.5]], xl: [87, 304.6, 0] },
   da40d: { calm: [[100, 314.7], [100, 309.0], [100, 320.6], [93, 291.5]], xl: [93, 307.3, 932] },
   da40_180: { calm: [[100, 312.6], [100, 306.7], [100, 318.2], [93, 289.2]], xl: [88, 308.3, 934] },
 };
