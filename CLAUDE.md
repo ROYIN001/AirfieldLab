@@ -45,12 +45,28 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   the research scripts under `docs/research/` whose names match Node's default test patterns).
   `geo` (AIP geometry), `flight` (start trim, parked, every card parked by `setParked` at
   rest on its three wheels with no drift in 6 s and the airliners at the research's parked CG height ± 0.12 m (plan C7),
-  autoland per wind), `runways` (autoland on all four ends),
+  autoland per wind on 21R; the `xl` floor 90 since the glide-path fix, was 85), `runways` (autoland on all four ends,
+  calm and `xl`; floors 97 and 85 since the glide-path fix, were 90 and 75), `gpsag` (the glide-path fix of 2026-12-01:
+  calm autolands, seed 5, of the trainer on all four ends and of every type whose target bleeds Vapp → Vref and that reaches the bleed, on 21R (the A330 bleeds too, 144 → 139 kt,
+  but stalls about 3 km out)
+  (c172s, c172r, da42_tae125, 737-800, A320ceo, A320neo, A321ceo, A321neo); the G/S deviation in APP from 500 ft down to
+  15 m of wheel height under 1 dot, the sourced bound (a stabilised approach keeps the ILS within 1 dot: FSF ALAR BN 7.1
+  [K1], Airbus FOBN "Flying Stabilized Approaches" [K3], both in `docs/research/03-airliners/10-fctm-technique.md`; G/S
+  1 dot = 0.36°, EASA CS-AWO signal-in-space model [O43] in `docs/research/03-airliners/09-afcs-autoland.md` §3.9.4), and, as our own regression pins (no public source gives a G/S
+  tracking tolerance at a height), the antenna within ± 0.15 m of the beam over the last 700 m in APP and within 0.1 m of
+  it over the threshold for the trainer, ± 0.45 m for the others. Measured: trainer −0.09…+0.05 m, 0.04–0.06 m under over
+  the threshold, at most 0.03 dot (before the fix down to 1.48 m under, 1.33–1.39 m under over the threshold, 0.62 dot:
+  inside 1 dot, so only the pins catch it); the others −0.37…+0.09 m, at most 0.13 dot (before down to 0.51–1.28 m
+  under); a second test hands the trainer (21R, calm, seed 5) to ASSIST with the auto-throttle at 100 m of wheel height
+  and back to the Autopilot at 40 m, and holds the `thBias` step of the first tick under 0.02° (own regression pin;
+  0.289° without the reset in `Flight.setPilot('ap')`, 0.001° with it), with no crash; about 3 s),
   `assist` (robot pilot in ASSIST and DIRECT), `stall` (CLmax and Vs, research T-A-01; stall-warning margin T-A-07:
   static trimmed margin 7 ± 1 kt at five flap settings from the Evaluator's `aWarnAt(flaps)`, 1 kt/s deceleration with
   the Evaluator flag ≥ 5 kt above the stall, both corrected to 1 g, and on through the stall; the flag by α at 70 and
   120 kt, its release (hysteresis, minimum on-time, off on the ground); seed 5: no warning on the four calm autolands
-  and, as a regression guard only, none above 50 ft in the gusty crosswind; the HUD and horn wiring in
+  and, as a regression guard only, none above 50 ft in the gusty crosswind (highest onset 47.9 ft since the glide-path
+  fix, 43.8 ft before: the same gust at the same moment, met 4.1 ft higher because the antenna no longer sags under the
+  beam; by the beam's wheel path 49.1 ft both times); the HUD and horn wiring in
   `src/90-app.js`), `modes` (trim, linearise and MIL-F-8785C Level 1 modes with regression bands, research
   T-V-01…T-V-06), `keys` (keyboard map and key handling,
   research T-I-07 and T-I-08, and that `src/90-app.js` applies its decisions), `papi` (PAPI distance from MEHT, colour
@@ -58,7 +74,9 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   T-D-01, T-D-02, T-D-07, T-D-26: tc distances and the 2°48′ seen from MEHT, the eye height above the path each
   siting needs and the trainer's `eyeAboveBeam`, the ils siting on the eye path, the Transport Canada AC 302-009
   example and a 737-800W leaving the on-slope on the 21R ILS through `papiSeen`, what the eye sees on a calm autoland
-  with each siting, that `src/90-app.js` applies the siting, and that `setAircraft` re-solves it for a new type's eye
+  with each siting (P-06: `aip` low from 740 ± 80 m out on 21R, `tc` earlier on every end, and since the glide-path fix
+  `ils` 2 white from 2 NM to every threshold, never fewer and 2 over it; before, 2 white to 200 m out and, wherever
+  fewer showed, the antenna more than 0.9 m under the beam, a check the fix left vacuous), that `src/90-app.js` applies the siting, and that `setAircraft` re-solves it for a new type's eye
   and antenna (only `ils` moves; P-13 with the light cards, P-14 on all fourteen types at every mass and rating offered:
   the distance worked from the card's points and pinned on 21R, 2 white from 2 NM to every threshold with the antenna
   on the beam; the whole file about 7 s); plan C7, research R3-6: each
@@ -127,7 +145,9 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   lateral derivatives in body axes; the known gap `AIRLINER_AUTOLAND`: the trainer's Autopilot on every airliner, seed 5,
   calm on all four ends and 03L `head`, 03L `xr`, 21R `xl`, crash flag and events exact, score ± 7, point ± 4 / 8 m, the
   main wheels first where no near-stall event comes before the touchdown, the ATR's `xl` nose first (`NOSE_FIRST`; plan C7), and
-  each type's Thai Autopilot note following that table; T-H-21; T-K-27; `r3_merge.mjs --dry --coverage` gaps all in the card's `_na` or
+  each type's Thai Autopilot note following that table (`AP_CALM` when all four calm ends crash, `AP_CALM_SOME` when some
+  but not all calm ends crash and a wind crashes too (a type that crashes only on some calm ends would need a new note: the test fails), added with the glide-path fix for the A321neo, `AP_WIND` when only a wind crashes, the A330's stall
+  note); T-H-21; T-K-27; `r3_merge.mjs --dry --coverage` gaps all in the card's `_na` or
   `_deferred`; `_na` in `acFromCard`; the รุ่นทดลอง and ค่าประมาณ labels and that explore stays on the trainer),
   `types` (plan C1 and C2, the per-type regression lock; about 23 s: research round 2 tests flown through the cards at the
   research's masses and tolerances (plan C3 adds the KIAS rows T-LC-03, T-LC-05, T-LE-04 and T-LF-07; T-LF-07 left
@@ -233,8 +253,9 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   `metar` (`parseMetar` and its helpers in `21-metar.js`: MET-1…MET-4 and MET-6…MET-8 of research round 4 §10.5, every
   report printed in §3.2, edge forms, a seeded fuzz, and that `tools/climo` uses the page's decoder).
   Autoland score floors sit at or just under the values measured on 2026-11-19 and re-measured for A8 on
-  2026-11-23 and for A9 and B2 on 2026-11-25 (the assist robot's floor is a loose 50); touchdown points and every mode
-  value have regression bands.
+  2026-11-23 and for A9 and B2 on 2026-11-25, and were raised after the glide-path fix on 2026-12-01 (`runways` calm
+  90 → 97 and `xl` 75 → 85, `flight` `xl` 85 → 90; none lowered) (the assist robot's floor is a loose 50); touchdown
+  points and every mode value have regression bands.
   A physics change that moves them updates the test in the same PR.
   `test/lib/fstd.mjs` holds `f9`, `trim`, `linearise`, `eig4`, `modes` (research round 1 §10.5).
   `test/lib/rcard.mjs` `researchCard(id)` makes a simulator card in memory for a round 2 type with no file in
@@ -398,18 +419,29 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   VLS on an Airbus), the instrument strip's speed tile (labelled CAS kt) and the debrief's touchdown speed (`spdUnit` in
   `90-app.js`). Approach speeds (plan C5, below): the HUD, the Autopilot and the Evaluator use `Flight.appr`, no longer
   the fixed `AC.Vref`. Known limits: the Autopilot and the flare are tuned for the trainer. Measured on
-  2026-11-27, re-measured after plan C5 moved the wind rows of the ATR and the Airbus types and again after plan C7 moved
+  2026-11-27, re-measured after plan C5 moved the wind rows of the ATR and the Airbus types, again after plan C7 moved
   every row (the Autopilot flies each type's own antenna, H2 under the eye, so at the trimmed pitch the aircraft rides
-  higher than with the old antenna at the eye: ATR 0.9 m, 737 1.5, A320 family 1.6–2.2, A330 2.5 m), seed 5
+  higher than with the old antenna at the eye: ATR 0.9 m, 737 1.5, A320 family 1.6–2.2, A330 2.5 m) and again after the
+  glide-path fix (2026-12-01), seed 5
   (`AIRLINER_AUTOLAND` in `test/r3cards.test.mjs`; calm = 21R, 21L, 03L, 03R; winds = 03L `head`, 03L `xr`, 21R `xl`):
-  the 737-800 hits too hard (crash) in calm air on all four ends and in every wind but `xl` (68), the A321ceo in calm air
-  and in `xr` and `xl` (`head` lands, 81); the A320neo crashes in `xl` (calm 56), the A321neo in `head` (calm 35), the ATR in
-  `xl` (calm 86, `head` 86, `xr` 77): since C7 it floats in the flare, touches nose first at 728 fpm at 463 m (35; before
-  C7 89 at 282 m, main wheels first, then a bounce and a crash), and logs a near-stall event in the bounce before the
-  crash; the A330 stalls in every run: its near-stall event comes about 3.2 km before the threshold in calm air, 168 m up
+  the 737-800 hits too hard (crash) in calm air on all four ends and in every wind but `xl` (78), the A321ceo in calm air
+  and in `xr` and `xl` (`head` lands, 81); the A320neo crashes in `xl` (65; calm 60–68), the A321neo in calm air on 21R,
+  21L and 03L, in `head` and in `xr` (it lands only on 03R and in `xl`, 35 for a hard touchdown), the ATR in `xl` (calm
+  86, `head` 83, `xr` 77): since C7 it floats in the flare, touches nose first at about 720 fpm at 459 m (35; before C7 89
+  at 282 m, main wheels first, then a bounce and a crash), then bounces and crashes; the A330 stalls in every run: its near-stall event comes about 3.2 km before the threshold in calm air, 168 m up
   (3.3, 3.9 and 3.8 km in `head`, `xr` and `xl`), and it hits the ground about 2.7 km out in calm air (1.53, 3.18 and
   3.30 km in the winds); before C7 the event came about 3.8 km out (4.0, 3.8 and 3.8 km) and it hit the ground at 3.30 km
-  (3.11, 3.31 and 3.26 km) (the C7 text gave the ground-hit points as the stall's); only the A320ceo lands everywhere, at 168–197 m, short of the 300 m window (55–60). Where
+  (3.11, 3.31 and 3.26 km) (the C7 text gave the ground-hit points as the stall's); only the A320ceo lands everywhere, at
+  202–231 m, short of the 300 m window (57–71). The glide-path fix (2026-12-01: the speed-bleed feed-forward holds every
+  type that bleeds Vapp → Vref on the beam into the flare, `test/gpsag.test.mjs`) made their touchdowns 18.6–64.0 m longer
+  and mostly softer (the ATR's `xl` 3.9 m shorter; the A320ceo's 21R `xl` is harder, −517 → −536 fpm, and the A321ceo's
+  03L `head` too, −248 → −385 fpm). Before it the 737's `xl` scored 68, the A320neo crashed only in `xl` (35; calm 56), the A321neo only in
+  `head` (35 at 114 m) and landed everywhere else with the 35 of a hard touchdown (764–790 fpm, then a bounce to 9–12 ft),
+  the A321ceo's `head` landed at 189 m, the ATR's `head` scored 86 and its `xl` touched at 728 fpm at 463 m and logged a
+  near-stall event in the bounce before the crash (now none), and the A320ceo landed at 168–197 m (55–60). The A321neo's
+  new crashes follow a better approach, not a worse one: it touches down softer (663–692 fpm) but bounces higher (to
+  11–13.5 ft) and comes down again at 912–933 fpm about 5 s later, and the flare and rollout laws have no bounce recovery
+  (phase M2). The ATR in calm air and `xr` (Vref = Vapp, nothing to bleed) and the A330 did not move. Where
   no near-stall event comes before the touchdown the main wheels touch first, except the ATR's `xl` (pinned in `NOSE_FIRST`). Plan C5 had moved the 03L `head` rows of the ATR (wind
   factor: 69 → 88, 414 → 244 m) and of the Airbus types (ground speed mini), and the 21R `xl` rows by at most about a point
   and a metre (a scenario's wind direction is a whole degree, which leaves ≈ 0.1 kt of headwind in a "crosswind").
@@ -417,7 +449,9 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   at its start height (it started about 6 kt under its own target and the autothrottle stepped up): A320ceo 60 at 181 m,
   A320neo 61, A321ceo 61 → 81 (190 m), the A321neo still crashes (114 m), the A330 still stalls and comes down at 1.53 km.
   Each type's Thai note
-  says so (`AP_CALM`, `AP_WIND`, the A330's: fly it by hand); phase M of the plan (AFCS M1, flare law per type M2,
+  says so (`AP_CALM` on the 737 and the A321ceo, whose four calm ends crash; `AP_CALM_SOME`, added with the glide-path
+  fix, on the A321neo, which crashes on three calm ends and in winds (it had `AP_WIND`); `AP_WIND` on the A320neo and the
+  ATR, which crash only in a wind; the A330's: fly it by hand; none on the A320ceo); phase M of the plan (AFCS M1, flare law per type M2,
   A/THR M5) tunes the Autopilot and moves the table again (plan C6 is the trim lock, `test/airliner.test.mjs`). Gear:
   `gear.legacy` is built once at the card's default mass (the research's strut k and c, or where it gives none k from
   the static deflection and c from ζ 0.6), and the struts
@@ -458,7 +492,8 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   (Boeing's, the Airbus APPR COR and ground speed mini, the ATR's WF) between 61 and 15 m of wheel height, the trainer's
   POH rule. Known gap: that is before the flare, where the research keeps Vref + 5 at least until the flare (Boeing FCTM,
   the steady part bled in the flare) and VAPP + the mini on an Airbus; holding it to the flare alone makes the 737 and the
-  A320ceo touch down outside T-K-07 and T-K-08 (the trainer's flare loses about 2 kt, the research 5 to 8), so it waits
+  A320ceo touch down outside T-K-07 and T-K-08 (the trainer's flare loses about 2 kt, the research 5 to 8; measured
+  before the glide-path fix of 2026-12-01 and not re-measured since), so it waits
   for the flare law and A/THR of plans M2 and M5 (an owner question in the review of plans C3–C7). A flight on an Airbus
   card starts trimmed at VAPP plus the ground speed mini at its start height (`Flight` constructor).
   `OD-737-VREF`: Vref = 1.23 VS1g (the card's table). **Airbus** VAPP = VLS + clamp(headwind / 3, 5, 15), VLS from the
@@ -566,41 +601,75 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   choice: §6.4's daytime light-wind estimate max(U10, 5) would give head and xr 10 kt; per-regime W20 is B10's (owner
   to choose). `flightOpts()` in 90-app.js does not forward a W20 from `app.wx` (demo flights spread all of `app.wx`):
   B10 must add it if weather turbulence should reach training flights. The HUD wind (`mean(max(h, 1))`) reads 0.62 × U10 when parked.
-- Autopilot: LOC/GS tracking, flare, decrab, rollout, braking. `PilotLaws`: ASSIST (attitude command, auto-rudder,
-  auto-throttle) and DIRECT (surface deflections + auto-trim).
+- Autopilot: LOC/GS tracking, flare, decrab, rollout, braking. In APP a speed-bleed feed-forward (glide-path fix,
+  2026-12-01, `test/gpsag.test.mjs`) adds to the pitch bias `thBias` the change of the lift coefficient the weight needs,
+  CL_W = 2W/(ρV²S), over the trimmed lift slope CLα − CLδe·Cmα/Cmδe, with V a TAS that follows the inertial speed's
+  changes at once and the air data over 5 s (a complementary filter; the 5 s is an estimate, to keep most gusts out),
+  only while the target is under its far value (the Vapp → Vref bleed below 61 m of wheel height), so an approach flown
+  at one speed (Vref = Vapp: da42ng, da40d, da40_180, the ATR in calm air and `xr`) is bit-identical, and
+  `Flight.setPilot('ap')` resets it on a hand-back. Before it the γ integrator alone found the bleed late and the
+  antenna sank under the beam (trainer, calm: 1.33–1.39 m under over the threshold, now 0.04–0.06 m). `PilotLaws`:
+  ASSIST (attitude command, auto-rudder, auto-throttle) and DIRECT (surface deflections + auto-trim).
 - Evaluator: stabilised gates at 500 and 200 ft, callouts, touchdown score (sink 40, position 25, centre line 15,
   speed 10, attitude 10). Touchdown window 300–600 m is "perfect". The debrief `'stall'` event (near stall:
   stall blend σ (`air.stall`) > 0.25 or α > α_stall(flaps) − 4°) is separate from the warning and not scored.
-- Verified (`test/runways.test.mjs`, seed 5, A8 default weather, A9 log-law wind): autoland on 21R, 21L, 03L, 03R in
-  calm scores 100/100/100/93 and in 15 kt gusty crosswind 85/78/85/80 (A8 before A9: 85/80/85/80; dry ISA before A8:
-  88/88/90/78; the Dryden filter steps with TAS, so a seed's gusts change). Measured baseline over the turbulence seeds
-  the app draws (7–1006, 1,000 autolands each, 2026-11-25, A9): 10 kt headwind on 03L 87–100 (median 96, mean 97.4; A8
-  88–100, median 100, mean 98.6: the log law sheds more headwind in the last 50 ft, so touchdown IAS drops about 0.7 kt
-  and more flights lose speed points below Vref − 8 kt, as round 1 §8.7 expects; for the flare re-tune E5); 10 kt
-  crosswind on 03L 82–97 (median 96, mean 95.3; A8 82–97, 96, 95.0); 15 kt gusty crosswind on 21R 35–100 (median 86,
-  mean 84.8; A8 35–98, 85, 84.1), where 56 flights log the near-stall event (A8 52) and none crashes. B2's exact
-  trim keeps the three ranges and medians, the means within 0.03, near-stall flights 56 → 57 and the seed-5 scores
-  (touchdowns move ≤ 0.8 m). At the app's training distance (5,556 m against Flight's default 5,500 m) one of the
-  1,000 seeds (42) bounces to 17 ft after its touchdown at 274 m, in ROLLOUT, and crashes at −900 fpm (A9 before B2
-  too): the autopilot has no bounce recovery. Seeds 1–10 give
-  66–96 (A8 67–96, dry ISA before A8 75–94) in the gusty crosswind on all four runways. Calm has no turbulence, so its
-  scores do not depend on the seed. Headwind, seed 5 (not in `runways`): touchdowns about 6 m shorter on every end,
-  21R/21L/03L/03R 308.4/302.7/314.0/286.4 → 302.2/296.9/309.2/280.6 m (B2: 302.3/296.8/309.1/280.5); 21L falls under
-  the 300 m window (score 96 → 89), 21R sits 2.2 m (B2: 2.3 m) inside it (input for E5). Mean crosswind at a height of 50/30/10 ft: xl 16.2/14.8/11.6 kt
-  (1/7 rule 15.9/14.8/12.7), xr 10.8/9.8/7.8 (10.6/9.9/8.4); at the CG when the wheels pass 50/30/10 ft (CG at
-  54.6/34.5/14.7 ft, 21R autoland, seed 5): xl 16.4/15.1/12.7 (16.1/15.1/13.4), xr 11.0/10.1/8.5 (10.8/10.1/8.9). With the A5 horn, 94 of 100
-  gusty-crosswind autolands on 21R (seeds 7–106) hear short chirps, 71 of them above 20 ft and 35 above 50 ft (A8:
-  95/71/36), because the autopilot flies Vref with no gust allowance; with seed 5 the horn first sounds in APP at
-  39–44 ft on all four runway ends (A8 38–43 ft, dry ISA 45–50 ft), APP onsets span 23–44 ft (A8 25–43 ft), and only
-  03R adds a FLARE onset, at 11 ft (round 2's `stall_warning` check counts anything above 20 ft). Open for the owner:
-  flap α_warn 7.77° (about 5 kt) or a Vref gust additive.
+- Verified (`test/runways.test.mjs`, seed 5, A8 default weather, A9 log-law wind, the glide-path fix of 2026-12-01):
+  autoland on 21R, 21L, 03L, 03R in calm scores 100/100/100/100 at 346.4/340.6/352.4/323.3 m and in 15 kt gusty
+  crosswind 90/88/90/88 at 390.2/349.3/393.3/312.9 m, 5.9–7.1 m from the centre line (before the glide-path fix: calm
+  100/100/100/93 at 312.4/306.7/318.4/289.1 m, crosswind 85/78/85/80 at 304.9/298.9/305.5/283.9 m, 5.6–5.7 m; A8 before
+  A9: 85/80/85/80; dry ISA before A8: 88/88/90/78; the Dryden filter steps with TAS, so a seed's gusts change): every end
+  now touches down inside the 300 m window, and in the crosswind the attitude points (bank, crab, drift) rise from
+  3.5–5.5 to 6.5–8.5 of 10. Measured baseline over the turbulence seeds the app draws (7–1006, 1,000 autolands each at
+  Flight's default 5,500 m; glide-path fix, 2026-12-01; before it 2026-11-25, A9): 10 kt headwind on 03L 92–100 (median
+  96, mean 97.5; before 87–100, 96, 97.4; A8 88–100, median 100, mean 98.6: the log law sheds more headwind in the last
+  50 ft, so touchdown IAS drops about 0.7 kt and more flights lose speed points below Vref − 8 kt, as round 1 §8.7
+  expects; for the flare re-tune E5); 10 kt crosswind on 03L 88–97 (median 96, mean 96.0; before 82–97, 96, 95.3; A8
+  82–97, 96, 95.0); 15 kt gusty crosswind on 21R 35–99 over the 999 that do not crash (median 88, mean 86.8; before
+  35–100, 86, 84.8; A8 35–98, 85, 84.1), where 52 flights log the near-stall event (before 57, A9 before B2 56, A8 52)
+  and one crashes (seed 559; before none). B2's exact trim kept the three ranges and medians, the means within 0.03,
+  near-stall flights 56 → 57 and the seed-5 scores (touchdowns moved ≤ 0.8 m). Since the fix one seed in 1,000 crashes
+  at each distance, both by a bounce in ROLLOUT about 5.8 s after the touchdown, which the autopilot cannot recover: at
+  5,500 m seed 559 (touchdown 292.3 m at −275 fpm, up to 15.6 ft, down again at about −990 fpm, no near-stall event; 79
+  if scored; before the fix 274.7 m, a bounce to 8.6 ft, 76), and at the app's training distance, 5,556 m (35–100,
+  median 88, mean 86.8, 61 near-stall flights; before 35–99, 86, 84.8, 57), seed 433 (274.2 m at −362 fpm with a
+  near-stall event 0.6 s before the touchdown, up to 17.7 ft, about −960 fpm; 78 if scored; before 253.9 m at −516 fpm,
+  60, no crash). Before the fix the one there was seed 42 (A9 and B2: touchdown at 274 m, a bounce to 17 ft in ROLLOUT,
+  crash at −900 fpm); it now lands at 368.0 m at −305 fpm (70, with a near-stall event). Seeds 1–10 give 75–96 (before
+  66–96, A8 67–96, dry ISA before A8 75–94) in the gusty crosswind on all four runways, no crash. Calm has no
+  turbulence, so its scores do not depend on the seed. Headwind, seed 5 (not in `runways`; `flight` pins 21R): 96 on
+  every end at 330.6/324.7/335.9/305.6 m, all inside the 300 m window, each 4 speed points short (touchdown IAS Vref −
+  8.4 to − 9.7 kt, below the − 8 kt of full marks; input for E5); before the glide-path fix 100/89/96/89 at
+  302.3/296.8/309.1/280.5 m (B2; A9 had moved them about 6 m shorter, from 308.4/302.7/314.0/286.4 m) at Vref − 7.7 to
+  − 9.1 kt: 21L and 03R fell under the window and 21R sat 2.3 m inside it. Mean crosswind at a height of 50/30/10 ft: xl
+  16.2/14.8/11.6 kt (1/7 rule 15.9/14.8/12.7), xr 10.8/9.8/7.8 (10.6/9.9/8.4); at the CG when the wheels pass 50/30/10 ft
+  (CG at 54.6/34.6/14.6 ft, 21R autoland, seed 5): xl 16.4/15.2/12.7 (16.1/15.1/13.4), xr 11.0/10.1/8.5 (10.8/10.1/8.9)
+  (before the glide-path fix CG 54.7/34.5/14.7 ft and xl 16.4/15.1/12.7 kt; the fix moves the CG heights by at most 0.14 ft
+  and the winds by at most 0.03 kt). With the A5
+  horn, 94 of 100 gusty-crosswind autolands on 21R (seeds 7–106) hear short chirps, 75 of them above 20 ft and 43 above
+  50 ft (before the glide-path fix 94/71/35, A8 95/71/36; over all 1,000 seeds 936/718/432, before 928/661/372), because
+  the autopilot flies Vref with no gust allowance (the horn onsets of seed 5 in `xl` come at the same moments and places as
+  before the fix, 111.8–111.9 s and 113.7 s on every end, but the wheels pass there 4.1–5.1 ft higher because the antenna
+  no longer sags under the beam; counted by the height of the beam's wheel path, wheel height less the antenna's deviation
+  from the beam, seeds 7–106 give 75 → 75 flights above 20 ft and 49 → 48 above 50 ft, by wheel height 71 → 75 and 35 → 43;
+  seed 5's highest onset by that path is 49.1 ft before and after, 03L, wheel 43.8 → 47.9 ft: the same gusts at the same
+  moments, met higher, not a regression); with seed 5 the horn first sounds in APP at 44–48 ft on all four
+  runway ends (before 39–44 ft, A8 38–43 ft, dry ISA 45–50 ft) and again in APP at 28–33 ft, so APP onsets span 28–48 ft
+  (before 23–44 ft, A8 25–43 ft); 03R's FLARE onset at 11 ft is gone, and every end has two onsets (round 2's
+  `stall_warning` check counts anything above 20 ft). Open for the owner: flap α_warn 7.77° (about 5 kt) or a Vref gust
+  additive.
 - Verified per type (plan C1, `test/types.test.mjs`, seed 5, A8 default weather, A9 wind, each card at its training
-  mass), autoland scores 21R/21L/03L/03R in calm and in the gusty crosswind `xl`: c172s 100/93/100/93 and 79/79/86/77,
-  c172r 100/93/100/93 and 72/76/76/75, da42ng 100/100/100/100 and 96/94/96/89, da42_tae125 100/93/100/93 and
-  81/81/80/77, da40d 100/100/100/93 and 93/91/94/83, da40_180 100/100/100/93 and 88/93/92/86; no crash, no near-stall
-  event. The test asserts calm on all four ends (no crash, ≥ 90, no near-stall event, horn never on) and `xl` on 21R
-  (no crash, ≥ 70; c172r's 72 is 2 points over), and logs the `xl` horn only: none on the DA42s, up to 32–37 ft on the
-  c172s and 63–68 ft on the c172r, and from about 930 ft on both DA40s (10–13 s in all), whose landing flaps leave only
+  mass; glide-path fix, 2026-12-01), autoland scores 21R/21L/03L/03R in calm and in the gusty crosswind `xl`: c172s
+  100/100/100/93 and 86/79/88/73, c172r 100/100/100/93 and 72/72/76/72, da42ng 100/100/100/100 and 96/94/96/89,
+  da42_tae125 100/100/100/93 and 87/80/88/81, da40d 100/100/100/93 and 93/91/94/83, da40_180 100/100/100/93 and
+  88/93/88/86; no crash, no near-stall event. The three types whose target bleeds Vapp → Vref (c172s, c172r,
+  da42_tae125) land 10–21 m longer in calm air (21L 93 → 100) and 3–22 m longer in `xl`; the other three (Vref = Vapp)
+  did not move. Before the fix (main 1be2dcb, re-measured 2026-12-02): c172s 100/93/100/93 and 79/75/86/73, c172r
+  100/93/100/93 and 72/76/72/75, da42_tae125 100/93/100/93 and 81/81/80/77 (this text gave c172s `xl` 79/79/86/77,
+  c172r 72/76/76/75 and da40_180 03L `xl` 92, which main already no longer gave). The test asserts
+  calm on all four ends (no crash, ≥ 90, no near-stall event, horn never on) and `xl` on 21R (no crash, ≥ 70; c172r's
+  72 is 2 points over), and logs the `xl` horn only: none on the DA42s, up to 31–36 ft on the c172s and 61–66 ft on the
+  c172r (before the glide-path fix 32–37 and 63–68 ft; the pinned 21R heights 36 → 35 and 67 → 65 ft), and from about
+  930 ft on both DA40s (10–13 s in all), whose landing flaps leave only
   about 2.5–3.2° of α between the trimmed approach and the 7 kt warning angle (`setApproach` 5,500 m out: α −0.13°
   against 2.42° on da40_180, −0.32° against 2.84° on da40d; 5.5–6.8° on the other four), with the autopilot flying
   Vref with no gust additive (the owner's open choice above matters most for them). Plan C2 turns these into
@@ -726,13 +795,19 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
     configuration (the UI says so); on 03R it matches the synthetic RNP path. It is solved in the vertical plane along
     the track, so over the threshold an eye on its path sees the 2°50′ unit 6.7′ to 7.3′ above its setting and the
     3°10′ unit 11.9′ to 12.4′ below (21R: 6.7′ and 12.4′; 10′ and 10′ far out), still 2 white.
-- Measured on calm autolands of the trainer, seed 5 (2026-11-26, on main before the physics stack of PR #21):
-  fewer than 2 white from 710 / 663 / 1,273 / 917 m out (21R/21L/03L/03R) with `aip`, from 788 / 735 / 1,361 / 994 m
-  with `tc`, and with `ils` 2 white to 111–132 m out, where the autopilot, slowing from Vapp to Vref, is 1.06–1.09 m
-  under the beam (an eye on its path sees 2 white to the threshold). Re-measured on the physics stack (humid air and
-  QNH, log-law wind; 2026-11-27): the same except 03L `aip` 1,274 m and `ils` 110–132 m (21R 116, 03L 110), with the
-  antenna 1.06–1.08 m under the beam; the P-06 bands did not move. `papi` P-06 pins for `ils` only 2 white from 2 NM to 200 m out and, whenever fewer show, the antenna more
-  than 0.9 m under the beam, not how the autopilot flies the last 200 m. The live hint
+- Measured on calm autolands of the trainer, seed 5, since the glide-path fix (2026-12-01): fewer than 2 white from
+  709 / 660 / 1,274 / 917 m out (21R/21L/03L/03R) with `aip` and from 788 / 735 / 1,361 / 994 m with `tc` (where they
+  first read low the antenna is on the beam within 0.006 m (0.014 m before the fix): the MEHT geometry, not the flight), and with `ils` 2 white
+  from 2 NM to every threshold and over it, the antenna at most 0.09 m under the beam on the way and 0.04–0.06 m under it
+  over the threshold. Before the fix (2026-11-26, on main before the physics stack of PR #21: `aip` 710 / 663 / 1,273 /
+  917 m, `tc` as now; re-measured on the physics stack, humid air and QNH, log-law wind, 2026-11-27: 03L `aip` 1,274 m)
+  the autopilot, slowing from Vapp to Vref below 61 m, sank under the beam, and `ils` showed fewer than 2 white from
+  110–132 m out (21R 116, 03L 110; 111–132 m on 2026-11-26), with the antenna 1.06–1.08 m under the beam there
+  (1.06–1.09 m), and 1 white over the threshold, with the antenna 1.33–1.39 m under. `papi` P-06 now pins for `ils` 2
+  white at 2 NM, at least 2 white to 200 m out, never fewer than 2 (`drop` null) and 2 white over the threshold on every
+  end; before the fix it pinned 2 white to 200 m out and, whenever fewer showed, the antenna more than 0.9 m under the
+  beam, a check the fix left vacuous (`antLow` stayed −∞), and it now only reports the lowest antenna (`antMin`, a
+  diagnostic); `gpsag` holds the antenna to the beam. The live hint
   "บน ILS ช่วงท้าย PAPI แสดงต่ำได้ ให้ยึด ILS" shows only when the siting is not `ils`.
 
 ## Controls (current)
