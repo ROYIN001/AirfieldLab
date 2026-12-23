@@ -1,7 +1,7 @@
 import fs from 'fs';
 // The pure (DOM-free) source files, evaluated in build order and in strict mode, as in the page (a
 // <script type="module"> is always strict), so a missing const/let throws here as it would in the browser.
-export const PURE = ['10-atmo.js', '15-geo.js', '18-keys.js', '19-weather.js', '20-flight.js', '21-metar.js', '25-input.js'];
+export const PURE = ['10-atmo.js', '15-geo.js', '18-keys.js', '19-weather.js', '20-flight.js', '21-metar.js', '25-input.js', '28-quality.js'];
 const src = PURE.map(f => fs.readFileSync(new URL('../src/' + f, import.meta.url), 'utf8')).join('\n');
 // The aircraft flown (plan B3): the page loads data/aircraft/trainer.json and calls setAircraft before any Aircraft
 // exists; here the card is read from disk and set below, so M.AC holds the trainer as soon as this module is loaded.
@@ -14,7 +14,8 @@ return { FIELD, AC, setAircraft, acFromCard, table1, table2, toSI, UNIT_SI, pctM
   papiFromMEHT, PAPI_MEHT_ANG, PAPI_SITINGS, eyeAboveBeam, setPapiSiting,
   parseMetar, metarCeilingFt, metarRvrFor, metarGustSigmaKt, metarRainMmh, metarRunway, metarIssuedMs,
   WX_NORMALS, WX_TS, WX_PM25, WX_HOURLY, WX_MONTHLY, WX_VIS_MEDIAN, WX_COVER, WX_VAR_TAU, WX_SCENES, WX_MONTH_TH, windOnRunway, runwayInUse, hazeBeta, hazeMor, hazePm25, lclM,
-  sceneState, climoState, metarState, readReport, wxEdit, wxW20, wxCeilingFt, wxAir, wxWind, wxWindRange, wxWindVar, wxCover, wxText, wxCodeTh, wxWindTh, wxWindCode, wxClock, wxRvrTh, wxVisTh, wxTimeTh, wxNotDrawn, wxError };`)();
+  sceneState, climoState, metarState, readReport, wxEdit, wxW20, wxCeilingFt, wxAir, wxWind, wxWindRange, wxWindVar, wxCover, wxText, wxCodeTh, wxWindTh, wxWindCode, wxClock, wxRvrTh, wxVisTh, wxTimeTh, wxNotDrawn, wxError,
+  QUALITY, QUALITY_BUILT, qualityKey, runwayGap, thinCity, thinTrees, METER_N, METER_SKIP_MS, METER_RUN_MS, METER_PARTS, METER_LABELS, MeterStats, MeterSet, GPU_POOL, GpuMeter, meterFigures, meterCells, meterReport };`)();
 // setAircraft also re-solves the PAPI siting in use for the new aircraft's eye and antenna (setPapiSiting), so the
 // `ils` siting exists from here on, as in the page.
 M.setAircraft(JSON.parse(fs.readFileSync(AIRCRAFT_CARD, 'utf8')));

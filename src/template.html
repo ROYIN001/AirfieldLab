@@ -189,8 +189,28 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
 .loading { inset: 0; display: grid; place-items: center; background: var(--ink); z-index: 10; font-size: 14px; color: var(--muted); transition: opacity 0.5s; }
 .loading.done { opacity: 0; pointer-events: none; }
 .loading .err { color: var(--bad); max-width: 420px; text-align: center; padding: 0 20px; }
-.viewport.fs { position: fixed; inset: 0; z-index: 50; height: auto !important; }
+.viewport.fs { position: fixed; inset: 0; z-index: 50; height: auto !important; min-height: 0; }
 .viewport.manual .instr { top: 52px; bottom: auto; }
+/* the frame meter (87-meter.js): one line along the bottom edge, two (.m2) where the cells need them; what stands above it moves up. It lies under every other overlay, so where the larger touch area of its button reaches one of them, that one takes the tap */
+.meter { z-index: 2; left: 0; right: 0; bottom: 0; height: 22px; padding-left: 12px; display: flex; align-items: center; gap: 12px; background: rgba(5, 8, 12, 0.78); font-size: 11px; line-height: 16px; color: var(--muted); pointer-events: none; }
+.meter .cells { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 0 12px; max-height: 100%; overflow: hidden; }
+.meter span { white-space: nowrap; } .meter small { font-size: 11px; }
+.meter b { font-family: var(--f-mono); font-weight: 400; color: var(--text); font-variant-numeric: tabular-nums; margin: 0 3px; }
+.meter .bad b { color: var(--warn); }
+.meter button { position: relative; align-self: stretch; border: 0; border-left: 1px solid var(--line-2); background: transparent; min-width: 100px; padding: 0 8px; font-size: 12px; color: var(--cyan); white-space: nowrap; pointer-events: auto; }
+.meter button::before { content: ""; position: absolute; inset: -14px 0 0; }   /* a finger needs more than 22 px */
+.viewport.metered :is(.dock, .card, .instr) { margin-bottom: 14px; }
+.viewport.m2 .meter { height: 36px; }
+/* 320 px wide: two lines are not enough for all the cells, so the size of the picture goes and the rest moves closer */
+.viewport.tight .meter { padding-left: 8px; gap: 8px; } .viewport.tight .meter .cells { gap: 0 8px; } .viewport.tight .meter [data-k="size"] { display: none; } .viewport.tight .meter button { min-width: 88px; padding: 0 4px; }
+.viewport.metered.m2 :is(.dock, .card, .instr) { margin-bottom: 27px; } .viewport.metered.m2 .ctl { margin-bottom: 13px; }
+@media (orientation: landscape) and (max-height: 480px) {   /* a phone on its side: the HUD's localizer scale is just above the camera buttons */
+  .viewport:not(.m2) .meter { height: 18px; }
+  .viewport.metered:not(.m2) .dock { margin-bottom: 7px; } .viewport.metered:not(.m2) .dock button { padding-block: 5px; } .viewport.metered:not(.m2) :is(.card, .instr) { margin-bottom: 0; }
+}
+.mrep { left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 7; width: min(520px, calc(100% - 24px)); max-height: calc(100% - 16px); display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; background: rgba(9, 14, 21, 0.96); border: 1px solid var(--line-2); border-radius: var(--r); touch-action: auto; }
+.mrep textarea { flex: 1 1 auto; min-height: 60px; width: 100%; resize: none; font: 12.5px/1.55 var(--f-body); color: var(--text); background: var(--ink-2); border: 1px solid var(--line-2); border-radius: 8px; padding: 8px 10px; user-select: text; -webkit-user-select: text; }
+.mrep .hint:empty { display: none; }
 .rotate-hint { display: none; }
 @media (max-width: 1000px) {
   .app { height: auto; min-height: 100%; }
@@ -247,7 +267,7 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
       <div class="ov vp-actions"><button id="btnFs" type="button">เต็มจอ</button></div>
       <div class="ov fma" id="fma" hidden></div>
       <div class="ov callout" id="callout"></div>
-      <div class="ov toast" id="toast"></div>
+      <div class="ov toast" id="toast" role="status"></div>
       <div class="ov rotate-hint">หมุนจอเป็นแนวนอนจะบินง่ายขึ้น</div>
       <div class="ov instr" id="instr" hidden>
         <div><small>IAS kt</small><b id="iIas">—</b></div>
@@ -289,7 +309,10 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
         </div>
         <div class="blk">
           <h2>การแสดงผล</h2>
-          <div class="row"><div class="seg" id="segQ"><button type="button" data-q="balanced">สมดุล · มือถือ</button><button type="button" data-q="high">สูง</button></div><button class="chipbtn" id="btnShot" type="button" hidden>บันทึกภาพ PNG</button></div>
+          <div class="row"><div class="seg" id="segQ"><button type="button" data-q="low">ต่ำ</button><button type="button" data-q="medium">กลาง</button><button type="button" data-q="high">สูง</button></div><button class="chipbtn" id="btnShot" type="button" hidden>บันทึกภาพ PNG</button></div>
+          <p class="hint" id="qHint"></p>
+          <label class="toggle"><input type="checkbox" id="chkMeter">แสดงตัววัดความลื่น (แถบล่างสุดของภาพ)</label>
+          <p class="hint">เวลาเป็น ms ต่อเฟรม · p95 คือ 95% ของเฟรมใช้เวลาไม่เกินค่านี้ · งบเวลา GPU เป็นค่าประมาณ</p>
         </div>
         <p class="foot">ทางวิ่ง ไฟ และเครื่องช่วยเดินอากาศจาก <a href="https://aip.caat.or.th" target="_blank" rel="noopener">AIP Thailand</a> AD 2 VTBD (กพท. รอบ AIRAC 29 ต.ค. 2026) ใช้เพื่อการฝึกในเกมเท่านั้น ไม่ใช้เพื่อการเดินอากาศจริง · ทางขับ ลานจอด อาคาร และการใช้ที่ดินจาก <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© ผู้ร่วมพัฒนา OpenStreetMap</a> (<a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL</a>, <a href="https://github.com/ROYIN001/AirfieldLab/blob/main/data/LICENSE-DATA.md" target="_blank" rel="noopener">สัญญาอนุญาตของไฟล์ข้อมูล</a>) · ความสูงอาคาร หอบังคับการบิน และอาคารในเมืองเป็นค่าประมาณ · พื้นที่ทหารแสดงแบบทั่วไปเท่านั้น · สถิติอากาศจาก METAR ดอนเมือง 2016–2025 (<a href="https://mesonet.agron.iastate.edu/info/datasets/metar.html" target="_blank" rel="noopener">Iowa Environmental Mesonet</a>) ค่าปกติ WMO 1991–2020 สถานี 48456 (<a href="https://ncei.noaa.gov/archive/accession/0253808" target="_blank" rel="noopener">WMO Member Nations 2023, NOAA NCEI</a>) และ PM2.5 จาก <a href="https://mdpi.com/1660-4601/17/19/7298" target="_blank" rel="noopener">Fold et al. 2020</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>) · ตำแหน่งดวงอาทิตย์คำนวณจริงที่ 13°54′52″N 100°36′20″E</p>
       </section>
@@ -340,6 +363,8 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
           <div class="btns"><button class="ghost" id="btnReplay" type="button">ดูการลงจอดซ้ำ</button><button class="primary" id="btnAgain" type="button">บินอีกครั้ง</button></div>
           <button class="ghost" id="btnSetup" type="button">เปลี่ยนสถานการณ์</button>
         </div>
+        <label class="toggle"><input type="checkbox" id="chkMeterT">แสดงตัววัดความลื่น (แถบล่างสุดของภาพ)</label>
+        <p class="hint">เวลาเป็น ms ต่อเฟรม · p95 คือ 95% ของเฟรมใช้เวลาไม่เกินค่านี้ · งบเวลา GPU เป็นค่าประมาณ</p>
         <p class="foot">ฉากสนามบินจากข้อมูล <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© ผู้ร่วมพัฒนา OpenStreetMap</a> (<a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL</a>) · ทางวิ่ง ไฟ และเครื่องช่วยเดินอากาศจาก <a href="https://aip.caat.or.th" target="_blank" rel="noopener">AIP Thailand</a> ใช้เพื่อการฝึกในเกมเท่านั้น ไม่ใช้เพื่อการเดินอากาศจริง · สถิติอากาศจาก METAR ดอนเมือง 2016–2025 (<a href="https://mesonet.agron.iastate.edu/info/datasets/metar.html" target="_blank" rel="noopener">Iowa Environmental Mesonet</a>) ค่าปกติ WMO 1991–2020 สถานี 48456 (<a href="https://ncei.noaa.gov/archive/accession/0253808" target="_blank" rel="noopener">WMO Member Nations 2023, NOAA NCEI</a>) และ PM2.5 จาก <a href="https://mdpi.com/1660-4601/17/19/7298" target="_blank" rel="noopener">Fold et al. 2020</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>)</p>
       </section>
     </aside>

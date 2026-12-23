@@ -60,6 +60,7 @@ function buildCity(scene, data, field, quality) {
   // generated buildings are not mapped ones: none may stand in water, in the middle of a road or a railway, on a
   // mapped building, under a viaduct or a station, in an approach light lane or through an obstacle limitation surface
   ({ kept: list, dropped: out.bldDropped } = siteBuildings(site, list));
+  list = thinCity(list, QUALITY[quality].city);   // the low level draws fewer of them (28-quality.js)
   const box = new THREE.BoxGeometry(1, 1, 1); box.translate(0, 0.5, 0);
   const n = list.length;
   const blds = new THREE.InstancedMesh(box, mats.inst, n);
@@ -162,13 +163,14 @@ function buildCity(scene, data, field, quality) {
   const geos = makeTreeGeos();
   const trees = placeTrees(cls, LAND.in, quality, rnd, site);
   const treeMat = stdMat({ vertexColors: true, roughness: 0.92 }, { key: 'tree' });
-  for (const [geo, arr] of [[geos.broad, trees.broad], [geos.palm, trees.palm]]) {
+  const drawn = thinTrees(trees, QUALITY[quality].trees);   // half of them at the low level
+  for (const [geo, arr] of [[geos.broad, drawn.broad], [geos.palm, drawn.palm]]) {
     const im = new THREE.InstancedMesh(geo, treeMat, arr.length);
     arr.forEach(([e, nn, s, r, hk], i) => { q.setFromAxisAngle(up, r); sc.set(s, s * hk, s); p.set(e, 0, -nn); m4.compose(p, q, sc); im.setMatrixAt(i, m4); });
     im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false; root.add(im);
   }
   out.treesDropped = trees.dropped;
-  out.trees = trees.broad.length + trees.palm.length; out.bldCount = n;
+  out.trees = drawn.broad.length + drawn.palm.length; out.bldCount = n;
 
   // ── parked airliners: contact stands along the piers and rows on the remote aprons ──
   out.parked = buildParkedAirliners(root, af, rnd);

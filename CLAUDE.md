@@ -235,10 +235,10 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   the haze mixed before the sRGB encode as one exact block, `SkySystem.applySunHaze` run on a stub sky, the dome's
   shader text, and that the sky, the fog, the lights, the sunlight and the visibility choices use them), `siting`
   (the Annex 14 and AIP numbers in `17-siting.js`, surface heights worked by hand, the approach light lanes,
-  `SiteIndex`; then the trees and generated buildings of the real data in both quality settings, every one tried
+  `SiteIndex`; then the trees and generated buildings of the real data in the medium and high quality, every one tried
   again with separate geometry code and against the page's own counts: the trees that stay are the same trees as
   before the rules, drawn from the random stream as the page leaves it after the footprint colours; the kept
-  buildings that a road cuts in two are pinned, one in the balanced quality and one more in the high one, and the
+  buildings that a road cuts in two are pinned, one in the medium quality and one more in the high one, and the
   map mirrored east-west or north-south gives every building the same answer; about 17 s),
   `lights` (`airfieldLights` in `60-lights.js`: every runway and approach light read back by its place and by the
   colour a pilot sees from the approach, from the runway and from beyond the end; the brightness of each system
@@ -260,7 +260,15 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   W20 per regime; `wxEdit`; the four fixed winds bit for bit as before with no state; `WX_COVER` measured on the page's
   noise texture; `wxWindVar`; the autoland of the four scenes (seed 5 pinned, seeds 1–3 a floor); the Thai text; the
   panel on a small stand-in for the DOM; the functions of `90-app.js` that use the state, cut out of the file between
-  text marks and run (move the marks when that code moves); the footer credits of the statistics).
+  text marks and run (move the marks when that code moves); the footer credits of the statistics),
+  `quality` (plan P1, `28-quality.js`, `87-meter.js` and their wiring; 35 tests, about 1.5 s: the level table against
+  04-weather.md §7.6, medium and high against the numbers of the page before the plan item, `qualityKey`, the
+  statistics on worked numbers, `GpuMeter` on a stand-in for WebGL (one query at a time, late results, disjoint mark,
+  lost context, no call while off), the Thai figures and report, low's buildings and trees as a subset of medium's on
+  the real data with no random draw (own pin 16,831 of 54,773 buildings), every line of `src/` that reads the quality
+  level (a new one is added there, after checking it gates nothing a trainee needs), the overlay and the 10 s
+  measurement on a stand-in for the DOM, the page wiring, the HUD's localizer scale above the camera buttons and the
+  `quality` screenshot set; `QUALITY_BUILT` is pinned, so a plan item that draws a new feature moves it).
   Autoland score floors sit at or just under the values measured on 2026-11-19 and re-measured for A8 on
   2026-11-23 and for A9 and B2 on 2026-11-25, and were raised after the glide-path fix on 2026-12-01 (`runways` calm
   90 → 97 and `xl` 75 → 85, `flight` `xl` 85 → 90; none lowered) (the assist robot's floor is a loose 50); touchdown
@@ -286,20 +294,25 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   commit that added it; the new fixture also holds the stall-warning fields, which `ORACLE_AC_FROZEN` now compares,
   and its rows start from today's retrimmed approach (`tools/jsbsim/README.md`). Its JavaScript side is
   `test/lib/oracle.mjs`; its `withParams` builds `Iinv` with the page's `inertiaInverse`.
-  `test/harness.mjs` evaluates `10-atmo.js + 15-geo.js + 18-keys.js + 19-weather.js + 20-flight.js + 21-metar.js + 25-input.js` with
+  `test/harness.mjs` evaluates `10-atmo.js + 15-geo.js + 18-keys.js + 19-weather.js + 20-flight.js + 21-metar.js + 25-input.js +
+  28-quality.js` with
   `new Function` in strict mode, reads `data/aircraft/trainer.json` from disk (`AIRCRAFT_CARD`) and calls
   `setAircraft` with it before any test runs, `test/keys.test.mjs` evaluates `18-keys.js`, `test/siting.test.mjs` `17-siting.js`,
-  `test/licenses.test.mjs` `85-shot.js` and `test/cards.test.mjs` `22-types.js` the same way, so those ten files must
+  `test/licenses.test.mjs` `85-shot.js` and `test/cards.test.mjs` `22-types.js` the same way, so those eleven files must
   stay DOM-free. The siting and lights tests also evaluate `48-data.js` and `60-lights.js`:
   these two may use three.js and the DOM inside their functions, never at the top level; `test/wxstate.test.mjs`
-  evaluates `86-wxui.js` with a stand-in `document`, so the same holds for it. `test/lib/png.mjs` reads the
+  evaluates `86-wxui.js` with a stand-in `document`, so the same holds for it, and for `87-meter.js`, which
+  `test/quality.test.mjs` evaluates that way; that test also evaluates `80-hud.js` with a stand-in for three.js that has
+  only `Vector3` (one is made at its top level), so its top level may use nothing else of three.js and no DOM.
+  `test/lib/png.mjs` reads the
   land-use PNGs (8-bit greyscale) with `node:zlib`. `build.mjs` exports `assemble()`, `build()`, `dataFiles()`,
   `checkPr()` and `previewHtml()` for the page test. `M` from `test/harness.mjs` also includes `Evaluator`, `aWarnAt`,
   `Recorder`, `qNlerp`, `WX_DEFAULT`, `Wind`, `logLaw`, `WIND_PROFILE`, `W20_PER_KT_LEGACY`, `windW20`,
   `GUST_FACTOR_3S`, `newtonSolve`, `qMul`, `setAircraft`, `acFromCard`, `table1`, `table2`, `inertiaInverse`,
   `engineLoads`, `iasToCas`, `casToIas`, `speedsKias`, `SPD`, `Approach`, `toSI`, `UNIT_SI`, `pctMAC`, `armAtPctMAC`, `thrustAvail`,
   `stallBlend`, the humid-air functions of `10-atmo.js`, the PAPI siting (`papiFromMEHT`, `PAPI_MEHT_ANG`,
-  `PAPI_SITINGS`, `eyeAboveBeam`, `setPapiSiting`), the METAR decoder of `21-metar.js` and the weather state of `19-weather.js`.
+  `PAPI_SITINGS`, `eyeAboveBeam`, `setPapiSiting`), the METAR decoder of `21-metar.js`, the weather state of
+  `19-weather.js` and the quality table and meter parts of `28-quality.js`.
   Since plan B3 `AC` is empty until `setAircraft` runs, so a script that evaluates `src/*.js` itself with
   `new Function` instead of importing `test/harness.mjs` (several in `docs/research/01-flight-physics/scripts/`, e.g.
   `e4_autoland.mjs`) stops in `Aircraft.deriv` on `AC.engines`: have it return `setAircraft` too and call
@@ -307,7 +320,10 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   commit it cites (`git archive`). The research scripts themselves stay as they are.
 - Screenshots: `node test/shots.mjs <set> [--dist <built page>] [--out <dir>] [--pin <three-pin.mjs>]` (Playwright +
   Chrome, SwiftShader; sets `ci`, `explore`, `train`, `layout`, `phone`, `final`, `vtbd`, `vis`, `wx` (11 images of the
-  weather panel and scenes), `all`). It builds the
+  weather panel and scenes), `quality` (20 images, about 5 min: the three quality levels by day and night, then the frame
+  meter and its report on a desktop and on a phone upright and on its side; only this set starts Chromium with
+  `--enable-webgl-developer-extensions`, which SwiftShader needs for the GPU timer; the harness still stores `balanced`
+  unless told otherwise, so it can drive a build from before plan P1), `all`). It builds the
   working tree into `.cache/shots-dist` unless `--dist` is given, writes PNGs to `shots/`, and serves three.js from
   `.cache/three-<version>` (downloaded once by `test/lib/three-pin.mjs`, through `HTTPS_PROXY` when set, and checked
   against pinned SHA-256s; `--pin` adds another build's pin). Math.random is seeded and starts again at each flight
@@ -340,6 +356,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 | 21-metar.js | pure: METAR/SPECI decoder `parseMetar` (research round 4 §3, OD-METAR: our own decoder; TAF not read), and the helpers `metarCeilingFt`, `metarRvrFor`, `metarGustSigmaKt`, `metarRainMmh`, `metarRunway`, `metarIssuedMs`; `19-weather.js` makes the weather state from its result |
 | 22-types.js | pure: `AIRCRAFT_TYPES` (selector order), `AIRLINER_TYPES` (plan C4, behind รุ่นทดลอง), `typeInfo` (Thai card, lede, notes from the card's `thai_fleet`; `airlinerInfo` for the airliners), `EXP_SWITCH`/`EXP_NOTES`, `massOptions`/`ratingOptions`/`ratingName`, `modelSpec` (generic model fit) |
 | 25-input.js | pure: `INPUT_CFG` (estimates from research §11), calibration and dead-zone helpers, `shapeAxis` / `shapeLever`, `keyRamp` + `KeyAxis`, `readPad` (W3C standard gamepad), `Arbiter` (last-moved source wins) + `InputAxis` (no jump on a switch), `TiltStick` (phone tilt), `PilotInput` (one frame from keys, pad, touch and tilt; `app.pin`) |
+| 28-quality.js | pure: the quality table `QUALITY` (low, medium, high), `QUALITY_BUILT`, `qualityKey`, the thinning of low's city and trees (`thinCity`, `thinTrees`, `runwayGap`); of the frame meter: `MeterStats`, `MeterSet`, `GpuMeter`, `meterFigures`, `meterCells`, `meterReport` |
 | 30-render.js | render frame `RW` (follows the active runway through `globalThis.__onRwy`), `W3(e,n,y)`, shared uniforms `SU`, shader patching `enhance()` (fog = MOR haze, `HAZE_GLSL`), `Batch` |
 | 40-sky.js | sky dome, clouds, horizon fog palette, sun light and shadow box |
 | 48-data.js | loads `vtbd_af.json`, `land_in.png`, `land_out.png`, `city.json` and the aircraft card `aircraft/trainer.json` (90-app.js hands it to `setAircraft`); progress stops at the first failed file, whose Thai error names it; `loadCards` (the other types' cards, beside `loadData`; never rejects, a failed card disables its entry; the airliner cards only once รุ่นทดลอง is on) |
@@ -350,6 +367,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 | 80-hud.js | conformal HUD, ILS/PAPI widget, debrief charts |
 | 85-shot.js | pure: `SHOT_CREDIT` and `stampCredit(g, w, h)`, the credit drawn into the PNG snapshot (ODbL 4.3 and 4.6) |
 | 86-wxui.js | the weather panel of both panes (`mountWeather`) and the weather cells of the briefing (`wxBrief`); text nodes only, never HTML |
+| 87-meter.js | the frame meter's bar, its two switches and the 10 s measurement with its report (`mountMeter`); text nodes only |
 | 90-app.js | UI, camera presets and hotspots (Thai), input, training flow, aircraft type selector (AC is switched only by `useType`; explore always flies the trainer), stall-warning horn (Web Audio), frame loop |
 
 ## Frames and units
@@ -744,6 +762,51 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   day, and most values of the two scenes with no METAR. Sources, credited in both footers: IEM METARs 2016–2025, WMO
   normals 1991–2020 (station 48456), PM2.5 of Fold et al. 2020 (CC BY 4.0).
 
+## Quality levels and meter (current)
+- Plan P1 (research R4-14, `04-weather.md` §7.6). Three levels in `QUALITY` (`28-quality.js`), chosen with `#segQ`
+  (ต่ำ / กลาง / สูง, hint line under it; a choice reloads the page) and stored as `afl-quality`. `qualityKey`: a stored
+  `balanced` (the name of medium before P1) reads as medium; with nothing valid stored, medium on touch devices and high
+  elsewhere, as before. Medium draws what `balanced` drew and high what `high` drew.
+
+  | | low | medium | high |
+  |---|---|---|---|
+  | pixel ratio cap | 1 | 1.25 | 2 |
+  | shadow map | 1024 | 2048 | 4096 |
+  | land-use bake, inner / outer | 0.5 / 0.6 | 0.5 / 0.6 | 1 / 1 |
+  | apron flood lights (the mast lamps stay) | 2 | 4 | 4 |
+  | generated buildings / trees drawn | 16,831 / 3,696 | 54,773 / 7,393 | 89,852 / 16,631 |
+
+- Low thins medium's city and trees after the siting rules and with no random draw, so both are subsets and the parked
+  aircraft do not change: each generated building has its own limit, 0.75 to 1.25 × 1,500 m from the runway pavement by
+  its place in the list (one limit ends the city on a straight line), and every second tree of each kind is drawn. No
+  level removes runways and their markings, airfield lights, PAPI, windsocks, taxiways, the terminal, mapped buildings,
+  viaducts, stations or the HUD. The medium/high difference in density stays in `placeTrees` and `buildCity`.
+- **Not built yet:** the table also holds the weather features of §7.6 for later plan items; `QUALITY_BUILT` names what
+  is drawn (today the analytic sky and the one flat cloud layer, at every level), and the UI and documents name no other.
+  Missing: the LUT sky and aerial perspective (plan P6), cloud layers, Cb and ray-marched clouds (P7), rain, drops on the
+  glass and the wet runway's reflections (P8), and light shafts. `budgetMs` (1 / 3 / 6 ms of GPU time a frame for those
+  features, ค่าประมาณ) is what the meter holds today's sky and clouds against. No level's budget or frame rate has been
+  measured on a real GPU or phone, and SwiftShader timings say nothing about one: never pin or quote them.
+- Frame meter ("แสดงตัววัดความลื่น", `#chkMeter` in the explore pane and `#chkMeterT` at the bottom of the training pane,
+  one setting, `afl-meter`, off by default; off = no query object and no call to WebGL): a bar along the bottom edge of
+  the picture with the level, fps (from the mean frame), median and p95 frame ms, script ms, GPU ms of the frame and of
+  sky + clouds against the budget, and the canvas size. The camera buttons always move up over it, the pin card and the
+  instrument strip too except on a phone on its side with a one-line bar, the touch controls only over a two-line bar, and
+  the HUD's localizer scale stays at least 12 px above the camera buttons (`hudLocY`). The bar takes two lines when its
+  cells do not fit on one, and drops the size when two are not enough (measured; it goes back only when the width changes). It
+  lies under every other overlay. Slower than 60 fps = the mean frame more than 5 % over 1/60 s (the median would hide
+  missed vsyncs). Frames over 1 s are not counted.
+- GPU time comes from `EXT_disjoint_timer_query_webgl2`, one query a frame in turn (`frame`, `sky`, `clouds`, so a later
+  part adds its key to `METER_PARTS` and its mesh). By the browsers' own source (read 2026-12-23, cited in
+  `28-quality.js`) only Chrome and Edge on computers report it by default; elsewhere the meter shows frame and script
+  time and says so in Thai.
+- "วัด 10 วินาที" gives a plain Thai report (smoothness first, then the budget; level, size, GPU name when the browser
+  gives it, view or flight) in a read-only box with a copy button; the text stays selectable when the clipboard is
+  blocked, and the box does not hold the flight keys. Nothing is sent anywhere. It opens by itself except during a
+  flight, where the button reads "ดูรายงาน" (a flight starting under an open report puts it back there); Escape closes it.
+  A change of mode, view, training state or camera, pause or time warp, flight, picture size, time of day, visibility,
+  cloud or weather starts the 10 s again; a hidden tab ends it; it also ends after 30 s of wall time.
+
 ## Siting and airfield lights (current)
 - Trees (from land-use classes) and generated city buildings know nothing about the airport, so `17-siting.js` drops
   the ones that cannot stand where they fall. The trees that stay are the same trees as before (the random stream is
@@ -766,14 +829,14 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
     not asked: the city data puts no centre inside a road cell, only on a cell border.
   - The index (`mappedSite`) holds the stations and the footbridge before anything is placed; `buildCity` does not
     keep it (with every building in it, it is 35 to 55 MB).
-  - Measured on 2026-11-26 (balanced quality): 7,393 of 9,911 trees and 54,773 of 57,895 generated buildings stay
-    (2,334 buildings stood on a road or railway, nearly all shophouses, four in five of them standing alone and no
-    group larger than five; 684 in water, 101 under a deck or a station; high quality: 16,631 of 24,029 trees and
-    89,852 of 94,612 buildings). `test/siting.test.mjs` pins these counts. One kept building of the balanced
-    quality has a twentieth or more of its footprint beyond a road (6 %, beyond a lane that turns under it), and one
-    more of the high quality (a quarter, where two lanes meet corner to corner under it); with a half instead of a
-    third it would be 10 and 23. Ground that hangs on by a neck under half a metre wide counts as beyond, and by one
-    up to 0.9 m it may, by the slant of the neck (the test reads the ground at points a quarter of a metre apart).
+  - Measured on 2026-11-26 (medium quality, called balanced before plan P1): 7,393 of 9,911 trees and 54,773 of 57,895
+    generated buildings stay (2,334 buildings stood on a road or railway, nearly all shophouses, four in five of them
+    standing alone and no group larger than five; 684 in water, 101 under a deck or a station; high quality: 16,631 of
+    24,029 trees and 89,852 of 94,612 buildings). `test/siting.test.mjs` pins these counts. One kept building of the
+    medium quality has a twentieth or more of its footprint beyond a road (6 %, beyond a lane that turns under it),
+    and one more of the high quality (a quarter, where two lanes meet corner to corner under it); with a half instead
+    of a third it would be 10 and 23. Ground that hangs on by a neck under half a metre wide counts as beyond, and by
+    one up to 0.9 m it may, by the slant of the neck (the test reads the ground at points a quarter of a metre apart).
     The wood before THR 03R (OpenStreetMap) stays from about 700 m before the threshold, where it is under the 2 %
     surfaces; single trees on farm land stay from about 490 m.
 - Runway and approach lights follow AIP AD 2.14 for what each end has and Annex 14, 5.3 for the layout: threshold

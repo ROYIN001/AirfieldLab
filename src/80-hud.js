@@ -14,7 +14,10 @@ function projectPt(cam, p, w, h) {
 const dirAzEl = (az, el) => new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
 const fmt = (v, d = 0) => (Number.isFinite(v) ? v.toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: d }) : '—');
 
-function drawHUD(ctx, w, h, dpr, cam, fl, guide) {
+// Height of the localizer scale: 0.82 of the picture, or clear of the camera buttons (their top edge, canvas px) where a low
+// picture or the frame meter under them brings them up to it. A diamond reaches 6 px either way.
+const hudLocY = (h, floor, dpr) => Math.min(h * 0.82, floor - 12 * dpr);
+function drawHUD(ctx, w, h, dpr, cam, fl, guide, floor = h) {
   const ac = fl.ac, a = ac.air;
   ctx.save();
   ctx.strokeStyle = HUD_GREEN; ctx.fillStyle = HUD_GREEN; ctx.lineWidth = 1.6 * dpr;
@@ -87,7 +90,7 @@ function drawHUD(ctx, w, h, dpr, cam, fl, guide) {
     for (let k = -2; k <= 2; k++) if (k) { ctx.beginPath(); ctx.arc(gx, gy + k * gd, 2.5 * dpr, 0, Math.PI * 2); ctx.stroke(); }
     const gs = clamp(-a.gsDots, -2.5, 2.5);
     diamond(ctx, gx, gy + gs * gd, 6 * dpr, true);
-    const lx = w / 2, ly = h * 0.82;
+    const lx = w / 2, ly = hudLocY(h, floor, dpr);
     for (let k = -2; k <= 2; k++) if (k) { ctx.beginPath(); ctx.arc(lx + k * gd, ly, 2.5 * dpr, 0, Math.PI * 2); ctx.stroke(); }
     diamond(ctx, lx + clamp(-a.locDots, -2.5, 2.5) * gd, ly, 6 * dpr, false);
   }
