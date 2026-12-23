@@ -342,7 +342,7 @@ async function main() {
   // the order of AIRCRAFT_TYPES (22-types.js). typeInfo writes the Thai text; school names come from the card, so they
   // are set as text, never as HTML. A card that failed to load shows its Thai error and cannot be chosen.
   // An airliner's text is that of the mass and rating chosen (acFromCard again with them).
-  const typeInfoOf = (id) => { const T = TYPES[id] || {}; return typeInfo(id, T.card, T.card && isLiner(id) ? acFromCard(T.card, typeOpts(id)) : T.ac); };
+  const typeInfoOf = (id) => { const T = TYPES[id] || {}; return typeInfo(id, T.card, T.card && isLiner(id) ? acFromCard(T.card, typeOpts(id)) : T.ac, !!typeModel(id)); };
   function fillTypeButton(b) {
     const id = b.dataset.type, T = TYPES[id] || { error: isLiner(id) && !linersP ? 'ยังไม่ได้โหลด' : `โหลด aircraft/${id}.json ไม่ได้` }, info = typeInfoOf(id);
     const nm = document.createElement('b'), em = document.createElement('em'), sp = document.createElement('span');

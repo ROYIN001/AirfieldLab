@@ -5,51 +5,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import fs from 'node:fs';
 import { M as SIM } from './harness.mjs';
+import { read, SRC, near, frd, openFile, triangles, taperedArea, rig, edited, dress as dressFiles } from './lib/model.mjs';
 
-const read = (p) => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8');
-const SRC = read('src/71-model.js'), FILE = JSON.parse(read('data/models/trainer.json')), CARD = JSON.parse(read('data/aircraft/trainer.json'));
+const FILE = JSON.parse(read('data/models/trainer.json')), CARD = JSON.parse(read('data/aircraft/trainer.json'));
 // the page's names the file uses stay unbound here: only the pure functions are called, and dressTrainer until its fetch
 const load = (stubs = {}) => new Function('fetch', 'console', 'atob', `'use strict'; let buildAircraft = () => ({ drawn: true });\n${SRC}\nreturn { readGlb, gearDoors, MODEL_PARTS, dressTrainer, buildAircraft };`)(stubs.fetch, stubs.console || console, atob);
 const M = load({ fetch: () => Promise.reject(new Error('no network in this test')), console: { warn() {} } });
-const bin = Buffer.from(FILE.glb, 'base64'), glb = M.readGlb(bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length)), { json } = glb;
-
-// every node by name with its place and turn in the model's axes (+X nose, +Y up, +Z right), and its vertices there
-const turn = ([x, y, z, w], [a, b, c]) => {
-  const t = [2 * (y * c - z * b), 2 * (z * a - x * c), 2 * (x * b - y * a)];
-  return [a + w * t[0] + y * t[2] - z * t[1], b + w * t[1] + z * t[0] - x * t[2], c + w * t[2] + x * t[1] - y * t[0]];
-};
-const NODES = {};
-(function walk(list, up, parent) {
-  for (const i of list) {
-    const n = json.nodes[i], path = [n, ...up];
-    const place = (p) => path.reduce((q, m) => { const r = m.rotation ? turn(m.rotation, q) : q, t = m.translation || [0, 0, 0]; return r.map((v, k) => v + t[k]); }, p);
-    NODES[n.name] = { n, parent, place, at: place([0, 0, 0]), box() {
-      const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-      for (const p of json.meshes[n.mesh].primitives) { const a = glb.accessor(p.attributes.POSITION).array; for (let k = 0; k < a.length; k += 3) place([a[k], a[k + 1], a[k + 2]]).forEach((v, j) => { lo[j] = Math.min(lo[j], v); hi[j] = Math.max(hi[j], v); }); }
-      return { lo, hi };
-    } };
-    walk(n.children || [], path, n.name);
-  }
-})(json.scenes[json.scene || 0].nodes, [], null);
-const near = (got, want, tol, what) => got.forEach((v, k) => assert.ok(Math.abs(v - want[k]) <= tol, `${what}: ${got.map((x) => x.toFixed(4))} against ${want}`));
-const frd = ([x, y, z]) => [x, -z, y];
-// the reference area of a tapered wing: the chord (wing with its flap or aileron) at stations of the right wing, a line
-// through the chords, carried to the centre line and out to the tip
-function wingArea() {
-  const T = []; let tip = 0;
-  for (const k of ['wing', 'flapR', 'ailR']) for (const p of json.meshes[NODES[k].n.mesh].primitives) {
-    if (json.materials[p.material].name !== 'AFL_paint') continue;
-    const a = glb.accessor(p.attributes.POSITION).array, ix = glb.accessor(p.indices).array, w = []; for (let i = 0; i < a.length; i += 3) w.push(NODES[k].place([a[i], a[i + 1], a[i + 2]]));
-    for (let i = 0; i < ix.length; i += 3) T.push([w[ix[i]], w[ix[i + 1]], w[ix[i + 2]]]);
-    for (const v of w) tip = Math.max(tip, v[2]);
-  }
-  const chord = (z) => { let lo = Infinity, hi = -Infinity; for (const t of T) for (let i = 0; i < 3; i++) { const p = t[i], q = t[(i + 1) % 3]; if ((p[2] - z) * (q[2] - z) < 0) { const x = p[0] + (q[0] - p[0]) * (z - p[2]) / (q[2] - p[2]); lo = Math.min(lo, x); hi = Math.max(hi, x); } } return hi - lo; };
-  const zs = Array.from({ length: 34 }, (_, i) => 1.25 + i * 0.1), cs = zs.map(chord), mz = zs.reduce((s, z) => s + z, 0) / zs.length, mc = cs.reduce((s, c) => s + c, 0) / cs.length;
-  const m = zs.reduce((s, z, i) => s + (z - mz) * (cs[i] - mc), 0) / zs.reduce((s, z) => s + (z - mz) ** 2, 0), c0 = mc - m * mz;
-  return 2 * tip * (c0 + m * tip / 2);
-}
+const MODEL = openFile(FILE), { bin, glb, json, NODES } = MODEL;
+const wingArea = () => taperedArea(MODEL, Array.from({ length: 34 }, (_, i) => 1.25 + i * 0.1));
+const dress = (file, change) => dressFiles({ 'models/trainer.json': file }, { change });
 
 test('the data file: source, licence, the GLB byte for byte, a size a phone can load', () => {
   assert.ok(FILE.source && /MIT/.test(FILE.license));
@@ -104,32 +69,9 @@ test('a model that cannot be loaded leaves the procedural trainer and says so on
   }
 });
 
-// a stand-in for three.js: a node tree with places and turns, no drawing
-class V3 {
-  constructor(x = 0, y = 0, z = 0) { this.set(x, y, z); } set(x, y, z) { Object.assign(this, { x, y, z }); return this; } copy(v) { return this.set(v.x, v.y, v.z); } clone() { return new V3(this.x, this.y, this.z); }
-  add(v) { return this.set(this.x + v.x, this.y + v.y, this.z + v.z); } sub(v) { return this.set(this.x - v.x, this.y - v.y, this.z - v.z); } dot(v) { return this.x * v.x + this.y * v.y + this.z * v.z; }
-  fromArray(a) { return this.set(...a); } applyQuaternion(q) { return this.set(...turn([q.x, q.y, q.z, q.w], [this.x, this.y, this.z])); } applyMatrix4(m) { return this.applyQuaternion(m.q).add(m.p); } setScalar(s) { return this.set(s, s, s); }
-}
-class Quat {
-  constructor() { this.set(0, 0, 0, 1); } set(x, y, z, w) { Object.assign(this, { x, y, z, w }); return this; } copy(q) { return this.set(q.x, q.y, q.z, q.w); } fromArray(a) { return this.set(...a); } invert() { return this.set(-this.x, -this.y, -this.z, this.w); }
-  setFromAxisAngle(a, t) { const s = Math.sin(t / 2); return this.set(a.x * s, a.y * s, a.z * s, Math.cos(t / 2)); }
-}
-class Obj {
-  constructor(geometry, material) { Object.assign(this, { geometry, material, name: '', visible: true, children: [], parent: null, position: new V3(), quaternion: new Quat(), scale: new V3(1, 1, 1), rotation: new V3() }); }
-  add(...l) { for (const o of l) { if (o.parent) o.parent.remove(o); o.parent = this; this.children.push(o); } return this; } remove(o) { this.children = this.children.filter((c) => c !== o); o.parent = null; return this; }
-  clear() { for (const o of [...this.children]) this.remove(o); return this; } traverse(f) { f(this); for (const o of this.children) o.traverse(f); } updateMatrix() { this.matrix = { p: this.position, q: this.quaternion }; }
-}
-class Geo { constructor() { this.attributes = {}; this.gone = 0; } setAttribute(k, a) { this.attributes[k] = a; } setIndex(a) { this.index = a; } dispose() { this.gone++; } }
-class Attr { constructor(array, size) { Object.assign(this, { array, size, count: array.length / size }); } getY(i) { return this.array[i * this.size + 1]; } getZ(i) { return this.array[i * this.size + 2]; } setXYZ(i, ...v) { this.array.set(v, i * this.size); } }
-const T3 = { Group: Obj, Mesh: Obj, BufferGeometry: Geo, BufferAttribute: Attr, Vector3: V3, Vector2: class { constructor(...a) { this.a = a; } }, Quaternion: Quat, Texture: class { constructor(image) { this.image = image; } }, SRGBColorSpace: 'srgb', ClampToEdgeWrapping: 1, NearestFilter: 2 };
-
 // how far the main leg or jack `o` (with what hangs on it) stands over the top of the wing: the most of its corners' height
 // over the highest skin above or below them, negative while all of it is inside
-const SKIN = ['wing', 'flapL', 'flapR'].flatMap((k) => json.meshes[NODES[k].n.mesh].primitives.filter((p) => json.materials[p.material].name === 'AFL_paint').flatMap((p) => {
-  const a = glb.accessor(p.attributes.POSITION).array, ix = glb.accessor(p.indices).array, at = (i) => NODES[k].place([a[i * 3], a[i * 3 + 1], a[i * 3 + 2]]), T = [];
-  for (let i = 0; i < ix.length; i += 3) { const t = [at(ix[i]), at(ix[i + 1]), at(ix[i + 2])]; if (t.some((v) => Math.abs(v[2]) < 1.8 && v[0] > -1.2 && v[0] < 0.6)) T.push(t); }
-  return T;
-}));
+const SKIN = triangles(MODEL, ['wing', 'flapL', 'flapR'], 'AFL_paint').filter((t) => t.some((v) => Math.abs(v[2]) < 1.8 && v[0] > -1.2 && v[0] < 0.6));
 function skinTop(x, z) {
   let top = -Infinity;
   for (const [a, b, c] of SKIN) {
@@ -148,21 +90,6 @@ function proud(o) {
     for (const k of q.children) go(k, x + k.position.x, y + k.position.y, z + k.position.z);
   };
   go(o, 0, 0, 0); return most;
-}
-
-// a rig with the fields buildAircraft() returns, dressed through the page's own path
-function rig() {
-  const mk = (name, ...kids) => { const o = new Obj(new Geo()); o.name = name; o.add(...kids); return o; }, group = new Obj(), body = new Obj(), root = new Obj(), blades = mk('drawnBlades', mk('blade')), disc = mk('disc'); disc.geometry.parameters = { radius: 1.15 };
-  const helmets = [mk('helmetF'), mk('helmetR')], surf = {}, gear = {}; for (const k of ['ailL', 'ailR', 'flapL', 'flapR', 'elev', 'rud']) surf[k] = mk(k); for (const k of ['mainL', 'mainR', 'nose', 'steer']) gear[k] = mk(k);
-  root.add(mk('drawnBody', ...helmets, ...Object.values(surf), ...Object.values(gear)), blades, disc, mk('nacelles')); body.add(root); group.add(body);
-  const lights = { geometry: { attributes: { position: new Attr(new Float32Array(27), 3) } } }, calls = [];
-  return { group, body, root, surf, gear, blades, disc, helmets, lights, lightMat: { uniforms: { uNightF: { value: 0 } } }, land: new Obj(), M: { glass: 'glass', lens: 'lens' }, spec: null, calls, pose: (s) => calls.push(['pose', s]), spin: (...a) => calls.push(['spin', ...a]) };
-}
-async function dress(file, change = () => {}) {
-  const said = [], ac = rig(), N = {}, mat = (o) => ({ ...o }); change(ac);
-  const names = { THREE: T3, createImageBitmap: async (b) => b, stdMat: mat, physMat: mat, lin: (h) => h, DEG: Math.PI / 180, clamp: (x, a, b) => Math.min(b, Math.max(a, x)), lerp: (a, b, t) => a + (b - a) * t, fetch: async () => ({ ok: true, json: async () => file }), console: { warn: (...a) => said.push(a[1]) }, atob, rig: () => ac };
-  const made = new Function(...Object.keys(names), `'use strict'; let buildAircraft = rig;\n${SRC}\nreturn buildAircraft();`)(...Object.values(names)); await made.dressed;
-  ac.root.traverse((o) => { if (o.name) N[o.name] = o; }); return { ac, N, said };
 }
 
 test('the whole loader: the real file takes the place of the drawn parts, and the rig turns the new ones', async () => {
@@ -196,10 +123,8 @@ test('the whole loader: the real file takes the place of the drawn parts, and th
 test('a damaged file or an error on the way leaves the drawn trainer whole, with one warning', async () => {
   const cut = (n) => ({ ...FILE, glb: bin.subarray(0, bin.length - n).toString('base64') });
   // the wing's points lie past the end, in a file of the right length: the same GLB with its JSON written again
-  const far = structuredClone(json), wing = far.meshes[NODES.wing.n.mesh].primitives[0].attributes.POSITION; far.bufferViews[far.accessors[wing].bufferView].byteOffset = 1e7;
-  const text = Buffer.from(JSON.stringify(far)), pad = Buffer.concat([text, Buffer.alloc(-text.length & 3, 32)]), rest = bin.subarray(20 + bin.readUInt32LE(12)), head = Buffer.from(bin.subarray(0, 20));
-  head.writeUInt32LE(20 + pad.length + rest.length, 8); head.writeUInt32LE(pad.length, 12); const past = Buffer.concat([head, pad, rest]);
-  const cases = { cut4: [cut(4), /cut short/], cut200k: [cut(200000), /cut short/], cut600k: [cut(600000), /cut short/], past: [{ ...FILE, glb: past.toString('base64') }, /runs past its data/], noLights: [FILE, /null/, (a) => { a.lights = null; }], noRadius: [FILE, /undefined/, (a) => { a.disc.geometry.parameters = undefined; }], noGlb: [{ source: 'x' }, /./] };
+  const past = edited(FILE, (j) => { j.bufferViews[j.accessors[j.meshes[NODES.wing.n.mesh].primitives[0].attributes.POSITION].bufferView].byteOffset = 1e7; });
+  const cases = { cut4: [cut(4), /cut short/], cut200k: [cut(200000), /cut short/], cut600k: [cut(600000), /cut short/], past: [past, /runs past its data/], noLights: [FILE, /null/, (a) => { a.lights = null; }], noRadius: [FILE, /undefined/, (a) => { a.disc.geometry.parameters = undefined; }], noGlb: [{ source: 'x' }, /./] };
   for (const [k, [file, why, change]] of Object.entries(cases)) {
     const { ac, said } = await dress(file, change);
     assert.equal(said.length, 1, k); assert.match(String(said[0].message), why, k); assert.equal(ac.model, undefined, k);

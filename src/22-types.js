@@ -56,6 +56,8 @@ const TRAINER_NOTES = [
 // train at regional fields; the AIP names no school that trains at VTBD)
 const SCENARIO_NOTE = 'สถานการณ์สมมติ: โรงเรียนการบินในไทยฝึกที่สนามภูมิภาค ไม่ได้ฝึกวงจรที่ดอนเมืองเป็นประจำ';
 const MODEL_NOTE = 'ภาพเครื่องบินในฉากเป็นแบบทั่วไป ไม่ใช่รูปทรงจริงของแบบนี้';
+// in its place for a type with a model of its own (TYPE_MODELS of 71-model.js)
+const OWN_MODEL_NOTE = 'ภาพเครื่องบินเป็นโมเดลที่โครงการสร้างเอง ขนาดหลักตามบัตร รูปทรงและรายละเอียดเป็นค่าประมาณ ไม่มีตราผู้ผลิตหรือสีของสายการบินใด แผงหน้าปัดเป็นภาพนิ่ง';
 const TH_MONTH = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 const thaiDate = (iso) => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(String(iso)); return m ? `${+m[3]} ${TH_MONTH[+m[2] - 1]} ${m[1]}` : String(iso); };
 // the landing detent: the entry of aero.flaps.detents with the largest flap_deg (as acFromCard reads it)
@@ -66,11 +68,12 @@ const landingDetent = (card) => card.aero.flaps.detents.v.reduce((a, d) => (d.fl
 // em and the brief show Vref and Vapp in KIAS as the HUD does (plan C3: ac.kias, the card's own figures or its kt CAS read
 // back through speeds.ias_cas), rounded for display; note 4 says what the HUD reads and what the sim flies. They are not
 // all manual figures: the da42ng ones come from a school's deck, the C172 Vapp is the middle of the POH range.
-function typeInfo(id, card, ac) {
+// own: the type has its own 3D model, which changes the last note.
+function typeInfo(id, card, ac, own = false) {
   const T = TYPE_TEXT[id] || { name: String(id) }, real = id !== 'trainer';
   const out = { name: T.name, em: '', span: '', lede: '', notes: [], links: [], real, exp: !!T.exp };
   if (!card || !ac) return out;
-  if (T.exp) return airlinerInfo(id, T, card, ac, out);
+  if (T.exp) return airlinerInfo(id, T, card, ac, out, own);
   const V = ac.kias || ac;
   out.em = `Vref ${Math.round(V.Vref)} · Vapp ${Math.round(V.Vapp)} KIAS`;
   if (!real) {
@@ -93,7 +96,7 @@ function typeInfo(id, card, ac) {
   if (T.note) out.notes.push(T.note);
   if (ac.kias) out.notes.push(`HUD แสดง KIAS ตามตาราง IAS–CAS ของบัตรที่แฟลปขณะนั้น ซิมบินด้วย KCAS (ลงจอดแฟลปเต็ม Vref ${Math.round(ac.kias.Vref)} KIAS = ${Math.round(ac.Vref)} KCAS, Vapp ${Math.round(ac.kias.Vapp)} KIAS = ${Math.round(ac.Vapp)} KCAS) และคะแนนวัดเป็น KIAS`);
   out.notes.push(`ตัวเลขการบินในซิมเป็นค่าประมาณจากเอกสารสาธารณะของผู้ผลิตและหน่วยงาน ดูที่มาทุกค่าใน aircraft/${id}.json`);
-  out.notes.push(SCENARIO_NOTE, MODEL_NOTE);
+  out.notes.push(SCENARIO_NOTE, own ? OWN_MODEL_NOTE : MODEL_NOTE);
   const reg = card._meta && card._meta.sources && card._meta.sources.LS1;
   if (reg && /^https:\/\//.test(reg.link)) out.links.push({ text: 'ทะเบียนอากาศยานของ กพท.', href: reg.link });
   out.links.push({ text: `aircraft/${id}.json`, href: `aircraft/${id}.json` });
@@ -102,7 +105,7 @@ function typeInfo(id, card, ac) {
 
 // An experimental airliner (plan C4): its speeds are kt CAS from the card's mass tables at the chosen mass (no IAS–CAS
 // table, so the HUD shows KCAS), the mass and the engine rating are the ones chosen (ac.m, the rating name given)
-function airlinerInfo(id, T, card, ac, out) {
+function airlinerInfo(id, T, card, ac, out, own) {
   const det = landingDetent(card), flap = /^\d+$/.test(String(det.name)) ? `${det.name}°` : String(det.name);
   const bus = ac.spd && ac.spd.kind === 'airbus';   // an Airbus card's Vref is its VLS and its approach speed VAPP (as the brief and the HUD print them)
   out.em = `${bus ? 'VLS' : 'Vref'} ${Math.round(ac.Vref)} · ${bus ? 'VAPP' : 'Vapp'} ${Math.round(ac.Vapp)} KCAS`;
@@ -112,7 +115,7 @@ function airlinerInfo(id, T, card, ac, out) {
   if (T.note) out.notes.push(T.note);
   if (T.ap) out.notes.push(T.ap);
   out.notes.push(`HUD แสดงความเร็วเป็น KCAS เพราะบัตรไม่มีตาราง IAS–CAS ของแบบนี้ (${bus ? 'VLS' : 'Vref'} ${Math.round(ac.Vref)} KCAS ที่มวล ${Math.round(ac.m).toLocaleString('en-US')} kg)`);
-  out.notes.push(`ตัวเลขทุกตัวพร้อมที่มาอยู่ใน aircraft/${id}.json`, MODEL_NOTE);
+  out.notes.push(`ตัวเลขทุกตัวพร้อมที่มาอยู่ใน aircraft/${id}.json`, own ? OWN_MODEL_NOTE : MODEL_NOTE);
   out.links.push({ text: `aircraft/${id}.json`, href: `aircraft/${id}.json` });
   return out;
 }
@@ -127,11 +130,13 @@ const ratingName = (cls) => String(cls).replace(/_class$/, '').replace(/^CFM56_/
 // wheels sit at the card's deepest contact, the flaps drawn at the landing detent's angle, the retract animation kept
 // only for a retractable gear, and engines given in model axes (FRD x, −z, y) for the twins' nacelles. The whole model
 // hides in the cockpit view, where the trainer's canopy and helmets would stand around the card's eye point. null =
-// the trainer as built.
+// the trainer as built. id and stroke (m, the card's strut travel) are for a type with a model of its own (71-model.js).
 const MODEL_WHEEL_Z = 1.38;
 function modelSpec(id, card, ac) {
   if (id === 'trainer' || !card || !ac) return null;
+  const stroke = (nose) => ac.gear.find((g) => g.b[0] > 0 === nose).stroke;
   return {
+    id, stroke: { nose: stroke(true), main: stroke(false) },
     lift: MODEL_WHEEL_Z - Math.max(...ac.gear.map((g) => g.b[2])),
     flapDeg: landingDetent(card).flap_deg,
     retract: !!(card.gear && card.gear.layout && card.gear.layout.v === 'tricycle_retract'),
