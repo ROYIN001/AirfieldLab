@@ -108,8 +108,23 @@ input[type=date], select { background: var(--ink); border: 1px solid var(--line)
 .res { display: grid; grid-template-columns: 1fr auto auto; gap: 4px 10px; font-size: 13.5px; align-items: center; }
 .res em { font-style: normal; font-family: var(--f-mono); color: var(--text); text-align: right; }
 .res i { font-style: normal; font-family: var(--f-mono); font-size: 11.5px; color: var(--muted); text-align: right; min-width: 44px; }
+.res i:empty { min-width: 0; }
 .res .bar { grid-column: 1 / -1; height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; margin-bottom: 4px; }
 .res .bar > div { height: 100%; background: var(--good); }
+.note { margin: 0; font-size: 13px; color: var(--text); }
+.finds { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.finds li { display: grid; grid-template-columns: 18px 1fr auto; gap: 1px 8px; font-size: 13.5px; }
+.finds li::before { content: ""; width: 10px; height: 10px; border-radius: 50%; margin-top: 6px; background: var(--dim); }
+.finds li[data-sev="critical"]::before { background: var(--bad); }
+.finds li[data-sev="major"]::before { background: var(--warn); }
+.finds b { font-weight: 600; }
+.finds i { font-style: normal; font-family: var(--f-mono); font-size: 11.5px; color: var(--muted); padding-top: 2px; }
+.finds span, .finds p { grid-column: 2 / -1; margin: 0; font-size: 13px; color: var(--muted); }
+.finds p { color: var(--text); }
+.more { font-size: 13px; color: var(--muted); }
+.more summary { cursor: pointer; padding: 6px 0; }
+.more[open] summary { margin-bottom: 6px; }
+.more ul:not(.finds) { margin: 0; padding-left: 18px; color: var(--dim); font-size: 12.5px; }
 canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink); border: 1px solid var(--line); border-radius: 10px; }
 .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); }
 .legend i { display: inline-block; width: 14px; height: 2px; vertical-align: middle; margin-right: 6px; }
@@ -305,6 +320,10 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
             <label class="toggle" id="tiltRow" hidden><input type="checkbox" id="chkTilt">บังคับด้วยการเอียงโทรศัพท์ แทนจอยบนจอ</label>
             <p class="hint" id="tiltTxt" hidden>ถือโทรศัพท์แนวนอนในท่าที่สบาย ตอนเริ่มบินท่านั้นจะเป็นจุดกลาง ถ้าถือตั้งขึ้น (ยกจอขึ้นจากแนวราบ 40° ขึ้นไป) ให้หมุนโทรศัพท์แบบหมุนพวงมาลัยเพื่อเอียงเครื่อง ถ้าถือเกือบราบ ให้กดขอบซ้ายหรือขวาลงแทน เอียงขอบบนเข้าหาตัวเพื่อเงยหัว ออกจากตัวเพื่อกดหัว กดค้างที่วงกลมบนจอเพื่อตั้งศูนย์ใหม่ ถ้าจอหมุนเองระหว่างบิน ทิศการบังคับยังเหมือนเดิม จัดท่าถือให้สบายแล้วกดค้างที่วงกลมเพื่อตั้งศูนย์ใหม่</p>
           </div>
+          <div class="blk"><h2>มาตรฐานที่ใช้ให้คะแนน</h2>
+            <div class="seg" id="segLevel"><button type="button" data-level="ppl">PPL</button><button type="button" data-level="cpl">CPL</button></div>
+            <p class="hint" id="levelTxt"></p>
+          </div>
           <div class="blk"><h2>ตำแหน่งไฟ PAPI</h2>
             <div class="seg" id="segPapi"><button type="button" data-papi="aip">ตาม AIP</button><button type="button" data-papi="tc">มุม 2°48′</button><button type="button" data-papi="ils">ตรงกับ ILS</button></div>
             <p class="hint" id="papiSiteTxt"></p>
@@ -325,11 +344,13 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
           <label class="toggle"><input type="checkbox" id="chkHorn" checked>เสียงเตือน stall (แตรเตือนก่อน stall ราว 7 kt)</label>
         </div>
         <div id="trResult" class="pane" style="padding:0" hidden>
-          <header class="ph"><p class="eyebrow">ผลการร่อนลงจอด</p><div class="score"><b id="scTotal">—</b><div><span id="scGrade">—</span><br><small id="scSub">จาก 100 คะแนน</small></div></div></header>
+          <header class="ph"><p class="eyebrow">ผลการร่อนลงจอด</p><div class="score"><b id="scTotal">—</b><div><span id="scGrade">—</span><br><small id="scSub">จาก 100 คะแนน</small></div></div><p class="hint" id="scStd"></p></header>
+          <div class="blk" id="findBlk"><h2 id="findH">สิ่งที่ควรแก้</h2><div id="finds"></div></div>
           <div class="res" id="scRows"></div>
+          <div class="blk" id="thrBlk"><h2>ตอนผ่านหัวทางวิ่ง</h2><div class="res" id="thrRows"></div><p class="hint" id="thrNote"></p><p class="note" id="papiLow">บน ILS ช่วงท้าย PAPI อาจแสดงต่ำเล็กน้อย ให้ยึด ILS</p></div>
           <div class="blk"><h2>แนวที่บินเทียบแนวร่อน 3°</h2><canvas class="chart" id="chart"></canvas>
-            <div class="legend"><span><i style="background:var(--accent)"></i>แนวร่อน ILS</span><span><i style="background:var(--cyan)"></i>เส้นทางที่บิน</span><span><i style="background:var(--good);height:6px"></i>ช่วงแตะพื้นดีที่สุด</span></div></div>
-          <div class="blk"><h2>ประตูตรวจ</h2><div class="gates" id="gatesR"></div></div>
+            <div class="legend"><span><i style="background:var(--accent)"></i>แนวร่อน ILS</span><span><i style="background:var(--cyan)"></i>เส้นทางที่บิน</span><span><i style="background:var(--good);height:6px"></i>ช่วงแตะพื้นเต็มคะแนน</span></div></div>
+          <div class="blk"><h2>จุดตรวจแนวร่อนเสถียร</h2><div class="gates" id="gatesR"></div></div>
           <div class="btns"><button class="ghost" id="btnReplay" type="button">ดูการลงจอดซ้ำ</button><button class="primary" id="btnAgain" type="button">บินอีกครั้ง</button></div>
           <button class="ghost" id="btnSetup" type="button">เปลี่ยนสถานการณ์</button>
         </div>

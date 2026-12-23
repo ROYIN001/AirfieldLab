@@ -484,18 +484,19 @@ test('page wiring: cards load with the scene data, AC is switched only by useTyp
   // airliner. No speed on a training screen carries a unit of its own.)
   assert.match(APP, /const spdUnit = \(id = app\.train\.type\) => \(isLiner\(id\) \? 'KCAS' : 'KIAS'\);/);
   assert.match(APP, /\['แบบ', info\.name, 2\], \['มวล \(ค่าประมาณ\)', `\$\{fmt\(AC\.m\)\} kg`\], \[V\.label, `\$\{fmt\(V\.Vref\)\} \$\{spdUnit\(\)\}`\], \[V\.kind === 'airbus' \? 'VAPP' : 'Vapp', `\$\{fmt\(V\.Vapp\)\} \$\{spdUnit\(\)\}`\]/);
-  assert.match(APP, /\[`ความเร็ว \$\{f\.appr\.label\} −5\/\+20`, [^\n]*`\$\{fmt\(f\.ac\.kias\(\)\)\} \$\{spdUnit\(\)\}`\]\);/);
+  // (plan D3: the gate row's band is Evaluator.speedBand, from the flight's Approach; the debrief scores the speed at 50 ft)
+  assert.match(APP, /\[lo, hi\] = f\.ev\.speedBand\(a\.hWheel\), v = f\.ac\.kias\(\)[^]{0,1200}\[`ความเร็ว \$\{fmt\(lo\)\}–\$\{fmt\(hi\)\}`, [^\n]*`\$\{fmt\(v\)\} \$\{spdUnit\(\)\}`\]\);/);
   // the instrument strip's speed tile names the unit spdUnit gives (CAS kt on an airliner, IAS kt otherwise)
   assert.match(APP, /iasTxt = spdUnit\(\) === 'KCAS' \? 'CAS kt' : 'IAS kt'; if \(iasLbl\.textContent !== iasTxt\) iasLbl\.textContent = iasTxt;/);
-  assert.match(APP, /\['ความเร็วตอนแตะพื้น', `\$\{fmt\(td\.ias\)\} \$\{spdUnit\(\)\}`, P\.spd\]/);
+  assert.match(APP, /\['ความเร็วเมื่อล้อสูง 50 ft', ev\.v50 \? `\$\{fmt\(ev\.v50\.ias\)\} \$\{spdUnit\(\)\}` : '—', P\.spd\]/);
+  assert.match(APP, /mRow\('ความเร็วตอนแตะพื้น', `\$\{fmt\(td\.ias\)\} \$\{spdUnit\(\)\} · \$\{f\.appr\.label\} /);
   assert.doesNotMatch(APP, /\} K[IC]AS`/, 'a speed shown with a fixed unit');
   // plan C5: the brief, the FMA, the speed colour, the gate row and the HUD read the flight's Approach (src/20-flight.js: the
   // type's speeds at the mass flown and in the wind; a card with no approach rule gives speedsKias() unchanged, test/speeds.test.mjs)
   assert.match(APP, /\['SPD ' \+ fmt\(V\.cmd\), 'c'\]/);
   assert.match(APP, /'A\/THR SPD ' \+ fmt\(V\.cmd\)/);
-  assert.match(APP, /const V = new Approach\(\{ wind: sc, atOn: app\.train\.pilot === 'ap' \|\| app\.train\.autoThr \}\);\s*\$\('#brief'\)/);
+  assert.match(APP, /const V = new Approach\(\{ wind: sc, atOn: app\.train\.pilot === 'ap' \|\| app\.train\.autoThr \}\);\s*const vb = new Evaluator\(V, [^\n]*\n[^\n]*\n\s*\$\('#brief'\)/);
   assert.match(APP, /ias = fl\.ac\.kias\(\), V = fl\.appr/);
-  assert.match(APP, /Math\.abs\(f\.ac\.kias\(\) - f\.appr\.Vref - 7\.5\) <= 12\.5/);
   assert.match(HUD, /const ias = fl\.ac\.kias\(\);/);
   assert.match(HUD, /const ap = fl\.appr;\s*ctx\.textAlign = 'center'; ctx\.fillText\(`\$\{ap\.label\} \$\{fmt\(ap\.Vref\)\}`/);
   assert.match(HUD, /ctx\.fillText\(`\$\{ap\.kind === 'airbus' \? 'VAPP' : 'Vapp'\} \$\{fmt\(ap\.cmd\)\}`/);

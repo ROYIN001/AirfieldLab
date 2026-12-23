@@ -289,25 +289,27 @@ test('the Airbus ground speed mini in a flight: the extra rises with the headwin
   near(a.extra, 15 * 0.33, 0.05, 'k after 25 s'); ac.air.h = 500 * FT; a.update(ac, 0.1); near(a.extra, 15, 0.01, 'above 400 ft: k 1 and the timer restarts');
 });
 
-test('the Autopilot and the autothrottle fly the flight\'s target speed; the Evaluator scores against its Vref plus the kept gust and gates on its Vref', () => {
+test('the Autopilot and the autothrottle fly the flight\'s target speed; the Evaluator gates and scores against its Vapp and its Vref plus the kept gust', () => {
   const src = read('src/20-flight.js');
   assert.match(src, /const vTgt = this\.appr \? this\.appr\.target\(a\.hWheel\) : lerp\(AC\.Vref, AC\.Vapp, smoothstep\(15, 61, a\.hWheel\)\);/);
   assert.match(src, /const err = \(this\.appr \? this\.appr\.target\(a\.hWheel\) : lerp\(AC\.Vref, AC\.Vapp, smoothstep\(15, 61, a\.hWheel\)\)\) - a\.ias \/ KT;/);
-  assert.match(src, /this\.ap = new Autopilot\(this\.ac, trim, this\.appr\);\s*this\.laws = new PilotLaws\(this\.ac, trim, this\.appr\);\s*this\.ev = new Evaluator\(this\.appr\);/);
+  assert.match(src, /this\.ap = new Autopilot\(this\.ac, trim, this\.appr\);\s*this\.laws = new PilotLaws\(this\.ac, trim, this\.appr\);\s*this\.rec = new Recorder\(\);\s*this\.ev = new Evaluator\(this\.appr, \{/);
   assert.match(src, /setApproach\(\{ dist, dh, dt: dtl, ias: this\.appr\.vapp \}\)/);
   assert.match(src, /this\.appr\.setAt\(this\.pilot === 'ap' \|\| this\.opts\.autoThr\);\s*this\.appr\.update\(ac, dt\);/);
-  // a stub Approach in the Evaluator: gates and the speed score follow its Vref and Keep (KIAS of the HUD)
-  const mkEv = (appr) => new Evaluator(appr);
-  const td = (ias) => ({ t: 0, s: 450, tl: 0, vsFpm: -150, ias, gs: 0, bank: 0, pitch: 3, crab: 0, drift: 0, noseFirst: false, onRunway: true });
-  const pts = (ev) => ev.score().parts.find((p) => p.k === 'spd').pts;
-  let ev = mkEv({ Vref: 140, Keep: 0, Vapp: 145 }); ev.td = td(152); assert.equal(pts(ev), 6, 'Vref + 12: 6 points');
-  ev = mkEv({ Vref: 140, Keep: 10, Vapp: 145 }); ev.td = td(152); assert.equal(pts(ev), 10, 'the same speed with a 10 kt gust kept: Vref + 2, 10 points');
-  ev = mkEv({ Vref: 140, Keep: 0, Vapp: 145 }); ev.td = td(140 - 7); assert.equal(pts(ev), 10, 'Vref − 7: 10 points');
-  const stubAc = (kt) => ({ air: { locDots: 0, gsDots: 0, vs: 0, ias: kt * KT, h: 0 }, flaps: 1, gearPos: 1 });
-  ev = mkEv({ Vref: 140, Keep: 0, Vapp: 145 }); ev.gateCheck(stubAc(158), 'g500'); assert.equal(ev.gates.g500.items.spd, true, 'Vref + 18 inside the band against Vref 140');
-  ev = mkEv({ Vref: 130, Keep: 0, Vapp: 135 }); ev.gateCheck(stubAc(158), 'g500'); assert.equal(ev.gates.g500.items.spd, false, 'and outside it against Vref 130');
+  // a stub Approach in the Evaluator (KIAS of the HUD, plan D3's rules): over the threshold Vref + Keep − 5 … Vapp + 10, the
+  // touchdown no faster than Vapp − 5, the gates Vapp − 5 … + 10, half a gust on top where the card's speeds carry none
+  const mkEv = (o) => new Evaluator({ Keep: 0, kind: 'boeing', ...o }), A = { Vref: 140, Vapp: 145 };
+  const td = (ias) => ({ t: 0, s: 320, tl: 0, vsFpm: -150, ias, gs: 0, bank: 0, pitch: 3, crab: 0, drift: 0, noseFirst: false, onRunway: true });
+  const pts = (ev, v50, at = 135) => { ev.td = td(at); ev.v50 = { ias: v50, ...ev.speeds(15) }; return ev.score().parts.find((p) => p.k === 'spd').pts; };
+  assert.deepEqual([134, 135, 155, 156].map((v) => pts(mkEv(A), v)), [6, 10, 10, 6]);
+  assert.deepEqual([135, 144, 145].map((v) => pts(mkEv({ ...A, Keep: 10, Vapp: 155 }), v)), [2, 6, 10], 'a 10 kt gust kept: 135 kt is 15 under Vref + 10');
+  const stubAc = (kt) => ({ air: { locDots: 0, gsDots: 0, vs: 0, ias: kt * KT, h: 100 }, flaps: 1, gearPos: 1 });
+  const gate = (o, kt) => { const ev = mkEv(o); ev.gateCheck(stubAc(kt), 'g500'); return ev.gates.g500.items.spd; };
+  assert.deepEqual([139, 140, 155, 156].map((v) => gate(A, v)), [false, true, true, false], 'Vapp 145: 140…155 kt');
+  assert.deepEqual([159, 161].map((v) => gate({ ...A, kind: 'fixed', gust: 10 }, v)), [true, false], 'half of a 10 kt gust on a fixed card: up to 160 kt');
+  assert.equal(gate({ ...A, extra: 6 }, 160), true, 'an Airbus\'s ground speed mini moves the band with it');
   // with no Approach (a direct caller) it is speedsKias() as before
-  setAircraft(trainer()); ev = new Evaluator(); ev.td = td(speedsKias().Vref + 3); assert.equal(pts(ev), 10);
+  setAircraft(trainer()); assert.deepEqual([80, 91].map((v) => pts(new Evaluator(), speedsKias().Vref + 3, v)), [10, 6], 'the trainer: 91 kt over the threshold; a touchdown at 91 kt is over Vapp − 5');
   // the page: the brief, FMA, HUD read it (the strings are pinned in test/cards.test.mjs)
   assert.match(read('src/80-hud.js'), /const ap = fl\.appr;/); assert.match(read('src/90-app.js'), /V = fl\.appr/);
 });

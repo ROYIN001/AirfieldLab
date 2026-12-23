@@ -127,6 +127,8 @@ async function main() {
   const loadLiners = () => (linersP ??= loadCards(AIRLINER_TYPES, acFromCard).then((r) => { Object.assign(TYPES, r); return r; }));
   if (app.train.exp) await loadLiners();
   const isLiner = (id) => AIRLINER_TYPES.includes(id);
+  // an airliner is judged by the light aircraft's standard until plan M3 gives it its own: say so wherever the standard is shown
+  const levelNote = () => (isLiner(app.train.type) ? ' · เป็นเกณฑ์ของเครื่องบินเล็ก ใช้กับเครื่องบินโดยสารไปก่อน' : '');
   // the unit of a speed the training screens show (plan C4): an airliner card has no speeds.ias_cas, so its kias() is KCAS
   const spdUnit = (id = app.train.type) => (isLiner(id) ? 'KCAS' : 'KIAS');
   const typeOk = (id) => Object.hasOwn(TYPES, id) && !!TYPES[id].card && (!isLiner(id) || app.train.exp);
@@ -138,6 +140,8 @@ async function main() {
   };
   app.train.type = store.get('afl-type', 'trainer');
   if (!typeOk(app.train.type)) app.train.type = 'trainer';
+  app.train.level = store.get('afl-level', 'ppl');   // the standard the landing is judged by (plan D3)
+  if (!Object.hasOwn(EV_LEVEL, app.train.level)) app.train.level = 'ppl';
   setMsg('กำลังสร้างสนามบินและเมืองรอบสนาม…');
   await new Promise((r) => requestAnimationFrame(r));
   setPapiSiting(store.get('afl-papi', 'aip'));   // where the PAPI stand: the trainee's last choice (training setup)
@@ -413,6 +417,7 @@ async function main() {
   }
   buildScnCards();
   for (const b of $('#segDist').querySelectorAll('button')) b.onclick = () => { app.train.dist = +b.dataset.d; refreshSetup(); previewFlight(); };
+  for (const b of $('#segLevel').querySelectorAll('button')) b.onclick = () => { app.train.level = b.dataset.level; store.set('afl-level', app.train.level); refreshSetup(); };
   for (const b of $('#segPilot').querySelectorAll('button')) b.onclick = () => { app.train.pilot = b.dataset.p; refreshSetup(); };
   $('#chkAssist').onchange = (e) => { app.train.assist = e.target.checked; if (!app.train.assist) { app.train.autoThr = false; $('#chkAt').checked = false; } refreshSetup(); };
   $('#chkAt').onchange = (e) => { app.train.autoThr = e.target.checked; refreshSetup(); };
@@ -434,6 +439,9 @@ async function main() {
     for (const b of $('#segDist').children) b.setAttribute('aria-pressed', String(+b.dataset.d === app.train.dist));
     for (const b of $('#segPapi').children) b.setAttribute('aria-pressed', String(b.dataset.papi === FIELD.papiSiting));
     $('#papiSiteTxt').textContent = papiSiteText(app.train.rwy);
+    for (const b of $('#segLevel').children) b.setAttribute('aria-pressed', String(b.dataset.level === app.train.level));
+    const L = EV_LEVEL[app.train.level], W = evWindow(FIELD.aim, app.train.level);
+    $('#levelTxt').textContent = `${L.name}: แตะพื้นเลยจุดที่แนวร่อนตัดพื้นไม่เกิน ${L.longFt} ft (${fmt(L.longFt * FT)} ม.) และความเร็วไม่เกิน Vapp +${L.hi} ไม่ต่ำกว่า Vapp −${-EV_TH.spd_lo} kt ตามมาตรฐานสอบบินของ FAA (ACS) · แตะก่อนจุดนั้นได้ ${EV_SHORT_M} ม. (ค่าประมาณ)${levelNote()}`;
     for (const b of $('#segPilot').children) b.setAttribute('aria-pressed', String(b.dataset.p === app.train.pilot));
     const curMin = localParts(app.date).min;
     for (const b of $('#segTrTime').children) b.setAttribute('aria-pressed', String(Math.abs(+b.dataset.min - curMin) < 1));
@@ -451,6 +459,8 @@ async function main() {
     // Vref (VLS on an Airbus card) and Vapp as the HUD shows them (plan C3: KIAS from the card's table; plan C5: the speeds the
     // flight will fly at this mass and in this wind, 'fixed' cards the card's own figures); whole knots
     const V = new Approach({ wind: sc, atOn: app.train.pilot === 'ap' || app.train.autoThr });
+    const vb = new Evaluator(V, { level: app.train.level }).speedBand(300);   // at the gates, before the speed comes down to Vref
+    rwyCells.unshift([`ช่วงแตะพื้นเต็มคะแนน (${L.name})`, `${fmt(W.from)}–${fmt(W.to)} ม. จากหัวทางวิ่ง`, 2], ['ความเร็วที่จุดตรวจ', `${fmt(vb[0])}–${fmt(vb[1])} ${spdUnit()}`]);
     $('#brief').innerHTML = [['แบบ', info.name, 2], ['มวล (ค่าประมาณ)', `${fmt(AC.m)} kg`], [V.label, `${fmt(V.Vref)} ${spdUnit()}`], [V.kind === 'airbus' ? 'VAPP' : 'Vapp', `${fmt(V.Vapp)} ${spdUnit()}`], ['แนวร่อน', `${FIELD.gs.toFixed(1)}°`], ['ลมผิวพื้น (ทิศจริง)', sc.kt ? `${String(windFrom(sc)).padStart(3, '0')}°T/${sc.kt}` : 'สงบ'], ['อุณหภูมิ', `${fmt(wx.oatC)}°C`], ['จุดน้ำค้าง', wx.dewC == null ? '—' : `${fmt(wx.dewC)}°C`], ['QNH', `${Math.floor(qnh)} hPa`], ['ความชื้นสัมพัทธ์', wx.dewC == null ? '—' : `${fmt(relHumidity(wx.oatC, wx.dewC))}%`], ['ความสูงความหนาแน่น', `${fmt(Math.round(da / 100) * 100)} ft`], ...rwyCells]
       .map(([k, v, span]) => `<div${span ? ` style="grid-column: span ${span}"` : ''}><small>${k}</small><b>${v}</b></div>`).join('') + '<div style="grid-column: 1 / -1"><small>ค่าประมาณของวันทั่วไป: QNH เฉลี่ยทั้งปีและจุดน้ำค้างเฉลี่ยเวลา 11:00 น. จากสถิติ METAR ดอนเมือง 2016–2025 (Iowa Environmental Mesonet) · อุณหภูมิเป็นค่าเริ่มต้นของโปรแกรม</small></div>';
   }
@@ -465,11 +475,11 @@ async function main() {
     demoFirst = false; return f;
   }
   function flightOpts() { const sc = SCENARIOS[app.train.scn]; return { wind: sc, dist: app.train.dist, pilot: app.train.pilot, assist: app.train.assist, autoThr: app.train.autoThr, seed: 7 + Math.floor(Math.random() * 1000), oatC: app.wx.oatC, qnh: app.wx.qnh, dewC: app.wx.dewC, dh: app.train.pilot === 'man' ? 12 : 0, dtl: app.train.pilot === 'man' ? 40 : 0 }; }
-  function previewFlight() { setActiveRunway(app.train.rwy); app.flight = new Flight(flightOpts()); app.train.state = 'setup'; chase.init = false; }
+  function previewFlight() { setActiveRunway(app.train.rwy); app.flight = new Flight({ ...flightOpts(), level: app.train.level }); app.train.state = 'setup'; chase.init = false; }
   function startFlight() {
     if (app.tilt.want && !app.tilt.on) enableTilt();   // the option was kept from an earlier visit; this is a tap
     setActiveRunway(app.train.rwy);
-    app.flight = new Flight(flightOpts());
+    app.flight = new Flight({ ...flightOpts(), level: app.train.level });
     Object.assign(app.input, { x: 0, y: 0, rud: 0, thr: app.flight.ac.thr, brake: 0, trim: 0 }); app.pin.reset(); centreTilt(false);
     app.train.state = 'fly'; app.train.warp = 1; app.resultShown = false;
     showTrainPane('fly'); refreshLive(); chase.init = false;
@@ -788,43 +798,80 @@ async function main() {
   document.addEventListener('visibilitychange', () => horn.hide(document.hidden));   // rAF stops while hidden: silence it here
   $('#chkHorn').checked = !horn.muted;
   $('#chkHorn').onchange = (e) => horn.mute(!e.target.checked);
+  // the live criteria and the gates the flight passed (500 and 300 ft, 1,000 ft too in IMC; Evaluator.gateFt, plan D3)
+  const mRow = (n, v, i = '') => `<span>${n}</span><em>${v}</em><i>${i}</i>`;
   function gateRows(el, f, live) {
     const a = f.ac.air, rows = [];
-    const g5 = f.ev.gates.g500, g2 = f.ev.gates.g200;
-    const st = (g) => (g ? (g.ok ? 'ok' : 'bad') : '');
     if (live) {
+      const [lo, hi] = f.ev.speedBand(a.hWheel), v = f.ac.kias(), bank = Math.abs(a.phi) * RAD, low = a.hWheel < (f.ev.circuit ? EV_TH.gate_lo_ft : EV_TH.gate_hi_ft) * FT;
       rows.push(['ล้อลงและแฟลปลงจอด', f.ac.gearPos > 0.98 && f.ac.flaps > 0.95 ? 'ok' : 'bad', 'ครบ']);
       rows.push(['แนวกลาง (LOC)', Math.abs(a.locDots) <= 1 ? 'ok' : 'bad', `${a.locDots >= 0 ? '+' : ''}${a.locDots.toFixed(1)} จุด`]);
       rows.push(['แนวร่อน (G/S)', a.s > FIELD.aim - 50 ? '' : Math.abs(a.gsDots) <= 1 ? 'ok' : 'bad', a.s > FIELD.aim - 50 ? '—' : `${a.gsDots >= 0 ? '+' : ''}${a.gsDots.toFixed(1)} จุด`]);
-      rows.push([`ความเร็ว ${f.appr.label} −5/+20`, Math.abs(f.ac.kias() - f.appr.Vref - 7.5) <= 12.5 ? 'ok' : 'bad', `${fmt(f.ac.kias())} ${spdUnit()}`]);
+      rows.push([`ความเร็ว ${fmt(lo)}–${fmt(hi)}`, f.ev.td ? '' : v >= lo && v <= hi ? 'ok' : 'bad', `${fmt(v)} ${spdUnit()}`]);
+      rows.push([`เอียงไม่เกิน ${EV_TH.bank_final_deg}°`, bank <= EV_TH.bank_final_deg ? 'ok' : low ? 'bad' : '', `${fmt(bank)}°`]);
       rows.push(['อัตราจม ≤ 1,000 fpm', a.vs / FT * 60 >= -1000 ? 'ok' : 'bad', `${fmt(a.vs / FT * 60)}`]);
     }
-    rows.push(['ผ่าน 500 ft แบบเสถียร', st(g5), g5 ? (g5.ok ? 'ผ่าน' : 'ไม่ผ่าน') : 'ยังไม่ถึง']);
-    rows.push(['ผ่าน 200 ft แบบเสถียร', st(g2), g2 ? (g2.ok ? 'ผ่าน' : 'ไม่ผ่าน') : 'ยังไม่ถึง']);
+    for (const g of f.ev.gateFt) {
+      const G = f.ev.gates['g' + g], why = G ? Object.keys(G.items).filter((k) => !G.items[k]).map((k) => EV_WHY[k]) : [];
+      rows.push([`ผ่าน ${fmt(g)} ft แบบเสถียร`, G ? (G.ok ? 'ok' : 'bad') : '', !G ? (live ? 'ยังไม่ถึง' : '—') : G.ok ? 'ผ่าน' : `ไม่ผ่าน: ${why.join(' ')}`]);
+    }
     el.innerHTML = rows.map(([n, s, v]) => `<div class="gate" data-s="${s}"><span class="dot"></span><span>${n}</span><em>${v}</em></div>`).join('');
   }
+  // The findings of the 41 rules (evDetect), worst first: three with what to do next time, the rest folded, and the rules the
+  // model cannot check yet named (EV_OFF)
+  function showFindings(f, found) {
+    const auto = f.pilot === 'ap' && !f._everMan, { head, rest } = evHead(found), next = auto ? 'ถ้าบินเอง' : 'ครั้งหน้า';
+    const li = (e) => { const x = evText(e), seen = [x.seen, e.h > 0 && !e.gate && ['final', 'base', 'any'].includes(EV_RULES[e.id].phase) ? `ที่ความสูง ${fmt(e.h)} ft` : ''].filter(Boolean).join(' · '); return `<li data-sev="${e.sev}"><b>${x.title}</b><i>${x.ded && f.ev.td ? '−' + x.ded : ''}</i>${seen ? `<span>${seen}</span>` : ''}<p>${next}: ${x.fix}</p></li>`; };
+    const failed = Object.values(f.ev.gates).some((g) => !g.ok), ga = f.ev.ga;
+    const none = ga ? (failed ? 'แนวร่อนยังไม่เสถียรแล้วเลือก go-around คือการตัดสินใจที่ถูกต้อง' : 'go-around เรียบร้อย ไม่พบข้อผิดพลาด') : f.crashed ? 'ไม่พบข้อผิดพลาดก่อนกระแทกพื้น' : 'ไม่พบข้อผิดพลาดในเที่ยวนี้';
+    $('#findH').textContent = auto ? 'สิ่งที่ตรวจพบ (ออโต้ไพลอตบิน)' : 'สิ่งที่ควรแก้';
+    $('#finds').innerHTML = (head.length ? `<ul class="finds">${head.map(li).join('')}</ul>` : `<p class="note">${none}</p>`)
+      + (rest.length ? `<details class="more"><summary>อีก ${rest.length} ข้อ</summary><ul class="finds">${rest.map(li).join('')}</ul></details>` : '')
+      + `<details class="more"><summary>สิ่งที่ยังตรวจไม่ได้ ${Object.keys(EV_OFF).length} ข้อ</summary><ul>${Object.entries(EV_OFF).map(([id, o]) => `<li>${evText({ id }).title}: ${o.need}</li>`).join('')}</ul></details>`;
+  }
+  // The wheels, the eye and the PAPI over the threshold, for a landing (research round 3 §3.5.8; Evaluator.overThreshold)
+  function showThreshold(f) {
+    const T = f.ev.td && f.ev.thr, m = (v) => `${v.toFixed(1)} ม. (${fmt(v / FT)} ft)`;
+    $('#thrBlk').hidden = !T; if (!T) return;
+    $('#thrRows').innerHTML = mRow('ล้อหลักสูงจากหัวทางวิ่ง', m(T.wheel)) + mRow('ตานักบินสูงจากหัวทางวิ่ง', m(T.eye)) + mRow('PAPI ที่ตาเห็นตรงนั้น', `ขาว ${T.whites} แดง ${4 - T.whites}`)
+      + mRow(`ล้อ ถ้าตาผ่านที่ MEHT ${T.meht.toFixed(1)} ม.`, m(T.wheelAtMeht));
+    $('#thrNote').textContent = `MEHT คือความสูงต่ำสุดของตาตรงนี้ที่ยังเห็น PAPI ไม่ต่ำ (AIP) · ตาอยู่เหนือล้อ ${T.h1.toFixed(1)} ม. (ค่าประมาณ) · ICAO Annex 14 ต้องการให้ล้อสูง ${T.need.want} ม. ยอมให้ต่ำสุด ${T.need.min} ม.`;
+    $('#papiLow').hidden = FIELD.appr !== 'ILS' || FIELD.papiSiting === 'ils';
+  }
   function showResult() {
-    const f = app.flight, sc = f.ev.score(), td = f.ev.td;
+    const f = app.flight, ev = f.ev, sc = ev.score(), td = ev.td, L = EV_LEVEL[ev.level], W = evWindow(FIELD.aim, ev.level);
     app.train.state = 'result'; showTrainPane('result'); updateCtlVisibility();
-    if (!sc || !td) {
-      $('#scTotal').textContent = '—'; $('#scGrade').textContent = f.crashed ? 'เครื่องบินกระแทกพื้น' : 'ไม่ได้แตะทางวิ่ง'; $('#scRows').innerHTML = '';
+    $('#scRows').hidden = !sc;
+    $('#scStd').textContent = `เกณฑ์ ${L.name} · ช่วงแตะพื้นเต็มคะแนน ${fmt(W.from)}–${fmt(W.to)} ม. จากหัวทางวิ่ง${levelNote()}`;
+    if (!sc) {
+      $('#scTotal').textContent = '—'; $('#scTotal').style.color = 'var(--dim)';
+      $('#scGrade').textContent = f.crashed ? 'เครื่องบินกระแทกพื้น' : ev.ga ? 'go-around' : 'ไม่ได้แตะทางวิ่ง';
+      $('#scSub').textContent = ev.ga && !f.crashed ? `เริ่มที่ ${fmt(ev.ga.h)} ft · ไม่มีคะแนนแตะพื้น` : 'ไม่มีคะแนนแตะพื้น';
     } else {
       $('#scTotal').textContent = sc.total; $('#scTotal').style.color = sc.total >= 75 ? 'var(--good)' : sc.total >= 60 ? 'var(--warn)' : 'var(--bad)';
       $('#scGrade').textContent = f.crashed ? 'เครื่องบินเสียหาย' : sc.grade;
       $('#scSub').textContent = `จาก 100 คะแนน · ${f.pilot === 'ap' && !f._everMan ? 'ออโต้ไพลอต' : 'บินเอง'} · ${SCENARIOS[app.train.scn].label} · ${typeInfoOf(app.train.type).name}`;
       const P = Object.fromEntries(sc.parts.map((p) => [p.k, p]));
-      const stop = f.ev.stopS != null ? f.ev.stopS - td.s : null;
+      const stop = ev.stopS != null ? ev.stopS - td.s : null, dv = Math.round(td.ias - f.appr.Vref);
       const rows = [
         ['อัตราจมตอนแตะพื้น', `${fmt(-td.vsFpm)} fpm`, P.sink],
         ['จุดแตะพื้นจากหัวทางวิ่ง', `${fmt(td.s)} ม.`, P.pos],
         ['ห่างเส้นกลาง', `${Math.abs(td.tl).toFixed(1)} ม. ${td.tl > 0.3 ? 'ขวา' : td.tl < -0.3 ? 'ซ้าย' : ''}`, P.cl],
-        ['ความเร็วตอนแตะพื้น', `${fmt(td.ias)} ${spdUnit()}`, P.spd],
+        ['ความเร็วเมื่อล้อสูง 50 ft', ev.v50 ? `${fmt(ev.v50.ias)} ${spdUnit()}` : '—', P.spd],
         ['เอียง / ปัดหัว / ลอยข้าง', `${Math.abs(td.bank).toFixed(1)}° / ${Math.abs(td.crab).toFixed(1)}° / ${Math.abs(td.drift).toFixed(1)} ม./วิ`, P.att],
       ];
-      $('#scRows').innerHTML = rows.map(([n, v, p]) => `<span>${n}</span><em>${v}</em><i>${Math.max(0, p.pts).toFixed(0)}/${p.max}</i><div class="bar"><div style="width:${Math.max(0, p.pts) / p.max * 100}%"></div></div>`).join('')
-        + (stop != null ? `<span>ระยะวิ่งจนหยุด</span><em>${fmt(stop)} ม.</em><i></i>` : '')
-        + f.ev.events.map((e) => `<span style="color:var(--warn)">${{ stall: 'เกือบ stall: มุมปะทะเข้าใกล้มุม stall', excursion: 'ออกนอกทางวิ่ง', wingtip: 'ปลายปีกแตะพื้น', crash: 'กระแทกพื้นแรงเกินไป' }[e.k] || e.k}</span><em></em><i></i>`).join('');
+      // the points of the findings and the cap after a serious one, so that the rows add up to the total
+      const raw = Math.round(Math.max(0, sc.parts.reduce((q, p) => q + p.pts, 0) - sc.ded));
+      const known = new Set(sc.findings.map((e) => e.id));
+      $('#scRows').innerHTML = rows.map(([n, v, p]) => mRow(n, v, `${Math.max(0, p.pts).toFixed(0)}/${p.max}`) + `<div class="bar"><div style="width:${Math.max(0, p.pts) / p.max * 100}%"></div></div>`).join('')
+        + (sc.ded ? mRow('หักจากสิ่งที่ตรวจพบ', '', `−${sc.ded}`) : '')
+        + (sc.total < raw ? mRow('มีข้อร้ายแรง จำกัดคะแนนไว้ที่', '', sc.total) : '')
+        + mRow('ความเร็วตอนแตะพื้น', `${fmt(td.ias)} ${spdUnit()} · ${f.appr.label} ${dv < 0 ? '−' : '+'}${Math.abs(dv)}`)
+        + (stop != null ? mRow('ระยะวิ่งจนหยุด', `${fmt(stop)} ม.`) : '')
+        + ev.events.filter((e) => !known.has(e.k)).map((e) => `<span style="color:var(--warn)">${{ stall: 'เกือบ stall: มุมปะทะเข้าใกล้มุม stall', excursion: 'ออกนอกทางวิ่ง', wingtip: 'ปลายปีกแตะพื้น', crash: 'กระแทกพื้นแรงเกินไป' }[e.k] || e.k}</span><em></em><i></i>`).join('');
     }
+    showFindings(f, sc ? sc.findings : ev.findings());
+    showThreshold(f);
     gateRows($('#gatesR'), f, false);
     requestAnimationFrame(() => drawDebrief($('#chart'), f));
   }

@@ -152,9 +152,9 @@ function drawDebrief(canvas, fl) {
   for (const ft of [0, 250, 500, 750, 1000]) { const hh = ft * FT; ctx.beginPath(); ctx.moveTo(pad.l, Y(hh)); ctx.lineTo(W - pad.r, Y(hh)); ctx.stroke(); ctx.textAlign = 'right'; ctx.fillText(String(ft), pad.l - 6, Y(hh)); }
   ctx.textAlign = 'left'; ctx.fillText('ft', 4, pad.t + 2);
   for (let nm = -3; nm <= 0; nm++) { const x = X(nm * NM); ctx.beginPath(); ctx.moveTo(x, pad.t); ctx.lineTo(x, h1); ctx.stroke(); ctx.textAlign = 'center'; ctx.fillText(nm ? `${-nm} nm` : 'THR', x, h1 + 11); }
-  // runway, TDZ, aiming point
+  // runway, the touchdown window of full marks (evWindow, by the standard chosen)
   ctx.fillStyle = 'rgba(200,210,220,0.28)'; ctx.fillRect(X(0), Y(0) - 3, X(s1) - X(0), 3);
-  ctx.fillStyle = 'rgba(87,217,138,0.25)'; ctx.fillRect(X(350), Y(0) - 6, X(600) - X(350), 6);
+  ctx.fillStyle = 'rgba(87,217,138,0.25)'; { const w = evWindow(FIELD.aim, fl.ev.level); ctx.fillRect(X(w.from), Y(0) - 6, X(w.to) - X(w.from), 6); }
   // glide path
   ctx.strokeStyle = accent; ctx.setLineDash([5, 4]); ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.moveTo(X(s0), Y(gpHeight(s0))); ctx.lineTo(X(FIELD.aim), Y(0)); ctx.stroke(); ctx.setLineDash([]);

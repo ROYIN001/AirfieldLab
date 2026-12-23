@@ -61,9 +61,10 @@ test('parked on every type (plan C7): at rest in equilibrium on all three wheels
 // model updates REF in the same PR. REF is plan D2's: the trainer card takes trainer_r2's drag, CLmax, power and idle thrust 0
 // (test/types.test.mjs) and its own throttle closing time in the flare (AC.thrClose 5 s, test/aircraft.test.mjs), scores
 // unchanged; before it (glide-path fix, 2026-12-01) calm 346.4/−133.7, head 330.6/−159.9, xr 347.2/−119.3, xl 390.2/−63.3.
-// With trainer_r2 and the old 2.5 s, xl scored 88 (365.1 m), under its floor. The head row loses 4 speed points: it touches
-// about 10 kt under Vref, because the log-law wind sheds the headwind in the last 50 ft (input for the flare re-tune, E5).
-const FLOOR = { calm: 95, head: 90, xr: 90, xl: 90 };
+// With trainer_r2 and the old 2.5 s, xl scored 88 (365.1 m), under its floor. Plan D3 scores the speed over the threshold (50 ft)
+// and not at the touchdown: head 96 → 100 though it still touches about 10 kt under Vref, because the log-law wind sheds the
+// headwind in the last 50 ft (input for the flare re-tune, E5; the debrief shows the figure); calm 100, xr 97, xl 90 did not move.
+const FLOOR = { calm: 97, head: 97, xr: 95, xl: 90 };
 const REF = { calm: { s: 341.5, fpm: -154.9 }, head: { s: 329.3, fpm: -176.9 }, xr: { s: 343.8, fpm: -138.8 }, xl: { s: 389.1, fpm: -82.0 } };
 for (const [key, sc] of Object.entries(SCENARIOS)) {
   test(`autoland, ${key} (${sc.label}): lands, stops on the runway, score ≥ ${FLOOR[key]}`, () => {
@@ -74,10 +75,10 @@ for (const [key, sc] of Object.entries(SCENARIOS)) {
     assert.ok(!f.crashed && td && td.onRunway, `crashed ${f.crashed}, touchdown ${td ? td.s.toFixed(0) + ' m' : 'none'}`);
     assert.ok(f.ev.done && f.ev.stopS <= FIELD.rwyLen, `stopped ${f.ev.stopS != null ? f.ev.stopS.toFixed(0) + ' m' : 'no'}`);
     assert.deepEqual(f.ev.events.map((e) => e.k), []);
-    assert.deepEqual(Object.keys(f.ev.gates).sort(), ['g200', 'g500']);
+    assert.deepEqual(Object.keys(f.ev.gates).sort(), ['g300', 'g500']);
     assert.ok(Object.values(f.ev.gates).every((g) => g.ok), `gates ${JSON.stringify(f.ev.gates)}`);
     assert.ok(maxLoc < 0.1, `localiser ${maxLoc.toFixed(2)} dots above 20 m`);
-    assert.ok(s.total >= FLOOR[key], `score ${s.total}`);
+    assert.ok(s.total >= FLOOR[key], `score ${s.total}: ${s.findings.map((e) => e.id)}`);
     assert.ok(Math.abs(td.s - REF[key].s) <= 25 && Math.abs(td.vsFpm - REF[key].fpm) <= 30, `touchdown ${td.s.toFixed(1)} m (ref ${REF[key].s} ± 25), ${td.vsFpm.toFixed(1)} fpm (ref ${REF[key].fpm} ± 30)`);
   });
 }

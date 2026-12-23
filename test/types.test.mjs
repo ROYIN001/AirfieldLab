@@ -641,12 +641,12 @@ test('per-type regression lock: every card at its training mass (V_SR, climb, gl
 
 // ───────────────────────── six-type autoland: smoke and regression bands ─────────────────────────
 // Seed 5, the A8 default weather, the A9 log-law wind, each card at its training mass. Calm on all four runway ends:
-// no crash, score ≥ 90, no near-stall debrief event, no stall warning in the air. The 15 kt gusty crosswind on 21R: no
-// crash, score ≥ 70, no near-stall event. Plan C2 adds the bands: AUTOLAND holds, per type, the score and touchdown
+// no crash, score ≥ 95, no near-stall debrief event, no stall warning in the air. The 15 kt gusty crosswind on 21R: no
+// crash, no near-stall event, the type's own score floor (XL_FLOOR). Plan C2 adds the bands: AUTOLAND holds, per type, the score and touchdown
 // point (m from the threshold) of the four calm landings [21R, 21L, 03L, 03R] and of the `xl` landing on 21R with the
 // highest height at which its stall horn sounded (ft; 0 = never; the autopilot flies Vref with no gust allowance, plan C1
 // risk R3: the c172s and c172r hear it low, the DA40s from about 930 ft because their landing flaps leave only 2.4–2.8° of
-// α under the warning angle). Bands: calm score ± 7 (one step of the 300 m window) and touchdown ± 4 m; `xl` score ± 5,
+// α under the warning angle). Bands: calm score ± 7 (one step of the touchdown window) and touchdown ± 4 m; `xl` score ± 5,
 // touchdown ± 8 m, horn height ± 20 ft. Measured 2026-11-26 on the plan C1 model; the horn rows move with any change to the
 // gust filter or the warning angle. Glide-path fix 2026-12-01 (the Autopilot's speed-bleed feed-forward, `test/gpsag.test.mjs`):
 // the types that bleed Vapp → Vref (c172s, c172r, da42_tae125) land 10–21 m longer in calm air and 4–22 m longer in `xl`, and
@@ -655,13 +655,22 @@ test('per-type regression lock: every card at its training mass (V_SR, climb, gl
 // 312.7/306.8/318.5/289.4 m (100/93/100/93 → 100/100/100/93), `xl` 72 at 271.0 m, horn 67 ft → 72 at 275.0 m, 65 ft; da42_tae125
 // calm 300.7/294.8/306.5/277.4 → 321.7/315.9/327.4/298.5 m (100/93/100/93 → 100/100/100/93), `xl` 81 at 282.6 m → 87 at
 // 304.6 m, no horn. The other three types (Vref = Vapp) print the same values as before.
+// Plan D3 (the Evaluator of src/19-eval.js; the flights are the same to the bit) moved the scores on purpose. Calm: 93 → 100 on 03R
+// where the point is inside the window of the aim point (261–413 m there, no longer 300–600); da42ng, da40d, da40_180 → 96, as
+// they touch down 4.2–4.4 kt under Vref = Vapp and full marks ask for 5 under Vapp. `xl` on 21R loses the points of what went
+// wrong on the way, each finding true (test/eval.test.mjs XL): c172s 86 → 76 (horn at 34 ft), c172r 72 → 48 (horn at 64 ft, a
+// skip, 2.5 m/s sideways in the rollout), da42ng 96 → 84 and da42_tae125 87 → 71 (more than 10° off the heading in the rollout),
+// da40d 93 → 69 (that, and the horn from 931 ft), da40_180 88 → 40 (56.7 KIAS at 926 ft, under VS0 + 5 kt: critical, capped at
+// 40). So the old common floor of 70 no longer holds for three types: it is per type now, just under what an honest score gives.
+// The gust additive of the Autopilot (an open question) and its flare and rollout laws (plans E5, M2) raise it again.
+const XL_FLOOR = { c172s: 75, c172r: 45, da42ng: 80, da42_tae125: 70, da40d: 65, da40_180: 40 };
 const AUTOLAND = {
-  c172s: { calm: [[100, 314.3], [100, 308.5], [100, 320.2], [93, 291.0]], xl: [86, 306.7, 35] },
-  c172r: { calm: [[100, 312.7], [100, 306.8], [100, 318.5], [93, 289.4]], xl: [72, 275.0, 65] },
-  da42ng: { calm: [[100, 329.1], [100, 323.2], [100, 334.8], [100, 305.8]], xl: [96, 325.7, 0] },
-  da42_tae125: { calm: [[100, 321.7], [100, 315.9], [100, 327.4], [93, 298.5]], xl: [87, 304.6, 0] },
-  da40d: { calm: [[100, 314.7], [100, 309.0], [100, 320.6], [93, 291.5]], xl: [93, 307.3, 932] },
-  da40_180: { calm: [[100, 312.6], [100, 306.7], [100, 318.2], [93, 289.2]], xl: [88, 308.3, 934] },
+  c172s: { calm: [[100, 314.3], [100, 308.5], [100, 320.2], [100, 291.0]], xl: [76, 306.7, 35] },
+  c172r: { calm: [[100, 312.7], [100, 306.8], [100, 318.5], [100, 289.4]], xl: [48, 275.0, 65] },
+  da42ng: { calm: [[96, 329.1], [96, 323.2], [96, 334.8], [96, 305.8]], xl: [84, 325.7, 0] },
+  da42_tae125: { calm: [[100, 321.7], [100, 315.9], [100, 327.4], [100, 298.5]], xl: [71, 304.6, 0] },
+  da40d: { calm: [[96, 314.7], [96, 309.0], [96, 320.6], [96, 291.5]], xl: [69, 307.3, 932] },
+  da40_180: { calm: [[96, 312.6], [96, 306.7], [96, 318.2], [96, 289.2]], xl: [40, 308.3, 934] },
 };
 for (const id of TYPE_IDS) {
   test(`${id}: autoland, seed 5, calm on all four ends and gusty crosswind on 21R (smoke and regression bands)`, (t) => {
@@ -682,7 +691,7 @@ for (const id of TYPE_IDS) {
         if (process.env.TYPES_LOCK_PRINT) printed.push(`AUTOLAND ${id} ${rw} ${key} ${s.total} ${r(f.ev.td?.s, 1)} ${horn ? r(hornTop, 0) : 0}`);
         assert.ok(!f.crashed && f.ev.td && f.ev.td.onRunway, info);
         assert.ok(!ev.includes('stall'), info);
-        assert.ok(s.total >= (key === 'calm' ? 90 : 70), info);
+        assert.ok(s.total >= (key === 'calm' ? 95 : XL_FLOOR[id]), `${info}, findings [${s.findings.map((e) => e.id)}]`);
         if (key === 'calm') assert.equal(horn, 0, info);
         const [score, td, hornPin] = pin.length === 2 ? [...pin, 0] : pin;
         near(s.total, score, key === 'calm' ? 7 : 5, `${rw} ${key} score`);

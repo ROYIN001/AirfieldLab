@@ -259,15 +259,23 @@ test('every airliner loads, trims on a 3° glide at its Vapp (flaps 1, gear down
 // A330 is bit for bit (it still stalls). The a321neo's Thai note changes from AP_WIND to the new AP_CALM_SOME (crashes in calm
 // air on three of the four ends and in winds: 'แม้ลมสงบ ในบางทางวิ่ง และในลมบางแบบ'); AP_CALM stays on the 737 and the
 // A321ceo (all four ends), AP_WIND on the A320neo and the ATR, and the A320ceo has no note. Measured 2026-12-01.
+// Plan D3 (the Evaluator of src/19-eval.js) moved every score on purpose, and no crash flag, event or point: the flights are the
+// same to the bit. Until plan M3 brings per-type values an airliner is judged by its own Approach (gates VAPP −5/+10, the ground
+// speed mini included), a sink limit of 1,000 fpm all the way, and the light aircraft's window and touchdown rules. Old → new,
+// same order: a320ceo 69/63/71/63, 71, 69, 57 → 33/35/35/35, 35, 21, 17; b737_800 76/76/76/76, 83, 76, 78 → 35/35/35/35, 35, 35,
+// 38; a320neo 68/60/68/60, 71, 71, 65 → 32/32/32/32, 35, 23, 15; a330_300 20/20/20/20, 19, 20, 8 → 0; a321neo 35/35/35/35, 73,
+// 35, 35 → 25/25/25/17, 15, 25, 0; atr72_600 86/86/86/86, 83, 77, 35 → 40/40/40/40, 40, 5, 0; a321ceo 56/35/65/55, 81, 71, 77 →
+// 35/17/35/35, 40, 35, 35. Why: every landing skips back over 5 ft after the touchdown (critical: at most 40), most touch down
+// harder than 360 fpm with the sink still unchecked at 5 ft, and a crash no longer scores more than 35 (76 on the 737 before).
 const NOSE_FIRST = new Set(['atr72_600 21R xl']);
 const AIRLINER_AUTOLAND = {
-  a320ceo: [[0, 69, 224.8, ''], [0, 63, 219.1, ''], [0, 71, 230.8, ''], [0, 63, 201.7, ''], [0, 71, 229.6, ''], [0, 69, 228.4, ''], [0, 57, 215.1, '']],
-  b737_800: [[1, 76, 251.2, 'crash'], [1, 76, 245.3, 'crash'], [1, 76, 257.0, 'crash'], [1, 76, 227.9, 'crash'], [1, 83, 258.6, 'crash'], [1, 76, 255.8, 'crash'], [0, 78, 252.4, '']],
-  a320neo: [[0, 68, 223.2, ''], [0, 60, 217.3, ''], [0, 68, 229.0, ''], [0, 60, 199.9, ''], [0, 71, 227.8, ''], [0, 71, 224.4, ''], [1, 65, 215.6, 'crash']],
-  a330_300: [[1, 20, -2700.5, 'stall,crash'], [1, 20, -2701.1, 'stall,crash'], [1, 20, -2699.9, 'stall,crash'], [1, 20, -2702.4, 'stall,crash'], [1, 19, -1534.6, 'stall,crash'], [1, 20, -3176.6, 'stall,crash'], [1, 8, -3299.8, 'stall,crash']],
-  a321neo: [[1, 35, 222.7, 'crash'], [1, 35, 217.5, 'crash'], [1, 35, 228.2, 'crash'], [0, 35, 200.9, ''], [1, 73, 177.7, 'crash'], [1, 35, 226.3, 'crash'], [0, 35, 221.4, '']],
-  atr72_600: [[0, 86, 283.4, ''], [0, 86, 277.7, ''], [0, 86, 289.2, ''], [0, 86, 260.3, ''], [0, 83, 278.4, ''], [0, 77, 287.4, ''], [1, 35, 459.0, 'crash']],
-  a321ceo: [[1, 56, 219.1, 'crash'], [1, 35, 213.2, 'crash'], [1, 65, 224.9, 'crash'], [1, 55, 195.8, 'crash'], [0, 81, 238.7, ''], [1, 71, 222.2, 'crash'], [1, 77, 211.2, 'crash']],
+  a320ceo: [[0, 33, 224.8, ''], [0, 35, 219.1, ''], [0, 35, 230.8, ''], [0, 35, 201.7, ''], [0, 35, 229.6, ''], [0, 21, 228.4, ''], [0, 17, 215.1, '']],
+  b737_800: [[1, 35, 251.2, 'crash'], [1, 35, 245.3, 'crash'], [1, 35, 257.0, 'crash'], [1, 35, 227.9, 'crash'], [1, 35, 258.6, 'crash'], [1, 35, 255.8, 'crash'], [0, 38, 252.4, '']],
+  a320neo: [[0, 32, 223.2, ''], [0, 32, 217.3, ''], [0, 32, 229.0, ''], [0, 32, 199.9, ''], [0, 35, 227.8, ''], [0, 23, 224.4, ''], [1, 15, 215.6, 'crash']],
+  a330_300: [[1, 0, -2700.5, 'stall,crash'], [1, 0, -2701.1, 'stall,crash'], [1, 0, -2699.9, 'stall,crash'], [1, 0, -2702.4, 'stall,crash'], [1, 0, -1534.6, 'stall,crash'], [1, 0, -3176.6, 'stall,crash'], [1, 0, -3299.8, 'stall,crash']],
+  a321neo: [[1, 25, 222.7, 'crash'], [1, 25, 217.5, 'crash'], [1, 25, 228.2, 'crash'], [0, 17, 200.9, ''], [1, 15, 177.7, 'crash'], [1, 25, 226.3, 'crash'], [0, 0, 221.4, '']],
+  atr72_600: [[0, 40, 283.4, ''], [0, 40, 277.7, ''], [0, 40, 289.2, ''], [0, 40, 260.3, ''], [0, 40, 278.4, ''], [0, 5, 287.4, ''], [1, 0, 459.0, 'crash']],
+  a321ceo: [[1, 35, 219.1, 'crash'], [1, 17, 213.2, 'crash'], [1, 35, 224.9, 'crash'], [1, 35, 195.8, 'crash'], [0, 40, 238.7, ''], [1, 35, 222.2, 'crash'], [1, 35, 211.2, 'crash']],
 };
 const AL_RUNS = [['21R', 'calm'], ['21L', 'calm'], ['03L', 'calm'], ['03R', 'calm'], ['03L', 'head'], ['03L', 'xr'], ['21R', 'xl']];
 test('known gap: the trainer\'s Autopilot on each airliner, seed 5, calm on all four ends and three winds (regression table for phase M; the Thai note follows it)', (t) => {

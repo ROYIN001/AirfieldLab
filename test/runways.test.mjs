@@ -2,8 +2,8 @@
 // gusty crosswind, seed 5. Floors sit under the values measured and are never lowered: calm 97, crosswind 85. Measured with
 // plan D2's card (trainer_r2, AC.thrClose 5 s), 21R/21L/03L/03R: calm 100/100/100/100 at 341.5/335.7/347.3/318.2 m, crosswind
 // 90/90/90/88 at 389.1/388.4/395.0/320.9 m (before D2 100/100/100/100 at 346.4/340.6/352.4/323.3 and 90/88/90/88 at
-// 390.2/349.3/393.3/312.9). Not tested here: the 10 kt headwind, 96 on every end at 329.3/324.0/335.8/305.4 m, all inside the
-// 300 m window (with the old 2.5 s throttle closing 03R fell to 299.8 m and 89 points).
+// 390.2/349.3/393.3/312.9); plan D3's Evaluator (its window 284–436 m on 21R) gives the same scores. Not tested here: the
+// 10 kt headwind, 100 on every end at 329.3/324.0/335.8/305.4 m (96 before D3, whose speed is judged at 50 ft).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { M } from './harness.mjs';
