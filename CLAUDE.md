@@ -61,9 +61,10 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   and back to the Autopilot at 40 m, and holds the `thBias` step of the first tick under 0.02° (own regression pin;
   0.289° without the reset in `Flight.setPilot('ap')`, 0.001° with it), with no crash; about 3 s),
   `assist` (robot pilot in ASSIST and DIRECT; in DIRECT it trims itself), `direct` (plan D1, about 3 s: T-C-02, 94.7 kt
-  after a pull and 95.3 kt after a push, 80.6 / 109.6 with the old auto-trim, and on the six light cards; T-S-08, T-S-09,
-  T-C-13; T-C-12, 0.025 s from the stick, known gap 0.183 s with the 0.5/s key ramp of T-I-06, plan E1; the trim rate and
-  stops; bump-free hand-overs, the stick deflected included; the trim inputs and page wiring), `stall` (CLmax and Vs, research T-A-01; stall-warning margin T-A-07:
+  after a pull and 95.3 kt after a push, 80.6 / 109.7 with the old auto-trim, and on the six light cards; T-S-08, T-S-09,
+  T-C-13; T-C-12, 0.025 s from the stick, known gap 0.183 s (limit 0.10) with the 0.5/s key ramp of T-I-06: the two conflict,
+  plan E1's force ramp would give about 0.30 s, the owner chooses; the trim rate and stops; hand-overs to the pilot without a
+  step, a deflected stick included; the trim inputs and page wiring), `stall` (CLmax and Vs, research T-A-01; stall-warning margin T-A-07:
   static trimmed margin 7 ± 1 kt at five flap settings from the Evaluator's `aWarnAt(flaps)`, 1 kt/s deceleration with
   the Evaluator flag ≥ 5 kt above the stall, both corrected to 1 g, and on through the stall; the flag by α at 70 and
   120 kt, its release (hysteresis, minimum on-time, off on the ground); seed 5: no warning on the four calm autolands
@@ -616,15 +617,17 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 - DIRECT trim (plan D1, research round 1 task list item 13, owner decision OD-AUTOTRIM): `trimDe` is where the elevator
   rests with the stick centred and takes no stick travel (y ±1 = the stops, linear on each side). Only `input.trim` (+ =
   nose up) moves it, at `TRIM_RATE` 0.5°/s (estimate, until plan E1's trim tab); there is no auto-trim, ASSIST is the help
-  for beginners (the setup hint says so). `PilotLaws.takeOver()` starts the laws from the present state at each hand-over;
-  a stick already deflected then acts from the trim, its held part coming in at 0.5 of the travel per second (`stick()`,
-  estimate). The Autopilot far off the path still pitches at once when it takes over. An airliner's trim should move its
+  for beginners (the setup hint says so). `PilotLaws.takeOver()` starts the laws from the present state at each hand-over to
+  the pilot: the elevator command does not step in ASSIST or DIRECT, calm or in wind. In DIRECT the deflection of a stick or
+  pedal already held comes in, and the aileron and rudder the other law left go out, at the keys' own ramps (`HOLD_IN`, pitch
+  0.5, roll and yaw 1.0 of the travel per second, estimate; `stick()`). Not smoothed: ASSIST's own wings-level and rudder
+  laws, and the Autopilot's path correction when it takes over (large far off the path). An airliner's trim should move its
   stabilizer (T-S-13, plans L1 and L2).
 - Actuators (plan D1): `AC.act` = `{ de, da, dr }`, each `{ rate (rad/s), tau (s) }` from the card's `controls.actuators`
   (`{ rate_dps, tau_s }` per surface, required), flown by `Aircraft.actuators`; not enumerable, like `AC.kias`: it is outside
   `deriv` and the oracle flies surface angles, so the fixture stays. Every card has the old 70 / 80 / 60 °/s and lag 0
-  (estimates; bit-identical autolands). The research's airliner values (737 50 / 50 / 66 °/s and 0.05 s, A320 family 40 °/s
-  and 0.06 s, ATR 60 / 80 / 60) wait for plan L1, which flies them.
+  (estimates; bit-identical autolands). The research's airliner values wait for plan L1: 737 50 / 50 / 66 °/s and 0.05 s, A320
+  family 40 °/s and 0.06 s (both would move the pinned autolands), ATR 60 / 80 / 60 (would not).
 - Evaluator: stabilised gates at 500 and 200 ft, callouts, touchdown score (sink 40, position 25, centre line 15,
   speed 10, attitude 10). Touchdown window 300–600 m is "perfect". The debrief `'stall'` event (near stall:
   stall blend σ (`air.stall`) > 0.25 or α > α_stall(flaps) − 4°) is separate from the warning and not scored.
@@ -853,7 +856,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   makes the value jump: keys continue from the current value, and the output runs to a stick's value at the axis's
   return rate (pitch 2.5/s, roll 3/s, rudder 2/s) before following it.
 - Touch: virtual stick, throttle rail, brake button; in DIRECT also hold-to-trim buttons ▲ เงย / ▼ ก้ม around the trim
-  readout (`#trm`, shown on every device; ▲ = elevator trimmed nose up).
+  readout (`#trm`, shown on every device; ▲ = elevator trimmed nose up; compact in a window 640 px high or less).
 - Phone tilt (option "บังคับด้วยการเอียงโทรศัพท์" in the training setup, shown on touch devices in a secure context;
   `TiltStick` in `src/25-input.js`; not in the research report: geometry from the W3C DeviceOrientation Event spec,
   numbers are estimates sourced in the file): replaces the touch stick for roll and pitch, as source 3 of `InputAxis`.

@@ -109,7 +109,7 @@ function handsOff(sign, o = {}) {
   return { f, mean: s / n };
 }
 test('T-C-02: DIRECT, 95 kt, pull 15 % for 4 s and release (and push): the mean IAS of the last 40 s of 120 s is 95 ± 9.5 kt (14 CFR 23.173(b))', (t) => {
-  for (const [name, sign, was] of [['pull', 1, 80.6], ['push', -1, 109.6]]) {
+  for (const [name, sign, was] of [['pull', 1, 80.6], ['push', -1, 109.7]]) {
     const { f, mean } = handsOff(sign);
     t.diagnostic(`${name}: ${mean.toFixed(2)} kt (with the auto-trim ${was} kt)`);
     assert.ok(!f.crashed, `${name}: crashed`); near(mean, 95, 9.5, `${name}: mean IAS, kt`);
@@ -152,35 +152,59 @@ test('T-C-12: equivalent time delay of a −4° elevator step at 120 kt, stick t
   const stick = fit(stepQ('stick')), kb = fit(stepQ('keyboard'));
   t.diagnostic(`stick, gamepad or tilt through the DIRECT law and the actuator ${stick.toFixed(3)} s; with the keyboard's own ramp ${kb.toFixed(3)} s`);
   assert.ok(stick <= 0.10, `${stick} s`); near(stick, 0.04, 0.02, 'the control path, s');
-  // Known gap: the research's 0.042 s for the keyboard was with the old key ramp of 2.0/s; plan A slowed it to 0.5/s for a
-  // tap of the right size (T-I-06), and that ramp is the hand of a keyboard pilot, not a lag of the control system. Pinned,
-  // so no more is added; the force ramp of plan E1 replaces it (research item 14, 06-controls.md task 5).
-  t.diagnostic('research: keyboard path 0.04 ± 0.02 s, at most 0.10 s');
+  // Known gap, a conflict inside the research: its 0.042 s for the keyboard was with the old key ramp of 2.0/s (0.046 s
+  // here), while T-I-06 asks for the 0.5/s of today, so that a tap has the right size. That ramp is the hand of a keyboard
+  // pilot, not a lag of the control system. The force ramp of 06-controls.md §6.7.2 for plan E1 (45 N/s, about 1.1 g/s, which
+  // 11-input.md §11.4.2 matched with the 0.5/s) does not close it: it is about 0.31/s here and gives about 0.30 s. Pinned, so
+  // no more is added, until the owner chooses the key ramp; plan E1's own test list does not hold T-C-12.
+  t.diagnostic('research: keyboard path 0.04 ± 0.02 s, at most 0.10 s (with a 2.0/s key ramp)');
   near(kb, KEYBOARD_DELAY, 0.01, 'the keyboard path, s (known gap)');
 });
 
 // ── hand-over ──
-// the largest step of the elevator command and of the surface in one tick, and the state 0.5 s after the hand-over
-function handOver(wind, y, tFly = 40) {
+// the Autopilot flies to tFly and the pilot takes over in DIRECT, the stick already at y (more: x, rud); the surfaces it left
+function handOver(wind, y, tFly = 40, more = {}) {
   const f = new Flight({ wind: SCENARIOS[wind], pilot: 'ap', assist: false, autoThr: false, dist: 5500, seed: 5 });
   while (f.ac.t < tFly) f.tick(DT);
-  const de0 = f.ac.de, a0 = f.ac.air.alpha; f.input.y = y;   // the stick is already there when the pilot takes over
+  const { de: de0, da: da0, dr: dr0 } = f.ac; Object.assign(f.input, { y, ...more });   // the stick is already there when the pilot takes over
   f.opts.assist = false; f.setPilot('man');
-  return { f, de0, a0 };
+  return { f, de0, da0, dr0 };
 }
 test('hand-over from the Autopilot to DIRECT is bump-free, also with the stick already deflected: the elevator starts where it is', (t) => {
   for (const wind of ['calm', 'xl']) for (const y of [0, 0.4, -0.4, 1, -1]) {
     const { f, de0 } = handOver(wind, y), l = f.laws;
     f.tick(DT);
     near(l.trimDe, de0, 1e-12, `${wind} y ${y}: the trim picks up the elevator`);
-    // the held deflection comes in at 0.5 of the travel a second (the pitch key's own ramp), never as a step
-    const perTick = 0.5 * DT * (y >= 0 ? AC.deUp + de0 : AC.deDn - de0) * 1.001 + 1e-12;
+    // the held deflection comes in at the pitch key's own ramp (0.5 of the travel a second), never as a step
+    const perTick = INPUT_CFG.keys.pitch.up * DT * (y >= 0 ? AC.deUp + de0 : AC.deDn - de0) * 1.001 + 1e-12;
     let last = de0, big = Math.abs(f.ac.cmd.de - last); last = f.ac.cmd.de;
     for (let i = 0; i < 240 * 3; i++) { f.tick(DT); big = Math.max(big, Math.abs(f.ac.cmd.de - last)); last = f.ac.cmd.de; }
     assert.ok(big <= perTick, `${wind} y ${y}: largest command step ${(big * RAD).toFixed(4)}° in a tick, at most ${(perTick * RAD).toFixed(4)}°`);
     near(last, y >= 0 ? de0 - y * (AC.deUp + de0) : de0 - y * (AC.deDn - de0), 1e-9, `${wind} y ${y}: 3 s later the whole deflection is in`);
   }
   t.diagnostic('before plan D1 a stick held at 0.4 gave a step of 8.8° in one tick');
+});
+test('hand-over from the Autopilot to DIRECT in roll and yaw: the aileron and rudder it held go out and a deflected stick or pedal comes in, never as a step', (t) => {
+  const K = INPUT_CFG.keys, most = { da: 0, dr: 0 };
+  for (const wind of ['calm', 'xr', 'xl']) for (const tFly of [40, 107, 116]) for (const [x, rud] of [[0, 0], [0.4, 0.3], [-0.4, -0.3]]) {
+    const { f, da0, dr0 } = handOver(wind, 0, tFly, { x, rud }), what = `${wind} ${tFly} s x ${x} rud ${rud}`;
+    // at most both at once: what the Autopilot left going out and the pilot's part coming in, each at the key's own ramp
+    const cap = { da: 2 * K.roll.up * DT * AC.daMax * 1.001, dr: 2 * K.rud.up * DT * AC.drMax * 1.001 }, last = { da: da0, dr: dr0 };
+    for (let i = 0; i < 288; i++) {
+      f.tick(DT);
+      for (const k of ['da', 'dr']) { const d = Math.abs(f.ac.cmd[k] - last[k]); most[k] = Math.max(most[k], d); assert.ok(d <= cap[k], `${what}: ${k} steps ${(d * RAD).toFixed(3)}° in tick ${i}`); last[k] = f.ac.cmd[k]; }
+    }
+    near(last.da, x * AC.daMax, 1e-12, `${what}: 1.2 s later the stick alone sets the aileron`); near(last.dr, -rud * AC.drMax, 1e-12, `${what}: and the pedals the rudder`);
+  }
+  t.diagnostic(`largest command step in a tick: aileron ${(most.da * RAD).toFixed(3)}°, rudder ${(most.dr * RAD).toFixed(3)}° (before: up to 11.4° and 5.6°)`);
+});
+test('hand-over from the Autopilot to ASSIST, on the path and in the flare, calm and in wind: no step in the elevator command (ASSIST adds its pitch damping itself)', () => {
+  for (const wind of ['calm', 'xr', 'xl']) for (const tFly of [40, 102, 114.5]) {
+    const f = new Flight({ wind: SCENARIOS[wind], pilot: 'ap', dist: 5500, seed: 5 });
+    while (f.ac.t < tFly) f.tick(DT);
+    const de0 = f.ac.de; f.setPilot('man'); assert.equal(f.opts.assist, true); f.tick(DT);
+    near(f.ac.cmd.de * RAD, de0 * RAD, 0.001, `${wind} ${tFly} s, elevator °`);   // up to 2.7° when the damping was counted twice
+  }
 });
 test('hand-over with the stick deflected: releasing it gives the trim, and a push or a further pull acts at once', () => {
   const step = (f, y, n = 1) => { f.input.y = y; for (let i = 0; i < n; i++) f.tick(DT); return f.ac.cmd.de; };
@@ -195,10 +219,11 @@ test('hand-over with the stick deflected: releasing it gives the trim, and a pus
   ({ f, de0 } = handOver('calm', 0.4)); step(f, 0.4);
   near(step(f, 0.2), de0, 0.05 * DEG, 'half released: still the trim, not a push');
 });
-test('hand-overs between DIRECT, ASSIST and the Autopilot on the glide path: the elevator command steps by at most 0.5°', (t) => {
-  // (the Autopilot taking over far off the path pitches for it at once: that is its guidance, which plan D1 leaves alone)
+test('hand-overs between DIRECT, ASSIST and the Autopilot on the glide path: the elevator command does not step to the pilot, and to the Autopilot only by its own path correction', (t) => {
+  // (the Autopilot pitches for the path at once, −2 per degree of attitude it wants, the more the further off it takes
+  // over: that is its guidance, which plan D1 leaves alone)
   const f = new Flight({ wind: SCENARIOS.calm, pilot: 'man', assist: false, autoThr: false, dist: 9000, seed: 5 }), run = (n) => { for (let i = 0; i < n; i++) f.tick(DT); };
-  const log = [], jump = (what, go) => { const before = f.ac.de; go(); f.tick(DT); const d = (f.ac.cmd.de - before) * RAD; log.push(`${what} ${d.toFixed(3)}°`); assert.ok(Math.abs(d) <= 0.5, log.at(-1)); };
+  const log = [], jump = (what, go) => { const before = f.ac.de, { theta: th, q } = f.ac.air; go(); f.tick(DT); const d = (f.ac.cmd.de - before) * RAD; log.push(`${what} ${d.toFixed(3)}°`); near(d, f.pilot === 'ap' ? (-2 * (f.ap.thCmd - th) + 0.85 * q) * RAD : 0, 0.005, what); };
   f.input.trim = 1; run(120); f.input.trim = -1; run(60); f.input.trim = 0;   // the trim is away from where the flight started
   jump('DIRECT → ASSIST', () => { f.opts.assist = true; }); run(480);
   jump('ASSIST → DIRECT', () => { f.opts.assist = false; }); near(f.laws.trimDe, f.ac.cmd.de, 1e-12, 'the trim is the elevator ASSIST left'); run(240);
@@ -237,9 +262,16 @@ test('page wiring: the trim command reaches the flight, the touch buttons and th
   assert.match(app, /function updateCtlVisibility\(\) \{[\s\S]{0,700}?\n    trimUp\(\);/, 'and so does a change of pilot');
   assert.match(app, /\$\('#trmTxt'\)\.textContent = trimText\(fl\.laws\.trimDe\)/, 'the readout is the trim in use');
   for (const id of ['trm', 'btnTrimUp', 'btnTrimDn', 'trmTxt']) assert.equal(html.split(`id="${id}"`).length, 2, id);
-  // press and hold: pointerdown captures, pointerup and pointercancel release
+  // press and hold: pointerdown captures, pointerup and pointercancel release; Space and Enter do the same on a focused button
   assert.match(app, /for \(const \[id, d\] of \[\['#btnTrimUp', 1\], \['#btnTrimDn', -1\]\]\)/, 'up = nose up');
+  assert.match(app, /b\.addEventListener\('pointerdown', \(e\) => \{ press\(\); b\.setPointerCapture\(e\.pointerId\); \}\)/, 'pointer down');
+  assert.match(app, /for \(const ev of \['pointerup', 'pointercancel', 'blur'\]\) b\.addEventListener\(ev, trimUp\)/, 'letting go releases');
+  assert.match(app, /const key = \(go\) => \(e\) => \{ if \(\['Space', 'Enter', 'NumpadEnter'\]\.includes\(e\.code\)\) \{ e\.preventDefault\(\); go\(\); \} \};/, 'only these keys');
+  assert.match(app, /b\.addEventListener\('keydown', key\(press\)\); b\.addEventListener\('keyup', key\(trimUp\)\);/, 'Space or Enter held');
+  // the readout: ▲ = trailing edge up (de < 0) = nose up
+  const trimText = new Function('RAD', app.match(/const trimText = .*$/m)?.[0] + '\nreturn trimText;')(RAD);
+  assert.deepEqual([-3.8, 1.24, 0.04].map((d) => trimText(d * DEG)), ['TRIM ▲3.8°', 'TRIM ▼1.2°', 'TRIM 0.0°']);
   // the setup pane: keys, D-pad, and that ASSIST is the help for a beginner (no auto-trim in DIRECT)
-  assert.match(html, /<kbd>\[<\/kbd>\/<kbd>\]<\/kbd> trim หัวลง\/หัวขึ้น/, 'the key help'); assert.match(html, /D-pad ลง\/ขึ้น trim หัวขึ้น\/หัวลง/, 'the pad help');
+  assert.match(html, /<kbd>\[<\/kbd>\/<kbd>\]<\/kbd> หรือ <kbd>Home<\/kbd>\/<kbd>End<\/kbd> trim หัวลง\/หัวขึ้น/, 'the key help'); assert.match(html, /D-pad ลง\/ขึ้น trim หัวขึ้น\/หัวลง/, 'the pad help');
   assert.match(html, /id="assistTxt">[^<]*มือใหม่ควรเปิดไว้[^<]*trim เอง/, 'ASSIST is the help for beginners');
 });

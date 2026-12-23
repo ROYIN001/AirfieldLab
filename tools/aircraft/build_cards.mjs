@@ -323,13 +323,15 @@ function gearLeaf(card, gear) {
 // The control-surface actuators (plan D1, research round 1 task list item 13): the rate limits of the research card's
 // controls.pitch/roll/yaw.rate_limit, else of its surface leaves (rate_dps), else the round 1 trainer's 70 / 80 / 60 deg/s,
 // which the research itself uses for every light type; the lag tau_s 0, the actuator_tau_s of the C172 leaves (a direct
-// cable), and the simulator's own number where a card gives none.
+// cable), and the simulator's own number where a card gives none. The note says where these numbers come from, so other
+// numbers stop the build until it is written again.
 export function actuatorLeaf(card) {
   const v = {}, src = [];
   for (const [s, ax, def] of [['elevator', 'pitch', 70], ['aileron', 'roll', 80], ['rudder', 'yaw', 60]]) {
     const lim = leaf(card, `controls.${ax}.rate_limit`), sf = leaf(card, `controls.surfaces.${s}`);
     v[s] = { rate_dps: lim?.v ?? sf?.v.rate_dps ?? def, tau_s: sf?.v.actuator_tau_s ?? 0 };
     if (lim) src.push(...lim.src);
+    if (v[s].rate_dps !== def || v[s].tau_s !== 0) throw new Error(`controls.actuators.${s}: the research now gives ${v[s].rate_dps} deg/s and ${v[s].tau_s} s, not the trainer's ${def} and 0: write its note in actuatorLeaf again`);
   }
   return { v, u: 'deg/s, s', scope: 'aircraft', src: uniq([...src, 'AL:D1']), conf: 'ต่ำ', est: true,
     note: `${EST}: อัตราเคลื่อนสูงสุดของ elevator / aileron / rudder ${v.elevator.rate_dps} / ${v.aileron.rate_dps} / ${v.rudder.rate_dps} deg/s จาก controls.pitch/roll/yaw.rate_limit ของบัตรวิจัย`

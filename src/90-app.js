@@ -639,13 +639,16 @@ async function main() {
   const bb = $('#btnBrake'); let brakeHeld = false;
   bb.addEventListener('pointerdown', (e) => { brakeHeld = true; bb.classList.add('on'); bb.setPointerCapture(e.pointerId); });
   const brUp = () => { brakeHeld = false; bb.classList.remove('on'); }; bb.addEventListener('pointerup', brUp); bb.addEventListener('pointercancel', brUp);
-  // elevator trim buttons (plan D1): press and hold, 1 = nose up; the keys and the D-pad give the same command
+  // elevator trim buttons (plan D1): press and hold (Space or Enter on a focused one too), 1 = nose up; the keys and the
+  // D-pad give the same command
   let trimHeld = 0; const trimBtn = [];
   const trimUp = () => { trimHeld = 0; for (const b of trimBtn) b.classList.remove('on'); };
   for (const [id, d] of [['#btnTrimUp', 1], ['#btnTrimDn', -1]]) {
-    const b = $(id); trimBtn.push(b);
-    b.addEventListener('pointerdown', (e) => { trimUp(); trimHeld = d; b.classList.add('on'); b.setPointerCapture(e.pointerId); });
-    b.addEventListener('pointerup', trimUp); b.addEventListener('pointercancel', trimUp);
+    const b = $(id), press = () => { trimUp(); trimHeld = d; b.classList.add('on'); }; trimBtn.push(b);
+    b.addEventListener('pointerdown', (e) => { press(); b.setPointerCapture(e.pointerId); });
+    for (const ev of ['pointerup', 'pointercancel', 'blur']) b.addEventListener(ev, trimUp);
+    const key = (go) => (e) => { if (['Space', 'Enter', 'NumpadEnter'].includes(e.code)) { e.preventDefault(); go(); } };   // no other key: a flight key let go must not end a mouse hold
+    b.addEventListener('keydown', key(press)); b.addEventListener('keyup', key(trimUp));
   }
   // where the elevator rests with the stick centred: ▲ trailing edge up (nose up), ▼ down
   const trimText = (de) => { const d = Math.round(-de * RAD * 10) / 10; return `TRIM ${d > 0 ? '▲' : d < 0 ? '▼' : ''}${Math.abs(d).toFixed(1)}°`; };
@@ -991,7 +994,7 @@ async function main() {
         const onIls = FIELD.papiSiting !== 'ils' && FIELD.appr === 'ILS' && Math.abs(a.gsDots) < 0.5 && Math.abs(a.locDots) < 1 && nW < 2 && a.s > -1500;
         $('#papiTxt').textContent = pw[0] < 0 ? 'ผ่านตำแหน่ง PAPI แล้ว' : `ขาว ${nW} แดง ${4 - nW} · ${['ต่ำมาก', 'ต่ำเล็กน้อย', 'อยู่บนแนวร่อน', 'สูงเล็กน้อย', 'สูงมาก'][nW]}` + (onIls ? ' · บน ILS ช่วงท้าย PAPI แสดงต่ำได้ ให้ยึด ILS' : '');
         $('#liveTitle').textContent = { APP: `ร่อนเข้าหาทางวิ่ง ${FIELD.rwy}`, FLARE: 'ถอนคันบังคับก่อนแตะพื้น', ROLLOUT: 'วิ่งบนทางวิ่งและเบรก', DONE: 'หยุดเรียบร้อย', STOP: 'หยุดเรียบร้อย', CRASH: 'เครื่องบินกระแทกพื้น' }[ph] || 'กำลังบิน';
-        $('#liveLede').textContent = fl.pilot === 'ap' ? 'ออโต้ไพลอตบินตามสัญญาณ ILS ถอนคันบังคับที่ราว 20 ฟุต จัดหัวให้ตรงทางวิ่งก่อนแตะพื้น แล้วเบรกจนหยุด' : (app.tilt.on ? `บังคับด้วยการเอียงโทรศัพท์: ${TILT_BANK[app.tilt.stick.grip]} เอียงขอบบนเข้าหาตัวเพื่อเงยหัว ออกจากตัวเพื่อกดหัว กดค้างที่วงกลมเพื่อตั้งศูนย์ใหม่` : isTouch ? 'ลากคันบังคับซ้ายล่าง: ซ้าย/ขวาเพื่อเอียง ลงเพื่อเงยหัว ขึ้นเพื่อกดหัว' : 'ใช้ลูกศรบังคับ ↑ กดหัว ↓ เงยหัว ←/→ เอียง') + (fl.opts.assist ? '' : ` · ถ้าต้องค้างคันไว้ ให้กด ${isTouch ? 'ปุ่ม trim ▲ ▼' : 'trim [ หัวลง ] หัวขึ้น'} จนปล่อยคันแล้วหัวนิ่ง`) + ' · พาวงกลมเส้นทางบินไปทับวงกลมสีชมพูในมุมห้องนักบิน';
+        $('#liveLede').textContent = fl.pilot === 'ap' ? 'ออโต้ไพลอตบินตามสัญญาณ ILS ถอนคันบังคับที่ราว 20 ฟุต จัดหัวให้ตรงทางวิ่งก่อนแตะพื้น แล้วเบรกจนหยุด' : (app.tilt.on ? `บังคับด้วยการเอียงโทรศัพท์: ${TILT_BANK[app.tilt.stick.grip]} เอียงขอบบนเข้าหาตัวเพื่อเงยหัว ออกจากตัวเพื่อกดหัว กดค้างที่วงกลมเพื่อตั้งศูนย์ใหม่` : isTouch ? 'ลากคันบังคับซ้ายล่าง: ซ้าย/ขวาเพื่อเอียง ลงเพื่อเงยหัว ขึ้นเพื่อกดหัว' : 'ใช้ลูกศรบังคับ ↑ กดหัว ↓ เงยหัว ←/→ เอียง') + (fl.opts.assist ? '' : ` · ถ้าต้องค้างคันไว้ ให้กด${isTouch ? 'ปุ่ม trim ▲ เงย หรือ ▼ ก้ม' : 'คีย์ trim ( [ = หัวลง, ] = หัวขึ้น )'} ค้างไว้จนปล่อยคันแล้วหัวนิ่ง`) + ' · พาวงกลมเส้นทางบินไปทับวงกลมสีชมพูในมุมห้องนักบิน';
       }
     }
     if (firstFrame) { firstFrame = false; $('#loading').classList.add('done'); }

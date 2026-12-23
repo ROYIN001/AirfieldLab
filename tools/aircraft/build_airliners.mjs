@@ -22,8 +22,10 @@
 //  - controls.surfaces where the research card has none: the ATR's travels from topic 07's text, the A330 aileron
 //    (the A320 figure) and rudder (the 30° of the research's VMCA build-up);
 //  - controls.actuators (plan D1; AC.act): the rates every type has flown with, 70 / 80 / 60 deg/s and no lag. The researched
-//    rates and lags (737, A320 family, ATR) stay in controls.surfaces and in the leaf's note: they belong to the per-axis
-//    architecture of plan L1 (research round 3 items 17 and 18), which flies them, and they would move the pinned autolands;
+//    numbers (737, A320 family, ATR) stay in the research's own leaves and in this leaf's note until plan L1, whose per-axis
+//    architecture (research round 3 items 17 and 18) flies them for all types at once. The 737's and the A320 family's would
+//    move the pinned autolands (A320ceo 03L headwind 71 → 35); the ATR's would not (60 for 70 deg/s on the elevator only, the
+//    research's own choice for a type with no actuator: same scores and touchdowns);
 //  - gear.legacy (three linear struts at the default mass) and gear.layout;
 //  - plan C7 (research round 3 task item 6, R3-6; 05-airport-geometry.md §3.5.6, §3.5.9 item 1): the eye and the
 //    glide-slope antenna in the reference approach attitude (eyeAntenna below): the Airbus eye height refitted to the

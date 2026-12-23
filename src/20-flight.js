@@ -677,14 +677,12 @@ function setAircraft(card, opts = {}) {
     if (Object.hasOwn(AC, k)) AC[k] = next[k];
     else Object.defineProperty(AC, k, { value: next[k], writable: true, enumerable: true, configurable: true });
   }
-  // AC.kias (plan C3) is not enumerable: it stays through the delete loop above, and AC's field list and JSON stay as before
-  if (Object.hasOwn(AC, 'kias')) AC.kias = next.kias;
-  else Object.defineProperty(AC, 'kias', { value: next.kias, writable: true, enumerable: false, configurable: true });
-  // AC.spd (plan C5) and AC.act (plan D1), the same way
-  if (Object.hasOwn(AC, 'spd')) AC.spd = next.spd;
-  else Object.defineProperty(AC, 'spd', { value: next.spd, writable: true, enumerable: false, configurable: true });
-  if (Object.hasOwn(AC, 'act')) AC.act = next.act;
-  else Object.defineProperty(AC, 'act', { value: next.act, writable: true, enumerable: false, configurable: true });
+  // AC.kias (plan C3), AC.spd (plan C5) and AC.act (plan D1) are not enumerable: they stay through the delete loop above,
+  // and AC's field list and JSON stay as before
+  for (const k of ['kias', 'spd', 'act']) {
+    if (Object.hasOwn(AC, k)) AC[k] = next[k];
+    else Object.defineProperty(AC, k, { value: next[k], writable: true, enumerable: false, configurable: true });
+  }
   setPapiSiting(FIELD.papiSiting);   // the ils siting follows this aircraft's eye and antenna (the others do not move)
   return AC;
 }
@@ -1235,23 +1233,32 @@ class Autopilot {
 // TRIM_RATE: elevator angle per second of a held trim key, D-pad or button, until the card's tab rate replaces it with
 // plan E1 (ค่าประมาณ, 0.5°/s: 11-input.md §11.4.3, interim_trim_rate_elevator).
 const TRIM_RATE = 0.5 * DEG;
-// HOLD_IN: how fast the deflection of a stick that was already held at a hand-over comes in, travel/s (ค่าประมาณ, the pitch
-// key's own ramp, INPUT_CFG.keys.pitch.up of 25-input.js).
-const HOLD_IN = 0.5;
+// HOLD_IN: at a hand-over to DIRECT, how fast the deflection of a stick or pedal that was already held comes in and the
+// aileron and rudder that the other law left go out, travel/s (ค่าประมาณ, the keys' own ramps, INPUT_CFG.keys of 25-input.js).
+const HOLD_IN = { x: 1.0, y: 0.5, rud: 1.0 };
 class PilotLaws {
-  constructor(ac, trim, appr = null) { this.ac = ac; this.appr = appr; this.thHold = trim.th; this.deI = trim.de; this.trimDe = trim.de; this.spdI = trim.thr; this.hold = 0; this.wasAssist = null; }
+  constructor(ac, trim, appr = null) {
+    this.ac = ac; this.appr = appr; this.thHold = trim.th; this.deI = trim.de; this.trimDe = trim.de; this.spdI = trim.thr; this.wasAssist = null;
+    this.hold = { x: 0, y: 0, rud: 0 }; this.left = { x: 0, y: 0, rud: 0 };
+  }
   // Hand-over without a bump, from the Autopilot (Flight.setPilot) or between ASSIST and DIRECT: the laws start from the
-  // attitude, elevator and throttle of now, so with the stick centred DIRECT's trim is the elevator the other law left.
-  // hold null: the next DIRECT update takes the stick's deflection of that moment as `hold`, a part that does not act yet
-  // (stick()). A flight that starts by hand has hold 0: its stick acts in full from the first tick.
-  takeOver() { const ac = this.ac; this.thHold = ac.air.theta; this.deI = ac.de; this.trimDe = ac.de; this.spdI = ac.thr; this.hold = null; }
-  // The stick deflection that acts: y less what is left of the deflection held at the hand-over. That part comes in at
-  // HOLD_IN, goes with the stick when it is released, and is gone once the stick reaches the centre, so letting go gives
-  // the trim and any further pull or push acts at once.
-  stick(y, dt) {
-    if (this.hold === null) this.hold = y;
-    if (this.hold !== 0) this.hold = y * this.hold <= 0 ? 0 : Math.sign(y) * Math.max(0, Math.min(Math.abs(this.hold), Math.abs(y)) - HOLD_IN * dt);
-    return y - this.hold;
+  // attitude, surfaces and throttle of now. deI is the elevator without the pitch-rate damping that ASSIST adds to it. With
+  // the stick centred DIRECT's trim is the elevator the other law left, and `left` the aileron and rudder, as travel (roll
+  // and yaw have no trim, so they go out). hold null: the next DIRECT update takes the stick's deflection of that moment as
+  // `hold`, a part that does not act yet (stick()). A flight that starts by hand has none: its stick acts in full at once.
+  takeOver() {
+    const ac = this.ac;
+    this.thHold = ac.air.theta; this.deI = ac.de - 0.85 * ac.air.q; this.trimDe = ac.de; this.spdI = ac.thr;
+    this.hold = null; this.left = { x: ac.da / AC.daMax, y: 0, rud: -ac.dr / AC.drMax };
+  }
+  // The deflection v of axis k (x, y, rud) that acts: v less what is left of the deflection held at the hand-over, plus what
+  // is left of the other law's. The held part comes in at HOLD_IN, goes with the stick when it is released, and is gone once
+  // the stick reaches the centre, so letting go gives the trim and any further pull or push acts at once.
+  stick(k, v, dt) {
+    const d = HOLD_IN[k] * dt, h = this.hold[k], l = this.left[k];
+    if (h !== 0) this.hold[k] = v * h <= 0 ? 0 : Math.sign(v) * Math.max(0, Math.min(Math.abs(h), Math.abs(v)) - d);
+    if (l !== 0) this.left[k] = Math.sign(l) * Math.max(0, Math.abs(l) - d);
+    return v - this.hold[k] + this.left[k];
   }
   // inp: x roll (+right), y pitch (+pull), rud (+right), thr 0..1, brake 0..1, trim −1..1 (+nose up, DIRECT only);
   // opts.assist, opts.autoThr
@@ -1294,11 +1301,12 @@ class PilotLaws {
       if (mainsDown && this.tdAt == null) this.tdAt = ac.t;
       c.brake = Math.max(inp.brake, a.wow[0] && tdAge > 2.5 ? (a.gs > 3 ? 0.42 : 1) : 0);
     } else {
-      const y = this.stick(inp.y, dt);
+      if (this.hold === null) this.hold = { x: inp.x, y: inp.y, rud: inp.rud };
+      const y = this.stick('y', inp.y, dt);
       this.trimDe = clamp(this.trimDe - (inp.trim || 0) * TRIM_RATE * dt, -AC.deUp, AC.deDn);
       c.de = this.trimDe - y * (y >= 0 ? AC.deUp + this.trimDe : AC.deDn - this.trimDe);
-      c.da = inp.x * AC.daMax;
-      c.dr = -inp.rud * AC.drMax;
+      c.da = this.stick('x', inp.x, dt) * AC.daMax;
+      c.dr = -this.stick('rud', inp.rud, dt) * AC.drMax;
       c.thr = inp.thr; c.brake = inp.brake;
     }
     c.steer = (a.wow[0] ? 1 : 0) * clamp(-c.dr / AC.drMax, -1, 1) * lerp(35, 6, clamp(a.gs / 30, 0, 1)) * DEG;
