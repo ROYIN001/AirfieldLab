@@ -87,6 +87,16 @@ repository (the research's licence rule, `docs/research/03-airliners.md`).
 | `aircraft/atr72_600.json` | experimental parameters of the ATR 72-600 for the simulator's legacy mode (default mass and the masses offered, inertia, aerodynamic and legacy coefficients, engines and the ratings offered, control travel, gear, reference speeds as kt CAS mass tables, stall-warning angles, eye and glide-slope antenna points (plan C7), CG reference, classification), with the round 1 paths that do not apply (`_na`) or wait for later work (`_deferred`); nearly all estimates, each value with its sources | `node tools/aircraft/build_cards.mjs` (through `tools/aircraft/build_airliners.mjs`) from the research round 3 card `docs/research/03-airliners/params-atr72-600.json` (topic `01-atr72-600.md`) | MIT (`LICENSE`): the repository's own compilation; cited manufacturer, authority, investigation-board and airline figures © their owners; numbers from open simulator models cited as numbers only |
 | `aircraft/a321ceo.json` | experimental parameters of the Airbus A321ceo for the simulator's legacy mode (default mass and the masses offered, inertia, aerodynamic and legacy coefficients, engines and the ratings offered, control travel, gear, reference speeds as kt CAS mass tables, stall-warning angles, eye and glide-slope antenna points (plan C7), CG reference, classification), with the round 1 paths that do not apply (`_na`) or wait for later work (`_deferred`); nearly all estimates, each value with its sources | `node tools/aircraft/build_cards.mjs` (through `tools/aircraft/build_airliners.mjs`) from the research round 3 card `docs/research/03-airliners/params-a321ceo.json` (topic `03-a320-a321.md`) | MIT (`LICENSE`): the repository's own compilation; cited manufacturer, authority, investigation-board and airline figures © their owners; numbers from open simulator models cited as numbers only |
 
+## Aircraft model (MIT)
+
+The drawn shape of the fictional trainer. It is the repository's own work: no maker's drawing, photo, scan or model was
+used and it carries no maker's mark. The card `aircraft/trainer.json` sets the span, wing area, length, eye, glide-slope
+antenna, propeller hub and wheel points; every other shape and detail is an estimate.
+
+| file | content | made by | licence |
+|---|---|---|---|
+| `models/trainer.json` | the trainer's 3D model for the page: a glTF 2.0 binary in base64 with its textures, the parts the simulator turns as separate nodes, and the SHA-256 of the binary | a Blender 5.3 build script of the project (not kept in this repository), from the card's dimensions | MIT (`LICENSE`) |
+
 ## Other sources in the page (not files in this folder)
 
 - Runways, lighting, ILS and navaids in `src/15-geo.js`: AIP Thailand AD 2 VTBD, © CAAT (https://aip.caat.or.th).
@@ -131,3 +141,6 @@ https://www.openstreetmap.org/copyright และผู้ที่เผยแ�
 `atr72_600.json`, `a321ceo.json`; plan C4) สร้างด้วย `tools/aircraft/build_airliners.mjs` จากบัตรวิจัยรอบที่ 3 ห้ามแก้ด้วยมือ
 ใช้สัญญาอนุญาต MIT เช่นกัน หน้าเว็บแสดงเฉพาะเมื่อเปิดสวิตช์ "รุ่นทดลอง" และติดป้ายค่าประมาณ ตัวเลขบางค่ามาจากโมเดลซิมเปิด
 (FlyByWire A32NX, FlightGear, JSBSim) และ OpenAP ตามที่งานวิจัยรอบที่ 3 อ้าง ใช้เป็นตัวเลขพร้อมที่มาเท่านั้น ไม่มีโค้ดหรือไฟล์ของโครงการเหล่านั้นใน repo
+
+โมเดลสามมิติของเครื่องฝึกสมมติ `models/trainer.json` เป็นงานของ repo เอง สร้างใน Blender จากขนาดในบัตร `trainer.json` ใช้สัญญาอนุญาต MIT
+ไม่ได้ใช้แบบ ภาพ หรือโมเดลของผู้ผลิตรายใด และไม่มีตราผู้ผลิต รูปทรงและรายละเอียดที่บัตรไม่ได้กำหนดเป็นค่าประมาณ
