@@ -49,7 +49,7 @@ for (const [key, sc] of Object.entries({ calm: SCENARIOS.calm, xl: SCENARIOS.xl 
     const { f, maxPhi } = robot(sc, assist), td = f.ev.td, s = f.ev.score();
     const info = `touchdown ${td ? td.s.toFixed(0) + ' m, ' + td.tl.toFixed(1) + ' m off the centre line, ' + td.vsFpm.toFixed(0) + ' fpm' : 'none'}, stop ${f.ev.stopS != null ? f.ev.stopS.toFixed(0) + ' m' : 'none'}, score ${s && s.total}, max bank ${(maxPhi * RAD).toFixed(1)}°, events ${JSON.stringify(f.ev.events.map((e) => e.k))}`;
     assert.ok(!f.crashed && td && td.onRunway, info);
-    assert.ok(f.ev.done && f.ev.stopS != null && f.ev.stopS <= FIELD.rwyLen, info);   // the excursion event is lateral only
+    assert.ok(f.ev.done && f.ev.stopS != null && f.ev.stopS <= FIELD.rwyLen, info);
     assert.deepEqual(f.ev.events.map((e) => e.k), [], info);   // no stall, wing-tip strike, excursion or crash
     assert.ok(maxPhi < 25 * DEG && s.total >= 50, info);
   });

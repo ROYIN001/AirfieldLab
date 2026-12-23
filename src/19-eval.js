@@ -11,8 +11,8 @@
 //   phi, theta, beta deg · crab deg (heading − runway) · latV m/s (across the runway, + right) · s, y m (past the
 //   threshold, right of the centre line) · gsd, locd dots · flap, gear, thr, brake 0..1 · gs kt · wow [nose, left, right] ·
 //   da (+ = right roll) · xw kt (crosswind, + from the right) · stallWarn · deTrim deg (elevator off its trimmed rest) ·
-//   halfWidth m · and, only from a flight: vlo, vhi kt (the speed the flight should fly there, below) · fin (on final)
-//   · ar (the program moves the rudder: ASSIST with the pedals centred, so a skid is not the pilot's).
+//   halfWidth m · len m (threshold to the far end of the runway) · and, only from a flight: vlo, vhi kt (the speed the
+//   flight should fly there, below) · fin (on final) · ar (the program moves the rudder: ASSIST with the pedals centred, so a skid is not the pilot's).
 //   Signals the model does not have yet: carbHeat, mixture (EV_OFF).
 // Profile P: Vapp, Vref, VS0 (kt, the HUD's scale) · VR, VY · aim m · landFlap · retract, carb · sinkLow fpm.
 const EV_TH = {
@@ -118,7 +118,10 @@ const EV_RULES = {
   short_landing: { phase: 'landing', sev: 'critical', pts: 0, th: 'แตะพื้นก่อนหัวทางวิ่ง', seen: (e) => `ขาดไป ${evN(-e.value)} ม.`, fix: 'ถ้าต่ำกว่าแนวร่อนให้เพิ่มกำลังทันที หรือ go-around' },
   long_landing: { phase: 'landing', sev: 'major', pts: 0, th: 'แตะพื้นเลยช่วงที่กำหนด', seen: (e) => `${evN(e.value)} ม. (ไม่ควรเกิน ${evN(e.limit)})`, fix: 'ถ้าลอยเลยช่วงแตะพื้นให้ go-around' },
   dir_control: { phase: 'rollout', sev: 'major', pts: 10, th: 'เบี่ยงทิศทางมากขณะวิ่ง', seen: (e) => (e.what === 'crab' ? `หัวเบี่ยง ${evN(Math.abs(e.value))}°` : `${e.what === 'back' ? 'ตัดกลับเข้าเส้นกลาง' : 'เลื่อนออกข้าง'} ${evN(Math.abs(e.value), 1)} ม./วิ`), fix: 'ใช้ rudder แก้ทันทีแต่ทีละน้อย และมองไปปลายทางวิ่ง' },
-  excursion: { phase: 'rollout', sev: 'critical', pts: 0, th: (e) => (e.td ? 'แตะพื้นนอกขอบทางวิ่ง' : 'ออกนอกทางวิ่ง'), seen: (e) => (e.td ? `ห่างเส้นกลาง ${evN(Math.abs(e.value))} ม. (ขอบทางวิ่ง ${evKt(e.limit)} ม.)` : ''), fix: (e) => (e.td ? 'ถ้าเครื่องไม่อยู่เหนือทางวิ่งก่อน flare ให้ go-around อย่าฝืนลง' : 'คุมเส้นกลางด้วย rudder ตั้งแต่ล้อแตะจนหยุด') },
+  // over: beyond the far end instead of the edge. That half is ours (the research's table has the edge only); ICAO's runway excursion is both, a veer-off and an overrun
+  excursion: { phase: 'rollout', sev: 'critical', pts: 0, th: (e) => (e.over ? (e.td ? 'แตะพื้นเลยปลายทางวิ่ง' : 'เลยปลายทางวิ่ง (overrun)') : e.td ? 'แตะพื้นนอกขอบทางวิ่ง' : 'ออกนอกทางวิ่ง'),
+    seen: (e) => (e.over ? `เลยไป ${evN(e.value - e.limit, e.value - e.limit < 10 ? 1 : 0)} ม.` : e.td ? `ห่างเส้นกลาง ${evN(Math.abs(e.value))} ม. (ขอบทางวิ่ง ${evKt(e.limit)} ม.)` : ''),
+    fix: (e) => (e.over ? (e.td ? 'ถ้าลอยเลยช่วงแตะพื้นให้ go-around ทันที อย่าฝืนลงช่วงปลายทางวิ่ง' : 'ล้อแตะแล้วดึงคันเร่งลงจนสุดและเบรกให้เร็วขึ้น ถ้าลอยเลยช่วงแตะพื้นให้ go-around') : e.td ? 'ถ้าเครื่องไม่อยู่เหนือทางวิ่งก่อน flare ให้ go-around อย่าฝืนลง' : 'คุมเส้นกลางด้วย rudder ตั้งแต่ล้อแตะจนหยุด') },
   aileron_rollout: { phase: 'rollout', sev: 'minor', pts: 2, th: 'ขณะวิ่งในลมขวางไม่ได้บิดคันไปทางลม', fix: 'หลังแตะพื้นให้บิดคันไปทางที่ลมมา และบิดเพิ่มเมื่อช้าลง' },
   brake_fast: { phase: 'rollout', sev: 'minor', pts: 2, th: 'เบรกแรงขณะยังเร็ว', seen: (e) => `ที่ ${evN(e.value)} kt`, fix: 'ให้ล้อหน้าแตะและความเร็วลดก่อนจึงเบรกแรง' },
   carb_heat: { phase: 'downwind', sev: 'minor', pts: 3, th: 'ลดกำลังโดยไม่เปิด carb heat', fix: 'เปิด carb heat ก่อนลดกำลัง' },
@@ -254,6 +257,7 @@ function evDetect(S, P, opts = {}) {
     if (Math.abs(td.y) > T.cl_minor_m) add('off_centre', td, td.y, T.cl_minor_m);
     if (td.s < 0) add('short_landing', td, td.s, 0);
     if (td.halfWidth != null && Math.abs(td.y) > td.halfWidth) add('excursion', td, td.y, td.halfWidth, { td: true });
+    if (td.len != null && td.s > td.len) add('excursion', td, td.s, td.len, { td: true, over: true });
     if (td.s > long) add('long_landing', td, td.s, long);
     // bounces
     let nB = 0, air = 0, peak = 0, firstNose = nose(td);
@@ -273,6 +277,7 @@ function evDetect(S, P, opts = {}) {
       const hd = Math.abs(x.crab) > T.dir_hdg_deg, out = Math.abs(x.y) > T.dir_off_m && x.latV * x.y > 0, lat = out ? T.dir_latv_ms : T.dir_back_ms;   // out: leaving the centre line
       if (x.gs > T.dir_min_gs && (hd || Math.abs(x.latV) > lat)) held(i, 'dir_control', x, hd ? x.crab : x.latV, hd ? T.dir_hdg_deg : lat, { what: hd ? 'crab' : out ? 'drift' : 'back' });
       if (x.halfWidth != null && Math.abs(x.y) > x.halfWidth) add('excursion', x, x.y, x.halfWidth);
+      if (x.len != null && x.s > x.len) held(i, 'excursion', x, x.s, x.len, { over: true, what: 'roll' });   // one finding: an earlier one, off the edge or at the touchdown, stays
       cAil = x.gs > T.ail_rollout_gs && Math.abs(x.xw || 0) > T.ail_xw_kt && x.da != null && Math.sign(x.da) !== Math.sign(x.xw) ? cAil + step(i) : 0; if (cAil >= 2 - 1e-6) add('aileron_rollout', x, x.da, 0);
       if (x.brake > 0.5 && (x.ias > T.brake_hi_frac * P.Vapp || !x.wow[0])) add('brake_fast', x, x.ias, T.brake_hi_frac * P.Vapp);
     }
@@ -345,7 +350,7 @@ const evCrash = (e) => ({ sink: `กระแทกพื้นแรงเก�
 const evPraise = (ga, gates, ev) => (ga && !ga.after && Object.values(gates).some((g) => !g.ok) && !ev.some((e) => e.id === 'ga_late') ? 'แนวร่อนยังไม่เสถียรแล้วเลือก go-around คือการตัดสินใจที่ถูกต้อง' : '');
 const EV_COVERS = { continued_unstable: ['unstable_300', 'unstable_500'], unstable_300: ['unstable_500'], near_stall: ['stall_warning', 'slow'], bounce_big: ['bounce'], porpoise: ['bounce', 'bounce_big'], very_hard_landing: ['late_flare'], excursion: ['dir_control'] };
 function evHead(ev, n = 3) {
-  const covered = new Set(ev.flatMap((e) => (e.td ? ['off_centre'] : EV_COVERS[e.id] || []))), head = ev.filter((e) => !covered.has(e.id)).slice(0, n);
+  const covered = new Set(ev.flatMap((e) => (e.over ? (e.td ? ['long_landing'] : []) : e.td ? ['off_centre'] : EV_COVERS[e.id] || []))), head = ev.filter((e) => !covered.has(e.id)).slice(0, n);
   return { head, rest: ev.filter((e) => !head.includes(e)) };
 }
 // ICAO Annex 14 Vol I Table 5-2 (PAPI and APAPI): wheel clearance over the threshold, m, wanted and minimum, by the height

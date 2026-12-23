@@ -1378,6 +1378,11 @@ const aWarnAt = (f) => (AC.aWarn + AC.aWarnFlap * f) * DEG;
 // the ones before.
 // The airliners go through the same rules with their own Approach (plan M3 brings the rules of each type); only the
 // 800 fpm sink limit below 300 ft, an estimate for light aircraft, is left out for them.
+// Off the runway on its wheels the flight ends (event 'excursion'): EXCURSION_M beyond an edge, or beyond the far end (`over`, m past
+// it). That end is FIELD.rwyLen past the landing threshold: the end of the pavement, within 2 m the declared LDA (AIP AD 2.13) on
+// every end (THR 21L is displaced, the pavement at its far end is not). ASDA = TORA there, no stopway: the 60 m pad drawn beyond it
+// (RWY_PAD) is outside. At rest beyond the end is an overrun however little it is: not a stop, so no stopping distance.
+const EXCURSION_M = 8;   // est, of the centre of gravity
 class Evaluator {
   // appr: the flight's Approach (none = the card's own figures, speedsKias). opts: rec, the flight's Recorder (no findings
   // without it); level 'ppl' | 'cpl'; imc; circuit, a flight that joins final from a base turn; thTrim (rad), the pitch of
@@ -1453,8 +1458,11 @@ class Evaluator {
       };
     }
     if (this.td && a.onGround) this.maxT = Math.max(this.maxT, Math.abs(a.t));
-    if (this.td && !this.done && a.gs < 0.6 && a.onGround) { this.stopS = a.s; this.done = true; }
-    if (this.td && !this.done && Math.abs(a.t) > FIELD.rwyWid / 2 + 8 && a.onGround) { this.events.push({ t: ac.t, k: 'excursion', s: a.s, gs: a.gs / KT }); this.done = true; }
+    if (this.td && !this.done && a.onGround) {
+      const rest = a.gs < 0.6, past = a.s - FIELD.rwyLen, side = Math.abs(a.t) > FIELD.rwyWid / 2 + EXCURSION_M, over = !side && past > (rest ? 0 : EXCURSION_M);
+      if (side || over) this.events.push({ t: ac.t, k: 'excursion', s: a.s, gs: a.gs / KT, ...(over ? { over: past, rest } : null) }); else if (rest) this.stopS = a.s;
+      this.done = rest || side || over;
+    }
   }
   // Over the threshold (research round 3 task item 8, R3-8): the lower main wheel's height as the main wheels cross it, the
   // eye's as the eye does, the PAPI lights that eye sees white, and the wheels' height had the eye crossed at the MEHT of the
@@ -1513,7 +1521,7 @@ class Evaluator {
     const along = (f) => Math.abs(f.crab) < 90 && Math.abs(f.drift) <= Math.sin(30 * DEG) * f.gs * KT && Math.abs(f.locd) <= 2;
     const td = p.td, t1 = p.t1 ?? Infinity, W = FIELD.rwyWid / 2, S = this.rec.f.filter((f) => f.t >= p.t0 && f.t < t1).map((f) => ({
       t: f.t, h: f.hw / FT, ias: f.ias, vs: f.vs, phi: f.phi, theta: f.theta, beta: f.beta, crab: f.crab, latV: f.drift, s: f.s, y: f.tl, gsd: f.gsd, locd: f.locd,
-      flap: f.fl, gear: f.gr, thr: f.thr, gs: f.gs, wow: [!!(f.wow & 1), !!(f.wow & 2), !!(f.wow & 4)], brake: f.brake, da: f.da, xw: f.xw ?? this.xw, stallWarn: !!f.horn, deTrim: f.dtr, ar: !!f.ar, halfWidth: W,
+      flap: f.fl, gear: f.gr, thr: f.thr, gs: f.gs, wow: [!!(f.wow & 1), !!(f.wow & 2), !!(f.wow & 4)], brake: f.brake, da: f.da, xw: f.xw ?? this.xw, stallWarn: !!f.horn, deTrim: f.dtr, ar: !!f.ar, halfWidth: W, len: FIELD.rwyLen,
       fin: !this.circuit || (!(f.lg < 2) && along(f)), vlo: f.vlo, vhi: f.vhi,
     }));
     if (td && S.length) {
@@ -1526,8 +1534,9 @@ class Evaluator {
   // the findings of the 41 rules, worst first ([] without a Recorder)
   findings(S, p = this) {
     const F = evDetect(S || this.series(p), this.profile(), { level: this.level, live: p.gates, ga: p.ga, join: this.circuit, gateTop: this.circuit ? EV_TH.gate_lo_ft : EV_TH.gate_hi_ft, gsMax: this.gsMax, degDot: this.circuit ? FIELD.gsDot : 0 });
-    // flown into the ground on a leg of a circuit: no flare, landing or roll to judge, only how hard it hit
-    return p.td && p.td.leg < 7 ? F.filter((e) => /hard_landing$/.test(e.id) || !['flare', 'landing', 'rollout'].includes(EV_RULES[e.id].phase)) : F;
+    // flown into the ground on a leg of a circuit: no flare, landing or roll to judge, only how hard it hit, and that it came
+    // down beyond the end of the runway it had flown along
+    return p.td && p.td.leg < 7 ? F.filter((e) => /hard_landing$/.test(e.id) || e.over || !['flare', 'landing', 'rollout'].includes(EV_RULES[e.id].phase)) : F;
   }
   score() {
     const td = this.td; if (!td || td.leg < 7 || (this.ga && this.ga.after)) return null;   // no landing, one on a leg of a circuit, or one flown away after a bounce

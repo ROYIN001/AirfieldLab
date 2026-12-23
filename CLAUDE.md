@@ -424,7 +424,8 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   brings the power up slowly (about 10 s; the setup says so). Before those 100 ft `Flight.leaving` (climbing below 500 ft, 30 ft over the lowest point and 1 dot high, estimates)
   turns the HUD's cue from the descent to a climb of at most 3° (`Flight.cue`, drawn only: ASSIST and the Autopilot use `guide`). `ev.thr` holds the wheels, eye and white PAPI lights over the threshold and the
   wheels with the eye at MEHT; `papiWhy` says why the eye saw fewer than 2 white: low on the path, or on it with a PAPI placed by MEHT.
-  A finding tells the furthest it went, not its first sample; a crash gives its cause (`evCrash`) and an excursion no stopping distance. The `'stall'` event (σ (`air.stall`) > 0.25 or α > α_stall(flaps) − 4°) is not scored. `Recorder` (10 Hz) also
+  A finding tells the furthest it went, not its first sample; a crash gives its cause (`evCrash`). 8 m beyond an edge or the far end of the runway (`FIELD.rwyLen`; the overrun half is ours), on
+  the wheels, the flight ends as an `excursion` with no stopping distance. The `'stall'` event (σ (`air.stall`) > 0.25 or α > α_stall(flaps) − 4°) is not scored. `Recorder` (10 Hz) also
   keeps φ, θ, β, crab, drift, GS, wheels, horn and `ar` (ASSIST moves the rudder: no `skid_turn`).
 - Traffic circuits (plan D6, research round 2 task item 17): the setup's "รูปแบบการฝึก" offers วงจรฝึก 21L/03R and 03L/21R beside the
   straight-in approach (`circuitRefused`: disabled for airliners, `CIRCUIT_NONE`, and in a weather state below). `Flight({ circuit: { type, card } })` starts trimmed and crabbed abeam
