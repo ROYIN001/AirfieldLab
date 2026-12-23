@@ -233,9 +233,11 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   types and sizes the artifact host serves; the preview page only adds its title and badge; the `--preview` command
   line), `shots` (no machine paths under `test/`; the pinned three.js matches the import map and covers every file the
   page imports; both three.js cache folders sit inside the CI cache; the harness fails fast on an unpinned file,
-  fetches through the proxy and seeds each flight), `obstacles` (plan D5: AD 2.10 and DVOR/DME BKK positions and heights against the AIP fixture, research T-B01, T-B02,
-  T-B06, T-H01, T-H02, T-H07, T-H12, T-C20; the radial/DME helper also against AD 2 reporting points; T-B03 is in
-  `lights`), `visibility` (MOR helpers in `10-atmo.js`, research VIS-1…VIS-3,
+  fetches through the proxy and seeds each flight), `obstacles` (plan D5: AD 2.10 and
+  DVOR/DME BKK against the AIP fixture, research T-A18, T-B01, T-B02, T-B06, T-B07, T-H01, T-H02, T-H07, T-H12, T-C20
+  (T-B03 is in `lights`); what `drawDeclared` draws, on a stand-in for three.js; radial and DME, also against eight AD 2
+  reporting points; the two hotspot cards, that every hotspot's camera exists, and the small-screen rules of the cards
+  and the instrument strip), `visibility` (MOR helpers in `10-atmo.js`, research VIS-1…VIS-3,
   the haze mixed before the sRGB encode as one exact block, `SkySystem.applySunHaze` run on a stub sky, the dome's
   shader text, and that the sky, the fog, the lights, the sunlight and the visibility choices use them), `siting`
   (the Annex 14 and AIP numbers in `17-siting.js`, surface heights worked by hand, the approach light lanes,
@@ -327,8 +329,8 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 |---|---|
 | 00-head.js | three.js imports (OrbitControls, BufferGeometryUtils) |
 | 10-atmo.js | pure: constants (KT, FT, NM, DEG, RAD, G0), USSA-1976 `atmosphere(h, isaDev, qnh, dewC, hDew)`, humid air (`satVap`, `relHumidity`, `dewPoint`, `fieldPressure`, `airDensity`, `densityAltitudeFt(ρ)`, `pressureAltitudeFt`; old rule `densityAltitudeDryFt`), NOAA sun position, sky radiance, MOR visibility (`morBeta`, `hazeDepth`, `hazeDepthUp`, `skyHazeBeta`, `sunHazeT`) |
-| 15-geo.js | pure: ARP, local projection `llToNE`/`neToLL`, `PAPI_GEOM`, `papiFromMEHT` and `PAPI_MEHT_ANG`, `RWY_DATA` from AIP (with `thrElev`, `declared`, LOC/GP/DME), derived `RUNWAYS` and `RWY_END[id]` (`gpST`: the GP mast), `ARP.pub`, `MAGVAR`/`magHeading`, `brgText`, wind cones `WDI`/`WDI_POS`, `OBSTACLES` (AD 2.10) and `DVOR` with `dvorReadout(n, e, h)` (radial °M, slant DME NM) |
-| 17-siting.js | pure: where something tall may stand: obstacle limitation surfaces `olsHeight(e, n)`, approach light lanes `alsLaneOf`, `ALS` (length and spacing per system), `RWY_PAD`, `TWY_W`, `SiteIndex` (clearances from buildings, decks, aprons, taxiways, water, the DVOR circle), the estimated shapes `OBSTACLE_SIZE`/`obstacleBox` and `DVOR_SIZE`; the land-use class under a point), `STATIONS` and `stationSites(af)`, `mappedSite`, `placeTrees`, `siteBuildings` (`buildingProblem`, `groundShare`); also `rwyST`, `rwyEN`, `onAnyRunway`, `pointInPoly`, `nearestOnLine`, `lineLength`, `pointAlong` |
+| 15-geo.js | pure: ARP, local projection `llToNE`/`neToLL`, `PAPI_GEOM`, `papiFromMEHT` and `PAPI_MEHT_ANG`, `RWY_DATA` from AIP (with `thrElev`, `declared`, LOC/GP/DME), derived `RUNWAYS` and `RWY_END[id]` (`gpST`: the GP mast), `ARP.pub`, `MAGVAR`/`magHeading`, `brgText`, wind cones `WDI`/`WDI_POS`, `OBSTACLES` (AD 2.10) and `DVOR` with `dvorReadout(n, e, h)` (radial °M, slant DME NM) and `radialText` (R-001…R-360) |
+| 17-siting.js | pure: where something tall may stand: obstacle limitation surfaces `olsHeight(e, n)`, approach light lanes `alsLaneOf`, `ALS` (length and spacing per system), `RWY_PAD`, `TWY_W`, `SiteIndex` (clearances from buildings, decks, aprons, taxiways, water, the DVOR circle; the land-use class under a point), the estimated shapes `OBSTACLE_SIZE`/`obstacleBox` and `DVOR_SIZE`, `STATIONS` and `stationSites(af)`, `mappedSite`, `placeTrees`, `siteBuildings` (`buildingProblem`, `groundShare`); also `rwyST`, `rwyEN`, `onAnyRunway`, `pointInPoly`, `nearestOnLine`, `lineLength`, `pointAlong` |
 | 18-keys.js | pure: `DEFAULT_KEYMAP` (physical key codes), `TOGGLE_ACTIONS`, `resolveKey`, `keymapProblems`, `isToggleEdge`, `KeyState` (held keys + keydown/keyup decisions + `frame()` with sub-frame taps; `app.keys`) |
 | 20-flight.js | pure: `FIELD` + active-runway frame (`setActiveRunway(id)`), `PAPI` and `papiSeen`, `Wind` (shear + Dryden), `AC` (empty until `setAircraft(card, opts)` fills it from an aircraft card; `acFromCard`, `inertiaInverse`; `AC.K_CL_offset` of the drag polar), `table1`/`table2` (clamped tables), `toSI`/`UNIT_SI` (card units), `pctMAC`/`armAtPctMAC`, `engineLoads`, `eyeAboveBeam`, `PAPI_SITINGS` + `setPapiSiting(mode)` (called by `setAircraft`, so the `ils` siting follows the type flown, airliners included), `SPD` (Vref, VLS, VS1g, V2min, VAPP by mass, configuration and wind; `AC.spd`) and `Approach` (the speeds one flight flies), `Aircraft` (6-DOF), `Autopilot`, `PilotLaws`, `Evaluator`, `Recorder`, `SCENARIOS`, `Flight` |
 | 21-metar.js | pure: METAR/SPECI decoder `parseMetar` (research round 4 §3, OD-METAR: our own decoder; TAF not read), and the helpers `metarCeilingFt`, `metarRvrFor`, `metarGustSigmaKt`, `metarRainMmh`, `metarRunway`, `metarIssuedMs`; not wired to the weather yet (lane B10) |
@@ -337,7 +339,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 | 30-render.js | render frame `RW` (follows the active runway through `globalThis.__onRwy`), `W3(e,n,y)`, shared uniforms `SU`, shader patching `enhance()` (fog = MOR haze, `HAZE_GLSL`), `Batch` |
 | 40-sky.js | sky dome, clouds, horizon fog palette, sun light and shadow box |
 | 48-data.js | loads `vtbd_af.json`, `land_in.png`, `land_out.png`, `city.json` and the aircraft card `aircraft/trainer.json` (90-app.js hands it to `setAircraft`); progress stops at the first failed file, whose Thai error names it; `loadCards` (the other types' cards, beside `loadData`; never rejects, a failed card disables its entry; the airliner cards only once รุ่นทดลอง is on) |
-| 50-airfield.js | land-use bake on the GPU + ground shader, runway marking shader (per runway), taxiways, aprons, hold lines, terminal, towers, navaids, PAPI housings (one group per end, moved by `placePapi`), approach light stands, windsocks, masts |
+| 50-airfield.js | land-use bake on the GPU + ground shader, runway marking shader (per runway), taxiways, aprons, hold lines, terminal, towers, navaids, PAPI housings (one group per end, moved by `placePapi`), approach light stands, windsocks, masts, the AD 2.10 obstacles and the DVOR (`drawDeclared`) |
 | 55-city.js | instanced city buildings (those that pass `siteBuildings`), OSM footprints, tollway / SRT viaduct / BTS (`VIADUCT` deck sizes) + stations from `stationSites`, trees from `placeTrees`, parked airliners |
 | 60-lights.js | point-sprite lights with directional colour (`LightSet`); `airfieldLights(field, data)` is the whole lighting layout as data, `alsStands(E)` the approach light stands, `taxiEdgeLights(af)` the places of the taxiway edge lights, `papiOffset(E)` and `papiPlace(pp)` where an end's PAPI housings stand, `papiLightAt(pp)` where a PAPI light stands, `buildAirfieldLights` draws the lights (its `placePapi` moves the PAPI lights) |
 | 70-aircraft.js | trainer model, control-surface and gear animation; `fit(spec)` fits it to another type (raised to the card's wheels, flap angle, fixed gear, twin nacelles), `inCockpit` |
@@ -726,7 +728,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
     index too: no generated building or tree there (plan D5).
   - The index (`mappedSite`) holds the stations and the footbridge before anything is placed; `buildCity` does not
     keep it (with every building in it, it is 35 to 55 MB).
-  - Measured (balanced quality, with the plan D5 items below): 7,390 of 9,911 trees and 54,772 of 57,895 generated buildings stay
+  - Measured on 2026-12-23 (balanced quality): 7,390 of 9,911 trees and 54,772 of 57,895 generated buildings stay
     (2,334 buildings stood on a road or railway, nearly all shophouses, four in five of them standing alone and no
     group larger than five; 684 in water, 101 under a deck or a station; high quality: 16,627 of 24,029 trees and
     89,851 of 94,612 buildings). `test/siting.test.mjs` pins these counts. One kept building of the balanced
@@ -951,8 +953,9 @@ Suggested order, each with a Node test before tuning by feel in the browser:
   mostly by the scripts in `tools/` (the source captures and a few steps are not included, see the "made by" column
   of `data/LICENSE-DATA.md`; regenerate only if the layout must change).
 - AD 2.10 obstacles and DVOR/DME BKK: AIP coordinates written as DMS in `src/15-geo.js` (values in the fixture's
-  `obstacles_ad2_10` and `navaids`); the DVOR antenna height 16.6 m (2021 issue) and its station declination
-  (`MAGVAR`) are estimates.
+  `obstacles_ad2_10` and `navaids`); the DME antenna 13.9 m above ground (elevation 16.58 m in the 2021
+  issue less the field's) and the station declination (`MAGVAR`; AD 2.19 gives none) are estimates, so the radial shown
+  is one too (1–2° from the AIP's own).
 - `city.json`: base64 records, generated buildings (9 bytes each) and street lights (5 bytes each); the artifact
   host refuses `.bin`, so binary data travels inside JSON.
 - `aircraft/trainer.json` (plan B3): the fictional trainer's parameters, written from the `AC` numbers `src/20-flight.js`

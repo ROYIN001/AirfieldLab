@@ -17,7 +17,7 @@ const ARP = { lat: dms(13, 54, 51.74), lon: dms(100, 36, 20.49), elev: 2.65, pub
 // it stands (WMM2025 at the ARP: -0.724° in 2025.0, research 05-airport-city/5a-aip.md T-A20).
 const MAGVAR = { deg: -43 / 60, year: 2025, annual: 2 / 60, text: '0°43′W' };
 const magHeading = (trueDeg) => wrap360(trueDeg - MAGVAR.deg);
-// a bearing as pilots write it: three digits, 000 for north, `dec` decimals
+// a bearing as pilots write it: three digits, 000 for north, `dec` decimals (a radial: radialText below)
 const brgText = (deg, dec = 0) => { const k = 10 ** dec; return (Math.round(wrap360(deg) * k) % (360 * k) / k).toFixed(dec).padStart(dec ? 4 + dec : 3, '0'); };
 const GEO = (() => {
   const a = 6378137, f = 1 / 298.257223563, e2 = f * (2 - f), p = ARP.lat * DEG, s2 = Math.sin(p) ** 2;
@@ -140,15 +140,18 @@ const OBSTACLES = [
   ['bld50', 'building', 50, false, dms(13, 57, 11.1), dms(100, 37, 15.0)],
 ].map(([id, type, hgt, marked, lat, lon]) => { const [n, e] = llToNE(lat, lon); return { id, type, hgt, marked, e, n }; });
 
-// DVOR/DME BKK (AD 2.19). The height of its antenna above ground is not usable in this cycle (published as 0 m); 16.6 m
-// is the 16.58 m of the 2021 issue, an estimate (ค่าประมาณ; research round 5, 5a-aip.md).
+// DVOR/DME BKK (AD 2.19). `antH` is the DME antenna above ground: the AIP gives its elevation above mean sea level, 0 m in
+// this cycle (not usable) and 16.58 m in the 2021 issue (research round 5, 5a-aip.md), less the field's elevation here:
+// 13.9 m, an estimate (ค่าประมาณ).
 const DVOR = (() => {
   const [n, e] = llToNE(dms(13, 53, 36.7), dms(100, 35, 46.3));
-  return { ident: 'BKK', freq: '117.7', ch: '124X', antH: 16.6, e, n };
+  return { ident: 'BKK', freq: '117.7', ch: '124X', antH: 16.58 - ARP.elev, e, n };
 })();
 // What a receiver shows at (n, e), h metres above ground: the radial (magnetic bearing FROM the station, degrees) and
-// the DME distance (slant range, NM). The station's own declination is not published: MAGVAR is used (ค่าประมาณ).
+// the DME distance (slant range, NM). AD 2.19 gives no declination for the station: MAGVAR is used, so the radial is an
+// estimate (ค่าประมาณ), up to 1.7° more than the AIP's own at the two VOR checkpoints of AD 2.8.
 function dvorReadout(n, e, h = 0) {
   const dn = n - DVOR.n, de = e - DVOR.e;
   return { radial: magHeading(Math.atan2(de, dn) * RAD), dme: Math.hypot(dn, de, h - DVOR.antH) / NM };
 }
+const radialText = (deg) => `R-${brgText(deg).replace('000', '360')}`;   // radials run from R-001 to R-360

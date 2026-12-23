@@ -298,6 +298,38 @@ function plSample(P, step, fn) {      // calls fn(point, unitDir, distance) ever
   }
 }
 
+// What AIP AD 2.10 and 2.19 declare around the field (15-geo.js), added to the batch B in the materials M: generic shapes
+// at the published places. test/obstacles.test.mjs runs this on a stand-in for three.js and measures every part.
+function drawDeclared(B, M) {
+  const at = (o) => (mat, geo) => { geo.translate(o.e, 0, -o.n); B.add(mat, geo); };
+  // ── obstacles (AD 2.10): the height as published, the rest estimates (ค่าประมาณ, OBSTACLE_SIZE). A mast is a triangular
+  // lattice drawn as a tube, a building a plain block; the marked ones are painted in red and white bands. Their red
+  // lights are in 60-lights.js ──
+  for (const o of OBSTACLES) {
+    const b = obstacleBox(o), put = at(b);
+    if (o.type === 'mast') {
+      const r = b.len / Math.sqrt(3), bands = 7, H = b.h / bands;
+      for (let i = 0; i < bands; i++) put(o.marked ? (i % 2 ? M.white : M.red) : M.grey, cylGeo(r, r, H, 3, 0, (i + 0.5) * H, 0));
+      put(M.white, boxGeo(OBSTACLE_SIZE.mastBase, 3, OBSTACLE_SIZE.mastBase, 0, 1.5, 0));
+    } else {
+      const band = o.marked ? 6 : 0;
+      put(M.bld, boxGeo(b.len, b.h - band, b.wid, 0, (b.h - band) / 2, 0));
+      for (let y = 4; y < b.h - band - 3; y += 3.5) put(M.window, boxGeo(b.len + 0.2, 1.5, b.wid + 0.2, 0, y, 0));
+      if (band) for (let i = 0; i < 2; i++) put(i ? M.red : M.white, boxGeo(b.len + 0.1, band / 2, b.wid + 0.1, 0, b.h - band + (i + 0.5) * band / 2, 0));
+      put(M.roofDark, boxGeo(b.len - 2, 0.3, b.wid - 2, 0, b.h - 0.1, 0));
+    }
+  }
+  // ── DVOR/DME BKK (AD 2.19): a generic Doppler VOR, sizes estimates (ค่าประมาณ, DVOR_SIZE) ──
+  const D = DVOR_SIZE, put = at(DVOR);
+  put(M.white, cylGeo(D.dia / 2, D.dia / 2, 0.3, 48, 0, D.h, 0));
+  for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; put(M.grey, cylGeo(0.12, 0.12, D.h, 6, Math.cos(a) * (D.dia / 2 - 1), D.h / 2, Math.sin(a) * (D.dia / 2 - 1))); }
+  put(M.concrete, boxGeo(8, D.h - 0.4, 6, 0, (D.h - 0.4) / 2, 0));
+  for (let i = 0; i < D.n; i++) { const a = i * 2 * Math.PI / D.n; put(M.orange, cylGeo(0.22, 0.34, 1.3, 8, Math.cos(a) * D.ring, D.h + 0.8, Math.sin(a) * D.ring)); }
+  put(M.orange, cylGeo(0.35, 1.3, 2.8, 16, 0, D.h + 1.55, 0));
+  put(M.grey, cylGeo(0.07, 0.1, DVOR.antH - D.h - 3, 8, 0, (DVOR.antH + D.h + 3) / 2, 0));
+  put(M.white, cylGeo(0.25, 0.25, 1.2, 10, 0, DVOR.antH, 0));
+}
+
 function buildAirfield(scene, renderer, data, quality) {
   const root = new THREE.Group(); root.name = 'airfield'; scene.add(root);
   const out = { root, dyn: { socks: [] }, papiPos: [] };
@@ -459,35 +491,7 @@ function buildAirfield(scene, renderer, data, quality) {
   const twN = tower(-254, 929, [34, 18, 22], 12, 5.0);
   out.towerCab = twS.cab; out.towerTop = twS.top; out.towers = [twS, twN];
 
-  // ── declared obstacles (AIP AD 2.10, 15-geo.js): generic shapes, the height as published, the rest estimates
-  // (ค่าประมาณ, OBSTACLE_SIZE). A mast is a triangular lattice drawn as a tube, a building a plain block; the marked
-  // ones are painted in red and white bands. Their red lights are in 60-lights.js ──
-  for (const o of OBSTACLES) {
-    const b = obstacleBox(o);
-    const put = (mat, geo) => { geo.translate(b.e, 0, -b.n); B.add(mat, geo); };
-    if (o.type === 'mast') {
-      const r = b.len / Math.sqrt(3), bands = 7, H = b.h / bands;
-      for (let i = 0; i < bands; i++) put(o.marked ? (i % 2 ? M.white : M.red) : M.grey, cylGeo(r, r, H, 3, 0, (i + 0.5) * H, 0));
-      put(M.white, boxGeo(OBSTACLE_SIZE.mastBase, 3, OBSTACLE_SIZE.mastBase, 0, 1.5, 0));
-    } else {
-      const band = o.marked ? 6 : 0;
-      put(M.bld, boxGeo(b.len, b.h - band, b.wid, 0, (b.h - band) / 2, 0));
-      for (let y = 4; y < b.h - band - 3; y += 3.5) put(M.window, boxGeo(b.len + 0.2, 1.5, b.wid + 0.2, 0, y, 0));
-      if (band) for (let i = 0; i < 2; i++) put(i ? M.red : M.white, boxGeo(b.len + 0.1, band / 2, b.wid + 0.1, 0, b.h - band + (i + 0.5) * band / 2, 0));
-      put(M.roofDark, boxGeo(b.len - 2, 0.3, b.wid - 2, 0, b.h - 0.1, 0));
-    }
-  }
-  // ── DVOR/DME BKK (AD 2.19, 15-geo.js): a generic Doppler VOR, sizes estimates (ค่าประมาณ, DVOR_SIZE) ──
-  {
-    const D = DVOR_SIZE, put = (mat, geo) => { geo.translate(DVOR.e, 0, -DVOR.n); B.add(mat, geo); };
-    put(M.white, cylGeo(D.dia / 2, D.dia / 2, 0.3, 48, 0, D.h, 0));
-    for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; put(M.grey, cylGeo(0.12, 0.12, D.h, 6, Math.cos(a) * (D.dia / 2 - 1), D.h / 2, Math.sin(a) * (D.dia / 2 - 1))); }
-    put(M.concrete, boxGeo(8, D.h - 0.4, 6, 0, (D.h - 0.4) / 2, 0));
-    for (let i = 0; i < D.n; i++) { const a = i * 2 * Math.PI / D.n; put(M.orange, cylGeo(0.22, 0.34, 1.3, 8, Math.cos(a) * D.ring, D.h + 0.8, Math.sin(a) * D.ring)); }
-    put(M.orange, cylGeo(0.35, 1.3, 2.8, 16, 0, D.h + 1.55, 0));
-    put(M.grey, cylGeo(0.07, 0.1, DVOR.antH - D.h - 3, 8, 0, (DVOR.antH + D.h + 3) / 2, 0));
-    put(M.white, cylGeo(0.25, 0.25, 1.2, 10, 0, DVOR.antH, 0));
-  }
+  drawDeclared(B, M);
 
   // ── navaids: ILS localizer arrays, glide-path masts, PAPI units, approach-light stands, windsocks ──
   const papiGroups = [];
