@@ -43,7 +43,7 @@ const gearDoors = (g) => ({ main: doorStep(0, 0.22, g) * (1 - doorStep(0.78, 1, 
 // Every node fitModel() needs, checked before the drawn parts are taken away; the hinges are glTF axes (local x, y or z).
 const MODEL_PARTS = ['fuselage', 'canopy', 'windscreen', 'wing', 'flapL', 'flapR', 'ailL', 'ailR', 'elev', 'rud', 'spinner', 'blades',
   'mainL', 'mainL_oleo', 'mainL_wheel', 'mainR', 'mainR_oleo', 'mainR_wheel', 'nose', 'steer', 'nose_oleo', 'nose_wheel',
-  'doorMainL', 'doorMainR', 'doorNoseL', 'doorNoseR', 'pilotF', 'pilotR', 'DATUM_CONTACT_nose', 'DATUM_CONTACT_mainL', 'DATUM_CONTACT_mainR'];
+  'jackL', 'jackL_rod', 'jackR', 'jackR_rod', 'doorMainL', 'doorMainR', 'doorNoseL', 'doorNoseR', 'pilotF', 'pilotR', 'DATUM_CONTACT_nose', 'DATUM_CONTACT_mainL', 'DATUM_CONTACT_mainR'];
 
 async function modelMaterials(glb, M) {
   const tex = {};
@@ -61,6 +61,8 @@ async function modelMaterials(glb, M) {
     AFL_palette: stdMat({ map: tex.palette_color, roughnessMap: tex.palette_orm, metalnessMap: tex.palette_orm, roughness: 1, metalness: 1 }),
     AFL_display: stdMat({ color: lin(0x050506), roughness: 0.15, emissive: lin(0xffffff), emissiveMap: tex.cockpit, emissiveIntensity: 0.9 }),
     AFL_glass: M.glass, AFL_lens_white: M.lens, AFL_lens_red: lens(0xff2a1a), AFL_lens_green: lens(0x1aff66),
+    // these two flash: the sprites of the rig are their light, so the glass itself never glows
+    AFL_lens_beacon: stdMat({ color: lin(0xff2a1a), roughness: 0.15 }), AFL_lens_strobe: stdMat({ color: lin(0xf6f4ec), roughness: 0.15 }),
   };
 }
 
@@ -106,6 +108,11 @@ function fitModel(ac, top, N, screen) {
   // touch: the bottom of the tyre with the strut long (the card's wheel points, as DATUM_ nodes of the file)
   const legs = Object.entries({ nose: [0.22, 0.215], mainL: [0.25, 0.29], mainR: [0.25, 0.29] }).map(([k, [stroke, r]]) => (
     { oleo: N[k + '_oleo'], wheel: N[k + '_wheel'], y: N[k + '_oleo'].position.y, stroke, r, touch: N['DATUM_CONTACT_' + k].position }));
+  // retraction jacks: the body turns about its eye in the wing, the rod slides so that its end stays on the leg's lug
+  const jacks = ['L', 'R'].map((k) => {
+    const leg = N['main' + k], jack = N['jack' + k], rod = N[`jack${k}_rod`], r = rod.position.clone();
+    return { leg, jack, rod, r, lug: jack.position.clone().add(r).sub(leg.position), eye: leg.position.clone().sub(jack.position) };
+  });
 
   // from here on the drawn parts give way
   for (const o of drawn) root.remove(o);
@@ -123,6 +130,10 @@ function fitModel(ac, top, N, screen) {
     pose(state);
     const g = ac.spec && !ac.spec.retract ? 1 : state.gearPos ?? 1, d = gearDoors(g), dm = d.main * 88 * DEG, dn = d.nose * 86 * DEG;
     N.doorMainL.rotation.x = -dm; N.doorMainR.rotation.x = dm; N.doorNoseL.rotation.x = dn; N.doorNoseR.rotation.x = -dn;
+    for (const { leg, jack, rod, r, lug, eye } of jacks) {
+      const c = Math.cos(leg.rotation.x), s = Math.sin(leg.rotation.x), y = eye.y + lug.y * c - lug.z * s, z = eye.z + lug.y * s + lug.z * c, k = Math.hypot(y, z) / Math.hypot(r.y, r.z);
+      jack.rotation.x = Math.atan2(z, y) - Math.atan2(r.z, r.y); rod.position.set(r.x, r.y * k, r.z * k);
+    }
     // struts: a wheel on the ground (y = 0) pushes its strut in, and the wheels roll with the way made
     ac.group.updateMatrix(); let down = false;
     for (const L of legs) {

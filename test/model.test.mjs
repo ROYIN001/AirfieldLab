@@ -123,6 +123,33 @@ class Geo { constructor() { this.attributes = {}; this.gone = 0; } setAttribute(
 class Attr { constructor(array, size) { Object.assign(this, { array, size, count: array.length / size }); } getY(i) { return this.array[i * this.size + 1]; } getZ(i) { return this.array[i * this.size + 2]; } setXYZ(i, ...v) { this.array.set(v, i * this.size); } }
 const T3 = { Group: Obj, Mesh: Obj, BufferGeometry: Geo, BufferAttribute: Attr, Vector3: V3, Vector2: class { constructor(...a) { this.a = a; } }, Quaternion: Quat, Texture: class { constructor(image) { this.image = image; } }, SRGBColorSpace: 'srgb', ClampToEdgeWrapping: 1, NearestFilter: 2 };
 
+// how far the main leg or jack `o` (with what hangs on it) stands over the top of the wing: the most of its corners' height
+// over the highest skin above or below them, negative while all of it is inside
+const SKIN = ['wing', 'flapL', 'flapR'].flatMap((k) => json.meshes[NODES[k].n.mesh].primitives.filter((p) => json.materials[p.material].name === 'AFL_paint').flatMap((p) => {
+  const a = glb.accessor(p.attributes.POSITION).array, ix = glb.accessor(p.indices).array, at = (i) => NODES[k].place([a[i * 3], a[i * 3 + 1], a[i * 3 + 2]]), T = [];
+  for (let i = 0; i < ix.length; i += 3) { const t = [at(ix[i]), at(ix[i + 1]), at(ix[i + 2])]; if (t.some((v) => Math.abs(v[2]) < 1.8 && v[0] > -1.2 && v[0] < 0.6)) T.push(t); }
+  return T;
+}));
+function skinTop(x, z) {
+  let top = -Infinity;
+  for (const [a, b, c] of SKIN) {
+    const d = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]); if (Math.abs(d) < 1e-12) continue;
+    const u = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / d, v = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / d; if (u >= 0 && v >= 0 && u + v <= 1) top = Math.max(top, u * a[1] + v * b[1] + (1 - u - v) * c[1]);
+  }
+  return top;
+}
+function proud(o) {
+  const c = Math.cos(o.rotation.x), s = Math.sin(o.rotation.x), seen = new Set(); let most = -Infinity;
+  const go = (q, x, y, z) => {
+    if (q.geometry && q.geometry.attributes.position) { const a = q.geometry.attributes.position.array; for (let i = 0; i < a.length; i += 3) {
+      const px = a[i] + x, py = a[i + 1] + y, pz = a[i + 2] + z, w = [px + o.position.x, py * c - pz * s + o.position.y, py * s + pz * c + o.position.z], key = w.map((v) => Math.round(v * 200)).join(); if (seen.has(key)) continue;
+      seen.add(key); const t = skinTop(w[0], w[2]); if (t > -Infinity) most = Math.max(most, w[1] - t);
+    } }
+    for (const k of q.children) go(k, x + k.position.x, y + k.position.y, z + k.position.z);
+  };
+  go(o, 0, 0, 0); return most;
+}
+
 // a rig with the fields buildAircraft() returns, dressed through the page's own path
 function rig() {
   const mk = (name, ...kids) => { const o = new Obj(new Geo()); o.name = name; o.add(...kids); return o; }, group = new Obj(), body = new Obj(), root = new Obj(), blades = mk('drawnBlades', mk('blade')), disc = mk('disc'); disc.geometry.parameters = { radius: 1.15 };
@@ -151,6 +178,18 @@ test('the whole loader: the real file takes the place of the drawn parts, and th
   ac.group.position.set(0, 5, 0); ac.pose({ gearPos: 0.5 }); assert.ok(N.doorMainL.rotation.x < -1.5 && N.doorMainR.rotation.x > 1.5 && N.doorNoseL.rotation.x > 1.4); assert.equal(ac.calls.at(-1)[0], 'pose');
   const y0 = N.mainL_oleo.position.y, a0 = N.mainL_wheel.rotation.z; ac.pose({ gearPos: 1 }); assert.equal(N.doorMainL.rotation.x, -0); assert.equal(N.mainL_oleo.position.y, y0);
   ac.group.position.set(0, 1.28, 0); ac.pose({ gearPos: 1 }); assert.ok(Math.abs(N.mainL_oleo.position.y - y0 - 0.1) < 1e-4); ac.group.position.set(0.29, 1.28, 0); ac.pose({ gearPos: 1 }); assert.ok(Math.abs(a0 - N.mainL_wheel.rotation.z - 1) < 0.01);
+  // the retraction jacks hold on to the legs all the way up, and no part of a stowed leg comes through the top of the wing
+  const rx = (o, [x, y, z]) => { const c = Math.cos(o.rotation.x), q = Math.sin(o.rotation.x); return [x + o.position.x, y * c - z * q + o.position.y, y * q + z * c + o.position.z]; }, dot = (v) => [v.x, v.y, v.z];
+  const lug = Object.fromEntries(['L', 'R'].map((k) => [k, NODES[`jack${k}_rod`].at.map((c, i) => c - NODES['main' + k].at[i])])); ac.group.position.set(0, 50, 0);
+  for (const g of [1, 0.75, 0.5, 0.25, 0]) {
+    N.mainL.rotation.x = -(1 - g) * Math.PI / 2; N.mainR.rotation.x = -N.mainL.rotation.x; ac.pose({ gearPos: g });   // the stub's pose() turns nothing
+    for (const k of ['L', 'R']) {
+      near(rx(N['jack' + k], dot(N[`jack${k}_rod`].position)), rx(N['main' + k], lug[k]), 1e-6, `jack ${k} at gear ${g}`);
+      for (const n of ['main' + k, `jack${k}`]) { const hi = proud(N[n]); assert.ok(hi < 0, `${n} stands ${hi} m over the wing at gear ${g}`); }
+    }
+  }
+  // the lamps that flash are dark glass between the flashes
+  const flash = new Set(); ac.root.traverse((o) => { if (o.material && !o.material.emissive && /fuselage|wing/.test(o.parent && o.parent.name) && o.material.roughness === 0.15) flash.add(o.parent.name); }); assert.deepEqual([...flash].sort(), ['fuselage', 'wing']);
   ac.spin(2, true); assert.equal(N.spinner.rotation.x, 2); assert.deepEqual(ac.calls.at(-1), ['spin', 2, true]);
 });
 
