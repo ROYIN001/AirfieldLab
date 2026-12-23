@@ -3,8 +3,9 @@
 // the touch controls have no rudder), calm and 15 kt gusty crosswind. On the runway the DIRECT robot steers with the
 // pedals (before this it held the sideslip rudder law on the ground and ran off the side in the crosswind). The score
 // floor here is a loose 50 (the robot is not a good pilot). Since plan D1 DIRECT has no auto-trim: the robot flies with
-// the stick and trims it back to the centre itself, as a pilot with the trim keys does. Measured: calm ASSIST 69, DIRECT
-// 81 (65 with the auto-trim), xl ASSIST 71, DIRECT 84 (79). Then the autopilot's touchdown attitude.
+// the stick and trims it back to the centre itself, as a pilot with the trim keys does. Measured with plan D2's
+// card (idle thrust 0, more drag): calm ASSIST 68, DIRECT 77, xl ASSIST 72, DIRECT 67 (before 69, 81, 71, 84: this robot chops
+// the throttle at 5 m and has no feel for the higher sink, 533 fpm at the touchdown in xl). Then the autopilot's touchdown attitude.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { M } from './harness.mjs';
@@ -53,8 +54,8 @@ for (const [key, sc] of Object.entries({ calm: SCENARIOS.calm, xl: SCENARIOS.xl 
   });
 }
 
-// the autopilot touches down nose high (no nose-first landing). xr scores 97 with the A9 log-law wind (pitch 4.94°;
-// 96 in the A8 default weather, 97 in dry ISA before A8, seed 5's gusts differ), 2 over the floor; the floor is unchanged.
+// the autopilot touches down nose high (no nose-first landing). xr scores 97 with the A9 log-law wind (pitch 4.60°),
+// 2 over the floor.
 for (const key of ['calm', 'xr']) {
   test(`AP ${key}: nose-high touchdown, score ≥ 95`, () => {
     const f = new Flight({ wind: SCENARIOS[key], pilot: 'ap', seed: 5 });

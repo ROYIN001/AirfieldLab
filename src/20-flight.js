@@ -150,8 +150,8 @@ class Wind {
 //    aStallFlap·f (deg; effective CLmax ≈ 3° below it), the stall warning (aWarn + aWarnFlap·f deg, released aWarnHyst
 //    deg below it after aWarnMinOn s; research T-A-07 and plan A5), P, eta, T0, idle, control travel deUp, deDn, daMax,
 //    drMax (rad), gear (3 struts), Vref, Vapp, Vs0 (kt), the body points eye and gsAnt (FRD, m from the CG), engines
-//    [{ pos, dir }] (FRD) and Iinv, and, not enumerable, kias, spd and act (the actuators' rates and lags). acFromCard
-//    says which card path each comes from.
+//    [{ pos, dir }] (FRD) and Iinv, and, not enumerable, kias, spd, act (the actuators' rates and lags) and thrClose
+//    (the flare's throttle closing time). acFromCard says which card path each comes from.
 const AC = {};
 
 // Tables in the manner of JSBSim's FGTable: linear between the points, clamped at the ends, never extrapolated
@@ -414,7 +414,7 @@ function inertiaInverse({ Ixx, Iyy, Izz, Ixz }) {
 // aWarnHyst, aWarnMinOn), aero.derivatives.*, propulsion.legacy (P, eta, T0, idle),
 // controls.surfaces.<elevator|aileron|rudder>.travel_deg (deUp = up, deDn = down, daMax = ½(up + down),
 // drMax = min(left, right), deg → rad), controls.actuators (rate limit and lag per surface, see plan D1 below),
-// gear.legacy (3 struts), speeds.VS0_kt/VREF_kt/VAPP_kt (kt CAS, see below),
+// afcs.autoland.retard (optional, see plan D2 below), gear.legacy (3 struts), speeds.VS0_kt/VREF_kt/VAPP_kt (kt CAS, see below),
 // airframe.geometry.eye_pos_FRD and gsAntenna_pos_FRD, and propulsion.layout (each engine's pos and axis, the axis made
 // a unit vector dir). A path runs through the card's branches to a leaf (an object with v) and on into its value:
 // 'aero.legacy.CL0' is CL0 in the v of the leaf aero.legacy. A missing or non-numeric value throws an Error that names
@@ -608,6 +608,13 @@ function acFromCard(card, opts = {}) {
     return { rate: rate * DEG, tau };
   };
   Object.defineProperty(ac, 'act', { value: { de: actuator('elevator'), da: actuator('aileron'), dr: actuator('rudder') }, writable: true, enumerable: false, configurable: true });
+  // Plan D2: AC.thrClose, the seconds a full throttle takes to close in the flare (Autopilot FLARE and ASSIST's auto-throttle
+  // under 6 m of wheel height). 2.5 s, the rate every type had, unless the card gives its own. The trainer's 5 s is an
+  // estimate (ค่าประมาณ): with idle thrust 0 and L/D 11.3 (trainer_r2) the old rate left the gusty-crosswind autoland on 21R
+  // at 88 points and the headwind one on 03R at 299.8 m, short of the 300 m window; the flare law itself is plan E5's.
+  const closeS = get('afcs.autoland.retard.close_s', false) === undefined ? 2.5 : num('afcs.autoland.retard.close_s');
+  if (!(closeS > 0)) throw fail('afcs.autoland.retard.close_s', `must be above 0 (${closeS})`);
+  Object.defineProperty(ac, 'thrClose', { value: closeS, writable: true, enumerable: false, configurable: true });
   const struts = list('gear.legacy');
   if (struts.length !== 3) throw fail('gear.legacy', `has ${struts.length} struts, the gear model needs 3 (nose, left main, right main)`);
   ac.gear = struts.map((g, i) => {
@@ -677,9 +684,9 @@ function setAircraft(card, opts = {}) {
     if (Object.hasOwn(AC, k)) AC[k] = next[k];
     else Object.defineProperty(AC, k, { value: next[k], writable: true, enumerable: true, configurable: true });
   }
-  // AC.kias (plan C3), AC.spd (plan C5) and AC.act (plan D1) are not enumerable: they stay through the delete loop above,
-  // and AC's field list and JSON stay as before
-  for (const k of ['kias', 'spd', 'act']) {
+  // AC.kias (plan C3), AC.spd (plan C5), AC.act (plan D1) and AC.thrClose (plan D2) are not enumerable: they stay through
+  // the delete loop above, and AC's field list and JSON stay as before
+  for (const k of ['kias', 'spd', 'act', 'thrClose']) {
     if (Object.hasOwn(AC, k)) AC[k] = next[k];
     else Object.defineProperty(AC, k, { value: next[k], writable: true, enumerable: false, configurable: true });
   }
@@ -1204,7 +1211,7 @@ class Autopilot {
         this.thrI = clamp(this.thrI + 0.0045 * err * dt, AC.idle, 1);
         c.thr = clamp(this.thrI + 0.035 * err, AC.idle, 1);
       } else {
-        c.thr = Math.max(0, c.thr - dt / 2.5);
+        c.thr = Math.max(0, c.thr - dt / AC.thrClose);
       }
     } else if (this.mode === 'ROLLOUT' || this.mode === 'STOP') {
       c.thr = 0;
@@ -1294,7 +1301,7 @@ class PilotLaws {
         const err = (this.appr ? this.appr.target(a.hWheel) : lerp(AC.Vref, AC.Vapp, smoothstep(15, 61, a.hWheel))) - a.ias / KT;
         this.spdI = clamp(this.spdI + 0.0045 * err * dt, AC.idle, 1);
         c.thr = clamp(this.spdI + 0.035 * err, AC.idle, 1);
-      } else if (opts.autoThr && !onG) c.thr = Math.max(0, c.thr - dt / 2.5);
+      } else if (opts.autoThr && !onG) c.thr = Math.max(0, c.thr - dt / AC.thrClose);
       else c.thr = onG ? Math.min(inp.thr, c.thr) : inp.thr;
       if (opts.autoThr) inp.thr = c.thr;
       const tdAge = this.tdAt != null ? ac.t - this.tdAt : 0;
@@ -1315,11 +1322,12 @@ class PilotLaws {
 }
 
 // Stall-warning angle of attack (rad) at flap position f (0…1), from AC.aWarn / AC.aWarnFlap. The one definition the
-// Evaluator uses and test/stall.test.mjs checks (T-A-07, 14 CFR 23.207 [A22]). The trainer's 10.71° clean and 6.87°
-// with landing flaps are the research round 1 design values (01-flight-physics/01-aero.md §1.6, scripts/expected.mjs),
-// about 7 kt above the 1-g stall (6.8–7.3 kt trimmed in this model); §23.207(c) asks for at least 5 kt. Set by α, so
-// V_warn/Vs is the same at any weight and load factor; the knot margin scales with √(n·W) (below about 0.54 W clean or
-// 0.47 W with flaps it would drop under 5 kt; plan J1 re-checks per type). The Evaluator releases it only aWarnHyst
+// Evaluator uses and test/stall.test.mjs checks (T-A-07, 14 CFR 23.207 [A22]). The trainer's 11.43° clean and 8.18°
+// with landing flaps are research round 1's design rule (01-flight-physics/01-aero.md §1.6: about 7 kt above the 1-g stall),
+// solved again on this model's trimmed lift curve when plan D2 raised CLmax to trainer_r2's (round 1's angles were 10.71°
+// and 6.87°): 6.99–7.01 kt at every flap position; §23.207(c) asks for at least 5 kt. Set by α, so
+// V_warn/Vs is the same at any weight and load factor; the knot margin scales with √(n·W) (below about 0.51 W it would
+// drop under 5 kt; plan J1 re-checks per type). The Evaluator releases it only aWarnHyst
 // below and after aWarnMinOn s on (plan A5 design choice, no source), so a gust spike sounds as a short chirp instead
 // of a click; onset is immediate, so the margin and the lead time in a fast pull are kept.
 const aWarnAt = (f) => (AC.aWarn + AC.aWarnFlap * f) * DEG;

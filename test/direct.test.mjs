@@ -113,7 +113,7 @@ test('T-C-02: DIRECT, 95 kt, pull 15 % for 4 s and release (and push): the mean 
     const { f, mean } = handsOff(sign);
     t.diagnostic(`${name}: ${mean.toFixed(2)} kt (with the auto-trim ${was} kt)`);
     assert.ok(!f.crashed, `${name}: crashed`); near(mean, 95, 9.5, `${name}: mean IAS, kt`);
-    near(mean, 95, 0.5, `${name}: regression band, kt`);   // measured 94.74 / 95.28
+    near(mean, 95, 0.5, `${name}: regression band, kt`);   // measured 94.80 / 95.22
   }
 });
 test('T-C-02 on the six light aircraft at their Vapp: back within 10 % of the trim speed', (t) => {

@@ -56,29 +56,15 @@ test('parked on every type (plan C7): at rest in equilibrium on all three wheels
   } finally { setAircraft(JSON.parse(fs.readFileSync(AIRCRAFT_CARD, 'utf8'))); }
 });
 
-// acceptance: score floors at or just under the measured scores (A9 log-law wind: calm 100, head 100, xr 97, xl 85;
-// A8 default weather before A9: 100, 100, 96, 85; dry ISA before A8: 100, 96, 97, 88). xl sits on its floor; the floor
-// is kept (not lowered for A8 or A9).
-// regression band: touchdown point and sink rate (seed 5, 21R); an intended change to the autopilot or the model
-// updates REF in the same PR. A8 (humid air + QNH 1009.3, research round 4 §6.1, 2026-11-23): ρ −1.4 %, TAS +0.7 % at
-// the same IAS. The Dryden filter steps with TAS, so seed 5's gust sequence differs. Over seeds 7–1006 the
-// distribution is unchanged (xl 35–97 → 35–98, median 85 → 85, mean 83.8 → 84.1). Old REF (2026-11-19, dry ISA):
-// calm 309.5/−129.4, head 307.3/−148.4, xr 311.1/−122.2, xl 343.2/−46.2; measured just before A8 (dry ISA, after A7):
-// 312.4/−129.7, 309.2/−150.4, 314.5/−125.4, 348.6/−53.3; xl after A8 is 305.2/−118.4, outside the old ±25 m/±30 fpm.
-// A9 (log-law mean wind, z0 0.05 m, research round 4 §6.3 and §13 item 3, 2026-11-25; turbulence W20 unchanged): the
-// wind near the ground is weaker (U(10 ft)/U10 0.844 → 0.776) and stronger above 10 m (U(50 ft) 1.062 → 1.080), so the
-// last 50 ft lose more headwind and crosswind. REF (A8) head 308.4/−143.8, xr 304.9/−100.7, xl 305.2/−118.4 → head
-// 302.2/−150.4, xr 305.1/−101.8, xl 304.1/−111.5 (all inside the old band); calm has no wind and is unchanged.
-// B2 (numerical trim, 2026-11-25): the start state is an exact trim (α −0.031°, δe +0.020°, thr −0.0006 against the
-// linear formula), scores unchanged; REF calm 312.5/−133.9, head 302.2/−150.4, xr 305.1/−101.8, xl 304.1/−111.5 →
-// 312.4/−134.0, 302.3/−147.8, 305.2/−100.1, 304.9/−106.3.
-// glide-path fix 2026-12-01 (the Autopilot's speed-bleed feed-forward, `thBias`, `test/gpsag.test.mjs`): the antenna no
-// longer sinks 1.35 m under the beam while the target bleeds Vapp → Vref, so the touchdowns are 28–85 m longer and the
-// scores move (calm 100 → 100, head 100 → 96, xr 97 → 97, xl 85 → 90; seed 5 as above; only `xl` rises, `head` loses 4 speed points because it touches below Vref − 8 kt): REF calm 312.4/−134.0,
-// head 302.3/−147.8, xr 305.2/−100.1, xl 304.9/−106.3 → 346.4/−133.7, 330.6/−159.9, 347.2/−119.3, 390.2/−63.3. The xl floor
-// goes up to its new score; the others stay (the floors are never lowered).
+// acceptance: score floors at or just under the measured scores (calm 100, head 96, xr 97, xl 90, on its floor); a floor is
+// never lowered. Regression band: touchdown point and sink rate (seed 5, 21R); an intended change to the autopilot or the
+// model updates REF in the same PR. REF is plan D2's: the trainer card takes trainer_r2's drag, CLmax, power and idle thrust 0
+// (test/types.test.mjs) and its own throttle closing time in the flare (AC.thrClose 5 s, test/aircraft.test.mjs), scores
+// unchanged; before it (glide-path fix, 2026-12-01) calm 346.4/−133.7, head 330.6/−159.9, xr 347.2/−119.3, xl 390.2/−63.3.
+// With trainer_r2 and the old 2.5 s, xl scored 88 (365.1 m), under its floor. The head row loses 4 speed points: it touches
+// about 10 kt under Vref, because the log-law wind sheds the headwind in the last 50 ft (input for the flare re-tune, E5).
 const FLOOR = { calm: 95, head: 90, xr: 90, xl: 90 };
-const REF = { calm: { s: 346.4, fpm: -133.7 }, head: { s: 330.6, fpm: -159.9 }, xr: { s: 347.2, fpm: -119.3 }, xl: { s: 390.2, fpm: -63.3 } };
+const REF = { calm: { s: 341.5, fpm: -154.9 }, head: { s: 329.3, fpm: -176.9 }, xr: { s: 343.8, fpm: -138.8 }, xl: { s: 389.1, fpm: -82.0 } };
 for (const [key, sc] of Object.entries(SCENARIOS)) {
   test(`autoland, ${key} (${sc.label}): lands, stops on the runway, score ≥ ${FLOOR[key]}`, () => {
     const f = new Flight({ wind: sc, pilot: 'ap', seed: 5 });

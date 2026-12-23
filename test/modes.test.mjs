@@ -36,9 +36,10 @@ test('T-V-02: short period at approach, Category C Level 1 (and regression ωsp 
 test('T-V-03: phugoid damping ζ ≥ 0.04 at approach and cruise', () => {
   assert.ok(app.m.ph.zeta >= 0.04, `approach ζp ${fmt(app.m.ph.zeta)}${app.m.ph.reals ? ' real roots ' + app.m.ph.reals.map((v) => fmt(v, 4)) : ''}`);
   assert.ok(cru.m.ph.zeta >= 0.04, `cruise ζp ${fmt(cru.m.ph.zeta)}${cru.m.ph.reals ? ' real roots ' + cru.m.ph.reals.map((v) => fmt(v, 4)) : ''}`);
-  // regression on the research's values (0.115 / 0.073)
-  assert.ok(within(app.m.ph.zeta, 0.115 - 0.02, 0.115 + 0.02), `approach ζp ${fmt(app.m.ph.zeta)} vs 0.115`);
-  assert.ok(within(cru.m.ph.zeta, 0.073 - 0.02, 0.073 + 0.02), `cruise ζp ${fmt(cru.m.ph.zeta)} vs 0.073`);
+  // T-V-08's cruise ± 0.02 around the value of trainer_r2's drag (plan D2; the research gives 43 s / 0.10 for it, 07-turboprop-
+  // trainers.md §07.10.2; round 1's cleaner polar 0.115 / 0.073): the phugoid damping follows 1 / (L/D), nothing else moved
+  assert.ok(within(app.m.ph.zeta, 0.127 - 0.02, 0.127 + 0.02), `approach ζp ${fmt(app.m.ph.zeta)} vs 0.127`);
+  assert.ok(within(cru.m.ph.zeta, 0.10 - 0.02, 0.10 + 0.02), `cruise ζp ${fmt(cru.m.ph.zeta)} vs 0.10`);
 });
 
 test('T-V-04: Dutch roll ζ ≥ 0.08, ζωn ≥ 0.15; ωn ≥ 1.0 (approach, Cat C) and ≥ 0.4 rad/s (cruise, Cat B)', () => {
@@ -59,12 +60,13 @@ test('T-V-06: spiral stable, or doubling time ≥ 12 s, at approach and cruise',
   }
 });
 
-// Regression lock (research §10.7, second tier): every mode value at both conditions, as measured on 2026-11-19 (the
-// same numbers as the research's §10.1 table). ±5 % on frequencies, damping ratios, CAP and τR; the spiral root keeps
+// Regression lock (research §10.7, second tier): every mode value at both conditions, as measured with plan D2's card
+// (trainer_r2's drag moved the phugoid ζ, 0.115 → 0.127 and 0.073 → 0.101, and the rest by at most 1.2 % against the
+// research's §10.1 table). ±5 % on frequencies, damping ratios, CAP and τR; the spiral root keeps
 // its sign and stays within ±25 %. An intended physics change updates REF in the same PR.
 const REF = {
-  approach: { wsp: 2.2207, zsp: 0.5779, cap: 0.9507, wph: 0.2477, zph: 0.1151, wdr: 1.6114, zdr: 0.1395, tauR: 0.2180, ls: -0.01916 },
-  cruise: { wsp: 3.5929, zsp: 0.5597, cap: 0.9348, wph: 0.1483, zph: 0.0730, wdr: 2.5246, zdr: 0.1449, tauR: 0.1383, ls: -0.00800 },
+  approach: { wsp: 2.2204, zsp: 0.5801, cap: 0.9504, wph: 0.2478, zph: 0.1273, wdr: 1.6120, zdr: 0.1411, tauR: 0.2180, ls: -0.01918 },
+  cruise: { wsp: 3.5936, zsp: 0.5603, cap: 0.9352, wph: 0.1482, zph: 0.1008, wdr: 2.5251, zdr: 0.1456, tauR: 0.1383, ls: -0.00801 },
 };
 test('regression lock: every mode value within ±5 % (spiral ±25 %, same sign) of the measured reference', () => {
   for (const [name, c] of [['approach', app], ['cruise', cru]]) {

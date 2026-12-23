@@ -2,7 +2,8 @@
 // tests of C172S (04-c172s.md, scripts/lc_tests.mjs), C172R (10-c172r.md, le_tests.mjs) and the two DA40 types
 // (05-da40.md, ld_tests.mjs) through the cards of data/aircraft, with the research's expected values and tolerances, then
 // an autoland smoke test for all six types. Plan C2 (research task items 11 and 23) adds, in this order: the round 1
-// trainer's numbers through lm_card (T-LM-02…07) and the lateral tolerance guide (T-LM-31); V_SR of every type at the
+// trainer's numbers through lm_card (T-LM-02…07; plan D2 adds the trainer the page flies, T-LP-32…36 and 41…46) and the
+// lateral tolerance guide (T-LM-31); V_SR of every type at the
 // mass of its POH figure by the project's stall definition (V_SR at 1 g against VS_POH/√0.95, R2-04, plan B5); the C152
 // (T-LF) and P2006T (T-LG); the DA42 (T-LT-01…16, which the plan's list leaves out but "every card passes V_SR, ROC,
 // glide, takeoff" asks for); the stall-recovery robot pilot (test/lib/stall_recovery.mjs) for T-LD-41, T-LT-33,
@@ -240,11 +241,21 @@ test('DA40 D at 1,150 kg: research round 2 T-LD tests through the card', async (
 });
 
 // ───────────────────────── plan C2: the round 1 trainer through lm_card, T-LM-02…07 ─────────────────────────
-// 01-methods.md §01.11 (T-LM-02…07), lm_selftest.mjs: the trainer card of data/aircraft is the round 1 trainer's numbers
-// (plan B3), so lm_card on the round 2 fixture trainer_r1 must give round 1's published numbers on today's sim too.
+// 01-methods.md §01.11 (T-LM-02…07), lm_selftest.mjs: round 1's published numbers of the trainer it flew. Plan D2 moved the
+// page's trainer to round 2's proposal trainer_r2 (the next test), so this one flies round 1's trainer: today's card with
+// the polar, stall angles, power and idle of the round 2 fixture trainer_r1 put back, in memory. It shows that the
+// equations have not moved since round 1; what moved is the card.
+function round1Trainer() {
+  const c = trainer(), r1 = loadType('trainer_r1');
+  Object.assign(c.aero.legacy.v, val(r1, 'aero.legacy'), { aWarn: 10.71, aWarnFlap: -3.84 });
+  c.propulsion.legacy.v = { ...val(r1, 'propulsion.legacy') };
+  c.speeds.VS0_kt.v = val(r1, 'speeds.VS0_kt');
+  delete c.afcs;   // the flare closes the throttle at the common rate, as it did then
+  return c;
+}
 test('trainer (round 1 numbers through lm_card): research round 2 T-LM-02…07', async (t) => {
   try {
-    setAircraft(trainer());
+    setAircraft(round1Trainer());
     const r1 = loadType('trainer_r1'), I = cardInfo(r1, buildAC(r1, {}));
     const R = runCard(M, M.AC, I, {});
     await S(t, 'T-LM-02: V_SR flaps landing + gear down / clean at 3,000 ft idle 1 kt/s: 71.9 / 79.6 ± 0.3 KEAS', () => {
@@ -265,6 +276,52 @@ test('trainer (round 1 numbers through lm_card): research round 2 T-LM-02…07',
     await S(t, 'T-LM-07: takeoff flaps 0 VR 82 θ 10° to 50 ft 590 ± 10 m; landing from 50 ft, full braking, 714 ± 15 m', (tt) => {
       tt.diagnostic(`takeoff ${r(R.takeoff.dist50ft_m, 1)} m (ground roll ${r(R.takeoff.groundRoll_m, 1)}), landing ${r(R.landing.maxBrake.total_m, 1)} m (air ${r(R.landing.maxBrake.air_m, 0)}, ground ${r(R.landing.maxBrake.ground_m, 0)})`);
       near(R.takeoff.dist50ft_m, 590, 10, 'takeoff'); near(R.landing.maxBrake.total_m, 714, 15, 'landing');
+    });
+  } finally { setAircraft(trainer()); }
+});
+
+// ───────────────────────── plan D2: the trainer the page flies, trainer_r2 through lm_card ─────────────────────────
+// 07-turboprop-trainers.md §07.10.2 points 1–5 (research task item 15): L/D 11.3, idle thrust 0, eta 1.266 for the class's
+// climb, CLmax 1.3984 / 1.7414. T-LP-32…36 are the research's class checks, which round 1's numbers fail (16.46, 21.73,
+// 3,225 fpm, 1.256, 71.86 kt) and this card must pass; T-LP-41…46 are the same quantities at the proposal's own values.
+// The other figures are our regression pins (1.5 %): how the card flies today, not what the research expects.
+test('trainer (trainer_r2, the card the page flies): research round 2 T-LP-32…36 and T-LP-41…46', async (t) => {
+  try {
+    setAircraft(trainer());
+    const r2 = loadType('trainer_r2'), I = cardInfo(r2, buildAC(r2, {})), R = runCard(M, M.AC, I, {}), st = R.stall;
+    const vs0 = st.LDG.VSR_eas * Math.sqrt(0.95), pin = (x, exp, what) => near(x, exp, 0.015 * Math.abs(exp), what);
+    await S(t, 'T-LP-32/41: best glide at 3,000 ft, zero thrust: L/D 9.8–13.18, 11.3 ± 0.1 as proposed, at 113.4 kt', () => {
+      within(R.glide.zeroThrust.LD, 9.8, 13.18, 'class'); near(R.glide.zeroThrust.LD, 11.3, 0.1, 'trainer_r2'); pin(R.glide.zeroThrust.Vbg_kt, 113.4, 'Vbg');
+    });
+    await S(t, 'T-LP-33: the glide at idle is no flatter than the class with a feathered propeller: L/D ≤ 13.18 (idle thrust 0, so 11.3)', () => {
+      assert.equal(M.AC.idle, 0);
+      within(R.glide.idle.LD, 0, 13.18, 'idle'); near(R.glide.idle.LD, R.glide.zeroThrust.LD, 1e-6, 'idle = zero thrust');
+    });
+    await S(t, 'T-LP-34/42: SL ISA full throttle, clean: ROC in the class band 3,600–4,300 fpm and 4,000 ± 200 as proposed, at Vy 139 kt', (tt) => {
+      tt.diagnostic(`Vy ${r(R.climb.Vy_kt, 1)} kt, ROC ${r(R.climb.ROCmax_fpm, 0)} fpm, Vx ${r(R.climb.Vx_kt, 1)} kt`);
+      within(R.climb.ROCmax_fpm, 3600, 4300, 'class'); near(R.climb.ROCmax_fpm, 4000, 200, 'trainer_r2'); pin(R.climb.ROCmax_fpm, 4034.6, 'ROC'); pin(R.climb.Vy_kt, 139.1, 'Vy');
+    });
+    await S(t, 'T-LP-35/44: Vref 88 kt is 1.29–1.4 VS0, the POH kind of stall speed (V_SR × √0.95), which the card labels 67.5 kt', () => {
+      within(M.AC.Vref / vs0, 1.29, 1.4, 'Vref / VS0'); near(M.AC.Vs0, vs0, 0.1, 'speeds.VS0_kt');
+    });
+    await S(t, 'T-LP-36/43: V_SR with landing flaps, idle, 1 kt/s: 67.5–70.5 kt (class), 69.25 ± 1 kt as proposed; clean 77.3, T/O 72.9 kt', () => {
+      within(st.LDG.VSR_eas, 67.5, 70.5, 'class'); near(st.LDG.VSR_eas, 69.25, 1, 'trainer_r2');
+      pin(st.LDG.VSR_eas, 69.25, 'LDG'); pin(st.TO.VSR_eas, 72.94, 'TO'); pin(st.UP.VSR_eas, 77.28, 'UP');
+    });
+    await S(t, 'T-LP-45: approach 95 kt, landing flaps: roll mode τR 0.05–1 s', (tt) => {
+      tt.diagnostic(`τR ${r(R.modes.approach.roll_tau, 3)} s; the research's 0.304 s is with Ixx 3,700 kg m² (point 6, research item 27, not in this card)`);
+      within(R.modes.approach.roll_tau, 0.05, 1, 'τR');
+    });
+    await S(t, 'T-LP-46: excess T/W at Vapp, landing flaps, gear down, ISA+16: 0.15–0.3', (tt) => {
+      const ac = new Aircraft(); ac.isaDev = 16;
+      const T = trim(M, ac, { ias: M.AC.Vapp, h: 300, flaps: 1, gear: 1, gammaDeg: 0 }), x = (1 - T.thr) * M.thrustAvail(T.V) / (M.AC.m * M.G0);
+      tt.diagnostic(`${r(x, 4)} (research 0.265, round 1 0.218)`);
+      within(x, 0.15, 0.3, 'excess T/W'); pin(x, 0.2638, 'excess T/W');
+    });
+    // T-LP-47: the research's own run of trainer_r2 misses its class estimate too (556 m against 341 ± 68 m).
+    await S(t, 'T-LP-47: takeoff flaps 0, VR 82, θ 10° to 50 ft: known gap, 554 m ± 3 % (research 341 ± 68 m); landing from 50 ft with full braking 676 m ± 3 %', (tt) => {
+      tt.diagnostic(`takeoff ${r(R.takeoff.dist50ft_m, 1)} m (ground roll ${r(R.takeoff.groundRoll_m, 1)}) against 341 ± 68: the static thrust 11.5 kN is held, eta 1.266 only lifts the thrust in flight; waits for the propeller model, research item 13 (plan F3). Landing ${r(R.landing.maxBrake.total_m, 1)} m, ${r(R.landing.asIs.total_m, 1)} m with the Autopilot's own braking`);
+      near(R.takeoff.dist50ft_m, 554.2, 16.6, 'takeoff'); near(R.landing.maxBrake.total_m, 675.8, 20.3, 'landing');
     });
   } finally { setAircraft(trainer()); }
 });

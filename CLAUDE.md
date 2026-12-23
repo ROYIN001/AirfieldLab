@@ -45,8 +45,8 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   the research scripts under `docs/research/` whose names match Node's default test patterns).
   `geo` (AIP geometry), `flight` (start trim, parked, every card parked by `setParked` at
   rest on its three wheels with no drift in 6 s and the airliners at the research's parked CG height ± 0.12 m (plan C7),
-  autoland per wind on 21R; the `xl` floor 90 since the glide-path fix, was 85), `runways` (autoland on all four ends,
-  calm and `xl`; floors 97 and 85 since the glide-path fix, were 90 and 75), `gpsag` (the glide-path fix of 2026-12-01:
+  autoland per wind on 21R; the `xl` floor 90), `runways` (autoland on all four ends,
+  calm and `xl`; floors 97 and 85), `gpsag` (the glide-path fix of 2026-12-01:
   calm autolands, seed 5, of the trainer on all four ends and of every type whose target bleeds Vapp → Vref and that reaches the bleed, on 21R (the A330 bleeds too, 144 → 139 kt,
   but stalls about 3 km out)
   (c172s, c172r, da42_tae125, 737-800, A320ceo, A320neo, A321ceo, A321neo); the G/S deviation in APP from 500 ft down to
@@ -54,24 +54,22 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   [K1], Airbus FOBN "Flying Stabilized Approaches" [K3], both in `docs/research/03-airliners/10-fctm-technique.md`; G/S
   1 dot = 0.36°, EASA CS-AWO signal-in-space model [O43] in `docs/research/03-airliners/09-afcs-autoland.md` §3.9.4), and, as our own regression pins (no public source gives a G/S
   tracking tolerance at a height), the antenna within ± 0.15 m of the beam over the last 700 m in APP and within 0.1 m of
-  it over the threshold for the trainer, ± 0.45 m for the others. Measured: trainer −0.09…+0.05 m, 0.04–0.06 m under over
-  the threshold, at most 0.03 dot (before the fix down to 1.48 m under, 1.33–1.39 m under over the threshold, 0.62 dot:
-  inside 1 dot, so only the pins catch it); the others −0.37…+0.09 m, at most 0.13 dot (before down to 0.51–1.28 m
-  under); a second test hands the trainer (21R, calm, seed 5) to ASSIST with the auto-throttle at 100 m of wheel height
+  it over the threshold for the trainer, ± 0.45 m for the others. Measured: trainer −0.09…+0.09 m, 0.02–0.03 m under over
+  the threshold, at most 0.03 dot (before the fix 1.33–1.39 m under, 0.62 dot: inside 1 dot, so only the pins catch it);
+  the others −0.37…+0.09 m, at most 0.13 dot (before down to 0.51–1.28 m under); a second test hands the trainer (21R, calm, seed 5) to ASSIST with the auto-throttle at 100 m of wheel height
   and back to the Autopilot at 40 m, and holds the `thBias` step of the first tick under 0.02° (own regression pin;
   0.289° without the reset in `Flight.setPilot('ap')`, 0.001° with it), with no crash; about 3 s),
-  `assist` (robot pilot in ASSIST and DIRECT; in DIRECT it trims itself), `direct` (plan D1, about 3 s: T-C-02, 94.7 kt
-  after a pull and 95.3 kt after a push, 80.6 / 109.7 with the old auto-trim, and on the six light cards; T-S-08, T-S-09,
+  `assist` (robot pilot in ASSIST and DIRECT; in DIRECT it trims itself), `direct` (plan D1, about 3 s: T-C-02, 94.8 kt
+  after a pull and 95.2 kt after a push, 80.6 / 109.7 with the old auto-trim, and on the six light cards; T-S-08, T-S-09,
   T-C-13; T-C-12, 0.025 s from the stick, known gap 0.183 s (limit 0.10) with the 0.5/s key ramp of T-I-06: the two conflict,
   plan E1's force ramp would give about 0.30 s, the owner chooses; the trim rate and stops; hand-overs to the pilot without a
-  step, a deflected stick included; the trim inputs and page wiring), `stall` (CLmax and Vs, research T-A-01; stall-warning margin T-A-07:
+  step, a deflected stick included; the trim inputs and page wiring), `stall` (trimmed CLmax 1.398 / 1.741 and V_SR 77.3 / 69.25 kt,
+  T-A-01 with trainer_r2's targets, T-LP-43, T-LP-44; stall-warning margin T-A-07:
   static trimmed margin 7 ± 1 kt at five flap settings from the Evaluator's `aWarnAt(flaps)`, 1 kt/s deceleration with
   the Evaluator flag ≥ 5 kt above the stall, both corrected to 1 g, and on through the stall; the flag by α at 70 and
   120 kt, its release (hysteresis, minimum on-time, off on the ground); seed 5: no warning on the four calm autolands
-  and, as a regression guard only, none above 50 ft in the gusty crosswind (highest onset 47.9 ft since the glide-path
-  fix, 43.8 ft before: the same gust at the same moment, met 4.1 ft higher because the antenna no longer sags under the
-  beam; by the beam's wheel path 49.1 ft both times); the HUD and horn wiring in
-  `src/90-app.js`), `modes` (trim, linearise and MIL-F-8785C Level 1 modes with regression bands, research
+  and, as a regression guard only, none above 50 ft and at most 3 in the gusty crosswind (measured: none); the HUD and
+  horn wiring in `src/90-app.js`), `modes` (trim, linearise and MIL-F-8785C Level 1 modes with regression bands, research
   T-V-01…T-V-06), `keys` (keyboard map and key handling,
   research T-I-07 and T-I-08, and that `src/90-app.js` applies its decisions), `papi` (PAPI distance from MEHT, colour
   bands at the eye, ILS at the antenna, LOC/GS dots, research round 3 topic 3.5; the three PAPI sitings, research
@@ -115,7 +113,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   that a Flight flies the log law, the scenario W20 values, `W20: null` = the scenario's, the legacy `turb` rule and
   `Wind.turb`, the card wording and the windsock wiring), `trim` (plan B2: research T-S-04 at 5,500 and 9,000 m with a
   regression band, a Flight's start in each wind scenario (heading on the runway's branch), T-S-06's round trip
-  through `newtonSolve`, trim across the envelope (flaps 0/0.5/1, 78–220 kt, γ −6°…+6°, level in ground effect; the
+  through `newtonSolve`, trim across the envelope (flaps 0/0.5/1, 78–220 kt, γ −9°…+6°, level in ground effect; the
   state's path angle and TAS), the throttle limits, no trim below the stall, roots that are not trims (past CLmax, on
   the wheels with δe beyond its stop), a test-only asymmetric thrust for the lateral solve and the throttle limits
   checked again after it, the gust state set aside, and `newtonSolve` stopping without NaN on a singular Jacobian or
@@ -128,7 +126,8 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   object, drops stale fields, rebuilds `Iinv`, leaves `AC` as it was on a bad card, and a Flight after it flies the
   new mass; T-S-10 `Aircraft.step` ≤ 20 µs at 240 Hz (it runs first,
   before the tests that change `AC`); T-F-15 engine-out yaw moment and Vmc through `engineLoads` (05-turbofan.md §5.8);
-  `AC.engines` in `Aircraft.deriv` (a thrust line 0.5 m below the CG pitches by T·0.5/Iyy, nothing else moves); the
+  `AC.engines` in `Aircraft.deriv` (a thrust line 0.5 m below the CG pitches by T·0.5/Iyy, nothing else moves); plan D2:
+  the trainer card equals the research's trainer_r2 leaves, and `AC.thrClose` (reader, default, both throttle laws); the
   page loads the card and calls `setAircraft` before any Flight, and a bad card's Thai message names only the path;
   `loadData` of `src/48-data.js` with a stub fetch: progress stops at the first failed file, whose Thai error names it),
   `cards` (plan C1, the six light-aircraft cards and the selector: the generator's `--check`, the file set and
@@ -160,8 +159,9 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   57.4 ± 1.5 KCAS (research 62 ± 3, its 60 was the first point of its 2-kt sweep, not a maximum; the test checks that the
   largest γ of its 1-kt sweep is not an end point; task item 20), T-LD-29 50 ft 507.2 m ± 3 % (research 450 ± 45), T-LD-30
   vmax 114.2 ± 1 KTAS (142 ± 3), T-LD-32 50 ft 574.4 m ± 3 % (640 ± 64; the research flew the trainer's thrust line), the
-  last three task item 13. C2: the trainer through lm_card, T-LM-02…07 (V_SR 71.9/79.6 KEAS, Vy 128 kt, ROC 3,225 fpm,
-  L/D 16.5/21.7, approach modes, takeoff 590 m and landing 714 m, round 1's numbers on today's sim); T-LM-31 (the leaf
+  last three task item 13. C2: round 1's trainer through lm_card, T-LM-02…07 (its polar, stall angles, power and idle put
+  back on the card in memory: the equations have not moved); plan D2: the trainer the page flies, T-LP-32…36 and 41…46, with
+  T-LP-47 a known gap (takeoff to 50 ft 554 m against 341 ± 68, plan F3; the research's own run gives 556); T-LM-31 (the leaf
   `lateral_mode_tolerance`, its class ranges applied to R / sim on the P2006T's flight-test Dutch roll, and the spiral
   rule T2 ≥ 12 s on every card); the C152 at 757.5 kg, T-LF-01…06, 08, 10–12, 14, 18, 20, 21, 26–28 (research item 11's
   list), and the P2006T at 1,180/1,230 kg and its training mass, T-LG-01…12, 14–17, 19, both through a card made in memory
@@ -256,10 +256,8 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   `placePapi`) stand together, each light 0.55 m before its housing, and no other light moves),
   `metar` (`parseMetar` and its helpers in `21-metar.js`: MET-1…MET-4 and MET-6…MET-8 of research round 4 §10.5, every
   report printed in §3.2, edge forms, a seeded fuzz, and that `tools/climo` uses the page's decoder).
-  Autoland score floors sit at or just under the values measured on 2026-11-19 and re-measured for A8 on
-  2026-11-23 and for A9 and B2 on 2026-11-25, and were raised after the glide-path fix on 2026-12-01 (`runways` calm
-  90 → 97 and `xl` 75 → 85, `flight` `xl` 85 → 90; none lowered) (the assist robot's floor is a loose 50); touchdown
-  points and every mode value have regression bands.
+  Autoland score floors sit at or just under the measured values and are never lowered (the assist robot's floor is a loose
+  50); touchdown points and every mode value have regression bands.
   A physics change that moves them updates the test in the same PR.
   `test/lib/fstd.mjs` holds `f9`, `trim`, `linearise`, `eig4`, `modes` (research round 1 §10.5).
   `test/lib/rcard.mjs` `researchCard(id)` makes a simulator card in memory for a round 2 type with no file in
@@ -275,11 +273,9 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   the stall blend or the gear. T-S-03 mostly checks
   the α̇ estimate in `updateAir`, which `make_model.py` does not mirror, so a change to that estimate alone (research
   task item 17) needs no new fixture. A self-convergence test (240 Hz against 960 Hz) checks that `step` stays RK4.
-  When `AC` moved to `data/aircraft/` (plan B3, research task item 8), it ran with `ORACLE_AC_FROZEN=1` before and
-  after and passed both times; run it that way again after a change to the card or to `acFromCard` that should keep
-  the numbers. Plan C4 added `AC.K_CL_offset` (mirrored in `make_model.py`) and regenerated the fixture from the
-  commit that added it; the new fixture also holds the stall-warning fields, which `ORACLE_AC_FROZEN` now compares,
-  and its rows start from today's retrimmed approach (`tools/jsbsim/README.md`). Its JavaScript side is
+  `ORACLE_AC_FROZEN=1` also compares `AC` with the fixture's numbers, for a change that should keep them; since plan D2 it
+  fails by design on the nine the trainer took from trainer_r2 (CD0, K, aStall, aStallFlap, aWarn, aWarnFlap, eta, idle, Vs0),
+  so run it before and after such a change and compare (`tools/jsbsim/README.md`). Its JavaScript side is
   `test/lib/oracle.mjs`; its `withParams` builds `Iinv` with the page's `inertiaInverse`.
   `test/harness.mjs` evaluates `10-atmo.js + 15-geo.js + 18-keys.js + 20-flight.js + 21-metar.js + 25-input.js` with
   `new Function` in strict mode, reads `data/aircraft/trainer.json` from disk (`AIRCRAFT_CARD`) and calls
@@ -388,6 +384,12 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 
 ## Flight model (current state)
 - Generic two-seat turboprop trainer (fictional): m 2250 kg, S 16.3 m², b 10.2 m, P 700 kW, static thrust 11.5 kN.
+  Plan D2 (research round 2 task item 15, OD-TYPES) gave its card points 1–5 of the proposal trainer_r2
+  (`07-turboprop-trainers.md` §07.10.2): CD0 0.03527, K 0.08901, aStall 18.07°, aStallFlap −1.94°, eta 1.266 (a stand-in
+  until plan F3's propeller, not an efficiency), idle thrust 0, VS0 67.5 kt; Vref 88 and Vapp 95 stay. Measured (before D2):
+  best glide L/D 11.3 at 113 kt, also at idle (16.5; 21.7 at idle), Vy 139 kt with 4,035 fpm (129, 3,225), V_SR UP/T-O/LDG
+  77.3/72.9/69.3 kt (79.6/75.5/71.9), takeoff to 50 ft 554 m (590), landing from 50 ft with full braking 676 m (726). Points
+  6–10 (Ixx, elevator travel, wheels) are research item 27; 11 (beta in flight idle) waits for F3, 12 (a T/O detent) has no item.
   It is the default and the only aircraft of the explore mode. The training pane also offers (plan C1, research
   round 2 task item 10, owner decision OD-TYPES) the six light aircraft Thai civil schools fly: `c172s`, `c172r`,
   `da42ng`, `da42_tae125`, `da40d`, `da40_180` (no DA40 NG: no Thai civil school has one, T-LS-11). The selector
@@ -544,7 +546,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   The trainer-era constants in the code still apply to every type (plan C1 R4; per-type values are later work):
   the wingtip strike at 15.5° bank, the flare at 4.5–9 m, the 300–600 m touchdown window, the
   debrief TDZ 350–600 m, the gates at 500/200 ft and the speed band Vref −5/+20 (in KIAS since plan C3).
-- Linear stability derivatives in `AC`, stall by Beard–McLain blending (M = 55, α_stall 17°, −2.5° with flaps),
+- Linear stability derivatives in `AC`, stall by Beard–McLain blending (M = 55, the trainer's α_stall 18.07°, −1.94° with flaps),
   ground effect, spring-damper gear with tanh tyre friction, RK4 at 240 Hz.
 - Trim (plan B2, research round 1 task list item 11, `12-other-sims.md` §12.14 task 6): `Aircraft.trim({ h, n, e, tas,
   gammaA, chi })` runs `newtonSolve` (finite-difference Jacobian, partial pivoting, step halving; pure, also for a
@@ -554,7 +556,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   thrust, plan F3) add μ (bank about the velocity), δa, δr at β 0; skipped when zero, so the symmetric trim stays
   exact, and the throttle limits are checked again after them. Mean wind only (gust state set aside). `ok` also needs
   the surfaces inside their limits, the wheels clear and dCL/dα > 0 (`why` names what failed): below the trimmed 1-g
-  stall (about 79.6 kt clean, 75.5 kt flaps 0.5, 71.9 kt landing flaps) there is no trim, and Newton's other roots
+  stall (about 77.3 kt clean, 72.9 kt flaps 0.5, 69.3 kt landing flaps) there is no trim, and Newton's other roots
   (past CLmax, or on the nose wheel in ground effect) are refused. `limited`, `gammaA` hold only when `ok`.
   `setApproach` keeps its crab and glide-path kinematics and calls it. `test/lib/fstd.mjs` keeps its own trim for the
   modes tests.
@@ -564,8 +566,9 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   `renderPose()` then restarts from the new state), and `Flight.renderPose()` lerps position and surfaces and nlerps
   attitude at α = acc/dt; the aircraft and cameras draw it (at most 1/240 s behind), the HUD reads the latest state. `qNlerp` is shared with `Recorder.at`. The other
   tests step with `tick()`; only `numerics` goes through `advance`.
-- Stall warning by α (`AC.aWarn` 10.71°, `aWarnFlap` −3.84°/flap, so 6.87° with landing flaps; estimates from research
-  T-A-07): about 7 kt above the stall, 14 CFR 23.207. The generator solves each light aircraft's angles the same way on
+- Stall warning by α (`AC.aWarn` 11.43°, `aWarnFlap` −3.25°/flap, so 8.18° with landing flaps; estimates, solved again for
+  plan D2's CLmax by the rule of research T-A-07): 7.0 kt above the stall at every flap position (≥ 5 kt, 14 CFR 23.207). The
+  generator solves each light aircraft's angles the same way on
   the sim's blended lift curve (trimmed, 1-g EAS at the training mass, 7.00 kt above the 1-g stall at flaps 0 and 1,
   6.99–7.02 kt at every detent): c172s 10.50°/−0.92 (9.58° landing), c172r 10.48°/−0.92 (9.56°), da42ng 9.16°/−3.22
   (5.94°), da42_tae125 9.59°/−3.21 (6.38°), da40d 10.02°/−7.18 (2.84°), da40_180 10.17°/−7.75 (2.42°). `Evaluator.stallHorn` comes on at once, goes off 0.5° below after
@@ -611,9 +614,11 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   changes at once and the air data over 5 s (a complementary filter; the 5 s is an estimate, to keep most gusts out),
   only while the target is under its far value (the Vapp → Vref bleed below 61 m of wheel height), so an approach flown
   at one speed (Vref = Vapp: da42ng, da40d, da40_180, the ATR in calm air and `xr`) is bit-identical, and
-  `Flight.setPilot('ap')` resets it on a hand-back. Before it the γ integrator alone found the bleed late and the
-  antenna sank under the beam (trainer, calm: 1.33–1.39 m under over the threshold, now 0.04–0.06 m). `PilotLaws`:
-  ASSIST (attitude command, auto-rudder, auto-throttle) and DIRECT (surface deflections from a trimmed rest position).
+  `Flight.setPilot('ap')` resets it on a hand-back. In the flare a full throttle closes in `AC.thrClose` s
+  (plan D2; also ASSIST's auto-throttle under 6 m; not enumerable): 2.5, or the card's `afcs.autoland.retard.close_s`, 5 on
+  the trainer (estimate, our own tuning): with idle thrust 0 the old rate cost `xl` on 21R 2 points (88, under its floor) and
+  put `head` on 03R at 299.8 m. The other 13 types are bit-identical. `PilotLaws`: ASSIST (attitude command, auto-rudder,
+  auto-throttle) and DIRECT (surface deflections from a trimmed rest position).
 - DIRECT trim (plan D1, research round 1 task list item 13, owner decision OD-AUTOTRIM): `trimDe` is where the elevator
   rests with the stick centred and takes no stick travel (y ±1 = the stops, linear on each side). Only `input.trim` (+ =
   nose up) moves it, at `TRIM_RATE` 0.5°/s (estimate, until plan E1's trim tab); there is no auto-trim, ASSIST is the help
@@ -631,62 +636,29 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 - Evaluator: stabilised gates at 500 and 200 ft, callouts, touchdown score (sink 40, position 25, centre line 15,
   speed 10, attitude 10). Touchdown window 300–600 m is "perfect". The debrief `'stall'` event (near stall:
   stall blend σ (`air.stall`) > 0.25 or α > α_stall(flaps) − 4°) is separate from the warning and not scored.
-- Verified (`test/runways.test.mjs`, seed 5, A8 default weather, A9 log-law wind, the glide-path fix of 2026-12-01):
-  autoland on 21R, 21L, 03L, 03R in calm scores 100/100/100/100 at 346.4/340.6/352.4/323.3 m and in 15 kt gusty
-  crosswind 90/88/90/88 at 390.2/349.3/393.3/312.9 m, 5.9–7.1 m from the centre line (before the glide-path fix: calm
-  100/100/100/93 at 312.4/306.7/318.4/289.1 m, crosswind 85/78/85/80 at 304.9/298.9/305.5/283.9 m, 5.6–5.7 m; A8 before
-  A9: 85/80/85/80; dry ISA before A8: 88/88/90/78; the Dryden filter steps with TAS, so a seed's gusts change): every end
-  now touches down inside the 300 m window, and in the crosswind the attitude points (bank, crab, drift) rise from
-  3.5–5.5 to 6.5–8.5 of 10. Measured baseline over the turbulence seeds the app draws (7–1006, 1,000 autolands each at
-  Flight's default 5,500 m; glide-path fix, 2026-12-01; before it 2026-11-25, A9): 10 kt headwind on 03L 92–100 (median
-  96, mean 97.5; before 87–100, 96, 97.4; A8 88–100, median 100, mean 98.6: the log law sheds more headwind in the last
-  50 ft, so touchdown IAS drops about 0.7 kt and more flights lose speed points below Vref − 8 kt, as round 1 §8.7
-  expects; for the flare re-tune E5); 10 kt crosswind on 03L 88–97 (median 96, mean 96.0; before 82–97, 96, 95.3; A8
-  82–97, 96, 95.0); 15 kt gusty crosswind on 21R 35–99 over the 999 that do not crash (median 88, mean 86.8; before
-  35–100, 86, 84.8; A8 35–98, 85, 84.1), where 52 flights log the near-stall event (before 57, A9 before B2 56, A8 52)
-  and one crashes (seed 559; before none). B2's exact trim kept the three ranges and medians, the means within 0.03,
-  near-stall flights 56 → 57 and the seed-5 scores (touchdowns moved ≤ 0.8 m). Since the fix one seed in 1,000 crashes
-  at each distance, both by a bounce in ROLLOUT about 5.8 s after the touchdown, which the autopilot cannot recover: at
-  5,500 m seed 559 (touchdown 292.3 m at −275 fpm, up to 15.6 ft, down again at about −990 fpm, no near-stall event; 79
-  if scored; before the fix 274.7 m, a bounce to 8.6 ft, 76), and at the app's training distance, 5,556 m (35–100,
-  median 88, mean 86.8, 61 near-stall flights; before 35–99, 86, 84.8, 57), seed 433 (274.2 m at −362 fpm with a
-  near-stall event 0.6 s before the touchdown, up to 17.7 ft, about −960 fpm; 78 if scored; before 253.9 m at −516 fpm,
-  60, no crash). Before the fix the one there was seed 42 (A9 and B2: touchdown at 274 m, a bounce to 17 ft in ROLLOUT,
-  crash at −900 fpm); it now lands at 368.0 m at −305 fpm (70, with a near-stall event). Seeds 1–10 give 75–96 (before
-  66–96, A8 67–96, dry ISA before A8 75–94) in the gusty crosswind on all four runways, no crash. Calm has no
-  turbulence, so its scores do not depend on the seed. Headwind, seed 5 (not in `runways`; `flight` pins 21R): 96 on
-  every end at 330.6/324.7/335.9/305.6 m, all inside the 300 m window, each 4 speed points short (touchdown IAS Vref −
-  8.4 to − 9.7 kt, below the − 8 kt of full marks; input for E5); before the glide-path fix 100/89/96/89 at
-  302.3/296.8/309.1/280.5 m (B2; A9 had moved them about 6 m shorter, from 308.4/302.7/314.0/286.4 m) at Vref − 7.7 to
-  − 9.1 kt: 21L and 03R fell under the window and 21R sat 2.3 m inside it. Mean crosswind at a height of 50/30/10 ft: xl
-  16.2/14.8/11.6 kt (1/7 rule 15.9/14.8/12.7), xr 10.8/9.8/7.8 (10.6/9.9/8.4); at the CG when the wheels pass 50/30/10 ft
-  (CG at 54.6/34.6/14.6 ft, 21R autoland, seed 5): xl 16.4/15.2/12.7 (16.1/15.1/13.4), xr 11.0/10.1/8.5 (10.8/10.1/8.9)
-  (before the glide-path fix CG 54.7/34.5/14.7 ft and xl 16.4/15.1/12.7 kt; the fix moves the CG heights by at most 0.14 ft
-  and the winds by at most 0.03 kt). With the A5
-  horn, 94 of 100 gusty-crosswind autolands on 21R (seeds 7–106) hear short chirps, 75 of them above 20 ft and 43 above
-  50 ft (before the glide-path fix 94/71/35, A8 95/71/36; over all 1,000 seeds 936/718/432, before 928/661/372), because
-  the autopilot flies Vref with no gust allowance (the horn onsets of seed 5 in `xl` come at the same moments and places as
-  before the fix, 111.8–111.9 s and 113.7 s on every end, but the wheels pass there 4.1–5.1 ft higher because the antenna
-  no longer sags under the beam; counted by the height of the beam's wheel path, wheel height less the antenna's deviation
-  from the beam, seeds 7–106 give 75 → 75 flights above 20 ft and 49 → 48 above 50 ft, by wheel height 71 → 75 and 35 → 43;
-  seed 5's highest onset by that path is 49.1 ft before and after, 03L, wheel 43.8 → 47.9 ft: the same gusts at the same
-  moments, met higher, not a regression); with seed 5 the horn first sounds in APP at 44–48 ft on all four
-  runway ends (before 39–44 ft, A8 38–43 ft, dry ISA 45–50 ft) and again in APP at 28–33 ft, so APP onsets span 28–48 ft
-  (before 23–44 ft, A8 25–43 ft); 03R's FLARE onset at 11 ft is gone, and every end has two onsets (round 2's
-  `stall_warning` check counts anything above 20 ft). Open for the owner: flap α_warn 7.77° (about 5 kt) or a Vref gust
-  additive.
+- Verified (`test/runways.test.mjs` and `flight`, the trainer with plan D2's card, seed 5, A8 default weather, A9 log-law
+  wind), autoland on 21R/21L/03L/03R: calm 100/100/100/100 at 341.5/335.7/347.3/318.2 m; 10 kt `head` 96 on every end at
+  329.3/324.0/335.8/305.4 m (4 speed points short: touchdown at Vref − 9.4 to − 10.2 kt, below the − 8 kt of full marks, as
+  the log law sheds the headwind in the last 50 ft; for the flare re-tune E5); `xr` 97 on every end; the 15 kt gusty `xl`
+  90/90/90/88 at 389.1/388.4/395.0/320.9 m. Every touchdown is inside the 300 m window. Before D2 the scores were the same
+  but for `xl` (90/88/90/88) and the touchdowns 5 m longer in calm air. Over the turbulence seeds the app draws (7–1006,
+  1,000 autolands each; score range, median, mean; before D2 in brackets): `head` on 03L 91–100, 96, 96.8 (92–100, 96, 97.5); `xr` on 03L 87–97, 96, 95.1 (88–97, 96, 96.0); `xl` on 21R at 5,500 m 57–99, 87, 86.2, 9
+  near-stall flights, one crash, seed 597 (35–99, 88, 86.8, 52, one, seed 559), and at the app's 5,556 m 53–100, 87, 86.2,
+  11, two crashes, seeds 36 and 433 (35–100, 88, 86.8, 61, one, seed 433). Every crash is a bounce in ROLLOUT (16 to 24 ft up
+  after the touchdown, down again at 950 to 1,130 fpm), which the autopilot cannot recover (plans E5 and M2). Calm has no turbulence, so
+  its scores do not depend on the seed. Explore's demo flight (1,700 and 5,600 m out, 0 to 25 kt from four directions, 336
+  flights): no crash, before and after. Mean crosswind at 50/30/10 ft: xl 16.2/14.8/11.6 kt, xr 10.8/9.8/7.8.
+  The stall horn chirps in the gusty crosswind because the autopilot flies Vref with no gust allowance: on 21R in 559 of the
+  1,000 `xl` flights, 276 above 20 ft and 131 above 50 ft (before D2 936/718/432); with seed 5 on no runway end. Round 2's
+  `stall_warning` check counts anything above 20 ft. Open for the owner: a Vref gust additive, or a 5 kt margin (α_warn 9.18° with flaps).
 - Verified per type (plan C1, `test/types.test.mjs`, seed 5, A8 default weather, A9 wind, each card at its training
   mass; glide-path fix, 2026-12-01), autoland scores 21R/21L/03L/03R in calm and in the gusty crosswind `xl`: c172s
   100/100/100/93 and 86/79/88/73, c172r 100/100/100/93 and 72/72/76/72, da42ng 100/100/100/100 and 96/94/96/89,
   da42_tae125 100/100/100/93 and 87/80/88/81, da40d 100/100/100/93 and 93/91/94/83, da40_180 100/100/100/93 and
-  88/93/88/86; no crash, no near-stall event. The three types whose target bleeds Vapp → Vref (c172s, c172r,
-  da42_tae125) land 10–21 m longer in calm air (21L 93 → 100) and 3–22 m longer in `xl`; the other three (Vref = Vapp)
-  did not move. Before the fix (main 1be2dcb, re-measured 2026-12-02): c172s 100/93/100/93 and 79/75/86/73, c172r
-  100/93/100/93 and 72/76/72/75, da42_tae125 100/93/100/93 and 81/81/80/77 (this text gave c172s `xl` 79/79/86/77,
-  c172r 72/76/76/75 and da40_180 03L `xl` 92, which main already no longer gave). The test asserts
+  88/93/88/86; no crash, no near-stall event. The test asserts
   calm on all four ends (no crash, ≥ 90, no near-stall event, horn never on) and `xl` on 21R (no crash, ≥ 70; c172r's
   72 is 2 points over), and logs the `xl` horn only: none on the DA42s, up to 31–36 ft on the c172s and 61–66 ft on the
-  c172r (before the glide-path fix 32–37 and 63–68 ft; the pinned 21R heights 36 → 35 and 67 → 65 ft), and from about
+  c172r, and from about
   930 ft on both DA40s (10–13 s in all), whose landing flaps leave only
   about 2.5–3.2° of α between the trimmed approach and the 7 kt warning angle (`setApproach` 5,500 m out: α −0.13°
   against 2.42° on da40_180, −0.32° against 2.84° on da40d; 5.5–6.8° on the other four), with the autopilot flying
@@ -813,19 +785,12 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
     configuration (the UI says so); on 03R it matches the synthetic RNP path. It is solved in the vertical plane along
     the track, so over the threshold an eye on its path sees the 2°50′ unit 6.7′ to 7.3′ above its setting and the
     3°10′ unit 11.9′ to 12.4′ below (21R: 6.7′ and 12.4′; 10′ and 10′ far out), still 2 white.
-- Measured on calm autolands of the trainer, seed 5, since the glide-path fix (2026-12-01): fewer than 2 white from
-  709 / 660 / 1,274 / 917 m out (21R/21L/03L/03R) with `aip` and from 788 / 735 / 1,361 / 994 m with `tc` (where they
-  first read low the antenna is on the beam within 0.006 m (0.014 m before the fix): the MEHT geometry, not the flight), and with `ils` 2 white
-  from 2 NM to every threshold and over it, the antenna at most 0.09 m under the beam on the way and 0.04–0.06 m under it
-  over the threshold. Before the fix (2026-11-26, on main before the physics stack of PR #21: `aip` 710 / 663 / 1,273 /
-  917 m, `tc` as now; re-measured on the physics stack, humid air and QNH, log-law wind, 2026-11-27: 03L `aip` 1,274 m)
-  the autopilot, slowing from Vapp to Vref below 61 m, sank under the beam, and `ils` showed fewer than 2 white from
-  110–132 m out (21R 116, 03L 110; 111–132 m on 2026-11-26), with the antenna 1.06–1.08 m under the beam there
-  (1.06–1.09 m), and 1 white over the threshold, with the antenna 1.33–1.39 m under. `papi` P-06 now pins for `ils` 2
-  white at 2 NM, at least 2 white to 200 m out, never fewer than 2 (`drop` null) and 2 white over the threshold on every
-  end; before the fix it pinned 2 white to 200 m out and, whenever fewer showed, the antenna more than 0.9 m under the
-  beam, a check the fix left vacuous (`antLow` stayed −∞), and it now only reports the lowest antenna (`antMin`, a
-  diagnostic); `gpsag` holds the antenna to the beam. The live hint
+- Measured on calm autolands of the trainer, seed 5 (plan D2's card): fewer than 2 white from
+  709 / 661 / 1,273 / 917 m out (21R/21L/03L/03R) with `aip` and from 788 / 735 / 1,360 / 994 m with `tc` (the MEHT geometry,
+  not the flight), and with `ils` 2 white from 2 NM to every threshold and over it, the
+  antenna at most 0.09 m under the beam on the way and 0.02–0.03 m under it over the threshold. `papi` P-06 pins for `ils` 2
+  white at 2 NM, never fewer than 2 (`drop` null) and 2 white over the threshold on every end; `gpsag` holds the antenna to
+  the beam. The live hint
   "บน ILS ช่วงท้าย PAPI แสดงต่ำได้ ให้ยึด ILS" shows only when the siting is not `ils`.
 
 ## Controls (current)
@@ -894,7 +859,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   shared with round 3. `params-light.json` is merged by `scripts/lm_merge.mjs`; `scripts/lm_lib.mjs` `loadType(id)`
   resolves a card, and `scripts/lm_card.mjs` `buildAC(card)` / `applyAC(M, ac)` load it into the current sim for tests.
   The card owns `speeds.VREF_kt` / `VAPP_kt`; handling (08) and procedures (09) quote it. Task item 10 (the type
-  selector, cards from `params-light.json`) is done by plan C1 and item 11 (the regression lock over all types, `test/types.test.mjs`)
+  selector, cards from `params-light.json`) is done by plan C1, item 15 (trainer_r2, points 1–5) by plan D2 and item 11 (the regression lock over all types, `test/types.test.mjs`)
   with item 23 (the stall-recovery robot) by plan C2; item 12 (KIAS on the HUD and in the Evaluator) by plan C3; C4
   (airliner cards through the same reader) is done. After editing any JSON block,
   `node docs/research/02-light-aircraft/scripts/lm_merge.mjs --coverage --dry --strict` must report 0 warnings
@@ -906,7 +871,9 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   cards run against the simulator commit pinned in `02-light-aircraft/scripts/sim-snapshot.json` (src/,
   test/harness.mjs and, when the pinned commit has it, data/aircraft/ extracted to a temp folder through
   `AIRFIELDLAB_ROOT`; from plan B3 on the harness needs the card beside it), so a physics PR does not move them;
-  results go to `$LM_OUT_DIR`, never into the repo. `lm_ci.mjs --root .` runs the same checks on the working tree.
+  results go to `$LM_OUT_DIR`, never into the repo. `lm_ci.mjs --root .` runs the same checks on the working tree;
+  since plan D2 its selftest fails there on T-LM-01 and T-LM-24 (128 of 130 pass), which want `AC` to be round 1's trainer, until
+  the pin moves; the pinned run (what CI does) passes.
   After a physics change, re-pin the commit and move the expected values in one PR (`lm_selftest` T-LM-32 checks
   that the scripts' copies of `stallBlend` and `Evaluator.score` still match the pinned sim). The plan C1 cards are not
   pinned: a research PR that changes `params-light.json`, a reference row of a topic file or `lm_lib.mjs`,
@@ -952,13 +919,14 @@ Suggested order, each with a Node test before tuning by feel in the browser:
 - `city.json`: base64 records, generated buildings (9 bytes each) and street lights (5 bytes each); the artifact
   host refuses `.bin`, so binary data travels inside JSON.
 - `aircraft/trainer.json` (plan B3): the fictional trainer's parameters, written from the `AC` numbers `src/20-flight.js`
-  held before, in the form of the round 2 trainer card. Every value is an estimate of the project with its sources in
+  held before, in the form of the round 2 trainer card; since plan D2 the polar, stall angles, power, idle and VS0 are round
+  2's trainer_r2 (`LP2`, `LP16`, `LP19`, `LP27`). Every value is an estimate of the project with its sources in
   `_meta.sources` (`R1:V19` the old `AC`, `LM0` the few assumptions round 2's fixture added: length, flap angle, MTOW,
   engine position); the repo's own data under MIT (`data/LICENSE-DATA.md`, its own table), no OpenStreetMap data, so
   it adds no footer credit. `_meta` carries `source` and `license`. A card in `data/aircraft/` resolves its `src`
-  codes through `_meta.sources`, not through round 2's `lm_lib.validate`, which warns five times on the trainer by
+  codes through `_meta.sources`, not through round 2's `lm_lib.validate`, which warns seven times on the trainer by
   design (the `_meta.note` says so): `training_mass` stays the fixture's plain number, not D3's
-  `{kg, empty_kg, crew_kg, fuel_kg}` (no source to split it), and `R3:D3`, `AL:A5` and `AL:D1` are not R2-03 code forms.
+  `{kg, empty_kg, crew_kg, fuel_kg}` (no source to split it), and `R3:D3`, `AL:A5`, `AL:D1` and `AL:D2` are not R2-03 code forms.
 - `aircraft/<id>.json` for `c172s`, `c172r`, `da42ng`, `da42_tae125`, `da40d`, `da40_180` (plan C1): generated by
   `tools/aircraft/build_cards.mjs` from the round 2 cards in `docs/research/02-light-aircraft/params-light.json` (45
   copied paths: what `acFromCard` reads, the speed table `speeds.ias_cas`, the flap detents, and the identity, MTOW,
