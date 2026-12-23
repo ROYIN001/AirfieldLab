@@ -5,14 +5,16 @@
 // read, the procedural trainer stays and the page goes on.
 // The model adds what the drawn one lacks: gear doors, a turning spinner, struts that give way on the ground and wheels
 // that roll. Its shape is this project's own fictional aeroplane; only the card's numbers (span, area, length, wheels,
-// eye, glide slope antenna) are matched. test/model.test.mjs checks them.
+// eye, glide slope antenna) are matched. test/model.test.mjs checks them. The cockpit screens are a fixed picture, not
+// live readings.
 
 // pure: the few parts of glTF 2.0 that the Blender export uses → { json, accessor(i), image(i) }
 function readGlb(buf) {
   const dv = new DataView(buf);
   if (dv.getUint32(0, true) !== 0x46546c67 || dv.getUint32(4, true) !== 2) throw new Error('model: not a GLB 2 file');
+  const size = dv.getUint32(8, true); if (size > buf.byteLength) throw new Error('model: the GLB is cut short');
   let json = null, bin = 0;
-  for (let o = 12; o < dv.getUint32(8, true);) {
+  for (let o = 12; o < size;) {
     const len = dv.getUint32(o, true), type = dv.getUint32(o + 4, true);
     if (type === 0x4e4f534a) json = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, o + 8, len)));
     else if (type === 0x004e4942) bin = o + 8;
@@ -25,8 +27,9 @@ function readGlb(buf) {
     accessor(i) {
       const a = json.accessors[i], v = view(a.bufferView), T = KIND[a.componentType], size = SIZE[a.type];
       if (!T || !size || a.sparse || v.byteStride) throw new Error(`model: accessor ${i} has a form this reader does not know`);
-      const from = at(v) + (a.byteOffset || 0);
-      return { size, array: new T(buf.slice(from, from + a.count * size * T.BYTES_PER_ELEMENT)) };
+      const from = at(v) + (a.byteOffset || 0), to = from + a.count * size * T.BYTES_PER_ELEMENT;
+      if (to > at(v) + v.byteLength || to > buf.byteLength) throw new Error(`model: accessor ${i} runs past its data`);   // slice() would only cut it
+      return { size, array: new T(buf.slice(from, to)) };
     },
     image(i) { const m = json.images[i], v = view(m.bufferView); return { name: m.name, type: m.mimeType, bytes: new Uint8Array(buf, at(v), v.byteLength) }; },
   };
@@ -86,31 +89,36 @@ function modelTree(glb, mats) {
 }
 
 // Hands the model's parts to the rig: the objects pose(), spin() and inCockpit() already turn are swapped or refilled.
+// Everything that can fail comes first and touches only the model, so an error leaves the drawn trainer whole.
 function fitModel(ac, top, N, screen) {
-  const { root, surf, gear, blades, disc, helmets } = ac, keep = new Set([disc]);
-  for (const o of [...root.children]) if (!keep.has(o) && o.name !== 'nacelles') { root.remove(o); o.traverse((m) => m.geometry && m.geometry.dispose()); }
-  blades.clear();
+  const { root, surf, gear, blades, disc, helmets } = ac, drawn = root.children.filter((o) => o !== disc && o.name !== 'nacelles'), shapes = [];
+  for (const o of drawn) o.traverse((m) => m.geometry && shapes.push(m.geometry));
   // the rig turns every hinge about local z; the rudder's node has its hinge along y, so a pair of quarter turns bridges it
   const hinge = N.rud.parent, q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2), frame = new THREE.Group(), pivot = new THREE.Group();
   frame.quaternion.copy(q); hinge.add(frame); frame.add(pivot); N.rud.quaternion.copy(q).invert(); pivot.add(N.rud);
-  Object.assign(surf, { ailL: N.ailL, ailR: N.ailR, flapL: N.flapL, flapR: N.flapR, elev: N.elev, rud: pivot });
-  Object.assign(gear, { mainL: N.mainL, mainR: N.mainR, nose: N.nose, steer: N.steer });
-  helmets[0] = N.pilotF; helmets[1] = N.pilotR;
-  // propeller: the rig's own group (it hides when the engine runs) takes the blades, the blur disc their place and size
-  blades.position.copy(N.blades.position); N.blades.position.set(0, 0, 0); blades.add(N.blades);
   let R = 0; N.blades.traverse((o) => { const p = o.geometry && o.geometry.attributes.position; if (p) for (let i = 0; i < p.count; i++) R = Math.max(R, Math.hypot(p.getY(i), p.getZ(i))); });
-  disc.position.set(blades.position.x + 0.01, blades.position.y, blades.position.z); disc.scale.setScalar(R / disc.geometry.parameters.radius);
-  root.add(top, blades);
+  const hub = N.blades.position.clone(), blur = R / disc.geometry.parameters.radius;
   // light sprites where the model has its lamps (the order of the LightSet in buildAircraft)
   const LT = ['NAV_L', 'NAV_R', 'TAIL', 'STROBE_L', 'STROBE_R', 'BEACON_TOP', 'BEACON_BOT', 'LAND_L', 'LAND_R'], pos = ac.lights.geometry.attributes.position;
-  if (pos.count === LT.length && LT.every((k) => N['LT_' + k])) { LT.forEach((k, i) => { const p = N['LT_' + k].position; pos.setXYZ(i, p.x, p.y, p.z); }); pos.needsUpdate = true; }
-
-  ac.land.position.set(3.7, -0.55, 0);   // ahead of the nose: a light with no shadow would shine on the back of the intake
+  const lamps = pos.count === LT.length && LT.every((k) => N['LT_' + k]);
 
   const pose = ac.pose, spin = ac.spin, last = new THREE.Vector3(NaN), v = new THREE.Vector3(), fwd = new THREE.Vector3();
   // touch: the bottom of the tyre with the strut long (the card's wheel points, as DATUM_ nodes of the file)
   const legs = Object.entries({ nose: [0.22, 0.215], mainL: [0.25, 0.29], mainR: [0.25, 0.29] }).map(([k, [stroke, r]]) => (
     { oleo: N[k + '_oleo'], wheel: N[k + '_wheel'], y: N[k + '_oleo'].position.y, stroke, r, touch: N['DATUM_CONTACT_' + k].position }));
+
+  // from here on the drawn parts give way
+  for (const o of drawn) root.remove(o);
+  blades.clear();
+  Object.assign(surf, { ailL: N.ailL, ailR: N.ailR, flapL: N.flapL, flapR: N.flapR, elev: N.elev, rud: pivot });
+  Object.assign(gear, { mainL: N.mainL, mainR: N.mainR, nose: N.nose, steer: N.steer });
+  [N.pilotF, N.pilotR].forEach((o, i) => { o.visible = helmets[i].visible; helmets[i] = o; });   // the pilot is hidden if the view is the cockpit's now
+  // propeller: the rig's own group (it hides when the engine runs) takes the blades, the blur disc their place and size
+  blades.position.copy(hub); N.blades.position.set(0, 0, 0); blades.add(N.blades);
+  disc.position.set(hub.x + 0.01, hub.y, hub.z); disc.scale.setScalar(blur);
+  root.add(top, blades);
+  if (lamps) { LT.forEach((k, i) => { const p = N['LT_' + k].position; pos.setXYZ(i, p.x, p.y, p.z); }); pos.needsUpdate = true; }
+  ac.land.position.set(3.7, -0.55, 0);   // ahead of the nose: a light with no shadow would shine on the back of the intake
   ac.pose = (state) => {
     pose(state);
     const g = ac.spec && !ac.spec.retract ? 1 : state.gearPos ?? 1, d = gearDoors(g), dm = d.main * 88 * DEG, dn = d.nose * 86 * DEG;
@@ -129,6 +137,7 @@ function fitModel(ac, top, N, screen) {
   // on a fitted twin the spinner is the nose cone and stands still
   ac.spin = (rad, running) => { spin(rad, running); N.spinner.rotation.x = ac.spec && ac.spec.engines.length > 1 ? 0 : rad; };
   ac.model = top;
+  for (const g of shapes) g.dispose();
 }
 
 async function dressTrainer(ac) {

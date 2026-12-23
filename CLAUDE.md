@@ -230,8 +230,10 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   module and checks the element ids the scripts use; a build holds index.html and every data file the page fetches, in
   types and sizes the artifact host serves; the preview page only adds its title and badge; the `--preview` command
   line), `model` (the trainer's 3D model: the GLB inside `data/models/trainer.json` against its SHA-256, every part and
-  material `src/71-model.js` asks for, span, length, eye, antenna, propeller hub and wheel points against the card, the
-  gear-door timing, and that a model that cannot be loaded leaves the drawn trainer),
+  material `src/71-model.js` asks for, span, length, wing area, eye, antenna, propeller hub and wheel points against the
+  card, the propeller clear of the ground with the struts fully in, the gear-door timing, the real file through the whole
+  loader into a rig on a stand-in for three.js, and that a model that cannot be loaded, read or fitted leaves the drawn
+  trainer whole),
   `shots` (no machine paths under `test/`; the pinned three.js matches the import map and covers every file the
   page imports; both three.js cache folders sit inside the CI cache; the harness fails fast on an unpinned file,
   fetches through the proxy and seeds each flight), `visibility` (MOR helpers in `10-atmo.js`, research VIS-1…VIS-3,
@@ -350,7 +352,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 | 55-city.js | instanced city buildings (those that pass `siteBuildings`), OSM footprints, tollway / SRT viaduct / BTS (`VIADUCT` deck sizes) + stations from `stationSites`, trees from `placeTrees`, parked airliners |
 | 60-lights.js | point-sprite lights with directional colour (`LightSet`); `airfieldLights(field, data)` is the whole lighting layout as data, `alsStands(E)` the approach light stands, `taxiEdgeLights(af)` the places of the taxiway edge lights, `papiOffset(E)` and `papiPlace(pp)` where an end's PAPI housings stand, `papiLightAt(pp)` where a PAPI light stands, `buildAirfieldLights` draws the lights (its `placePapi` moves the PAPI lights) |
 | 70-aircraft.js | trainer model, control-surface and gear animation; `fit(spec)` fits it to another type (raised to the card's wheels, flap angle, fixed gear, twin nacelles), `inCockpit` |
-| 71-model.js | the trainer's Blender model: a small GLB reader for `data/models/trainer.json` and `dressTrainer(ac)`, which puts the model's parts into the rig of 70-aircraft.js (same `pose`, `spin`, `fit`, `inCockpit`) and adds gear doors, strut travel, wheel spin and lit instruments. It wraps `buildAircraft`, so the page starts with the drawn trainer and changes over when the file arrives; any error keeps the drawn one and is only logged |
+| 71-model.js | the trainer's Blender model: a small GLB reader for `data/models/trainer.json` and `dressTrainer(ac)`, which puts the model's parts into the rig of 70-aircraft.js (same `pose`, `spin`, `fit`, `inCockpit`) and adds gear doors, strut travel, wheel spin and lit instruments. It wraps `buildAircraft`, so the page starts with the drawn trainer and changes over when the file arrives; any error keeps the drawn one and is only logged. The model's cockpit screens are a fixed picture (110 kt, 1,240 ft, heading 360), not live readings; the HUD has the flight's values |
 | 80-hud.js | conformal HUD, ILS/PAPI widget, debrief charts |
 | 85-shot.js | pure: `SHOT_CREDIT` and `stampCredit(g, w, h)`, the credit drawn into the PNG snapshot (ODbL 4.3 and 4.6) |
 | 86-wxui.js | the weather panel of both panes (`mountWeather`) and the weather cells of the briefing (`wxBrief`); text nodes only, never HTML |
@@ -1017,7 +1019,7 @@ Suggested order, each with a Node test before tuning by feel in the browser:
 - `models/trainer.json`: the fictional trainer's 3D model, made in Blender by a script of the project that is not in this
   repository, sized from `aircraft/trainer.json`; original shape, no maker's mark, MIT. Shapes the card does not give are
   estimates. A `.glb` is not a type the artifact host takes, so the binary travels as base64 inside JSON. A change to the
-  card's span, length, eye, antenna, engine or wheel points needs a new model (`test/model.test.mjs` says so).
+  card's span, length, wing area, eye, antenna, engine or wheel points needs a new model (`test/model.test.mjs` says so).
 - Licences: `vtbd_af.json`, `land_in.png`, `land_out.png` and `city.json` are derived from OpenStreetMap and
   available under the ODbL 1.0 (`data/LICENSE-DATA.md`, which `node build.mjs` copies into `dist/` with them).
   Both JSON files carry top-level `source` and `license` fields (added on 2026-11-26; `tools/assemble.py` writes
