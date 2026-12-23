@@ -12,7 +12,7 @@ import { M } from './harness.mjs';
 const { Flight, SCENARIOS, KT, DEG, RAD, FIELD, wrapPi } = M;
 const cl = (v) => Math.max(-1, Math.min(1, v));
 
-function robot(sc, assist) {
+function robot(sc, assist, onRoll = null) {
   const f = new Flight({ wind: sc, pilot: 'man', assist, autoThr: assist, seed: 3, dh: 25, dtl: 60 });
   const crs = FIELD.rwyHdg * DEG;
   let maxPhi = 0;
@@ -39,6 +39,7 @@ function robot(sc, assist) {
     }
     f.tick(f.dt);
     maxPhi = Math.max(maxPhi, Math.abs(f.ac.air.phi));
+    if (onRoll && f.ac.air.wow.every(Boolean) && f.ac.air.gs < 35) { onRoll(f); onRoll = null; }   // once, rolling below flying speed
   }
   return { f, maxPhi };
 }
@@ -53,6 +54,16 @@ for (const [key, sc] of Object.entries({ calm: SCENARIOS.calm, xl: SCENARIOS.xl 
     assert.ok(maxPhi < 25 * DEG && s.total >= 50, info);
   });
 }
+
+// ASSIST's auto-throttle goes on closing on the runway. It starts to close at 6 m, where a gust can have it at 0.3 to 0.6, so the
+// trainer's 5 s (AC.thrClose, plan D2) can leave it open at the touchdown (10 of 100 xl flights at 5,556 m, seeds 1–100); it used
+// to stay open for the whole rollout (up to 1,348 m of ground roll) with the page's throttle rail switched off. Set here
+// below flying speed: at the touchdown the thrust makes this robot hop, and in the air it closed before too.
+test('ASSIST: an auto-throttle still open on the runway closes there', () => {
+  let set = 0;
+  const { f } = robot(SCENARIOS.calm, true, (g) => { g.ac.cmd.thr = g.input.thr = set = 0.3; }), roll = f.ev.stopS - f.ev.td.s;
+  assert.ok(set && f.ev.done && !f.crashed && f.ac.cmd.thr === 0 && f.input.thr === 0 && roll < 800, `throttle ${f.ac.cmd.thr.toFixed(3)} at the stop, ${roll.toFixed(0)} m after the touchdown`);
+});
 
 // the autopilot touches down nose high (no nose-first landing). xr scores 97 with the A9 log-law wind (pitch 4.60°),
 // 2 over the floor.

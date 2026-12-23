@@ -134,29 +134,24 @@ test('stall warning release: on at once, held for aWarnMinOn s and within aWarnH
 });
 
 // 23.207(d) [A22] asks for no stall warning on a normal approach. This holds in calm air. In the 15 kt gusty crosswind the
-// autopilot flies Vref with no gust additive, so gusts still set it off in some seeds; with seed 5 there is none on any
-// runway end since plan D2 (trainer_r2's CLmax puts the warning at about 76 kt with landing flaps, 1 g, was 79 kt), where the
-// highest onset was 47.9 ft before. Over seeds 7–206 on 21R 111 of 200 flights hear it, 53 above 20 ft and 31 above 50 ft
-// (188, 152 and 89 before). So the crosswind half stays a regression guard for seed 5 until the owner decides on a Vref gust
-// additive: round 2's `stall_warning` check (02-light-aircraft/08-handling.md, any phase above 20 ft) would flag those
-// flights. The 50 ft limit and the 3 onsets are an A5 regression choice (no source); seed 5 now has 0.
+// autopilot flies Vref with no gust additive, so gusts still set it off in some seeds: over seeds 7–206 on 21R 111 of 200
+// flights hear it, 53 above 20 ft and 31 above 50 ft, which round 2's `stall_warning` check (02-light-aircraft/08-handling.md,
+// any phase above 20 ft) would flag; the owner decides on a Vref gust additive. With seed 5 there is none on any runway end
+// since plan D2 (trainer_r2's CLmax puts the warning at about 76 kt with landing flaps, 1 g): a regression pin for one seed.
 for (const id of ['21R', '21L', '03L', '03R']) {
-  test(`${id} autoland, seed 5: no stall warning in calm air (23.207(d)); gusty crosswind regression guard (not yet 23.207(d)): onsets only below 50 ft, at most 3`, () => {
+  test(`${id} autoland, seed 5: no stall warning in calm air (23.207(d)), and none in the gusty crosswind (regression pin for this seed, not 23.207(d))`, () => {
     setActiveRunway(id);
     try {
       for (const key of ['calm', 'xl']) {
         const f = new Flight({ wind: SCENARIOS[key], pilot: 'ap', seed: 5 });
-        let high = 0, any = 0, prev = false;
+        let prev = false;
         const onsets = [];
         while (f.ac.t < 260 && !f.ev.done && !f.crashed) {
           f.tick(f.dt); const h = f.ev.stallHorn;
-          if (h) { any++; if (f.ac.air.hWheel > 50 * FT) high++; if (!prev) onsets.push(`${(f.ac.air.hWheel / FT).toFixed(1)} ft ${f.ap.mode}`); }
+          if (h && !prev) onsets.push(`${(f.ac.air.hWheel / FT).toFixed(1)} ft ${f.ap.mode}`);
           prev = h;
         }
-        const info = `${id} ${key}: horn onsets [${onsets.join('; ')}]`;
-        assert.equal(high, 0, `${info}, ${high} steps above 50 ft`);
-        if (key === 'calm') assert.equal(any, 0, `${info}, ${any} steps`);
-        else assert.ok(onsets.length <= 3, info);
+        assert.deepEqual(onsets, [], `${id} ${key}: horn onsets`);
         assert.deepEqual(f.ev.events.map((e) => e.k), []);
       }
     } finally { setActiveRunway('21R'); }

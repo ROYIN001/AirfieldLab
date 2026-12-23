@@ -178,8 +178,13 @@ test('trainer_r2 (plan D2): the trainer card holds the research proposal points 
   for (const [k, l] of [['aero.legacy', CARD.aero.legacy], ['CLmax_target', CARD.aero.static_long.CLmax_target], ['propulsion.legacy', CARD.propulsion.legacy], ['VS0', CARD.speeds.VS0_kt]]) {
     assert.ok(l.est && l.note.includes('ค่าประมาณ') && l.src.includes('LP27'), k);
   }
-  // still round 1's: the roll inertia, the elevator travel and the wheels (research item 27)
-  assert.deepEqual([CARD.airframe.inertia.Ixx.v, CARD.controls.surfaces.elevator.v.travel_deg.up, CARD.gear.legacy.v[2].b[1]], [2600, 22, 1.55]);
+  // every other leaf is still round 1's (the research's fixture of the old AC), so also what waits for research item 27: the
+  // roll inertia, the elevator travel, the wheels
+  const flat = (o, p = '', out = {}) => { for (const [k, l] of Object.entries(o)) if (isLeaf(l)) out[p + k] = l.v; else if (!k.startsWith('_')) flat(l, `${p}${k}.`, out); return out; };
+  const now = flat(CARD), r1 = flat(JSON.parse(fs.readFileSync(path.join(ROOT, 'docs/research/02-light-aircraft/scripts/lm_fixture_trainer_r1.json'), 'utf8')).trainer_r1);
+  const same = (a, b) => { try { assert.deepEqual(a, b); return true; } catch { return false; } };
+  assert.deepEqual(Object.keys(r1).filter((k) => !same(now[k], r1[k])), ['airframe.identity', 'aero.legacy', 'propulsion.legacy', 'speeds.VS0_kt']);   // identity: "(round 1)" in the name
+  assert.deepEqual([r1['airframe.inertia.Ixx'], r1['controls.surfaces.elevator'].travel_deg.up, r1['gear.legacy'][2].b[1]], [2600, 22, 1.55]);
 });
 
 // Plan D2: the time a full throttle takes to close in the flare is the aircraft's own, AC.thrClose (s). With idle thrust 0

@@ -609,9 +609,10 @@ function acFromCard(card, opts = {}) {
   };
   Object.defineProperty(ac, 'act', { value: { de: actuator('elevator'), da: actuator('aileron'), dr: actuator('rudder') }, writable: true, enumerable: false, configurable: true });
   // Plan D2: AC.thrClose, the seconds a full throttle takes to close in the flare (Autopilot FLARE and ASSIST's auto-throttle
-  // under 6 m of wheel height). 2.5 s, the rate every type had, unless the card gives its own. The trainer's 5 s is an
-  // estimate (ค่าประมาณ): with idle thrust 0 and L/D 11.3 (trainer_r2) the old rate left the gusty-crosswind autoland on 21R
-  // at 88 points and the headwind one on 03R at 299.8 m, short of the 300 m window; the flare law itself is plan E5's.
+  // from 6 m of wheel height down, on the runway too). 2.5 s, the rate every type had, unless the card gives its own. The
+  // trainer's 5 s is an estimate (ค่าประมาณ): with idle thrust 0 and L/D 11.3 (trainer_r2) the old rate left the
+  // gusty-crosswind autoland on 21R at 88 points and the headwind one on 03R at 299.8 m, short of the 300 m window; the
+  // flare law itself is plan E5's.
   const closeS = get('afcs.autoland.retard.close_s', false) === undefined ? 2.5 : num('afcs.autoland.retard.close_s');
   if (!(closeS > 0)) throw fail('afcs.autoland.retard.close_s', `must be above 0 (${closeS})`);
   Object.defineProperty(ac, 'thrClose', { value: closeS, writable: true, enumerable: false, configurable: true });
@@ -1301,7 +1302,7 @@ class PilotLaws {
         const err = (this.appr ? this.appr.target(a.hWheel) : lerp(AC.Vref, AC.Vapp, smoothstep(15, 61, a.hWheel))) - a.ias / KT;
         this.spdI = clamp(this.spdI + 0.0045 * err * dt, AC.idle, 1);
         c.thr = clamp(this.spdI + 0.035 * err, AC.idle, 1);
-      } else if (opts.autoThr && !onG) c.thr = Math.max(0, c.thr - dt / AC.thrClose);
+      } else if (opts.autoThr) c.thr = Math.max(0, c.thr - dt / AC.thrClose);   // on the runway too: a gust can leave it open at the touchdown
       else c.thr = onG ? Math.min(inp.thr, c.thr) : inp.thr;
       if (opts.autoThr) inp.thr = c.thr;
       const tdAge = this.tdAt != null ? ac.t - this.tdAt : 0;

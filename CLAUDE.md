@@ -59,7 +59,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   the others −0.37…+0.09 m, at most 0.13 dot (before down to 0.51–1.28 m under); a second test hands the trainer (21R, calm, seed 5) to ASSIST with the auto-throttle at 100 m of wheel height
   and back to the Autopilot at 40 m, and holds the `thBias` step of the first tick under 0.02° (own regression pin;
   0.289° without the reset in `Flight.setPilot('ap')`, 0.001° with it), with no crash; about 3 s),
-  `assist` (robot pilot in ASSIST and DIRECT; in DIRECT it trims itself), `direct` (plan D1, about 3 s: T-C-02, 94.8 kt
+  `assist` (robot pilot in ASSIST and DIRECT; in DIRECT it trims itself; ASSIST's auto-throttle closes on the runway), `direct` (plan D1, about 3 s: T-C-02, 94.8 kt
   after a pull and 95.2 kt after a push, 80.6 / 109.7 with the old auto-trim, and on the six light cards; T-S-08, T-S-09,
   T-C-13; T-C-12, 0.025 s from the stick, known gap 0.183 s (limit 0.10) with the 0.5/s key ramp of T-I-06: the two conflict,
   plan E1's force ramp would give about 0.30 s, the owner chooses; the trim rate and stops; hand-overs to the pilot without a
@@ -68,7 +68,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   static trimmed margin 7 ± 1 kt at five flap settings from the Evaluator's `aWarnAt(flaps)`, 1 kt/s deceleration with
   the Evaluator flag ≥ 5 kt above the stall, both corrected to 1 g, and on through the stall; the flag by α at 70 and
   120 kt, its release (hysteresis, minimum on-time, off on the ground); seed 5: no warning on the four calm autolands
-  and, as a regression guard only, none above 50 ft and at most 3 in the gusty crosswind (measured: none); the HUD and
+  and, as a regression pin for that seed only, none in the gusty crosswind; the HUD and
   horn wiring in `src/90-app.js`), `modes` (trim, linearise and MIL-F-8785C Level 1 modes with regression bands, research
   T-V-01…T-V-06), `keys` (keyboard map and key handling,
   research T-I-07 and T-I-08, and that `src/90-app.js` applies its decisions), `papi` (PAPI distance from MEHT, colour
@@ -127,7 +127,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   new mass; T-S-10 `Aircraft.step` ≤ 20 µs at 240 Hz (it runs first,
   before the tests that change `AC`); T-F-15 engine-out yaw moment and Vmc through `engineLoads` (05-turbofan.md §5.8);
   `AC.engines` in `Aircraft.deriv` (a thrust line 0.5 m below the CG pitches by T·0.5/Iyy, nothing else moves); plan D2:
-  the trainer card equals the research's trainer_r2 leaves, and `AC.thrClose` (reader, default, both throttle laws); the
+  the trainer card equals the research's trainer_r2 leaves, every other leaf round 1's fixture, and `AC.thrClose` (reader, default, both throttle laws); the
   page loads the card and calls `setAircraft` before any Flight, and a bad card's Thai message names only the path;
   `loadData` of `src/48-data.js` with a stub fetch: progress stops at the first failed file, whose Thai error names it),
   `cards` (plan C1, the six light-aircraft cards and the selector: the generator's `--check`, the file set and
@@ -386,9 +386,9 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 - Generic two-seat turboprop trainer (fictional): m 2250 kg, S 16.3 m², b 10.2 m, P 700 kW, static thrust 11.5 kN.
   Plan D2 (research round 2 task item 15, OD-TYPES) gave its card points 1–5 of the proposal trainer_r2
   (`07-turboprop-trainers.md` §07.10.2): CD0 0.03527, K 0.08901, aStall 18.07°, aStallFlap −1.94°, eta 1.266 (a stand-in
-  until plan F3's propeller, not an efficiency), idle thrust 0, VS0 67.5 kt; Vref 88 and Vapp 95 stay. Measured (before D2):
-  best glide L/D 11.3 at 113 kt, also at idle (16.5; 21.7 at idle), Vy 139 kt with 4,035 fpm (129, 3,225), V_SR UP/T-O/LDG
-  77.3/72.9/69.3 kt (79.6/75.5/71.9), takeoff to 50 ft 554 m (590), landing from 50 ft with full braking 676 m (726). Points
+  until plan F3's propeller, not an efficiency), idle thrust 0, VS0 67.5 kt; Vref 88 and Vapp 95 stay. Measured:
+  best glide L/D 11.3 at 113 kt, also at idle, Vy 139 kt with 4,035 fpm, V_SR UP/T-O/LDG 77.3/72.9/69.3 kt, takeoff to
+  50 ft 554 m, landing from 50 ft with full braking 676 m. Points
   6–10 (Ixx, elevator travel, wheels) are research item 27; 11 (beta in flight idle) waits for F3, 12 (a T/O detent) has no item.
   It is the default and the only aircraft of the explore mode. The training pane also offers (plan C1, research
   round 2 task item 10, owner decision OD-TYPES) the six light aircraft Thai civil schools fly: `c172s`, `c172r`,
@@ -615,9 +615,9 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   only while the target is under its far value (the Vapp → Vref bleed below 61 m of wheel height), so an approach flown
   at one speed (Vref = Vapp: da42ng, da40d, da40_180, the ATR in calm air and `xr`) is bit-identical, and
   `Flight.setPilot('ap')` resets it on a hand-back. In the flare a full throttle closes in `AC.thrClose` s
-  (plan D2; also ASSIST's auto-throttle under 6 m; not enumerable): 2.5, or the card's `afcs.autoland.retard.close_s`, 5 on
+  (plan D2; also ASSIST's auto-throttle from 6 m down and on the runway; not enumerable): 2.5, or the card's `afcs.autoland.retard.close_s`, 5 on
   the trainer (estimate, our own tuning): with idle thrust 0 the old rate cost `xl` on 21R 2 points (88, under its floor) and
-  put `head` on 03R at 299.8 m. The other 13 types are bit-identical. `PilotLaws`: ASSIST (attitude command, auto-rudder,
+  put `head` on 03R at 299.8 m. `PilotLaws`: ASSIST (attitude command, auto-rudder,
   auto-throttle) and DIRECT (surface deflections from a trimmed rest position).
 - DIRECT trim (plan D1, research round 1 task list item 13, owner decision OD-AUTOTRIM): `trimDe` is where the elevator
   rests with the stick centred and takes no stick travel (y ±1 = the stops, linear on each side). Only `input.trim` (+ =
@@ -640,16 +640,15 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   wind), autoland on 21R/21L/03L/03R: calm 100/100/100/100 at 341.5/335.7/347.3/318.2 m; 10 kt `head` 96 on every end at
   329.3/324.0/335.8/305.4 m (4 speed points short: touchdown at Vref − 9.4 to − 10.2 kt, below the − 8 kt of full marks, as
   the log law sheds the headwind in the last 50 ft; for the flare re-tune E5); `xr` 97 on every end; the 15 kt gusty `xl`
-  90/90/90/88 at 389.1/388.4/395.0/320.9 m. Every touchdown is inside the 300 m window. Before D2 the scores were the same
-  but for `xl` (90/88/90/88) and the touchdowns 5 m longer in calm air. Over the turbulence seeds the app draws (7–1006,
-  1,000 autolands each; score range, median, mean; before D2 in brackets): `head` on 03L 91–100, 96, 96.8 (92–100, 96, 97.5); `xr` on 03L 87–97, 96, 95.1 (88–97, 96, 96.0); `xl` on 21R at 5,500 m 57–99, 87, 86.2, 9
-  near-stall flights, one crash, seed 597 (35–99, 88, 86.8, 52, one, seed 559), and at the app's 5,556 m 53–100, 87, 86.2,
-  11, two crashes, seeds 36 and 433 (35–100, 88, 86.8, 61, one, seed 433). Every crash is a bounce in ROLLOUT (16 to 24 ft up
+  90/90/90/88 at 389.1/388.4/395.0/320.9 m. Every touchdown is inside the 300 m window. Over the turbulence seeds the app draws (7–1006,
+  1,000 autolands each; score range, median, mean): `head` on 03L 91–100, 96, 96.8; `xr` on 03L 87–97, 96, 95.1; `xl` on 21R at
+  5,500 m 57–99, 87, 86.2, 9 near-stall flights, one crash, seed 597, and at the app's 5,556 m 53–100, 87, 86.2, 11, two
+  crashes, seeds 36 and 433. Every crash is a bounce in ROLLOUT (16 to 24 ft up
   after the touchdown, down again at 950 to 1,130 fpm), which the autopilot cannot recover (plans E5 and M2). Calm has no turbulence, so
   its scores do not depend on the seed. Explore's demo flight (1,700 and 5,600 m out, 0 to 25 kt from four directions, 336
-  flights): no crash, before and after. Mean crosswind at 50/30/10 ft: xl 16.2/14.8/11.6 kt, xr 10.8/9.8/7.8.
+  flights): no crash. Mean crosswind at 50/30/10 ft: xl 16.2/14.8/11.6 kt, xr 10.8/9.8/7.8.
   The stall horn chirps in the gusty crosswind because the autopilot flies Vref with no gust allowance: on 21R in 559 of the
-  1,000 `xl` flights, 276 above 20 ft and 131 above 50 ft (before D2 936/718/432); with seed 5 on no runway end. Round 2's
+  1,000 `xl` flights, 276 above 20 ft and 131 above 50 ft; with seed 5 on no runway end. Round 2's
   `stall_warning` check counts anything above 20 ft. Open for the owner: a Vref gust additive, or a 5 kt margin (α_warn 9.18° with flaps).
 - Verified per type (plan C1, `test/types.test.mjs`, seed 5, A8 default weather, A9 wind, each card at its training
   mass; glide-path fix, 2026-12-01), autoland scores 21R/21L/03L/03R in calm and in the gusty crosswind `xl`: c172s
@@ -873,7 +872,9 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   `AIRFIELDLAB_ROOT`; from plan B3 on the harness needs the card beside it), so a physics PR does not move them;
   results go to `$LM_OUT_DIR`, never into the repo. `lm_ci.mjs --root .` runs the same checks on the working tree;
   since plan D2 its selftest fails there on T-LM-01 and T-LM-24 (128 of 130 pass), which want `AC` to be round 1's trainer, until
-  the pin moves; the pinned run (what CI does) passes.
+  the pin moves; the pinned run (what CI does) passes. With `--root .` every card flown through
+  `applyAC` also keeps the loaded trainer's `AC.thrClose` 5 s (touchdown 2–4 m, stop 6–9 m longer on the C172S and
+  PC-9 M): set `M.AC.thrClose = 2.5` for them when the pin moves.
   After a physics change, re-pin the commit and move the expected values in one PR (`lm_selftest` T-LM-32 checks
   that the scripts' copies of `stallBlend` and `Evaluator.score` still match the pinned sim). The plan C1 cards are not
   pinned: a research PR that changes `params-light.json`, a reference row of a topic file or `lm_lib.mjs`,
