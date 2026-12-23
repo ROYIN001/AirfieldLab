@@ -93,6 +93,11 @@ The drawn shape of the fictional trainer. It is the repository's own work: no ma
 used and it carries no maker's mark. The card `aircraft/trainer.json` sets the span, wing area, length, eye, glide-slope
 antenna, propeller hub and wheel points; every other shape and detail is an estimate.
 
+Its paint is an unofficial tribute to the Royal Thai Air Force: the red, white and navy scheme of the PC-9 trainers of its
+flying training school, redrawn from public photos (Wikimedia Commons, looked at only; no photo is in the model). It shows
+the national roundel and flag, and no unit badge, royal emblem or real serial number. The Royal Thai Air Force has neither
+made nor approved it and does not fly this fictional aeroplane. Upper-wing markings and exact shades are estimates.
+
 | file | content | made by | licence |
 |---|---|---|---|
 | `models/trainer.json` | the trainer's 3D model for the page: a glTF 2.0 binary in base64 with its textures, the parts the simulator turns as separate nodes, and the SHA-256 of the binary | a Blender 5.3 build script of the project (not kept in this repository), from the card's dimensions | MIT (`LICENSE`) |
@@ -144,3 +149,5 @@ https://www.openstreetmap.org/copyright และผู้ที่เผยแ�
 
 โมเดลสามมิติของเครื่องฝึกสมมติ `models/trainer.json` เป็นงานของ repo เอง สร้างใน Blender จากขนาดในบัตร `trainer.json` ใช้สัญญาอนุญาต MIT
 ไม่ได้ใช้แบบ ภาพ หรือโมเดลของผู้ผลิตรายใด และไม่มีตราผู้ผลิต รูปทรงและรายละเอียดที่บัตรไม่ได้กำหนดเป็นค่าประมาณ
+ลวดลายวาดใหม่ตามลาย แดง ขาว กรมท่า ของเครื่องฝึก PC-9 กองทัพอากาศไทยจากภาพถ่ายสาธารณะ มีวงกลมและธงชาติ ไม่มีตราหน่วย
+ตราราชการ หรือหมายเลขเครื่องจริง เป็นลายไม่เป็นทางการ กองทัพอากาศไม่ได้จัดทำหรือรับรอง และเครื่องลำนี้เป็นเครื่องสมมติ

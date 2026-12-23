@@ -1020,7 +1020,8 @@ Suggested order, each with a Node test before tuning by feel in the browser:
   cited only to LB19, which its own note's derivation does not give.
 - `models/trainer.json`: the fictional trainer's 3D model, made in Blender by a script of the project that is not in this
   repository, sized from `aircraft/trainer.json`; original shape, no maker's mark, MIT. Shapes the card does not give are
-  estimates. A `.glb` is not a type the artifact host takes, so the binary travels as base64 inside JSON. A change to the
+  estimates. Its paint is an unofficial Royal Thai Air Force trainer scheme (national roundel and flag; keep unit badges,
+  royal emblems and real serial numbers off it), see `data/LICENSE-DATA.md`. A `.glb` is not a type the artifact host takes, so the binary travels as base64 inside JSON. A change to the
   card's span, length, wing area, eye, antenna, engine or wheel points needs a new model (`test/model.test.mjs` says so).
 - Licences: `vtbd_af.json`, `land_in.png`, `land_out.png` and `city.json` are derived from OpenStreetMap and
   available under the ODbL 1.0 (`data/LICENSE-DATA.md`, which `node build.mjs` copies into `dist/` with them).
