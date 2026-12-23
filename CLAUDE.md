@@ -189,7 +189,8 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   sub-frame key latch, the standard gamepad and source arbitration, research T-I-01…T-I-06, T-I-09…T-I-12 and T-C-14,
   phone tilt geometry and `TiltStick`, and that `src/90-app.js` reads the gamepad and the tilt through it), `aip` (`RWY_DATA`, the derived
   geometry and the AIP facts in the Thai UI text against `test/fixtures/aip_vtbd_current.json`, research round 5
-  T-A01…T-A19, T-A21, T-A22, T-A24, T-A25), `licenses` (footer credits and links, the cited AIRAC cycle, forbidden
+  T-A01…T-A25; plan D4: T-I01, T-I04, T-B04, T-B05, the GP masts, magnetic heading, the brief and hotspot texts built
+  from the data, and how far the 21 JAN 2027 overlay moves the thresholds), `licenses` (footer credits and links, the cited AIRAC cycle, forbidden
   sources and file types, `source`/`license` of data files, `data/LICENSE-DATA.md`, README and the MIT `LICENSE`, and
   no GPL/LGPL text or JSBSim model outside the owner's allowlist: research round 5 §11 T-K01…T-K05 and §12 P3-9, round 1
   §12 T-S-11, policy in `test/fixtures/license_policy.json`), `oracle` (our model against JSBSim 1.3.3 flying the same
@@ -226,7 +227,8 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   pure parts of `tools/watch/`: eAIP index, cover, SUP/AIC and amendment-list parsers, the AIRAC cycle, AD 2 sections
   compared after dropping only amendment marks and page noise, every fixture value found in its AD 2 section of a
   synthetic page and a changed one named, title classes, `tools/watch/reviewed.json` against its schema and the
-  military-name rule, and the command line run end to end on synthetic pages with no network), `register` (the
+  military-name rule, a recorded change of VTBD checked against its overlay fixture and `due`'s switch date, and the
+  command line run end to end on synthetic pages with no network), `register` (the
   register text in both layouts, the selection of school and club aeroplanes, the diff, `registerDue`, `runRegister`
   on a synthetic file, and that `ls_fleet.mjs --register` rebuilds the committed §02.6 block without touching
   `scripts/out/`),
@@ -235,7 +237,11 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   types and sizes the artifact host serves; the preview page only adds its title and badge; the `--preview` command
   line), `shots` (no machine paths under `test/`; the pinned three.js matches the import map and covers every file the
   page imports; both three.js cache folders sit inside the CI cache; the harness fails fast on an unpinned file,
-  fetches through the proxy and seeds each flight), `visibility` (MOR helpers in `10-atmo.js`, research VIS-1…VIS-3,
+  fetches through the proxy and seeds each flight), `obstacles` (plan D5: AD 2.10 and
+  DVOR/DME BKK against the AIP fixture, research T-A18, T-B01, T-B02, T-B06, T-B07, T-H01, T-H02, T-H07, T-H12, T-C20
+  (T-B03 is in `lights`); what `drawDeclared` draws, on a stand-in for three.js; radial and DME, also against eight AD 2
+  reporting points; the two hotspot cards, that every hotspot's camera exists, and the small-screen rules of the cards
+  and the instrument strip), `visibility` (MOR helpers in `10-atmo.js`, research VIS-1…VIS-3,
   the haze mixed before the sRGB encode as one exact block, `SkySystem.applySunHaze` run on a stub sky, the dome's
   shader text, and that the sky, the fog, the lights, the sunlight and the visibility choices use them), `siting`
   (the Annex 14 and AIP numbers in `17-siting.js`, surface heights worked by hand, the approach light lanes,
@@ -309,9 +315,11 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   artifact `shots-pr-<n>` (`before/`, `after/`); a push to main that changes the pin refreshes the three.js cache for
   all PRs. SwiftShader draws on the CPU: compare the images by eye, never time them.
 - Watch (plan A10, network, not in CI; `tools/watch/README.md`): `node tools/watch/watch.mjs aip` compares AD 2 VTBD of
-  every eAIP edition newer than the fixture's with the one before it, checks every fixture value in each, and lists the
+  every eAIP edition newer than the fixture's with the one before it, checks every fixture value in each (from an
+  issue recorded with an overlay `fixture` in `meta.next_issues` on, the overlaid values), and lists the
   SUPs and AICs not yet in `tools/watch/reviewed.json`; `due` (offline) gives the next AIRAC dates, the recheck date
-  (it warns from the day that package is published, 42 days ahead) and the register's; `register --pdf <file>` reads a
+  (it warns from the day that package is published, 42 days ahead) and the register's; `aip` and `due` exit 1 from the date such an
+  issue takes effect until the repo is moved to it; `register --pdf <file>` reads a
   CAAT aircraft register (the site blocks scripts, so the owner downloads it) and compares it with the committed rows.
   Exit 0 nothing to do, 1 action needed, 2 could not decide. Reports and cached pages go to `.cache/watch/` (AIP text,
   never committed).
@@ -321,8 +329,8 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 |---|---|
 | 00-head.js | three.js imports (OrbitControls, BufferGeometryUtils) |
 | 10-atmo.js | pure: constants (KT, FT, NM, DEG, RAD, G0), USSA-1976 `atmosphere(h, isaDev, qnh, dewC, hDew)`, humid air (`satVap`, `relHumidity`, `dewPoint`, `fieldPressure`, `airDensity`, `densityAltitudeFt(ρ)`, `pressureAltitudeFt`; old rule `densityAltitudeDryFt`), NOAA sun position, sky radiance, MOR visibility (`morBeta`, `hazeDepth`, `hazeDepthUp`, `skyHazeBeta`, `sunHazeT`) |
-| 15-geo.js | pure: ARP, local projection `llToNE`/`neToLL`, `PAPI_GEOM`, `papiFromMEHT` and `PAPI_MEHT_ANG`, `RWY_DATA` from AIP, derived `RUNWAYS` and `RWY_END[id]` |
-| 17-siting.js | pure: where something tall may stand: obstacle limitation surfaces `olsHeight(e, n)`, approach light lanes `alsLaneOf`, `ALS` (length and spacing per system), `RWY_PAD`, `TWY_W`, `SiteIndex` (clearances from buildings, decks, aprons, taxiways, water; the land-use class under a point), `STATIONS` and `stationSites(af)`, `mappedSite`, `placeTrees`, `siteBuildings` (`buildingProblem`, `groundShare`); also `rwyST`, `rwyEN`, `onAnyRunway`, `pointInPoly`, `nearestOnLine`, `lineLength`, `pointAlong` |
+| 15-geo.js | pure: ARP, local projection `llToNE`/`neToLL`, `PAPI_GEOM`, `papiFromMEHT` and `PAPI_MEHT_ANG`, `RWY_DATA` from AIP (with `thrElev`, `declared`, LOC/GP/DME), derived `RUNWAYS` and `RWY_END[id]` (`gpST`: the GP mast), `ARP.pub`, `MAGVAR`/`magHeading`, `brgText`, wind cones `WDI`/`WDI_POS`, `OBSTACLES` (AD 2.10) and `DVOR` with `dvorReadout(n, e, h)` (radial °M, slant DME NM) and `radialText` (R-001…R-360) |
+| 17-siting.js | pure: where something tall may stand: obstacle limitation surfaces `olsHeight(e, n)`, approach light lanes `alsLaneOf`, `ALS` (length and spacing per system), `RWY_PAD`, `TWY_W`, `SiteIndex` (clearances from buildings, decks, aprons, taxiways, water, the DVOR circle; the land-use class under a point), the estimated shapes `OBSTACLE_SIZE`/`obstacleBox` and `DVOR_SIZE`, `STATIONS` and `stationSites(af)`, `mappedSite`, `placeTrees`, `siteBuildings` (`buildingProblem`, `groundShare`); also `rwyST`, `rwyEN`, `onAnyRunway`, `pointInPoly`, `nearestOnLine`, `lineLength`, `pointAlong` |
 | 18-keys.js | pure: `DEFAULT_KEYMAP` (physical key codes), `TOGGLE_ACTIONS`, `resolveKey`, `keymapProblems`, `isToggleEdge`, `KeyState` (held keys + keydown/keyup decisions + `frame()` with sub-frame taps; `app.keys`) |
 | 20-flight.js | pure: `FIELD` + active-runway frame (`setActiveRunway(id)`), `PAPI` and `papiSeen`, `Wind` (shear + Dryden), `AC` (empty until `setAircraft(card, opts)` fills it from an aircraft card; `acFromCard`, `inertiaInverse`; `AC.K_CL_offset` of the drag polar), `table1`/`table2` (clamped tables), `toSI`/`UNIT_SI` (card units), `pctMAC`/`armAtPctMAC`, `engineLoads`, `eyeAboveBeam`, `PAPI_SITINGS` + `setPapiSiting(mode)` (called by `setAircraft`, so the `ils` siting follows the type flown, airliners included), `SPD` (Vref, VLS, VS1g, V2min, VAPP by mass, configuration and wind; `AC.spd`) and `Approach` (the speeds one flight flies), `Aircraft` (6-DOF), `Autopilot`, `PilotLaws`, `Evaluator`, `Recorder`, `SCENARIOS`, `Flight` |
 | 21-metar.js | pure: METAR/SPECI decoder `parseMetar` (research round 4 §3, OD-METAR: our own decoder; TAF not read), and the helpers `metarCeilingFt`, `metarRvrFor`, `metarGustSigmaKt`, `metarRainMmh`, `metarRunway`, `metarIssuedMs`; not wired to the weather yet (lane B10) |
@@ -331,7 +339,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 | 30-render.js | render frame `RW` (follows the active runway through `globalThis.__onRwy`), `W3(e,n,y)`, shared uniforms `SU`, shader patching `enhance()` (fog = MOR haze, `HAZE_GLSL`), `Batch` |
 | 40-sky.js | sky dome, clouds, horizon fog palette, sun light and shadow box |
 | 48-data.js | loads `vtbd_af.json`, `land_in.png`, `land_out.png`, `city.json` and the aircraft card `aircraft/trainer.json` (90-app.js hands it to `setAircraft`); progress stops at the first failed file, whose Thai error names it; `loadCards` (the other types' cards, beside `loadData`; never rejects, a failed card disables its entry; the airliner cards only once รุ่นทดลอง is on) |
-| 50-airfield.js | land-use bake on the GPU + ground shader, runway marking shader (per runway), taxiways, aprons, hold lines, terminal, towers, navaids, PAPI housings (one group per end, moved by `placePapi`), approach light stands, windsocks, masts |
+| 50-airfield.js | land-use bake on the GPU + ground shader, runway marking shader (per runway), taxiways, aprons, hold lines, terminal, towers, navaids, PAPI housings (one group per end, moved by `placePapi`), approach light stands, windsocks, masts, the AD 2.10 obstacles and the DVOR (`drawDeclared`) |
 | 55-city.js | instanced city buildings (those that pass `siteBuildings`), OSM footprints, tollway / SRT viaduct / BTS (`VIADUCT` deck sizes) + stations from `stationSites`, trees from `placeTrees`, parked airliners |
 | 60-lights.js | point-sprite lights with directional colour (`LightSet`); `airfieldLights(field, data)` is the whole lighting layout as data, `alsStands(E)` the approach light stands, `taxiEdgeLights(af)` the places of the taxiway edge lights, `papiOffset(E)` and `papiPlace(pp)` where an end's PAPI housings stand, `papiLightAt(pp)` where a PAPI light stands, `buildAirfieldLights` draws the lights (its `placePapi` moves the PAPI lights) |
 | 70-aircraft.js | trainer model, control-surface and gear animation; `fit(spec)` fits it to another type (raised to the card's wheels, flap angle, fixed gear, twin nacelles), `inCockpit` |
@@ -343,6 +351,9 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 - Physics: NED metres, origin at the ARP (13°54′51.74″N 100°36′20.49″E), d down, ground at d = 0. Body FRD,
   quaternion body→NED, SI units internally.
 - Render: x = east, y = up, z = −north. Data JSON coordinates are `[e, n]` metres from the ARP.
+- Bearings are true everywhere except what a pilot reads: the HUD tape, the strip's HDG and the brief's runway course are
+  magnetic (`magHeading`, AIP MAG VAR 0°43′W, 2025); wind stays true (°T, as METAR). `thrElev` is shown, not flown
+  (flat ground at `FIELD.elev`).
 - `RWY_END[id]`: `thr` [n,e], `u` landing direction, `r` right normal, `lda`, `aim` (GP origin = RDH / tan 3°),
   `papi` (the PAPI distance in use, an estimate: one of `papiSites` { aip, tc, ils }, the three sitings, see "PAPI
   siting" below; `aip` is solved from the AIP MEHT in the drawn geometry: `PAPI_GEOM` light height 0.64 m, 2°50′ unit
@@ -701,12 +712,15 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
     on a cell border (within a micrometre of it) counts half for each side (`SiteIndex.eachClassAt`), so a house gets the
     same answer on either side of a road or a canal. A building beside a road stays, and for roads the centre is
     not asked: the city data puts no centre inside a road cell, only on a cell border.
+  - The AD 2.10 obstacles (generic shapes, `OBSTACLE_SIZE`: mast 2.5 m wide on a 6 m base, building 30 × 30 m, all
+    estimates; height as published) and a 100 m circle round the DVOR/DME (`DVOR_SIZE.clear`, our choice) are in the
+    index too: no generated building or tree there (plan D5).
   - The index (`mappedSite`) holds the stations and the footbridge before anything is placed; `buildCity` does not
     keep it (with every building in it, it is 35 to 55 MB).
-  - Measured on 2026-11-26 (balanced quality): 7,393 of 9,911 trees and 54,773 of 57,895 generated buildings stay
+  - Measured on 2026-12-23 (balanced quality): 7,390 of 9,911 trees and 54,772 of 57,895 generated buildings stay
     (2,334 buildings stood on a road or railway, nearly all shophouses, four in five of them standing alone and no
-    group larger than five; 684 in water, 101 under a deck or a station; high quality: 16,631 of 24,029 trees and
-    89,852 of 94,612 buildings). `test/siting.test.mjs` pins these counts. One kept building of the balanced
+    group larger than five; 684 in water, 101 under a deck or a station; high quality: 16,627 of 24,029 trees and
+    89,851 of 94,612 buildings). `test/siting.test.mjs` pins these counts. One kept building of the balanced
     quality has a twentieth or more of its footprint beyond a road (6 %, beyond a lane that turns under it), and one
     more of the high quality (a quarter, where two lanes meet corner to corner under it); with a half instead of a
     third it would be 10 and 23. Ground that hangs on by a neck under half a metre wide counts as beyond, and by one
@@ -745,6 +759,9 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   taxiway centre line lights of TWY D, E, F, J, O, R, S and C (south) (the vector lines carry no names; research
   round 5 has them in `tw_names.json`, not yet in the page data) and the intermediate holding position lights along
   TWY C.
+- Obstacle lights of the five AD 2.10 obstacles (all > 45 m, all lighted per AIP): Annex 14 6.2 (checked against
+  EASA CS-ADR-DSN Issue 6 Q.846, Q.848(c)(d), Table Q-1) medium intensity at the top and a second level at half height
+  (≤ 52 m apart); flashing red on the masts, fixed red on the buildings, low intensity at a mast's middle, four corners per building (the type of each is not published: estimates). Category 0.
 - Estimates in the lighting: the 30 m spacing of the 420 m simple system on 03L (60 m is also allowed), stand
   heights and their rise, the wing bars at 21L (the AIP column was not read), that the 900 m of the 21L system are
   measured from the displaced threshold (so its first 350 m are inset in the runway), the number of lights in a
@@ -909,7 +926,11 @@ Suggested order, each with a Node test before tuning by feel in the browser:
 ## Data provenance (data/)
 - Runways, lights, navaids: AIP Thailand AD 2 VTBD, AIRAC 29 OCT 2026 (AMDT 11/26, https://aip.caat.or.th). The values
   are unchanged since AIRAC 14 MAY 2026 and in the 26 NOV and 24 DEC 2026 cycles (research round 5 §1 and 5D, and
-  `tools/watch` on 2026-11-26); check again before AIRAC 21 JAN 2027 (published about 10 DEC 2026) with
+  `tools/watch`). **Due 21 JAN 2027** (AMDT 01/27, published, not yet in force): surveyed threshold coordinates (03R
+  moves 8.9 m, the others ≤ 1.5 m), threshold and TDZ elevations, geoid undulation and slopes; move `RWY_DATA`, the
+  current fixture and the cycle texts to it from `test/fixtures/aip_vtbd_2027-01-21.json` on that date (`watch.mjs due`
+  says when; its `switch` lists the steps and the tests that move). By those coordinates 03R/21L is 3,508.6 m long against
+  the declared 3,500 m, so the owner first chooses which of the two is drawn. Check again before AIRAC 18 FEB 2027 with
   `node tools/watch/watch.mjs aip`, and record each SUP and AIC read in `tools/watch/reviewed.json`.
   `test/fixtures/aip_vtbd_current.json` holds the published values (numbers only, © CAAT): `test/aip.test.mjs` checks
   `RWY_DATA` against it, and `test/licenses.test.mjs` (T-K05) checks that the footer, the source comment of
@@ -917,6 +938,10 @@ Suggested order, each with a Node test before tuning by feel in the browser:
 - Taxiways, aprons, buildings, water, golf course, land use: OpenStreetMap map renders captured and vectorised,
   mostly by the scripts in `tools/` (the source captures and a few steps are not included, see the "made by" column
   of `data/LICENSE-DATA.md`; regenerate only if the layout must change).
+- AD 2.10 obstacles and DVOR/DME BKK: AIP coordinates written as DMS in `src/15-geo.js` (values in the fixture's
+  `obstacles_ad2_10` and `navaids`); the DME antenna 13.9 m above ground (elevation 16.58 m in the 2021
+  issue less the field's) and the station declination (`MAGVAR`; AD 2.19 and ENR 4.1 give none) are estimates, so the radial shown
+  is one too (1–2° from the AIP's own).
 - `city.json`: base64 records, generated buildings (9 bytes each) and street lights (5 bytes each); the artifact
   host refuses `.bin`, so binary data travels inside JSON.
 - `aircraft/trainer.json` (plan B3): the fictional trainer's parameters, written from the `AC` numbers `src/20-flight.js`

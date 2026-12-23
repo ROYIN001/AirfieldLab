@@ -71,8 +71,8 @@ function drawHUD(ctx, w, h, dpr, cam, fl, guide) {
   line([w * 0.24 + 44 * dpr, h * 0.5], [w * 0.24 + 44 * dpr, h * 0.5 - trend * 2 * dpr]);
   box(w * 0.76, h * 0.5, fmt(a.h / FT));
   ctx.fillText(`${a.vs >= 0 ? '+' : ''}${fmt(a.vs / FT * 60)}`, w * 0.76, h * 0.5 + 26 * dpr);
-  // heading tape
-  const hdg = wrap360(a.psi * RAD);
+  // heading tape: magnetic, like the runway designators and the charts (MAG VAR of AD 2.2, 15-geo.js); the physics is true
+  const hdg = magHeading(a.psi * RAD);
   const hy = h * 0.12, sc = 7 * dpr;
   ctx.textAlign = 'center';
   for (let d = Math.floor(hdg / 5) * 5 - 25; d <= hdg + 25; d += 5) {
@@ -81,6 +81,7 @@ function drawHUD(ctx, w, h, dpr, cam, fl, guide) {
     if (d % 10 === 0) ctx.fillText(String(wrap360(d) / 10 | 0).padStart(2, '0'), x, hy - 10 * dpr);
   }
   line([w / 2, hy + 12 * dpr], [w / 2 - 5 * dpr, hy + 20 * dpr]); line([w / 2, hy + 12 * dpr], [w / 2 + 5 * dpr, hy + 20 * dpr]);
+  ctx.fillText('HDG °M', w / 2, hy + 30 * dpr);
   // ILS deviation scales
   if (a.s < FIELD.aim - 50) {
     const gx = w * 0.68, gy = h * 0.5, gd = 18 * dpr;

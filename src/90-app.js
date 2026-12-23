@@ -15,6 +15,12 @@ function RE(id, s, t, y) { const E = RWY_END[id]; return [E.thr[1] + E.u[1] * s 
 // runway in use from the surface wind: 03 when the north-easterly gives a headwind on 03, otherwise 21 (AIP preferential)
 const inUse = () => (app.wind.kt * Math.cos((app.wind.fromDeg - RWY_END['03L'].hdg) * DEG) > 3 ? '03L' : '21R');
 const PTS = {};   // filled from the scene data in main()
+// the Thai point of the compass of (e, n) seen from the reference point, one of eight
+function compass(e, n) { return ['ทางเหนือ', 'ทางตะวันออกเฉียงเหนือ', 'ทางตะวันออก', 'ทางตะวันออกเฉียงใต้', 'ทางใต้', 'ทางตะวันตกเฉียงใต้', 'ทางตะวันตก', 'ทางตะวันตกเฉียงเหนือ'][Math.round(wrap360(Math.atan2(e, n) * RAD) / 45) % 8]; }
+// the AD 2.10 obstacle the hotspot shows (the one nearest to the field), and how far an obstacle is from the ARP
+const OBST_SPOT = OBSTACLES.find((o) => o.id === 'mast61');
+const obstKm = (o) => Math.hypot(o.e, o.n) / 1000;
+const portrait = () => { const v = $('#viewport'); return v.clientWidth < v.clientHeight; };   // a card covers the lower part, not the left
 const PRESETS = {
   overview: { name: 'ภาพรวมสนาม', p: () => RE('03L', -1500, -1250, 820), t: () => RE('03L', 1750, 120, 0), fov: 46 },
   approach: { name: 'บนแนวร่อน 3°', p: () => { const id = inUse(); return RE(id, -2600, 0, (2600 + RWY_END[id].aim) * Math.tan(3 * DEG) + 2); }, t: () => RE(inUse(), 450, 0, 0), fov: 36 },
@@ -27,12 +33,14 @@ const PRESETS = {
   tower: { name: 'หอบังคับการบิน TWR-S', p: () => [PTS.tower[0] + 190, PTS.tower[1] - 40, 62], t: () => [PTS.tower[0], PTS.tower[1], 36], fov: 46 },
   ils: { name: 'สายอากาศ Localizer 21R', p: () => RE('21R', RWY_END['21R'].locDist - 170, 60, 22), t: () => RE('21R', RWY_END['21R'].locDist, 0, 2), fov: 46 },
   als: { name: 'ไฟนำร่อน CAT II ทาง 21R', p: () => RE('21R', -1150, -70, 26), t: () => RE('21R', -150, 0, 0), fov: 48 },
-  gs: { name: 'เสา Glide path ทาง 21R', p: () => RE('21R', 230, -190, 16), t: () => RE('21R', 333, -120, 8), fov: 50 },
+  gs: { name: 'เสา Glide path ทาง 21R', p: () => RE('21R', 230, -190, 16), t: () => RE('21R', ...RWY_END['21R'].gpST, 8), fov: 50 },
   sock: { name: 'ถุงลม', p: () => [PTS.sock[0] - 26, PTS.sock[1] - 22, 9], t: () => [PTS.sock[0], PTS.sock[1], 5.5], fov: 46 },
   hold: { name: 'จุดรอก่อนเข้าทางวิ่ง', p: () => [PTS.hold[0] - 40, PTS.hold[1] - 30, 14], t: () => [PTS.hold[0], PTS.hold[1], 0], fov: 48 },
   north: { name: 'บ่อน้ำด้านเหนือ', p: () => RE('21R', -300, -300, 260), t: () => [1150, 1900, 0], fov: 50 },
   mil: { name: 'ลานจอดฝั่งตะวันออก', p: () => RE('03R', 1300, 60, 110), t: () => RE('03R', 1800, 260, 5), fov: 50 },
   cargo: { name: 'คลังสินค้าด้านใต้', p: () => RE('03L', 80, -140, 90), t: () => RE('03L', 480, -430, 6), fov: 50 },
+  obst: { name: 'สิ่งกีดขวางที่ประกาศใน AIP', p: () => [OBST_SPOT.e - 130, OBST_SPOT.n - 110, 72], t: () => (portrait() ? [OBST_SPOT.e - 10, OBST_SPOT.n + 12, 0] : [OBST_SPOT.e - 38, OBST_SPOT.n + 46, 34]), fov: 50 },   // the mast above the card (its pin clear of the view's name), or right of it
+  dvor: { name: 'DVOR/DME BKK', p: () => [DVOR.e - 48, DVOR.n - 40, 24], t: () => [DVOR.e, DVOR.n, 4], fov: 46 },
   bts: { name: 'รถไฟฟ้าบนถนนพหลโยธิน', p: () => [PTS.bts[0] - 250, PTS.bts[1] - 200, 80], t: () => [PTS.bts[0], PTS.bts[1], 12], fov: 50 },
 };
 // the last sentence of the PAPI hotspot, one per siting (setPapiSiting in 20-flight.js; research round 3, task R3-7)
@@ -42,15 +50,15 @@ const PAPI_SPOT_T = {
   ils: 'ตอนนี้วางให้ตรงกับ ILS: แนว 3° ของ PAPI ทับทางที่ตาของเครื่องฝึกผ่านเมื่อสายอากาศอยู่บนแนวร่อน ตามหลักการประสาน PAPI กับ ILS ของ Transport Canada (AC 302-009) ที่เผื่อความสูงของตาเหนือสายอากาศ จึงอยู่เลยจุดกำเนิดแนวร่อนไปราว 11 ม. (FAA วาง PAPI ที่จุดกำเนิดแนวร่อน ±10 ม.) ถ้าบินอยู่บนแนวร่อนจะเห็นขาวสองแดงสองจนถึงหัวทางวิ่ง แต่ไม่ใช่การจัดวางตาม MEHT ที่ AIP ของดอนเมืองประกาศ',
 };
 const SPOTS = [
-  { id: 'rwyL', n: 'ทางวิ่ง 03L/21R', p: () => RE('03L', 1850, 0, 0.5), v: 'overview', t: 'ทางวิ่งฝั่งตะวันตกติดอาคารผู้โดยสาร ยาว 3,700 ม. กว้าง 60 ม. ทิศจริง 029° และ 209° มีไฟกึ่งกลางทุก 30 ม. ตลอดความยาว ปลายทั้งสองด้านเป็นผิวคอนกรีต (217 ม. ด้าน 03L และ 122 ม. ด้าน 21R) ส่วนกลางเป็นแอสฟัลต์', f: ['3,700 × 60 ม.', 'ILS CAT II ทาง 21R', 'ILS CAT I ทาง 03L'] },
+  { id: 'rwyL', n: 'ทางวิ่ง 03L/21R', p: () => RE('03L', 1850, 0, 0.5), v: 'overview', t: `ทางวิ่งฝั่งตะวันตกติดอาคารผู้โดยสาร ยาว 3,700 ม. กว้าง 60 ม. ทิศจริง ${brgText(RWY_END['03L'].hdg, 1)}° และ ${brgText(RWY_END['21R'].hdg, 1)}° (คำนวณจากพิกัดหัวทางวิ่ง) ทิศแม่เหล็ก ${brgText(magHeading(RWY_END['03L'].hdg), 1)}° และ ${brgText(magHeading(RWY_END['21R'].hdg), 1)}° (MAG VAR ${MAGVAR.text} ตาม AIP ปี ${MAGVAR.year}) เลขทางวิ่งและ course ในแผนภูมิใช้ทิศแม่เหล็ก มีไฟกึ่งกลางทุก 30 ม. ตลอดความยาว ปลายทั้งสองด้านเป็นผิวคอนกรีต (217 ม. ด้าน 03L และ 122 ม. ด้าน 21R) ส่วนกลางเป็นแอสฟัลต์`, f: ['3,700 × 60 ม.', 'ILS CAT II ทาง 21R', 'ILS CAT I ทาง 03L'] },
   { id: 'rwyR', n: 'ทางวิ่ง 03R/21L', p: () => RE('03R', 1750, 0, 0.5), v: 'overview', t: 'ทางวิ่งฝั่งตะวันออก ยาว 3,500 ม. กว้าง 45 ม. แนวกลางห่างจากทางวิ่ง 03L/21R ราว 394 ม. (คำนวณจากพิกัดหัวทางวิ่ง) ทาง 21L มี ILS CAT I ส่วนทาง 03R ใช้การร่อนแบบ RNP ทางวิ่งนี้ไม่มีไฟกึ่งกลาง', f: ['3,500 × 45 ม.', 'ILS ทาง 21L', 'RNP ทาง 03R'] },
   { id: 'disp', n: 'หัวทางวิ่ง 21L ที่เลื่อนเข้ามา', p: () => RE('21L', -175, 0, 0.5), v: 'disp', t: 'หัวทางวิ่ง 21L อยู่ลึกจากปลายผิวทาง 350 ม. เครื่องที่ลงทาง 21L จึงมีระยะลงจอด 3,150 ม. ช่วงก่อนหัวทางวิ่งใช้วิ่งขึ้นได้แต่ห้ามแตะพื้น ทาสีลูกศรชี้ไปยังเส้นหัวทางวิ่ง และไฟขอบช่วงนี้เป็นสีแดงเมื่อมองจากทิศที่ร่อนเข้า', f: ['เลื่อน 350 ม.', 'ระยะลงจอด 3,150 ม.', 'ไฟขอบสีแดง'] },
-  { id: 'thr', n: 'เครื่องหมายหัวทางวิ่ง 21R', p: () => RE('21R', 25, 0, 0.5), v: 'runway', t: 'ทางวิ่งกว้าง 60 ม. ใช้แถบหัวทางวิ่ง 16 แถบ (ทางวิ่งกว้าง 45 ม. ใช้ 12 แถบ) ถัดมาเป็นตัวอักษร R ที่บอกว่าเป็นทางวิ่งด้านขวาของคู่ขนาน แล้วจึงเป็นเลข 21 ที่มาจากทิศ 209°', f: ['16 แถบ', 'R = ด้านขวา', 'เลขสูง 9 ม.'] },
+  { id: 'thr', n: 'เครื่องหมายหัวทางวิ่ง 21R', p: () => RE('21R', 25, 0, 0.5), v: 'runway', t: `ทางวิ่งกว้าง 60 ม. ใช้แถบหัวทางวิ่ง 16 แถบ (ทางวิ่งกว้าง 45 ม. ใช้ 12 แถบ) ถัดมาเป็นตัวอักษร R ที่บอกว่าเป็นทางวิ่งด้านขวาของคู่ขนาน แล้วจึงเป็นเลข 21 ที่มาจากทิศแม่เหล็กราว ${brgText(magHeading(RWY_END['21R'].hdg))}° ความสูงหัวทางวิ่งนี้คือ ${RWY_END['21R'].thrElev.toFixed(1)} ม. เหนือระดับน้ำทะเล (${THR_ELEV_SRC}) ส่วนพื้นในฉากเป็นพื้นราบ`, f: ['16 แถบ', 'R = ด้านขวา', 'เลขสูง 9 ม.'] },
   { id: 'aim', n: 'จุดเล็งและพื้นที่แตะพื้น', p: () => RE('21R', 425, -13, 0.5), v: 'runway', t: 'แถบใหญ่สองแถบเริ่มที่ 400 ม. จากหัวทางวิ่ง แถบคู่ทุก 150 ม. ลดจำนวนลง 3-3-2-2-1-1 จนถึง 1,050 ม. ทาง 21R ยังมีไฟฝังพื้นในพื้นที่แตะพื้นยาว 900 ม. ตาม AIP', f: ['จุดเล็ง 400 ม.', '3-3-2-2-1-1', 'ไฟ TDZ 900 ม.'] },
   { id: 'papi', n: 'ไฟ PAPI', p: () => RE('21R', RWY_END['21R'].papi, -58, 1.6), v: 'papi', t: () => 'ไฟ 4 ดวงทั้งสองข้างทางวิ่ง ตั้งมุม 2°30′ 2°50′ 3°10′ 3°30′ เห็นขาวสองแดงสองแปลว่าอยู่บนแนวร่อน 3° สีในภาพคำนวณจากมุมที่กล้องมองจริง AIP ประกาศความสูงตาเหนือหัวทางวิ่ง (MEHT) แต่ไม่ประกาศระยะจากหัวทางวิ่ง ระยะในฉากจึงเป็นค่าประมาณ และเลือกได้สามแบบในหน้าตั้งค่าการฝึก ' + PAPI_SPOT_T[FIELD.papiSiting], f: ['สองข้างทางวิ่ง', 'แนวร่อน 3°', 'MEHT 65.42 ft (21R)'] },
   { id: 'als', n: 'ไฟนำร่อน CAT II', p: () => RE('21R', -450, 0, 6), v: 'als', t: 'ทาง 21R มีไฟนำร่อนยาว 900 ม. แถบไฟขวางที่ 150 และ 300 ม. แถวไฟแดงสองข้างช่วงใกล้หัวทางวิ่ง และไฟกะพริบวิ่งเข้าหาทางวิ่ง ทาง 21L ยาว 900 ม. แบบ CAT I ส่วน 03L และ 03R เป็นแบบสั้น 420 และ 300 ม. ลองตั้งเวลาเป็นกลางคืนเพื่อดู', f: ['900 ม. (21R/21L)', 'ไฟกะพริบนำทาง', 'SALS 420/300 ม.'] },
   { id: 'loc', n: 'Localizer IBKK', p: () => { const l = llToNE(...RWY_END['21R'].appr.loc); return [l[1], l[0], 4]; }, v: 'ils', t: 'แถวสายอากาศ Localizer ของ ILS ทาง 21R ตั้งเลยปลายทางวิ่งด้าน 03L ออกไปราว 300 ม. ส่งสัญญาณแนวกลางทางวิ่งที่ความถี่ 109.3 MHz', f: ['IBKK 109.3 MHz', 'ILS CAT II'] },
-  { id: 'gs', n: 'เสา Glide path 21R', p: () => RE('21R', 333, -120, 15.5), v: 'gs', t: 'เสาสายอากาศแนวร่อน 3° ห่างหัวทางวิ่ง 21R 333 ม. และเยื้องจากแนวกลาง 120 ม. ตาม AIP ความสูงของแนวร่อนเมื่อผ่านหัวทางวิ่ง (RDH) 54 ฟุต', f: ['GP 332.0 MHz', 'RDH 54 ft'] },
+  { id: 'gs', n: 'เสา Glide path 21R', p: () => RE('21R', ...RWY_END['21R'].gpST, 15.5), v: 'gs', t: 'เสาสายอากาศแนวร่อน 3° ห่างหัวทางวิ่ง 21R 333 ม. และเยื้องจากแนวกลาง 120 ม. ตาม AIP (ในฉากวางตามพิกัดสายอากาศใน AIP ซึ่งต่างจากค่านี้ไม่กี่เมตร) ความสูงของแนวร่อนเมื่อผ่านหัวทางวิ่ง (RDH) 54 ฟุต', f: ['GP 332.0 MHz', 'RDH 54 ft'] },
   { id: 'term', n: 'อาคารผู้โดยสาร 1 และ 2', p: () => [PTS.term[0], PTS.term[1], 26], v: 'terminal', t: 'อาคาร 1 (ระหว่างประเทศ) อยู่ด้านเหนือ อาคาร 2 (ในประเทศ) อยู่ด้านใต้ ต่อกันเป็นแนวยาวขนานทางวิ่ง มีอาคารเทียบเครื่องบินยื่นออกไปหาลานจอด เลขหลุมจอดตามเลข pier เช่น 21–26 และ 31–36 ความสูงอาคารในฉากเป็นค่าประมาณ เครื่องบินที่จอดเป็นแบบทั่วไปไม่มีลายสายการบิน', f: ['อาคาร 1 ระหว่างประเทศ', 'อาคาร 2 ในประเทศ'] },
   { id: 'golf', n: 'สนามกอล์ฟกานตรัตน์', p: () => RE('03L', 1500, 197, 2), v: 'golf', t: 'สนามกอล์ฟ 18 หลุมในแถบหญ้าระหว่างทางวิ่งทั้งสอง แฟร์เวย์เรียงยาวขนานทางวิ่ง และไม่มีต้นไม้สูงเพื่อไม่ให้บังสายตาหรือดึงดูดนก', f: ['18 หลุม', 'ระหว่างทางวิ่ง'] },
   { id: 'station', n: 'สถานีดอนเมือง (สายสีแดง)', p: () => [PTS.station[0], PTS.station[1], 26], v: 'rail', t: 'สถานียกระดับยาวเกือบ 600 ม. ชั้นล่างเป็นชานชาลารถไฟทางไกล ชั้นบนเป็นรถไฟฟ้าสายสีแดง มีทางเดินลอยฟ้าข้ามถนนวิภาวดีรังสิตไปอาคารผู้โดยสาร 1', f: ['ยาว ≈ 600 ม.', '8 ชานชาลา'] },
@@ -58,7 +66,9 @@ const SPOTS = [
   { id: 'twr', n: 'หอบังคับการบิน', p: () => [PTS.tower[0], PTS.tower[1], 52], v: 'tower', t: 'แผนผังสนามบินใน AIP มีหอบังคับการบินสองจุด คือ TWR-S ด้านใต้ และ TWR-N บนอาคาร AIS/MET ด้านเหนือ ไฟสัญญาณสนามบินอยู่บนยอด TWR-S กะพริบขาวสลับเขียวทุก 3 วินาที ความสูงของหอในฉากเป็นค่าประมาณ', f: ['หอ 118.1 MHz', 'ภาคพื้น 121.9 MHz', 'TWR-S · TWR-N'] },
   { id: 'north', n: 'บ่อน้ำด้านเหนือ', p: () => [1150, 1900, 3], v: 'north', t: 'บ่อน้ำขนาดใหญ่สามบ่อทางเหนือของปลายทางวิ่ง 21 ตามแผนที่ OpenStreetMap ทางซ้ายมือเป็นพื้นที่ซ่อมบำรุงอากาศยาน', f: ['3 บ่อ'] },
   { id: 'mil', n: 'ลานจอดฝั่งตะวันออก', p: () => RE('03R', 1800, 240, 6), v: 'mil', t: 'แผนผัง AIP ระบุพื้นที่ทางตะวันออกของทางวิ่ง 03R/21L เป็นลานจอดและอาคารของฝ่ายทหาร ในฉากนี้แสดงเป็นอาคารและลานจอดแบบทั่วไปเท่านั้น', f: ['แสดงแบบทั่วไป'] },
-  { id: 'sock', n: 'ถุงลม', p: () => [PTS.sock[0], PTS.sock[1], 7], v: 'sock', t: 'AIP ระบุถุงลมห่างหัวทางวิ่ง 21R 375 ม. และห่างแนวกลาง 179 ม. อยู่ระหว่างทางวิ่งสองเส้น มีไฟส่องตอนกลางคืน ในฉากถุงลมหันตามลมที่ตั้งไว้ในแผงด้านข้าง', f: ['375 ม. จาก THR 21R', 'กางเต็ม ≈ 15 kt'] },
+  { id: 'obst', n: 'สิ่งกีดขวาง AD 2.10', p: () => [OBST_SPOT.e, OBST_SPOT.n, OBST_SPOT.hgt + 3], v: 'obst', t: `AIP AD 2.10 ประกาศสิ่งกีดขวางรอบสนาม ${OBSTACLES.length} รายการ ทุกรายการมีไฟ (ในฉากเป็นไฟสีแดง) ในภาพคือเสาวิทยุ ${OBST_SPOT.hgt} ม. ${compass(OBST_SPOT.e, OBST_SPOT.n)}ของจุดอ้างอิงสนามบิน ${obstKm(OBST_SPOT).toFixed(1)} กม. ที่เหลือห่าง ${[Math.min, Math.max].map((f) => f(...OBSTACLES.filter((o) => o !== OBST_SPOT).map(obstKm)).toFixed(1)).join(' ถึง ')} กม. แนวร่อนเข้าและแนวไต่ออกไม่มีสิ่งกีดขวางประกาศไว้ ตำแหน่งและความสูงมาจาก AIP รูปทรง ความกว้าง และชนิดของไฟเป็นค่าประมาณ`, f: OBSTACLES.map((o) => `${o.type === 'mast' ? 'เสา' : 'อาคาร'} ${o.hgt} ม.`) },
+  { id: 'dvor', n: 'DVOR/DME BKK', p: () => [DVOR.e, DVOR.n, DVOR.antH + 2], v: 'dvor', t: `สถานี DVOR/DME BKK ความถี่ ${DVOR.freq} MHz (CH ${DVOR.ch}) อยู่ก่อนถึงหัวทางวิ่ง 03L ${Math.round(-rwyST(RWY_END['03L'].rwy, DVOR.e, DVOR.n)[0])} ม. ห่างแนวกลางไปทางขวา ${Math.round(rwyST(RWY_END['03L'].rwy, DVOR.e, DVOR.n)[1])} ม. นักบินใช้อ้าง radial (ทิศแม่เหล็กจากสถานี) และระยะ DME เช่น จุดตรวจ VOR ของ AIP ที่จุดรอทางวิ่ง 21R บน TWY B (north) คือ R-023 ระยะ 2.2 NM บนแผงเครื่องวัดของโหมดฝึก radial เป็นค่าประมาณ ต่างจากค่าที่ประกาศได้ 1–2° เพราะ AIP AD 2.19 ไม่ได้ให้ค่า declination ของสถานี รูปทรงและขนาดของสถานีก็เป็นค่าประมาณ`, f: [`${DVOR.freq} MHz`, `CH ${DVOR.ch}`, 'H24'] },
+  { id: 'sock', n: 'ถุงลม', p: () => [PTS.sock[0], PTS.sock[1], 7], v: 'sock', t: `AIP ระบุถุงลมห่างหัวทางวิ่ง ${WDI[0].end} ${WDI[0].s} ม. และห่างแนวกลาง ${WDI[0].left} ม. อยู่ระหว่างทางวิ่งสองเส้น อีกอันอยู่ทางซ้ายของหัวทางวิ่ง ${WDI[1].end} ห่างแนวกลาง ${WDI[1].left} ม. (AIP ไม่บอกระยะตามแนวทางวิ่ง ในฉากวางตรงหัวทางวิ่ง) มีไฟส่องตอนกลางคืน ในฉากถุงลมหันตามลมที่ตั้งไว้ในแผงด้านข้าง`, f: [`${WDI[0].s} ม. จาก THR ${WDI[0].end}`, 'กางเต็ม ≈ 15 kt'] },
   { id: 'hold', n: 'จุดรอก่อนเข้าทางวิ่ง', p: () => [PTS.hold[0], PTS.hold[1], 0.6], v: 'hold', t: 'เส้นเหลืองทึบสองเส้นอยู่ฝั่งทางขับ เส้นประสองเส้นอยู่ฝั่งทางวิ่ง ในฉากวางห่างแนวกลางทางวิ่ง 90 ม. ตามมาตรฐาน ICAO ห้ามล้ำเส้นทึบจนกว่าหอบังคับการบินอนุญาต', f: ['90 ม. (ICAO)', 'Pattern A'] },
   { id: 'cargo', n: 'คลังสินค้า', p: () => RE('03L', 480, -430, 12), v: 'cargo', t: 'อาคารคลังสินค้าและโรงเก็บอยู่ทางใต้ของอาคาร 2 ตามแผนผังสนามบินใน AIP ความสูงอาคารในฉากเป็นค่าประมาณจากขนาดฐาน', f: ['ด้านใต้ของสนาม'] },
   { id: 'bts', n: 'รถไฟฟ้าบนถนนพหลโยธิน', p: () => [PTS.bts[0], PTS.bts[1], 21], v: 'bts', t: 'ทางยกระดับรถไฟฟ้าสายสีเขียววิ่งบนถนนพหลโยธินทางตะวันออกของสนามบิน ในฉากมีสองสถานีใกล้สนาม', f: ['ทางยกระดับ', '2 สถานีในฉาก'] },
@@ -184,7 +194,7 @@ async function main() {
   function applyWeather() {
     sky.setWeather({ cloud: CLOUD[app.cloudIdx], visibility: VIS[app.visIdx] });
     $('#outVis').textContent = VIS_T[app.visIdx]; $('#outCloud').textContent = CLOUD_T[app.cloudIdx];
-    $('#outWdir').textContent = `${String(app.wind.fromDeg).padStart(3, '0')}°`; $('#outWkt').textContent = `${app.wind.kt} kt`;
+    $('#outWdir').textContent = `${String(app.wind.fromDeg).padStart(3, '0')}°T`; $('#outWkt').textContent = `${app.wind.kt} kt`;
     const ru = inUse(); $('#roRwy').textContent = `${ru} · ${ru === '03L' ? 'ลมตะวันออกเฉียงเหนือ' : 'ทิศหลัก'}`;
   }
   const lightsOnF = () => (sky.state.night > 0.22 || VIS[app.visIdx] <= LIGHTS_DAY_VIS_M ? 1 : 0);
@@ -239,7 +249,7 @@ async function main() {
     const sp = SPOTS.find((x) => x.id === id);
     const card = $('#card');
     if (!sp) { card.hidden = true; return; }
-    $('#cardT').textContent = sp.n; $('#cardP').textContent = spotText(sp);
+    $('#cardT').textContent = sp.n; $('#cardP').textContent = spotText(sp); $('#cardP').scrollTop = 0;
     $('#cardF').innerHTML = sp.f.map((x) => `<span>${x}</span>`).join('');
     card.hidden = false;
     if (fly) setView(sp.v);
@@ -396,7 +406,7 @@ async function main() {
       const sc = SCENARIOS[k], from = windFrom(sc); const b = document.createElement('button'); b.type = 'button'; b.dataset.k = k;
       const xw = sc.kt * Math.sin((from - FIELD.rwyHdg) * DEG), hw = sc.kt * Math.cos((from - FIELD.rwyHdg) * DEG);
       const tw = turbWord(windW20(sc));
-      b.innerHTML = `<b>${sc.label}</b><em>${sc.kt ? `${String(from).padStart(3, '0')}°/${sc.kt} kt` : 'สงบ'}</em><span>${sc.kt ? `ลมปะทะหน้า ${Math.round(hw)} kt · ลมขวาง ${Math.abs(Math.round(xw))} kt${tw ? ' · ' + tw : ''}` : tw ? `ไม่มีลม · ${tw}` : 'ไม่มีลม ไม่มีความปั่นป่วน'}</span>`;
+      b.innerHTML = `<b>${sc.label}</b><em>${sc.kt ? `${String(from).padStart(3, '0')}°T/${sc.kt} kt` : 'สงบ'}</em><span>${sc.kt ? `ลมปะทะหน้า ${Math.round(hw)} kt · ลมขวาง ${Math.abs(Math.round(xw))} kt${tw ? ' · ' + tw : ''}` : tw ? `ไม่มีลม · ${tw}` : 'ไม่มีลม ไม่มีความปั่นป่วน'}</span>`;
       b.onclick = () => { app.train.scn = k; refreshSetup(); previewFlight(); };
       $('#scnList').appendChild(b);
     }
@@ -433,10 +443,15 @@ async function main() {
     // humid air at the field from QNH (research round 4, 04-weather.md §6.1, ATM-5); the old dry rule read ~420 ft low.
     // QNH is shown as a METAR gives it, rounded down to a whole hPa (ICAO Annex 3 App. 3)
     const da = densityAltitudeFt(airDensity(fieldPressure(qnh, FIELD.elev), wx.oatC, wx.dewC));
+    // the runway as the AIP gives it: course magnetic (MAG VAR of AD 2.2), threshold elevation, declared distances (AD 2.13)
+    const E = RWY_END[FIELD.rwy], D = E.declared;
+    const rwyCells = [['ทางวิ่ง (course)', `${FIELD.rwy} · ${brgText(magHeading(FIELD.rwyHdg))}°M`],
+      [`ความสูงหัวทางวิ่ง (${THR_ELEV_SRC})`, `${E.thrElev.toFixed(1)} ม. (${fmt(E.thrElev / FT)} ft) · ฉากใช้พื้นราบ`, 2],
+      ['ระยะประกาศ (declared distances) ตาม AIP', `TORA ${fmt(D.tora)} · TODA ${fmt(D.toda)} · ASDA ${fmt(D.asda)} · LDA ${fmt(D.lda)} ม.`, 3]];
     // Vref (VLS on an Airbus card) and Vapp as the HUD shows them (plan C3: KIAS from the card's table; plan C5: the speeds the
     // flight will fly at this mass and in this wind, 'fixed' cards the card's own figures); whole knots
     const V = new Approach({ wind: sc, atOn: app.train.pilot === 'ap' || app.train.autoThr });
-    $('#brief').innerHTML = [['แบบ', info.name, 2], ['มวล (ค่าประมาณ)', `${fmt(AC.m)} kg`], [V.label, `${fmt(V.Vref)} ${spdUnit()}`], [V.kind === 'airbus' ? 'VAPP' : 'Vapp', `${fmt(V.Vapp)} ${spdUnit()}`], ['แนวร่อน', `${FIELD.gs.toFixed(1)}°`], ['ลมผิวพื้น', sc.kt ? `${String(windFrom(sc)).padStart(3, '0')}°/${sc.kt}` : 'สงบ'], ['อุณหภูมิ', `${fmt(wx.oatC)}°C`], ['จุดน้ำค้าง', wx.dewC == null ? '—' : `${fmt(wx.dewC)}°C`], ['QNH', `${Math.floor(qnh)} hPa`], ['ความชื้นสัมพัทธ์', wx.dewC == null ? '—' : `${fmt(relHumidity(wx.oatC, wx.dewC))}%`], ['ความสูงความหนาแน่น', `${fmt(Math.round(da / 100) * 100)} ft`]]
+    $('#brief').innerHTML = [['แบบ', info.name, 2], ['มวล (ค่าประมาณ)', `${fmt(AC.m)} kg`], [V.label, `${fmt(V.Vref)} ${spdUnit()}`], [V.kind === 'airbus' ? 'VAPP' : 'Vapp', `${fmt(V.Vapp)} ${spdUnit()}`], ['แนวร่อน', `${FIELD.gs.toFixed(1)}°`], ['ลมผิวพื้น (ทิศจริง)', sc.kt ? `${String(windFrom(sc)).padStart(3, '0')}°T/${sc.kt}` : 'สงบ'], ['อุณหภูมิ', `${fmt(wx.oatC)}°C`], ['จุดน้ำค้าง', wx.dewC == null ? '—' : `${fmt(wx.dewC)}°C`], ['QNH', `${Math.floor(qnh)} hPa`], ['ความชื้นสัมพัทธ์', wx.dewC == null ? '—' : `${fmt(relHumidity(wx.oatC, wx.dewC))}%`], ['ความสูงความหนาแน่น', `${fmt(Math.round(da / 100) * 100)} ft`], ...rwyCells]
       .map(([k, v, span]) => `<div${span ? ` style="grid-column: span ${span}"` : ''}><small>${k}</small><b>${v}</b></div>`).join('') + '<div style="grid-column: 1 / -1"><small>ค่าประมาณของวันทั่วไป: QNH เฉลี่ยทั้งปีและจุดน้ำค้างเฉลี่ยเวลา 11:00 น. จากสถิติ METAR ดอนเมือง 2016–2025 (Iowa Environmental Mesonet) · อุณหภูมิเป็นค่าเริ่มต้นของโปรแกรม</small></div>';
   }
   function refreshLive() { for (const b of $('#segWarp').children) b.setAttribute('aria-pressed', String(+b.dataset.w === app.train.warp)); $('#btnTake').textContent = app.flight && app.flight.pilot === 'ap' ? 'รับช่วงบังคับเอง' : 'ให้ออโต้ไพลอตบิน'; }
@@ -972,7 +987,9 @@ async function main() {
       // the tile's unit follows spdUnit (review of plans C3–C7): an airliner's kias() is KCAS, so its label reads CAS
       const iasLbl = iasEl.previousElementSibling, iasTxt = spdUnit() === 'KCAS' ? 'CAS kt' : 'IAS kt'; if (iasLbl.textContent !== iasTxt) iasLbl.textContent = iasTxt; iasEl.className = Math.abs(ias - V.cmd) < 8 || (a.hWheel < 15 && ias > V.Vref - 6) ? 'ok' : 'am';
       $('#iAlt').textContent = fmt(Math.max(0, a.hWheel / FT)); $('#iVs').textContent = `${a.vs >= 0 ? '+' : ''}${fmt(a.vs / FT * 60)}`;
-      $('#iHdg').textContent = String(Math.round(wrap360(a.psi * RAD))).padStart(3, '0');
+      $('#iHdg').textContent = brgText(magHeading(a.psi * RAD));   // magnetic, as the HUD
+      const vor = dvorReadout(fl.ac.x[0], fl.ac.x[1], -fl.ac.x[2]);   // DVOR/DME BKK: radial (°M) and slant distance
+      $('#iVor').textContent = `${radialText(vor.radial)} · DME ${vor.dme.toFixed(1)} NM`;
       $('#iDist').textContent = a.s < 0 ? `${(-a.s / NM).toFixed(1)} nm` : `+${fmt(a.s)} ม.`;
       const wm = fl.ac.wind.mean(Math.max(a.h, 1)); const wdir = wrap360(Math.atan2(-wm[1], -wm[0]) * RAD), wkt = Math.hypot(wm[0], wm[1]) / KT;
       $('#iWind').textContent = wkt < 0.5 ? 'สงบ' : `${String(Math.round(wdir / 10) * 10 % 360).padStart(3, '0')}/${fmt(wkt)}`;
