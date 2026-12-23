@@ -15,6 +15,8 @@ function RE(id, s, t, y) { const E = RWY_END[id]; return [E.thr[1] + E.u[1] * s 
 // runway in use from the surface wind: 03 when the north-easterly gives a headwind on 03, otherwise 21 (AIP preferential)
 const inUse = () => (app.wind.kt * Math.cos((app.wind.fromDeg - RWY_END['03L'].hdg) * DEG) > 3 ? '03L' : '21R');
 const PTS = {};   // filled from the scene data in main()
+// the Thai point of the compass of (e, n) seen from the reference point, one of eight
+function compass(e, n) { return ['ทางเหนือ', 'ทางตะวันออกเฉียงเหนือ', 'ทางตะวันออก', 'ทางตะวันออกเฉียงใต้', 'ทางใต้', 'ทางตะวันตกเฉียงใต้', 'ทางตะวันตก', 'ทางตะวันตกเฉียงเหนือ'][Math.round(wrap360(Math.atan2(e, n) * RAD) / 45) % 8]; }
 const PRESETS = {
   overview: { name: 'ภาพรวมสนาม', p: () => RE('03L', -1500, -1250, 820), t: () => RE('03L', 1750, 120, 0), fov: 46 },
   approach: { name: 'บนแนวร่อน 3°', p: () => { const id = inUse(); return RE(id, -2600, 0, (2600 + RWY_END[id].aim) * Math.tan(3 * DEG) + 2); }, t: () => RE(inUse(), 450, 0, 0), fov: 36 },
@@ -33,6 +35,8 @@ const PRESETS = {
   north: { name: 'บ่อน้ำด้านเหนือ', p: () => RE('21R', -300, -300, 260), t: () => [1150, 1900, 0], fov: 50 },
   mil: { name: 'ลานจอดฝั่งตะวันออก', p: () => RE('03R', 1300, 60, 110), t: () => RE('03R', 1800, 260, 5), fov: 50 },
   cargo: { name: 'คลังสินค้าด้านใต้', p: () => RE('03L', 80, -140, 90), t: () => RE('03L', 480, -430, 6), fov: 50 },
+  obst: { name: 'สิ่งกีดขวางที่ประกาศใน AIP', p: () => [OBSTACLES[1].e - 130, OBSTACLES[1].n - 110, 72], t: () => [OBSTACLES[1].e - 38, OBSTACLES[1].n + 46, 34], fov: 50 },   // the 61 m mast, right of the card
+  dvor: { name: 'DVOR/DME BKK', p: () => [DVOR.e - 48, DVOR.n - 40, 24], t: () => [DVOR.e, DVOR.n, 4], fov: 46 },
   bts: { name: 'รถไฟฟ้าบนถนนพหลโยธิน', p: () => [PTS.bts[0] - 250, PTS.bts[1] - 200, 80], t: () => [PTS.bts[0], PTS.bts[1], 12], fov: 50 },
 };
 // the last sentence of the PAPI hotspot, one per siting (setPapiSiting in 20-flight.js; research round 3, task R3-7)
@@ -58,6 +62,8 @@ const SPOTS = [
   { id: 'twr', n: 'หอบังคับการบิน', p: () => [PTS.tower[0], PTS.tower[1], 52], v: 'tower', t: 'แผนผังสนามบินใน AIP มีหอบังคับการบินสองจุด คือ TWR-S ด้านใต้ และ TWR-N บนอาคาร AIS/MET ด้านเหนือ ไฟสัญญาณสนามบินอยู่บนยอด TWR-S กะพริบขาวสลับเขียวทุก 3 วินาที ความสูงของหอในฉากเป็นค่าประมาณ', f: ['หอ 118.1 MHz', 'ภาคพื้น 121.9 MHz', 'TWR-S · TWR-N'] },
   { id: 'north', n: 'บ่อน้ำด้านเหนือ', p: () => [1150, 1900, 3], v: 'north', t: 'บ่อน้ำขนาดใหญ่สามบ่อทางเหนือของปลายทางวิ่ง 21 ตามแผนที่ OpenStreetMap ทางซ้ายมือเป็นพื้นที่ซ่อมบำรุงอากาศยาน', f: ['3 บ่อ'] },
   { id: 'mil', n: 'ลานจอดฝั่งตะวันออก', p: () => RE('03R', 1800, 240, 6), v: 'mil', t: 'แผนผัง AIP ระบุพื้นที่ทางตะวันออกของทางวิ่ง 03R/21L เป็นลานจอดและอาคารของฝ่ายทหาร ในฉากนี้แสดงเป็นอาคารและลานจอดแบบทั่วไปเท่านั้น', f: ['แสดงแบบทั่วไป'] },
+  { id: 'obst', n: 'สิ่งกีดขวาง AD 2.10', p: () => [OBSTACLES[1].e, OBSTACLES[1].n, OBSTACLES[1].hgt + 3], v: 'obst', t: `AIP AD 2.10 ประกาศสิ่งกีดขวางรอบสนาม ${OBSTACLES.length} รายการ สูงจากพื้น: ${OBSTACLES.map((o) => { const d = Math.hypot(o.e, o.n) / 1000; return `${o.type === 'mast' ? 'เสาวิทยุ' : 'อาคาร'} ${o.hgt} ม. (${compass(o.e, o.n)}ของจุดอ้างอิงสนามบิน ${d.toFixed(1)} กม.)`; }).join(' · ')} AIP ระบุว่าทุกรายการมีไฟ (ในฉากเป็นไฟสีแดง) ส่วนแนวร่อนเข้าและแนวไต่ออกไม่มีสิ่งกีดขวางประกาศไว้ ตำแหน่งและความสูงมาจาก AIP รูปทรง ความกว้าง และชนิดของไฟเป็นค่าประมาณ`, f: OBSTACLES.map((o) => `${o.type === 'mast' ? 'เสา' : 'อาคาร'} ${o.hgt} ม.`) },
+  { id: 'dvor', n: 'DVOR/DME BKK', p: () => [DVOR.e, DVOR.n, DVOR.antH + 2], v: 'dvor', t: `สถานี DVOR/DME BKK ความถี่ ${DVOR.freq} MHz (CH ${DVOR.ch}) อยู่ระหว่างทางวิ่งทั้งสอง นักบินใช้อ้าง radial (ทิศแม่เหล็กจากสถานี) และระยะ DME เช่น จุดตรวจ VOR ของ AIP ที่จุดรอทางวิ่ง 21R บน TWY B (north) คือ R-023 ระยะ 2.2 NM ค่าบนแผงเครื่องวัดของโหมดฝึกคำนวณจากตำแหน่งจริง รูปทรงและขนาดของสถานีเป็นค่าประมาณ`, f: [`${DVOR.freq} MHz`, `CH ${DVOR.ch}`, 'H24'] },
   { id: 'sock', n: 'ถุงลม', p: () => [PTS.sock[0], PTS.sock[1], 7], v: 'sock', t: `AIP ระบุถุงลมห่างหัวทางวิ่ง ${WDI[0].end} ${WDI[0].s} ม. และห่างแนวกลาง ${WDI[0].left} ม. อยู่ระหว่างทางวิ่งสองเส้น อีกอันอยู่ทางซ้ายของหัวทางวิ่ง ${WDI[1].end} ห่างแนวกลาง ${WDI[1].left} ม. (AIP ไม่บอกระยะตามแนวทางวิ่ง ในฉากวางตรงหัวทางวิ่ง) มีไฟส่องตอนกลางคืน ในฉากถุงลมหันตามลมที่ตั้งไว้ในแผงด้านข้าง`, f: [`${WDI[0].s} ม. จาก THR ${WDI[0].end}`, 'กางเต็ม ≈ 15 kt'] },
   { id: 'hold', n: 'จุดรอก่อนเข้าทางวิ่ง', p: () => [PTS.hold[0], PTS.hold[1], 0.6], v: 'hold', t: 'เส้นเหลืองทึบสองเส้นอยู่ฝั่งทางขับ เส้นประสองเส้นอยู่ฝั่งทางวิ่ง ในฉากวางห่างแนวกลางทางวิ่ง 90 ม. ตามมาตรฐาน ICAO ห้ามล้ำเส้นทึบจนกว่าหอบังคับการบินอนุญาต', f: ['90 ม. (ICAO)', 'Pattern A'] },
   { id: 'cargo', n: 'คลังสินค้า', p: () => RE('03L', 480, -430, 12), v: 'cargo', t: 'อาคารคลังสินค้าและโรงเก็บอยู่ทางใต้ของอาคาร 2 ตามแผนผังสนามบินใน AIP ความสูงอาคารในฉากเป็นค่าประมาณจากขนาดฐาน', f: ['ด้านใต้ของสนาม'] },
@@ -963,6 +969,8 @@ async function main() {
       const iasLbl = iasEl.previousElementSibling, iasTxt = spdUnit() === 'KCAS' ? 'CAS kt' : 'IAS kt'; if (iasLbl.textContent !== iasTxt) iasLbl.textContent = iasTxt; iasEl.className = Math.abs(ias - V.cmd) < 8 || (a.hWheel < 15 && ias > V.Vref - 6) ? 'ok' : 'am';
       $('#iAlt').textContent = fmt(Math.max(0, a.hWheel / FT)); $('#iVs').textContent = `${a.vs >= 0 ? '+' : ''}${fmt(a.vs / FT * 60)}`;
       $('#iHdg').textContent = brgText(magHeading(a.psi * RAD));   // magnetic, as the HUD
+      const vor = dvorReadout(fl.ac.x[0], fl.ac.x[1], -fl.ac.x[2]);   // DVOR/DME BKK: radial (°M) and slant distance
+      $('#iVor').textContent = `R-${brgText(vor.radial)} · DME ${vor.dme.toFixed(1)} NM`;
       $('#iDist').textContent = a.s < 0 ? `${(-a.s / NM).toFixed(1)} nm` : `+${fmt(a.s)} ม.`;
       const wm = fl.ac.wind.mean(Math.max(a.h, 1)); const wdir = wrap360(Math.atan2(-wm[1], -wm[0]) * RAD), wkt = Math.hypot(wm[0], wm[1]) / KT;
       $('#iWind').textContent = wkt < 0.5 ? 'สงบ' : `${String(Math.round(wdir / 10) * 10 % 360).padStart(3, '0')}/${fmt(wkt)}`;

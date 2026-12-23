@@ -215,6 +215,23 @@ function papiPlace(pp) {
 // the housing toward the approach, PAPI_GEOM.h above the ground, in render coordinates.
 function papiLightAt(pp) { return [pp.e - pp.u[0] * 0.55, PAPI_GEOM.h, -(pp.n - pp.u[1] * 0.55)]; }
 
+// Obstacle lights of the AD 2.10 obstacles (all five lighted). ICAO Annex 14 Vol I, 6.2 (Thailand files no difference,
+// AIP GEN 1.7): an object higher than 45 m carries medium-intensity lights at the top and, this much higher than 45 m, a
+// further level between the ground and the top (spacing not more than 52 m). The AIP does not say which type each has:
+// flashing red (Type B, 20 to 60 a minute, shader kind 6 flashes 40 a minute) on the masts and fixed red (Type C) on
+// the buildings, with fixed low-intensity (Type B) at the middle level of a mast, and lights at the four corners of a
+// building, are estimates (ค่าประมาณ), as are the brightnesses. They are on at night and in low visibility by day.
+const OBST_I = { medium: 0.35, low: 0.18 };
+function obstacleLightsOf(o) {
+  const mast = o.type === 'mast', w = obstacleBox(o).len / 2 + 0.3, out = [];
+  // the middle level stands halfway, above the windows of a building
+  for (const [y, top] of [[o.hgt + 0.2, true], [o.hgt / 2, false]]) {
+    const at = mast && top ? [[0, 0]] : [[-w, -w], [-w, w], [w, -w], [w, w]];
+    for (const [de, dn] of at) out.push({ e: o.e + de, n: o.n + dn, y, flash: mast && top, I: top || !mast ? OBST_I.medium : OBST_I.low });
+  }
+  return out;
+}
+
 // Every light on and around the airfield, as a LightSet (positions and colours only, nothing drawn here).
 // Layout: AIP Thailand AD 2.14 (which systems, their lengths, spacings and colours) and ICAO Annex 14 Vol I, 5.3
 // (how each system is laid out). Where neither gives a number the choice is an estimate and says so.
@@ -308,6 +325,9 @@ function airfieldLights(field, data) {
     S.add(P3(e, n, 31.4), { kind: 6, a: LC.red, I: 0.2, cat: 1, param: e * 0.01, day: 1.4 });
     for (const d of [-0.9, 0, 0.9]) S.add(P3(e + d * 0.48, n + d * 0.877, 29.6), { kind: 0, a: LC.led, I: 1.4, cat: 2, day: 0.2 });
   }
+  OBSTACLES.forEach((o, k) => {
+    for (const L of obstacleLightsOf(o)) S.add(P3(L.e, L.n, L.y), { kind: L.flash ? 6 : 0, a: LC.red, I: L.I, cat: 0, param: k * 0.2, day: 1 });
+  });
   for (const [e, n] of field.sockPos) S.add(P3(e, n, 6.6), { kind: 0, a: LC.warm, I: 0.12, cat: 2, day: 0.1 });
   // ── corridors: tollway LED lamps, viaduct lamps, BTS ──
   const af = data.af;

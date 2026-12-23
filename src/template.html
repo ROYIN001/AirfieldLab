@@ -141,6 +141,7 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
 .fma span.w { color: var(--text); } .fma span.a { color: var(--warn); } .fma span.c { color: var(--cyan); }
 .instr { left: 12px; bottom: 64px; display: grid; grid-template-columns: repeat(3, auto); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; font-family: var(--f-mono); }
 .instr div { background: rgba(5, 8, 12, 0.78); padding: 5px 10px 6px; min-width: 78px; }
+.instr .vor { grid-column: 1 / -1; }
 .instr small { display: block; font-size: 10px; color: var(--dim); letter-spacing: 0.06em; }
 .instr b { font-weight: 400; font-size: 17px; font-variant-numeric: tabular-nums; }
 .instr b.ok { color: var(--good); } .instr b.am { color: var(--warn); }
@@ -236,6 +237,7 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
         <div title="หัวเครื่องแม่เหล็ก (°M) = ทิศจริง + 0.7° (MAG VAR 0°43′W, AIP 2025)"><small>HDG °M</small><b id="iHdg">—</b></div>
         <div><small>THR</small><b id="iDist">—</b></div>
         <div title="ลมเป็นทิศจริง (°T) เหมือนใน METAR"><small>ลม °T</small><b id="iWind">—</b></div>
+        <div class="vor" title="DVOR/DME BKK 117.7 MHz: radial = ทิศแม่เหล็กจากสถานีมายังเครื่อง, DME = ระยะเอียง"><small>สถานี DVOR BKK · R/DME</small><b id="iVor">—</b></div>
       </div>
       <div class="ov card" id="card" hidden><button class="x" id="cardX" aria-label="ปิด">×</button><h3 id="cardT"></h3><p id="cardP"></p><div class="facts" id="cardF"></div></div>
       <div class="ov ctl stick" id="stick" aria-label="คันบังคับ"><i id="stickKnob"></i><small>กดค้างเพื่อตั้งศูนย์</small></div>
@@ -270,7 +272,7 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
           <h2>การแสดงผล</h2>
           <div class="row"><div class="seg" id="segQ"><button type="button" data-q="balanced">สมดุล · มือถือ</button><button type="button" data-q="high">สูง</button></div><button class="chipbtn" id="btnShot" type="button" hidden>บันทึกภาพ PNG</button></div>
         </div>
-        <p class="foot">ทางวิ่ง ไฟ และเครื่องช่วยเดินอากาศจาก <a href="https://aip.caat.or.th" target="_blank" rel="noopener">AIP Thailand</a> AD 2 VTBD (กพท. รอบ AIRAC 29 ต.ค. 2026) ใช้เพื่อการฝึกในเกมเท่านั้น ไม่ใช้เพื่อการเดินอากาศจริง · ทางขับ ลานจอด อาคาร และการใช้ที่ดินจาก <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© ผู้ร่วมพัฒนา OpenStreetMap</a> (<a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL</a>, <a href="https://github.com/ROYIN001/AirfieldLab/blob/main/data/LICENSE-DATA.md" target="_blank" rel="noopener">สัญญาอนุญาตของไฟล์ข้อมูล</a>) · ความสูงอาคาร หอบังคับการบิน และอาคารในเมืองเป็นค่าประมาณ · พื้นที่ทหารแสดงแบบทั่วไปเท่านั้น · ตำแหน่งดวงอาทิตย์คำนวณจริงที่ 13°54′52″N 100°36′20″E</p>
+        <p class="foot">ทางวิ่ง ไฟ เครื่องช่วยเดินอากาศ และสิ่งกีดขวาง (AD 2.10) จาก <a href="https://aip.caat.or.th" target="_blank" rel="noopener">AIP Thailand</a> AD 2 VTBD (กพท. รอบ AIRAC 29 ต.ค. 2026) ใช้เพื่อการฝึกในเกมเท่านั้น ไม่ใช้เพื่อการเดินอากาศจริง · ทางขับ ลานจอด อาคาร และการใช้ที่ดินจาก <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© ผู้ร่วมพัฒนา OpenStreetMap</a> (<a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL</a>, <a href="https://github.com/ROYIN001/AirfieldLab/blob/main/data/LICENSE-DATA.md" target="_blank" rel="noopener">สัญญาอนุญาตของไฟล์ข้อมูล</a>) · ความสูงอาคาร หอบังคับการบิน และอาคารในเมืองเป็นค่าประมาณ · พื้นที่ทหารแสดงแบบทั่วไปเท่านั้น · ตำแหน่งดวงอาทิตย์คำนวณจริงที่ 13°54′52″N 100°36′20″E</p>
       </section>
       <section class="pane" id="paneTrain" hidden>
         <div id="trSetup" class="pane" style="padding:0">
@@ -318,7 +320,7 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
           <div class="btns"><button class="ghost" id="btnReplay" type="button">ดูการลงจอดซ้ำ</button><button class="primary" id="btnAgain" type="button">บินอีกครั้ง</button></div>
           <button class="ghost" id="btnSetup" type="button">เปลี่ยนสถานการณ์</button>
         </div>
-        <p class="foot">ฉากสนามบินจากข้อมูล <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© ผู้ร่วมพัฒนา OpenStreetMap</a> (<a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL</a>) · ทางวิ่ง ไฟ และเครื่องช่วยเดินอากาศจาก <a href="https://aip.caat.or.th" target="_blank" rel="noopener">AIP Thailand</a> ใช้เพื่อการฝึกในเกมเท่านั้น ไม่ใช้เพื่อการเดินอากาศจริง</p>
+        <p class="foot">ฉากสนามบินจากข้อมูล <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© ผู้ร่วมพัฒนา OpenStreetMap</a> (<a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL</a>) · ทางวิ่ง ไฟ เครื่องช่วยเดินอากาศ และสิ่งกีดขวาง (AD 2.10) จาก <a href="https://aip.caat.or.th" target="_blank" rel="noopener">AIP Thailand</a> ใช้เพื่อการฝึกในเกมเท่านั้น ไม่ใช้เพื่อการเดินอากาศจริง</p>
       </section>
     </aside>
   </main>

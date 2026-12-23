@@ -128,3 +128,27 @@ const WDI_POS = WDI.map(({ end, s, left }) => {
   const E = RWY_END[end];
   return [E.thr[1] + E.u[1] * s - E.r[1] * left, E.thr[0] + E.u[0] * s - E.r[0] * left];
 });
+
+// Obstacles of AIP AD 2.10 (circling areas and the aerodrome; the approach and take-off areas are NIL), AIRAC 29 OCT
+// 2026: the published position, the height above ground `hgt` (m) and the marking; all five are lighted. No name, owner
+// or use is given. What the scene draws there is generic (OBSTACLE_SIZE in 17-siting.js).
+const OBSTACLES = [
+  ['mast70', 'mast', 70, true, dms(13, 53, 7.9), dms(100, 33, 51.1)],
+  ['mast61', 'mast', 61, true, dms(13, 54, 53.0), dms(100, 37, 9.8)],
+  ['bld78', 'building', 78, true, dms(13, 53, 39.0), dms(100, 33, 41.6)],
+  ['bld87', 'building', 87, false, dms(13, 52, 12.8), dms(100, 34, 3.1)],
+  ['bld50', 'building', 50, false, dms(13, 57, 11.1), dms(100, 37, 15.0)],
+].map(([id, type, hgt, marked, lat, lon]) => { const [n, e] = llToNE(lat, lon); return { id, type, hgt, marked, e, n }; });
+
+// DVOR/DME BKK (AD 2.19). The height of its antenna above ground is not usable in this cycle (published as 0 m); 16.6 m
+// is the 16.58 m of the 2021 issue, an estimate (ค่าประมาณ; research round 5, 5a-aip.md).
+const DVOR = (() => {
+  const [n, e] = llToNE(dms(13, 53, 36.7), dms(100, 35, 46.3));
+  return { ident: 'BKK', freq: '117.7', ch: '124X', antH: 16.6, e, n };
+})();
+// What a receiver shows at (n, e), h metres above ground: the radial (magnetic bearing FROM the station, degrees) and
+// the DME distance (slant range, NM). The station's own declination is not published: MAGVAR is used (ค่าประมาณ).
+function dvorReadout(n, e, h = 0) {
+  const dn = n - DVOR.n, de = e - DVOR.e;
+  return { radial: magHeading(Math.atan2(de, dn) * RAD), dme: Math.hypot(dn, de, h - DVOR.antH) / NM };
+}

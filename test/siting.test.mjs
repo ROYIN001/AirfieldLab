@@ -12,7 +12,7 @@ const read = (f) => fs.readFileSync(new URL('../src/' + f, import.meta.url), 'ut
 const strip = (t) => t.replace(/\/\*(?! glsl \*\/)[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
 const live = (f) => strip(read(f));
 const PURE = ['10-atmo.js', '15-geo.js', '17-siting.js', '20-flight.js', '48-data.js'].map(read).join('\n');
-const NAMES = 'RUNWAYS, RWY_END, rwyST, rwyEN, onAnyRunway, pointInPoly, distToSeg, OLS, CWY, ALS, ALS_LANE, apprHeight, olsHeight, alsLaneOf, TREE, TREE_SCALE, SITE_GAP, WATER_CLASS, ROAD_CLASSES, SiteIndex, nearestOnLine, STATIONS, STATION_ROOF, WALK_W, stationSites, mappedSite, treeProblem, TREE_CHANCE, placeTrees, groundShare, WET_MAX, ROAD_MAX, buildingProblem, siteBuildings, makeRng, LAND, decodeBuildings, llToNE';
+const NAMES = 'OBSTACLES, RUNWAYS, RWY_END, rwyST, rwyEN, onAnyRunway, pointInPoly, distToSeg, OLS, CWY, ALS, ALS_LANE, apprHeight, olsHeight, alsLaneOf, TREE, TREE_SCALE, SITE_GAP, WATER_CLASS, ROAD_CLASSES, SiteIndex, nearestOnLine, STATIONS, STATION_ROOF, WALK_W, stationSites, mappedSite, treeProblem, TREE_CHANCE, placeTrees, groundShare, WET_MAX, ROAD_MAX, buildingProblem, siteBuildings, makeRng, LAND, decodeBuildings, llToNE';
 const world = (before = '') => new Function(`"use strict";\n${PURE}\n${before}\nreturn { ${NAMES} };`)();
 const S = world();                                   // both runways, as in the page
 const SA = world('RUNWAYS.splice(1);');              // 03L/21R alone (no displaced threshold)
@@ -39,7 +39,7 @@ test('the numbers of Annex 14 and of the AIP are the ones in use', () => {
   assert.equal(S.ALS.SALS300.len / S.ALS.SALS300.step, 5, 'AIP: SALS (5 BAR) on 03R');
   assert.equal(S.ALS_LANE, 60);
   // Table 3-1, code letter E, and 3.13.6; a building and a deck have no fixed clearance, only a share of the crown
-  assert.deepEqual(S.SITE_GAP, { building: [0, 0.5], deck: [0, 1], apron: [7.5, 1], taxiway: [43.5, 0], taxilane: [40, 0], water: [2.5, 1] });
+  assert.deepEqual(S.SITE_GAP, { building: [0, 0.5], deck: [0, 1], apron: [7.5, 1], taxiway: [43.5, 0], taxilane: [40, 0], water: [2.5, 1], navaid: [0, 1] });   // navaid: our choice (DVOR)
   assert.equal(S.SITE_GAP.water[0], S.LAND.in.res, 'the water margin is one cell of the land-use map');
   assert.equal(S.WATER_CLASS, 12);
 });
@@ -353,7 +353,7 @@ const itemD = (p, it) => {
   if (winds(p, it.ring) && !it.holes.some((h) => winds(p, h))) return 0;
   return Math.min(edgeD(p, it.ring, true), ...it.holes.map((h) => edgeD(p, h, true)));
 };
-const GAP = { building: [0, 0.5], deck: [0, 1], apron: [7.5, 1], taxiway: [43.5, 0], taxilane: [40, 0], water: [2.5, 1] };
+const GAP = { building: [0, 0.5], deck: [0, 1], apron: [7.5, 1], taxiway: [43.5, 0], taxilane: [40, 0], water: [2.5, 1], navaid: [0, 1] };
 // Every thing with its bounding box, sorted into squares of 250 m by a margin wider than any clearance (43.5 m for a
 // taxiway, plus the widest crown), so that one point is tried against all the things around it. This is not the grid
 // of SiteIndex: other code, other cell size, and each thing whole.
@@ -447,7 +447,7 @@ for (const [quality, floor] of [['balanced', 7000], ['high', 15000]]) {
     assert.equal(kept + dropped, before, 'every tree of before is kept or counted as dropped');
     assert.deepEqual(place(quality).next, old.next, 'the stream goes on as before: the parked airliners do not move');
     // the page's own numbers (CLAUDE.md), which only a change of the rules or of the data moves
-    assert.deepEqual([before, kept], quality === 'high' ? [24029, 16631] : [9911, 7393], 'trees before and now');
+    assert.deepEqual([before, kept], quality === 'high' ? [24029, 16627] : [9911, 7390], 'trees before and now');
     assert.ok(kept >= floor, `${kept} trees remain (at least ${floor})`);
     assert.ok(dropped > 0.1 * before && dropped < 0.4 * before, `${dropped} of ${before} dropped`);
     for (const why of ['lane', 'ols', 'water', 'building']) assert.ok(trees.dropped[why] > 0, `some trees were dropped for "${why}"`);
@@ -507,13 +507,13 @@ test('SiteIndex finds on the real map what a search through every item finds', (
     assert.equal(site.waterWithin(e, n, 2.5 + crown), waterCloserThan(e, n, 2.5 + crown), `water within ${(2.5 + crown).toFixed(2)} m of e ${e.toFixed(2)}, n ${n.toFixed(2)}`);
     assert.equal(site.waterAt(e, n), waterAtPoint(e, n));
   }
-  for (const k of ['building', 'deck', 'apron', 'taxiway', 'taxilane', 'water', 'null']) assert.ok(kinds[k] > 0, `the sample meets "${k}" (${JSON.stringify(kinds)})`);
+  for (const k of ['building', 'deck', 'apron', 'taxiway', 'taxilane', 'water', 'navaid', 'null']) assert.ok(kinds[k] > 0, `the sample meets "${k}" (${JSON.stringify(kinds)})`);
 });
 
 test('what is mapped: buildings, aprons, taxiways, water and the three viaducts are all in the index', () => {
   const { mapped } = place('balanced');
   assert.deepEqual(mapped, {
-    building: af.cbld.length + af.bld.length + af.hall.length + af.pier.length, apron: af.apron.length,
+    building: af.cbld.length + af.bld.length + af.hall.length + af.pier.length + S.OBSTACLES.length, navaid: 1, apron: af.apron.length,
     taxiway: af.tw.filter((t) => t.k === 'twy').length, taxilane: af.tw.filter((t) => t.k !== 'twy').length, water: af.water.length,
     deck: 3 + 3 + 1,                                 // three viaducts, three stations, the footbridge
   });
@@ -696,7 +696,7 @@ for (const quality of ['balanced', 'high']) {
     for (const why of ['water', 'road', 'deck']) assert.ok(count[why] > 0, `the check itself finds "${why}" (${JSON.stringify(count)})`);
     // the page's own numbers (CLAUDE.md)
     assert.deepEqual([list.length, blds.kept.length, blds.dropped], quality === 'high'
-      ? [94612, 89852, { road: 3538, water: 1108, deck: 106, building: 4, ols: 4 }] : [57895, 54773, { road: 2334, water: 684, deck: 101, ols: 1, building: 2 }]);
+      ? [94612, 89851, { road: 3538, water: 1108, deck: 106, building: 5, ols: 4 }] : [57895, 54772, { road: 2334, water: 684, deck: 101, ols: 1, building: 3 }]);
     // The verdict of the land-use map does not depend on the side: with the map and every building mirrored east to
     // west, and north to south, each building has the same shares and the same centre answer (a border sample used
     // to go to the cell east or south of it, and an axis-aligned house on the other kerb got another verdict)
@@ -784,7 +784,7 @@ test('holes: a tree may stand on the island of a mapped pond and in the middle o
   const none = { cbld: [], bld: [], hall: [], pier: [], tw: [] };
   const land = { e0: -500, n1: 4500, res: 2.5, w: 400, h: 400 }, dry = new Uint8Array(160000).fill(1);
   const site = S.mappedSite({ ...none, apron: [{ o: sq([0, 4000], 200), h: [sq([0, 4000], 100)] }], water: [{ o: sq([0, 4000], 30), h: [sq([0, 4000], 15)] }, { o: sq([300, 4000], 20) }] }, dry, land, []);
-  assert.deepEqual(site.n, { apron: 1, water: 2 });
+  assert.deepEqual(site.n, { apron: 1, water: 2, building: 5, navaid: 1 }, 'with the AD 2.10 obstacles and the DVOR of 15-geo.js, far from here');
   assert.equal(site.hit(150, 4000, 4), 'apron', 'on the apron');
   assert.equal(site.hit(60, 4000, 4), null, 'in the hole of the apron, 40 m from its edge');
   assert.equal(site.hit(92, 4000, 4), 'apron', '8 m from the edge of the hole: within 7.5 m and a crown');
