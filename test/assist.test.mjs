@@ -2,9 +2,9 @@
 // auto-throttle; what a phone player gets) and DIRECT (raw controls, with rudder pedals as on a keyboard or gamepad;
 // the touch controls have no rudder), calm and 15 kt gusty crosswind. On the runway the DIRECT robot steers with the
 // pedals (before this it held the sideslip rudder law on the ground and ran off the side in the crosswind). The score
-// floor here is a loose 50 (the robot is not a good pilot; measured 65–80 with the A9 log-law wind: calm ASSIST 68,
-// DIRECT 65, xl ASSIST 70 → 71, DIRECT 80; 65–80 in the A8 default weather, 65–81 in dry ISA just before A8, 64–81 on
-// 2026-11-19). Then the autopilot's touchdown attitude.
+// floor here is a loose 50 (the robot is not a good pilot). Since plan D1 DIRECT has no auto-trim: the robot flies with
+// the stick and trims it back to the centre itself, as a pilot with the trim keys does. Measured: calm ASSIST 69, DIRECT
+// 81 (65 with the auto-trim), xl ASSIST 71, DIRECT 84 (79). Then the autopilot's touchdown attitude.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { M } from './harness.mjs';
@@ -27,11 +27,12 @@ function robot(sc, assist) {
       let gCmd = g.gammaCmd; if (a.hWheel < 6) gCmd = Math.asin(-(0.25 + a.hWheel / 2.4) / a.V);
       const thCmd = a.theta + (gCmd - a.gamma) * 1.5;
       f.input.y = cl((thCmd - a.theta) * 3 - a.q * 1.2);
+      f.input.trim = a.hWheel > 15 && Math.abs(f.input.y) > 0.03 ? Math.sign(f.input.y) : 0;   // it trims the stick to the centre itself (plan D1)
       f.input.rud = cl(a.beta * 2.0);
       const err = (a.hWheel > 15 ? 95 : 88) - a.ias / KT; f.input.thr = Math.max(0.05, Math.min(1, 0.25 + err * 0.04));
       if (a.hWheel < 5) f.input.thr = 0.05;
       if (a.onGround) {   // rollout: wings level, pedals keep the nose on the runway heading, steady braking
-        f.input.brake = 0.4; f.input.y = 0; f.input.x = cl(-a.phi * 2);
+        f.input.brake = 0.4; f.input.y = 0; f.input.trim = 0; f.input.x = cl(-a.phi * 2);
         f.input.rud = cl(-3 * wrapPi(a.psi - crs) - 1.0 * a.r);
       }
     }

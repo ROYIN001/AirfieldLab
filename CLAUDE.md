@@ -60,7 +60,10 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   under); a second test hands the trainer (21R, calm, seed 5) to ASSIST with the auto-throttle at 100 m of wheel height
   and back to the Autopilot at 40 m, and holds the `thBias` step of the first tick under 0.02° (own regression pin;
   0.289° without the reset in `Flight.setPilot('ap')`, 0.001° with it), with no crash; about 3 s),
-  `assist` (robot pilot in ASSIST and DIRECT), `stall` (CLmax and Vs, research T-A-01; stall-warning margin T-A-07:
+  `assist` (robot pilot in ASSIST and DIRECT; in DIRECT it trims itself), `direct` (plan D1, about 3 s: T-C-02, 94.7 kt
+  after a pull and 95.3 kt after a push, 80.6 / 109.6 with the old auto-trim, and on the six light cards; T-S-08, T-S-09,
+  T-C-13; T-C-12, 0.025 s from the stick, known gap 0.183 s with the 0.5/s key ramp of T-I-06, plan E1; the trim rate and
+  stops; bump-free hand-overs, the stick deflected included; the trim inputs and page wiring), `stall` (CLmax and Vs, research T-A-01; stall-warning margin T-A-07:
   static trimmed margin 7 ± 1 kt at five flap settings from the Evaluator's `aWarnAt(flaps)`, 1 kt/s deceleration with
   the Evaluator flag ≥ 5 kt above the stall, both corrected to 1 g, and on through the stall; the flag by α at 70 and
   120 kt, its release (hysteresis, minimum on-time, off on the ground); seed 5: no warning on the four calm autolands
@@ -287,7 +290,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   `checkPr()` and `previewHtml()` for the page test. `M` from `test/harness.mjs` also includes `Evaluator`, `aWarnAt`,
   `Recorder`, `qNlerp`, `WX_DEFAULT`, `Wind`, `logLaw`, `WIND_PROFILE`, `W20_PER_KT_LEGACY`, `windW20`,
   `GUST_FACTOR_3S`, `newtonSolve`, `qMul`, `setAircraft`, `acFromCard`, `table1`, `table2`, `inertiaInverse`,
-  `engineLoads`, `iasToCas`, `casToIas`, `speedsKias`, `SPD`, `Approach`, `toSI`, `UNIT_SI`, `pctMAC`, `armAtPctMAC`, `thrustAvail`,
+  `engineLoads`, `TRIM_RATE`, `iasToCas`, `casToIas`, `speedsKias`, `SPD`, `Approach`, `toSI`, `UNIT_SI`, `pctMAC`, `armAtPctMAC`, `thrustAvail`,
   `stallBlend`, the humid-air functions of `10-atmo.js`, the PAPI siting (`papiFromMEHT`, `PAPI_MEHT_ANG`,
   `PAPI_SITINGS`, `eyeAboveBeam`, `setPapiSiting`) and the METAR decoder of `21-metar.js`.
   Since plan B3 `AC` is empty until `setAircraft` runs, so a script that evaluates `src/*.js` itself with
@@ -609,7 +612,19 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   at one speed (Vref = Vapp: da42ng, da40d, da40_180, the ATR in calm air and `xr`) is bit-identical, and
   `Flight.setPilot('ap')` resets it on a hand-back. Before it the γ integrator alone found the bleed late and the
   antenna sank under the beam (trainer, calm: 1.33–1.39 m under over the threshold, now 0.04–0.06 m). `PilotLaws`:
-  ASSIST (attitude command, auto-rudder, auto-throttle) and DIRECT (surface deflections + auto-trim).
+  ASSIST (attitude command, auto-rudder, auto-throttle) and DIRECT (surface deflections from a trimmed rest position).
+- DIRECT trim (plan D1, research round 1 task list item 13, owner decision OD-AUTOTRIM): `trimDe` is where the elevator
+  rests with the stick centred and takes no stick travel (y ±1 = the stops, linear on each side). Only `input.trim` (+ =
+  nose up) moves it, at `TRIM_RATE` 0.5°/s (estimate, until plan E1's trim tab); there is no auto-trim, ASSIST is the help
+  for beginners (the setup hint says so). `PilotLaws.takeOver()` starts the laws from the present state at each hand-over;
+  a stick already deflected then acts from the trim, its held part coming in at 0.5 of the travel per second (`stick()`,
+  estimate). The Autopilot far off the path still pitches at once when it takes over. An airliner's trim should move its
+  stabilizer (T-S-13, plans L1 and L2).
+- Actuators (plan D1): `AC.act` = `{ de, da, dr }`, each `{ rate (rad/s), tau (s) }` from the card's `controls.actuators`
+  (`{ rate_dps, tau_s }` per surface, required), flown by `Aircraft.actuators`; not enumerable, like `AC.kias`: it is outside
+  `deriv` and the oracle flies surface angles, so the fixture stays. Every card has the old 70 / 80 / 60 °/s and lag 0
+  (estimates; bit-identical autolands). The research's airliner values (737 50 / 50 / 66 °/s and 0.05 s, A320 family 40 °/s
+  and 0.06 s, ATR 60 / 80 / 60) wait for plan L1, which flies them.
 - Evaluator: stabilised gates at 500 and 200 ft, callouts, touchdown score (sink 40, position 25, centre line 15,
   speed 10, attitude 10). Touchdown window 300–600 m is "perfect". The debrief `'stall'` event (near stall:
   stall blend σ (`air.stall`) > 0.25 or α > α_stall(flaps) − 4°) is separate from the warning and not scored.
@@ -812,8 +827,8 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 
 ## Controls (current)
 - Keyboard (physical keys, `KeyboardEvent.code`, so a Thai layout works; map in `src/18-keys.js`): W/S or ↑/↓
-  pitch, A/D or ←/→ roll, Q/E rudder, = / - (or PageUp/PageDown, Numpad 9/3) throttle, B brake, C camera,
-  T take control, P pause, R restart. No Ctrl, Meta or Alt in the map: pressing one releases every held flight key
+  pitch, A/D or ←/→ roll, Q/E rudder, = / - (or PageUp/PageDown, Numpad 9/3) throttle, [ / ] (or
+  Home/End, Numpad 7/1) trim nose down/up in DIRECT, B brake, C camera, T take control, P pause, R restart. No Ctrl, Meta or Alt in the map: pressing one releases every held flight key
   and keys pressed with one are ignored. Ctrl (the old throttle-down key) with W made Ctrl+W, which closes the
   Chrome tab before the page can block it (research round 1 §11.4.5). On macOS, Cmd's keyup also releases held keys
   (the browser sends no keyup for a key released while Cmd is down). C/T/P/R act once per press (key repeat
@@ -830,14 +845,15 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   mapping drives the aircraft, other devices wait for a binding page): left stick roll and pitch (scaled radial dead
   zone 0.08, expo 0.5), triggers rudder (right − left), right stick up/down throttle rate 0.5/s, bumpers brakes,
   A/✕ take control, B/○ camera (also between flights, like C), Start pause. Browsers list no pad until a button is
-  pressed. A pad lost while it flies the aircraft pauses the flight. D-pad trim, D-pad flaps, Y gear and split brakes
-  are read but wait for the model.
+  pressed. A pad lost while it flies the aircraft pauses the flight. D-pad down/up trims nose up/down.
+  D-pad left/right flaps, Y gear and split brakes are read but wait for the model.
 - Keyboard, pad and touch stick share an axis (`InputAxis` in `src/25-input.js`, research §11.5.4): the source that
   moved last controls it. A key counts as moving only when it goes down (its ramp and self-centring do not), a finger
   when it touches or moves the stick, a stick when it leaves the centre or moves by more than 0.02. Switching never
   makes the value jump: keys continue from the current value, and the output runs to a stick's value at the axis's
   return rate (pitch 2.5/s, roll 3/s, rudder 2/s) before following it.
-- Touch: virtual stick, throttle rail, brake button.
+- Touch: virtual stick, throttle rail, brake button; in DIRECT also hold-to-trim buttons ▲ เงย / ▼ ก้ม around the trim
+  readout (`#trm`, shown on every device; ▲ = elevator trimmed nose up).
 - Phone tilt (option "บังคับด้วยการเอียงโทรศัพท์" in the training setup, shown on touch devices in a secure context;
   `TiltStick` in `src/25-input.js`; not in the research report: geometry from the W3C DeviceOrientation Event spec,
   numbers are estimates sourced in the file): replaces the touch stick for roll and pitch, as source 3 of `InputAxis`.
@@ -909,8 +925,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 ## Next phase (owner's request): control feel and flight-physics realism
 The prioritised task list at the end of `docs/research/01-flight-physics.md` refines this list.
 Suggested order, each with a Node test before tuning by feel in the browser:
-1. Input: proportional keyboard ramps with self-centring, elevator trim keys, flap and gear controls,
-   differential brakes; Gamepad API (stick, rudder, throttle axes) with dead zone and expo; sensitivity settings.
+1. Input: flap and gear controls, differential brakes, sensitivity settings (key ramps, gamepad and trim are done).
 2. Propeller/engine: thrust from power and advance ratio with an efficiency curve, turbine spool-up lag,
    torque, P-factor and slipstream yaw/roll.
 3. Control effectiveness with dynamic pressure and slipstream; trim and stick-force model.
@@ -938,14 +953,14 @@ Suggested order, each with a Node test before tuning by feel in the browser:
   `_meta.sources` (`R1:V19` the old `AC`, `LM0` the few assumptions round 2's fixture added: length, flap angle, MTOW,
   engine position); the repo's own data under MIT (`data/LICENSE-DATA.md`, its own table), no OpenStreetMap data, so
   it adds no footer credit. `_meta` carries `source` and `license`. A card in `data/aircraft/` resolves its `src`
-  codes through `_meta.sources`, not through round 2's `lm_lib.validate`, which warns four times on the trainer by
+  codes through `_meta.sources`, not through round 2's `lm_lib.validate`, which warns five times on the trainer by
   design (the `_meta.note` says so): `training_mass` stays the fixture's plain number, not D3's
-  `{kg, empty_kg, crew_kg, fuel_kg}` (no source to split it), and `R3:D3` and `AL:A5` are not R2-03 code forms.
+  `{kg, empty_kg, crew_kg, fuel_kg}` (no source to split it), and `R3:D3`, `AL:A5` and `AL:D1` are not R2-03 code forms.
 - `aircraft/<id>.json` for `c172s`, `c172r`, `da42ng`, `da42_tae125`, `da40d`, `da40_180` (plan C1): generated by
   `tools/aircraft/build_cards.mjs` from the round 2 cards in `docs/research/02-light-aircraft/params-light.json` (45
   copied paths: what `acFromCard` reads, the speed table `speeds.ias_cas`, the flap detents, and the identity, MTOW,
   length and gear layout, which the selector text and round 2's helpers use; then the generated stall-warning angles,
-  `gear.legacy` where the research card has none, the antenna at the eye, and the Thai `thai_fleet` leaf of civil
+  `gear.legacy` where the research card has none, the antenna at the eye, `controls.actuators`, and the Thai `thai_fleet` leaf of civil
   schools and clubs). Each value names its sources and confidence; estimates say ค่าประมาณ. The repository's own
   compilation under MIT, manufacturer, authority and register figures used as cited numbers only; no OpenStreetMap
   data, so no footer credit. On the two C172 cards the eye point, gear stations, track and spring rates and the flap

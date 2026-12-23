@@ -163,6 +163,11 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
 .brk { right: 84px; }
 .brk button { width: 64px; height: 44px; border-radius: 10px; border: 1px solid var(--line-2); background: rgba(9, 14, 21, 0.55); color: var(--text); font-size: 13px; }
 .brk button.on { background: var(--warn); color: #1d1300; }
+.trm { right: 84px; bottom: 126px; width: 64px; display: flex; flex-direction: column; align-items: center; gap: 4px; }   /* above the brake */
+.trm button { width: 64px; height: 44px; border-radius: 10px; border: 1px solid var(--line-2); background: rgba(9, 14, 21, 0.55); color: var(--text); font-size: 13px; touch-action: none; }
+.trm button.on { background: var(--cyan); color: #04161a; }
+.trm small { font-family: var(--f-mono); font-size: 11px; color: var(--text); background: rgba(5, 8, 12, 0.7); padding: 1px 4px; border-radius: 4px; white-space: nowrap; }
+@media (orientation: landscape) and (max-height: 480px) { .trm { right: 158px; bottom: 70px; width: auto; flex-direction: row; } .trm button { width: 52px; } }
 .toast { left: 50%; top: 56px; transform: translateX(-50%); background: rgba(9, 14, 21, 0.9); border: 1px solid var(--line-2); border-radius: 10px; padding: 7px 14px; font-size: 13.5px; opacity: 0; transition: opacity 0.3s; pointer-events: none; max-width: calc(100% - 24px); text-align: center; }
 .toast.on { opacity: 1; }
 .toast.on.tap { pointer-events: auto; cursor: pointer; z-index: 6; }   /* the pause message takes taps: above the strip (.instr) and the rotate hint, below .loading */
@@ -241,6 +246,7 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
       <div class="ov ctl stick" id="stick" aria-label="คันบังคับ"><i id="stickKnob"></i><small>กดค้างเพื่อตั้งศูนย์</small></div>
       <div class="ov ctl thr" id="thr"><div class="rail" id="thrRail" aria-label="คันเร่ง"><i id="thrKnob"></i></div><small id="thrTxt">THR 25%</small></div>
       <div class="ov ctl brk" id="brk"><button id="btnBrake" type="button">เบรก</button></div>
+      <div class="ov ctl trm" id="trm" role="group" aria-label="trim ของ elevator"><button id="btnTrimUp" type="button" aria-label="trim หัวขึ้น กดค้าง" title="trim หัวขึ้น (กดค้าง หรือคีย์ ])">▲ เงย</button><small id="trmTxt" title="มุม elevator เมื่อปล่อยคัน: ▲ หัวขึ้น ▼ หัวลง">TRIM</small><button id="btnTrimDn" type="button" aria-label="trim หัวลง กดค้าง" title="trim หัวลง (กดค้าง หรือคีย์ [)">▼ ก้ม</button></div>
       <nav class="ov dock" id="dock" aria-label="มุมกล้อง"></nav>
       <div class="ov loading" id="loading"><div id="loadMsg">กำลังโหลดข้อมูลสนามบินดอนเมือง…</div></div>
     </section>
@@ -286,6 +292,7 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
           <div class="blk"><h2>ผู้บังคับ</h2>
             <div class="seg" id="segPilot"><button type="button" data-p="ap">ออโต้ไพลอตบินให้ดู</button><button type="button" data-p="man">บินเอง</button></div>
             <label class="toggle"><input type="checkbox" id="chkAssist" checked>ระบบช่วยบังคับ (คันบังคับสั่งมุมเอียงและมุมเงย)</label>
+            <p class="hint" id="assistTxt">มือใหม่ควรเปิดไว้ ถ้าปิด คันบังคับจะสั่งพื้นบังคับโดยตรงและต้อง trim เอง คือกดปุ่ม trim ค้างไว้จนปล่อยคันแล้วหัวนิ่ง และทำอีกเมื่อเปลี่ยนความเร็วหรือคันเร่ง</p>
             <label class="toggle"><input type="checkbox" id="chkAt" checked>คันเร่งอัตโนมัติ (ถือความเร็ว Vapp)</label>
             <label class="toggle" id="tiltRow" hidden><input type="checkbox" id="chkTilt">บังคับด้วยการเอียงโทรศัพท์ แทนจอยบนจอ</label>
             <p class="hint" id="tiltTxt" hidden>ถือโทรศัพท์แนวนอนในท่าที่สบาย ตอนเริ่มบินท่านั้นจะเป็นจุดกลาง ถ้าถือตั้งขึ้น (ยกจอขึ้นจากแนวราบ 40° ขึ้นไป) ให้หมุนโทรศัพท์แบบหมุนพวงมาลัยเพื่อเอียงเครื่อง ถ้าถือเกือบราบ ให้กดขอบซ้ายหรือขวาลงแทน เอียงขอบบนเข้าหาตัวเพื่อเงยหัว ออกจากตัวเพื่อกดหัว กดค้างที่วงกลมบนจอเพื่อตั้งศูนย์ใหม่ ถ้าจอหมุนเองระหว่างบิน ทิศการบังคับยังเหมือนเดิม จัดท่าถือให้สบายแล้วกดค้างที่วงกลมเพื่อตั้งศูนย์ใหม่</p>
@@ -297,8 +304,8 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
           <div class="brief" id="brief"></div>
           <button class="primary" id="btnStart" type="button">เริ่มบิน</button>
           <p class="foot">ฟิสิกส์: บรรยากาศมาตรฐาน US 1976 ที่ยกมาจาก Orbitlab · พลศาสตร์ 6 องศาอิสระ อินทิเกรต RK4 ที่ 240 Hz · ลมเฉือนตามความสูงและความปั่นป่วนแบบ Dryden · ผลของพื้นต่อแรงยก (ground effect) · ล้อและโช้คแบบสปริง-แดมเปอร์</p>
-          <p class="hint">คีย์บอร์ด: <kbd>↑</kbd><kbd>↓</kbd> ก้ม/เงย · <kbd>←</kbd><kbd>→</kbd> เอียง · <kbd>Q</kbd><kbd>E</kbd> หางเสือ · <kbd>=</kbd>/<kbd>-</kbd> หรือ <kbd>PgUp</kbd>/<kbd>PgDn</kbd> คันเร่ง · <kbd>B</kbd> เบรก · <kbd>C</kbd> เปลี่ยนกล้อง · <kbd>T</kbd> สลับออโต้ไพลอต · <kbd>P</kbd> หยุด · ยิ่งกดค้างนานคันยิ่งโยกมาก ปล่อยแล้วคันกลับกลางเอง กด <kbd>Shift</kbd> ค้างไว้เพื่อบังคับทีละน้อย</p>
-          <p class="hint">จอยเกม: ก้านซ้าย เอียง/ก้มเงย · ไกซ้าย/ขวา หางเสือ · ก้านขวาดันขึ้น/ดึงลง คันเร่ง · ปุ่มไหล่ เบรก · <kbd>A</kbd>/<kbd>✕</kbd> สลับออโต้ไพลอต · <kbd>B</kbd>/<kbd>○</kbd> เปลี่ยนกล้อง · <kbd>Start</kbd> หยุด</p>
+          <p class="hint">คีย์บอร์ด: <kbd>↑</kbd><kbd>↓</kbd> ก้ม/เงย · <kbd>←</kbd><kbd>→</kbd> เอียง · <kbd>Q</kbd><kbd>E</kbd> หางเสือ · <kbd>=</kbd>/<kbd>-</kbd> หรือ <kbd>PgUp</kbd>/<kbd>PgDn</kbd> คันเร่ง · <kbd>[</kbd>/<kbd>]</kbd> trim หัวลง/หัวขึ้น เมื่อปิดระบบช่วยบังคับ (หรือ <kbd>Home</kbd>/<kbd>End</kbd>) · <kbd>B</kbd> เบรก · <kbd>C</kbd> เปลี่ยนกล้อง · <kbd>T</kbd> สลับออโต้ไพลอต · <kbd>P</kbd> หยุด · ยิ่งกดค้างนานคันยิ่งโยกมาก ปล่อยแล้วคันกลับกลางเอง กด <kbd>Shift</kbd> ค้างไว้เพื่อบังคับทีละน้อย</p>
+          <p class="hint">จอยเกม: ก้านซ้าย เอียง/ก้มเงย · ไกซ้าย/ขวา หางเสือ · ก้านขวาดันขึ้น/ดึงลง คันเร่ง · ปุ่มไหล่ เบรก · D-pad ลง/ขึ้น trim หัวขึ้น/หัวลง · <kbd>A</kbd>/<kbd>✕</kbd> สลับออโต้ไพลอต · <kbd>B</kbd>/<kbd>○</kbd> เปลี่ยนกล้อง · <kbd>Start</kbd> หยุด</p>
           <p class="hint" id="padTxt">จอยเกม: ต่อจอยแล้วกดปุ่มใดก็ได้บนจอยเพื่อเริ่มใช้</p>
         </div>
         <div id="trLive" class="pane" style="padding:0" hidden>

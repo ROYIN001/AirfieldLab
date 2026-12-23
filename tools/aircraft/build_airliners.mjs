@@ -21,6 +21,9 @@
 //    from ops.speed_additive, speeds.VAPP_rule and speeds.VMCL_kt of the research card;
 //  - controls.surfaces where the research card has none: the ATR's travels from topic 07's text, the A330 aileron
 //    (the A320 figure) and rudder (the 30° of the research's VMCA build-up);
+//  - controls.actuators (plan D1; AC.act): the rates every type has flown with, 70 / 80 / 60 deg/s and no lag. The researched
+//    rates and lags (737, A320 family, ATR) stay in controls.surfaces and in the leaf's note: they belong to the per-axis
+//    architecture of plan L1 (research round 3 items 17 and 18), which flies them, and they would move the pinned autolands;
 //  - gear.legacy (three linear struts at the default mass) and gear.layout;
 //  - plan C7 (research round 3 task item 6, R3-6; 05-airport-geometry.md §3.5.6, §3.5.9 item 1): the eye and the
 //    glide-slope antenna in the reference approach attitude (eyeAntenna below): the Airbus eye height refitted to the
@@ -89,12 +92,12 @@ const LEGACY_U = { 'aero.legacy': '-, 1/rad, deg, deg/f, s', 'propulsion.legacy'
 
 // The note rules of build_cards (an empty note names its source, an estimate says ค่าประมาณ, every code a note cites
 // is in src), with round 3's code forms
-const CODE_RE = /\[(R1:[A-Z]\d+|[RBLHDJYZOK]\d+|AL:C[457])\]/g;   // a code the note cites in brackets
+const CODE_RE = /\[(R1:[A-Z]\d+|[RBLHDJYZOK]\d+|AL:(?:C[457]|D1))\]/g;   // a code the note cites in brackets
 const codesIn = (s) => uniq([...String(s || '').matchAll(CODE_RE)].map((m) => m[1]));
 function noteRules(l) {
   if (!String(l.note || '').trim()) l.note = `${l.est ? EST + ': ' : ''}ค่าตามแหล่ง ${l.src.map((s) => `[${s}]`).join('')}`;
   if (l.est && !l.note.includes(EST)) l.note = `${EST}: ${l.note}`;
-  l.src = uniq([...l.src, ...codesIn(l.note).filter((c) => /^AL:C[457]$/.test(c) || /^R1:/.test(c) || hasRef(c))]);
+  l.src = uniq([...l.src, ...codesIn(l.note).filter((c) => /^AL:(?:C[457]|D1)$/.test(c) || /^R1:/.test(c) || hasRef(c))]);
   return l;
 }
 const mk = (v, u, scope, src, note, { conf = 'ต่ำ', est = true } = {}) => noteRules({ v, u, scope, src: uniq(src), conf, est, note: est && !note.includes(EST) ? `${EST}: ${note}` : note });
@@ -199,6 +202,18 @@ function approachRule(id, card) {
   return mk({ kind: 'atr', max_kt: kt(add.v.max_mps, 15, 'max_mps'), headwind_div: 3, gust_factor: 1, vmcl_kt: vmcl.v }, '-, kt', 'aircraft', [...add.src, ...rule.src, ...vmcl.src, 'AL:C5'],
     `VAPP ของ ATR 72-600 = max(VmHB30 + WF, VMCL); WF = min(15 kt, max(1/3 ของ headwind, gust เต็มค่า)) (${rule.v}) [K40][K41]; VmHB30 คือ Vref ของตาราง speeds.VREF_kt ที่แฟลป 30; VMCL ${vmcl.v} kt CAS ตาม AFM LIM.3 ผ่านแหล่งทุติยภูมิ [R14] [AL:C5]`,
     { conf: add.conf, est: false });
+}
+
+// controls.actuators (plan D1): today's numbers for every type; the note quotes the research's own for plan L1
+function actuatorLeaf3(id, card) {
+  const got = [];
+  for (const [s, ax] of [['elevator', 'pitch'], ['aileron', 'roll'], ['rudder', 'yaw']]) {
+    const sf = val(card, `controls.surfaces.${s}`) || {}, r = sf.rate_dps ?? val(card, `controls.${ax}.rate_limit`), tau = sf.actuator_tau_s;
+    if (r !== undefined) got.push(`${s} ${isObj(r) ? Object.entries(r).map(([k, x]) => `${x} (${k})`).join(' / ') : r} deg/s${tau === undefined ? '' : ` lag ${tau} s`}`);
+  }
+  return mk({ elevator: { rate_dps: 70, tau_s: 0 }, aileron: { rate_dps: 80, tau_s: 0 }, rudder: { rate_dps: 60, tau_s: 0 } }, 'deg/s, s', 'aircraft', ['R1:V19', 'AL:D1'],
+    `อัตราเคลื่อนสูงสุดของพื้นผิวบังคับที่ซิมใช้กับทุกแบบก่อนแผน D1 (ค่าของเครื่องฝึกรอบที่ 1) และไม่มี lag; ${got.length ? `ค่าของงานวิจัยคือ ${got.join(', ')} ซึ่งยังไม่ใช้บิน` : 'งานวิจัยไม่มีค่าของแบบนี้'}`
+      + ' รอ architecture ต่อแกนของแผน L1 (งานวิจัยรอบที่ 3 ข้อ 17 และ 18); ซิมอ่านเป็น AC.act [AL:D1]');
 }
 
 // Control travels the research card lacks, from the research's own text
@@ -489,6 +504,8 @@ const FIXED3 = {
     + ' the A321 and 737-800 LEMAC, the engine ratings offered and the _na and _deferred lists', link: SELF },
   'AL:C5': { what: 'AirfieldLab plan C5 (research round 3 task item 3, R3-3) and the owner decision OD-WIND-ADDITIVE: speeds.approach_rule, this generator\'s'
     + ' transcription, in knots, of the wind rules of research topic 3.10 (the 737 additive and its two caps, the Airbus APPR COR, the ATR wind factor)', link: SELF },
+  'AL:D1': { what: 'AirfieldLab plan D1 (research round 1 task list item 13): the leaf controls.actuators, the rate limit and first-order lag the'
+    + ' simulator gives each control surface; the numbers every type had before the plan, lag 0', link: 'docs/research/01-flight-physics/06-controls.md' },
   'AL:C7': { what: 'AirfieldLab plan C7 (research round 3 task item 6, R3-6) and the owner decisions OD-A320-PITCH and OD-A330-VISUAL: the pilot\'s eye'
     + ' and the glide-slope antenna placed from the manufacturers\' approach distances H1 and H2 of research topic 3.5 at a reference approach'
     + ' attitude (this generator\'s eyeAntenna)', link: SELF },
@@ -586,6 +603,7 @@ export function buildAirliner(id) {
   put(doc, 'airframe.weights.mass_options', massOptions(card, tm));
   for (const [k, l] of Object.entries(speedLeaves(id, card))) put(doc, 'speeds.' + k, l);
   for (const [k, l] of Object.entries(surfaceLeaves(id, card))) { if (leaf(doc, 'controls.surfaces.' + k)) throw new Error(`${id}: controls.surfaces.${k} exists`); put(doc, 'controls.surfaces.' + k, l); }
+  put(doc, 'controls.actuators', actuatorLeaf3(id, card));   // plan D1
   lemacFix(id, doc);
   if (id === 'a330_300') a330Body(doc, card);
   // gear, layout, antenna

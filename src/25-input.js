@@ -343,7 +343,7 @@ class PilotInput {
     if (key !== this.padKey) { this.padPrev = null; this.padKey = key; }
     const p = readPad(gp, this.padPrev, this.cfg.pad);
     this.padPrev = p ? p.pressed : null;
-    if (p && (p.x || p.y || p.rud || p.thrRate || p.brakeL || p.brakeR || p.events.length)) this.padUsed = true;
+    if (p && (p.x || p.y || p.rud || p.thrRate || p.brakeL || p.brakeR || p.trim || p.events.length)) this.padUsed = true;
     return p;
   }
   // between flights (setup, replay, result): only the gamepad's buttons, so B/○ switches the camera as C does
@@ -351,10 +351,11 @@ class PilotInput {
   // now in seconds. s.keys: held key actions this frame (KeyState.frame(), taps shorter than a frame included);
   // s.pad: a gamepad or null; s.touch: { x, y } while a finger is on the touch stick, else null; s.tilt: { x, y } from
   // TiltStick while the phone-tilt mode is on, else null; s.thr: throttle now (the touch rail and the autothrottle set it
-  // too); s.brake: the touch brake button is held.
-  // Returns { x, y, rud, thr, brake, brakeL, brakeR, trim, events, src }: Flight.input takes the first five;
-  // brakeL/brakeR, trim and the gear and flap events wait for the model (one brake, auto-trim and fixed flaps and gear
-  // for now); src names the source in control of each stick axis (0 keys, 1 gamepad, 2 touch, 3 tilt, −1 none yet).
+  // too); s.brake: the touch brake button is held; s.trim: the touch trim button held, 1 nose up, −1 nose down.
+  // Returns { x, y, rud, thr, brake, brakeL, brakeR, trim, events, src }: Flight.input takes the first five and trim, the
+  // elevator trim command −1…1 (+ = nose up; the keys nd and nu, the D-pad and the buttons are one command, and the DIRECT
+  // law sets its rate, 0.5°/s); brakeL/brakeR and the gear and flap events wait for the model (one brake, fixed flaps and
+  // gear for now); src names the source in control of each stick axis (0 keys, 1 gamepad, 2 touch, 3 tilt, −1 none yet).
   update(dt, now, s) {
     const c = this.cfg, K = s.keys || NO_KEYS, fine = K.has('fine') ? c.keys.fine : 1;
     const p = this.readPad(s.pad), t = s.touch || null, grab = !!t && !this.touchPrev;   // finger just went down
@@ -367,7 +368,7 @@ class PilotInput {
       rud: this.ar.update(now, dt, keyDir(K, 'rl', 'rr'), fine, [p ? p.rud : 0], [false]),
       thr: clamp(s.thr + (keyDir(K, 'td', 'tu') * c.keys.thrRate + (p ? p.thrRate : 0)) * dt, 0, 1),   // Shift: no change
       brake: Math.max(brakeL, brakeR), brakeL, brakeR,
-      trim: p ? p.trim : 0, events: p ? p.events : [],
+      trim: clamp(keyDir(K, 'nd', 'nu') + (p ? p.trim : 0) + (s.trim || 0), -1, 1), events: p ? p.events : [],
       src: { x: this.ax.arb.src, y: this.ay.arb.src, rud: this.ar.arb.src },
     };
   }

@@ -150,7 +150,8 @@ class Wind {
 //    aStallFlap·f (deg; effective CLmax ≈ 3° below it), the stall warning (aWarn + aWarnFlap·f deg, released aWarnHyst
 //    deg below it after aWarnMinOn s; research T-A-07 and plan A5), P, eta, T0, idle, control travel deUp, deDn, daMax,
 //    drMax (rad), gear (3 struts), Vref, Vapp, Vs0 (kt), the body points eye and gsAnt (FRD, m from the CG), engines
-//    [{ pos, dir }] (FRD) and Iinv. acFromCard says which card path each comes from.
+//    [{ pos, dir }] (FRD) and Iinv, and, not enumerable, kias, spd and act (the actuators' rates and lags). acFromCard
+//    says which card path each comes from.
 const AC = {};
 
 // Tables in the manner of JSBSim's FGTable: linear between the points, clamped at the ends, never extrapolated
@@ -412,7 +413,8 @@ function inertiaInverse({ Ixx, Iyy, Izz, Ixz }) {
 // aero.legacy (CL0, CLa, CLflap, CD0, K, CDflap, CDgear, Cm0, Cma, Cmflap, aStall, aStallFlap, aWarn, aWarnFlap,
 // aWarnHyst, aWarnMinOn), aero.derivatives.*, propulsion.legacy (P, eta, T0, idle),
 // controls.surfaces.<elevator|aileron|rudder>.travel_deg (deUp = up, deDn = down, daMax = ½(up + down),
-// drMax = min(left, right), deg → rad), gear.legacy (3 struts), speeds.VS0_kt/VREF_kt/VAPP_kt (kt CAS, see below),
+// drMax = min(left, right), deg → rad), controls.actuators (rate limit and lag per surface, see plan D1 below),
+// gear.legacy (3 struts), speeds.VS0_kt/VREF_kt/VAPP_kt (kt CAS, see below),
 // airframe.geometry.eye_pos_FRD and gsAntenna_pos_FRD, and propulsion.layout (each engine's pos and axis, the axis made
 // a unit vector dir). A path runs through the card's branches to a leaf (an object with v) and on into its value:
 // 'aero.legacy.CL0' is CL0 in the v of the leaf aero.legacy. A missing or non-numeric value throws an Error that names
@@ -598,6 +600,14 @@ function acFromCard(card, opts = {}) {
   }
   const [eUp, eDn] = travel('elevator', 'up', 'down'), [aUp, aDn] = travel('aileron', 'up', 'down'), [rL, rR] = travel('rudder', 'left', 'right');
   ac.deUp = eUp * DEG; ac.deDn = eDn * DEG; ac.daMax = 0.5 * (aUp + aDn) * DEG; ac.drMax = Math.min(rL, rR) * DEG;
+  // Plan D1: AC.act = { de, da, dr }, each { rate (rad/s), tau (s) }, for Aircraft.actuators
+  const actuator = (surf) => {
+    const p = `controls.actuators.${surf}`, rate = num(p + '.rate_dps'), tau = num(p + '.tau_s');
+    if (!(rate > 0)) throw fail(p + '.rate_dps', `must be above 0 (${rate})`);
+    if (!(tau >= 0)) throw fail(p + '.tau_s', `must be 0 or more (${tau})`);
+    return { rate: rate * DEG, tau };
+  };
+  Object.defineProperty(ac, 'act', { value: { de: actuator('elevator'), da: actuator('aileron'), dr: actuator('rudder') }, writable: true, enumerable: false, configurable: true });
   const struts = list('gear.legacy');
   if (struts.length !== 3) throw fail('gear.legacy', `has ${struts.length} struts, the gear model needs 3 (nose, left main, right main)`);
   ac.gear = struts.map((g, i) => {
@@ -670,9 +680,11 @@ function setAircraft(card, opts = {}) {
   // AC.kias (plan C3) is not enumerable: it stays through the delete loop above, and AC's field list and JSON stay as before
   if (Object.hasOwn(AC, 'kias')) AC.kias = next.kias;
   else Object.defineProperty(AC, 'kias', { value: next.kias, writable: true, enumerable: false, configurable: true });
-  // AC.spd (plan C5), the same way
+  // AC.spd (plan C5) and AC.act (plan D1), the same way
   if (Object.hasOwn(AC, 'spd')) AC.spd = next.spd;
   else Object.defineProperty(AC, 'spd', { value: next.spd, writable: true, enumerable: false, configurable: true });
+  if (Object.hasOwn(AC, 'act')) AC.act = next.act;
+  else Object.defineProperty(AC, 'act', { value: next.act, writable: true, enumerable: false, configurable: true });
   setPapiSiting(FIELD.papiSiting);   // the ils siting follows this aircraft's eye and antenna (the others do not move)
   return AC;
 }
@@ -912,11 +924,15 @@ class Aircraft {
     if (diag) Object.assign(diag, { V, alpha, beta, qbar, rho: atm.rho, T, L, D, CL, sig, phiGE, wind });
   }
 
+  // Control surfaces (plan D1, 12-other-sims.md §12.9): δ̇ = clamp((δcmd − δ)/τ, −r, r), with the lag stepped exactly
+  // (1 − exp(−dt/τ), as the throttle below; T-S-09), each surface's r and τ from the card (AC.act). τ 0 is the rate
+  // limit alone, T-C-13. Flaps, gear, brake, nose wheel and throttle keep one number for every type.
   actuators(dt) {
     const c = this.cmd, rate = (cur, tgt, r) => cur + clamp(tgt - cur, -r * dt, r * dt);
-    this.de = rate(this.de, clamp(c.de, -AC.deUp, AC.deDn), 70 * DEG);
-    this.da = rate(this.da, clamp(c.da, -AC.daMax, AC.daMax), 80 * DEG);
-    this.dr = rate(this.dr, clamp(c.dr, -AC.drMax, AC.drMax), 60 * DEG);
+    const surf = (cur, tgt, a) => cur + clamp(a.tau > 0 ? (tgt - cur) * (1 - Math.exp(-dt / a.tau)) : tgt - cur, -a.rate * dt, a.rate * dt);
+    this.de = surf(this.de, clamp(c.de, -AC.deUp, AC.deDn), AC.act.de);
+    this.da = surf(this.da, clamp(c.da, -AC.daMax, AC.daMax), AC.act.da);
+    this.dr = surf(this.dr, clamp(c.dr, -AC.drMax, AC.drMax), AC.act.dr);
     this.flaps = rate(this.flaps, clamp(c.flaps, 0, 1), 0.15);
     this.gearPos = rate(this.gearPos, c.gear ? 1 : 0, 1 / 6);
     this.thr += (Math.max(AC.idle, clamp(c.thr, 0, 1)) - this.thr) * (1 - Math.exp(-dt / 1.0));
@@ -1210,11 +1226,39 @@ class Autopilot {
 }
 
 // ── Pilot assist (attitude command) and direct control for manual flying ──
+// DIRECT (plan D1; research round 1 task list item 13, 06-controls.md §6.4 and 12-other-sims.md §12.9): the elevator trim
+// trimDe is a rest position that takes nothing from the stick's travel: y 0 gives trimDe, y +1 the up stop, y −1 the down
+// stop, linear on each side (T-S-08). Only the pilot's trim command moves it. The auto-trim that was here before (it fed
+// the pitch rate back into the trim) held any speed the aircraft was left at; without it the aircraft goes back to the
+// speed it is trimmed for, as 14 CFR 23.173(b) asks (T-C-02, owner decision OD-AUTOTRIM). ASSIST needs no trim: it is the
+// help for a beginner. The stick force, its breakout and the trim tab are plan E1.
+// TRIM_RATE: elevator angle per second of a held trim key, D-pad or button, until the card's tab rate replaces it with
+// plan E1 (ค่าประมาณ, 0.5°/s: 11-input.md §11.4.3, interim_trim_rate_elevator).
+const TRIM_RATE = 0.5 * DEG;
+// HOLD_IN: how fast the deflection of a stick that was already held at a hand-over comes in, travel/s (ค่าประมาณ, the pitch
+// key's own ramp, INPUT_CFG.keys.pitch.up of 25-input.js).
+const HOLD_IN = 0.5;
 class PilotLaws {
-  constructor(ac, trim, appr = null) { this.ac = ac; this.appr = appr; this.thHold = trim.th; this.deI = trim.de; this.trimDe = trim.de; this.spdI = trim.thr; }
-  // inp: x roll (+right), y pitch (+pull), rud (+right), thr 0..1, brake 0..1; opts.assist, opts.autoThr
+  constructor(ac, trim, appr = null) { this.ac = ac; this.appr = appr; this.thHold = trim.th; this.deI = trim.de; this.trimDe = trim.de; this.spdI = trim.thr; this.hold = 0; this.wasAssist = null; }
+  // Hand-over without a bump, from the Autopilot (Flight.setPilot) or between ASSIST and DIRECT: the laws start from the
+  // attitude, elevator and throttle of now, so with the stick centred DIRECT's trim is the elevator the other law left.
+  // hold null: the next DIRECT update takes the stick's deflection of that moment as `hold`, a part that does not act yet
+  // (stick()). A flight that starts by hand has hold 0: its stick acts in full from the first tick.
+  takeOver() { const ac = this.ac; this.thHold = ac.air.theta; this.deI = ac.de; this.trimDe = ac.de; this.spdI = ac.thr; this.hold = null; }
+  // The stick deflection that acts: y less what is left of the deflection held at the hand-over. That part comes in at
+  // HOLD_IN, goes with the stick when it is released, and is gone once the stick reaches the centre, so letting go gives
+  // the trim and any further pull or push acts at once.
+  stick(y, dt) {
+    if (this.hold === null) this.hold = y;
+    if (this.hold !== 0) this.hold = y * this.hold <= 0 ? 0 : Math.sign(y) * Math.max(0, Math.min(Math.abs(this.hold), Math.abs(y)) - HOLD_IN * dt);
+    return y - this.hold;
+  }
+  // inp: x roll (+right), y pitch (+pull), rud (+right), thr 0..1, brake 0..1, trim −1..1 (+nose up, DIRECT only);
+  // opts.assist, opts.autoThr
   update(dt, inp, opts, apOut) {
     const ac = this.ac, a = ac.air, c = ac.cmd, crs = FIELD.rwyHdg * DEG;
+    if (this.wasAssist !== null && this.wasAssist !== !!opts.assist) this.takeOver();
+    this.wasAssist = !!opts.assist;
     const onG = a.onGround, mainsDown = a.wow[1] || a.wow[2];
     if (opts.assist) {
       const phiCmd = (Math.abs(inp.x) > 0.04 ? inp.x : 0) * 33 * DEG;
@@ -1250,9 +1294,9 @@ class PilotLaws {
       if (mainsDown && this.tdAt == null) this.tdAt = ac.t;
       c.brake = Math.max(inp.brake, a.wow[0] && tdAge > 2.5 ? (a.gs > 3 ? 0.42 : 1) : 0);
     } else {
-      const y = inp.y;
-      c.de = (y >= 0 ? -y * AC.deUp : -y * AC.deDn) + this.trimDe;
-      if (Math.abs(y) < 0.05 && !onG) this.trimDe = clamp(this.trimDe + 0.25 * a.q * dt, -AC.deUp, AC.deDn);
+      const y = this.stick(inp.y, dt);
+      this.trimDe = clamp(this.trimDe - (inp.trim || 0) * TRIM_RATE * dt, -AC.deUp, AC.deDn);
+      c.de = this.trimDe - y * (y >= 0 ? AC.deUp + this.trimDe : AC.deDn - this.trimDe);
       c.da = inp.x * AC.daMax;
       c.dr = -inp.rud * AC.drMax;
       c.thr = inp.thr; c.brake = inp.brake;
@@ -1432,7 +1476,7 @@ class Flight {
     this.ev = new Evaluator(this.appr);
     this.rec = new Recorder();
     this.pilot = pilot; this.opts = { assist, autoThr };
-    this.input = { x: 0, y: 0, rud: 0, thr: trim.thr, brake: 0 };
+    this.input = { x: 0, y: 0, rud: 0, thr: trim.thr, brake: 0, trim: 0 };
     this.acc = 0; this.dt = 1 / 240; this.finishedAt = null; this.oatC = oatC; this.qnh = qnh; this.dewC = dewC;
     this.crashed = false;
     this.xPrev = new Float64Array(13); this.sPrev = new Float64Array(6); this.keepPrev();   // state before the last tick (render interpolation)
@@ -1445,8 +1489,7 @@ class Flight {
       this.ap.clW = this.ap.vF = null;   // the speed-bleed feed-forward restarts here (no step from the hand-flown part)
       if (this.ap.mode === 'STOP') this.ap.mode = 'ROLLOUT';
     } else {
-      this.laws.thHold = this.ac.air.theta; this.laws.deI = this.ac.de; this.laws.trimDe = this.ac.de; this.laws.spdI = this.ac.thr;
-      this.input.thr = this.ac.thr;
+      this.laws.takeOver(); this.input.thr = this.ac.thr;
     }
     this.pilot = p;
   }

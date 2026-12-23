@@ -170,7 +170,7 @@ const WHITELIST = [
   'controls.surfaces.elevator', 'controls.surfaces.aileron', 'controls.surfaces.rudder', 'gear.layout', 'gear.legacy',
   'speeds.VS0_kt', 'speeds.VREF_kt', 'speeds.VAPP_kt', 'speeds.ias_cas',
 ];
-const GENERATED = ['gear.legacy', 'airframe.geometry.gsAntenna_pos_FRD', 'thai_fleet'];
+const GENERATED = ['gear.legacy', 'airframe.geometry.gsAntenna_pos_FRD', 'controls.actuators', 'thai_fleet'];
 const isLeaf = (o) => o && typeof o === 'object' && !Array.isArray(o) && Object.hasOwn(o, 'v') && Object.hasOwn(o, 'src');
 function leaves(o, pre = '', out = []) {
   for (const [k, v] of Object.entries(o)) {

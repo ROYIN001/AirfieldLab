@@ -201,7 +201,7 @@ test('src/90-app.js: the aircraft and cameras use renderPose, the hidden tab pau
   const vis = app.match(/document\.addEventListener\('visibilitychange', \(\) => \{\n[\s\S]*?\n  \}\);/)?.[0];
   assert.ok(vis && /app\.train\.warp = 0/.test(vis), 'a visibilitychange handler sets warp = 0');
   assert.match(vis, /const flying = app\.mode === 'train' && app\.train\.state === 'fly';/);
-  assert.match(vis, /if \(document\.hidden\) \{ stickUp\(\); brUp\(\); thrDrag = false; if \(flying && app\.train\.warp\) \{ app\.train\.warp = 0; refreshLive\(\); \} \}/, 'pause on hide, touch controls released');
+  assert.match(vis, /if \(document\.hidden\) \{ stickUp\(\); brUp\(\); trimUp\(\); thrDrag = false; if \(flying && app\.train\.warp\) \{ app\.train\.warp = 0; refreshLive\(\); \} \}/, 'pause on hide, touch controls released');
   assert.match(vis, /else if \(flying && !app\.train\.warp\) \{ pauseMsg = true; showPause\(\); \}/, 'message on return');
   assert.match(app, /const showPause = \(\) => \{ toast\(PAUSE_MSG, Infinity\); toast\._pause = true; \$\('#toast'\)\.classList\.add\('tap'\); \};/, 'the pause message takes taps (tap class)');
   assert.doesNotMatch(vis, /setTimeout|warp\s*(\+\+|\+=|=\s*[^0=\s])/, 'no auto-resume');

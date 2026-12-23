@@ -123,6 +123,13 @@ test('acFromCard: a missing or non-numeric value throws an Error that names its 
   throwsAt((c) => { c.propulsion.legacy.v.T0 = null; }, /propulsion\.legacy\.T0 is not a number/);
   throwsAt((c) => { c.airframe.weights.training_mass.v = { kg: 'x' }; }, /airframe\.weights\.training_mass\.kg is not a number/);
   throwsAt((c) => { c.controls.surfaces.rudder.v.travel_deg = { left: 25 }; }, /controls\.surfaces\.rudder\.travel_deg\.right is missing/);
+  // plan D1: every surface needs a rate above 0 and a lag of 0 or more
+  throwsAt((c) => delete c.controls.actuators, /controls\.actuators\.elevator\.rate_dps is missing/);
+  throwsAt((c) => { delete c.controls.actuators.v.rudder; }, /controls\.actuators\.rudder\.rate_dps is missing/);
+  throwsAt((c) => { delete c.controls.actuators.v.aileron.tau_s; }, /controls\.actuators\.aileron\.tau_s is missing/);
+  throwsAt((c) => { c.controls.actuators.v.elevator.rate_dps = '70'; }, /controls\.actuators\.elevator\.rate_dps is not a number/);
+  throwsAt((c) => { c.controls.actuators.v.elevator.rate_dps = 0; }, /controls\.actuators\.elevator\.rate_dps must be above 0/);
+  throwsAt((c) => { c.controls.actuators.v.rudder.tau_s = -0.05; }, /controls\.actuators\.rudder\.tau_s must be 0 or more/);
   throwsAt((c) => { c.gear.legacy.v[1].k = '125000'; }, /gear\.legacy\.1\.k is not a number/);
   throwsAt((c) => { c.gear.legacy.v.pop(); }, /gear\.legacy has 2 struts/);
   throwsAt((c) => { c.airframe.geometry.eye_pos_FRD.v = [1, 2]; }, /airframe\.geometry\.eye_pos_FRD is not a vector of 3 numbers/);
@@ -137,6 +144,22 @@ test('acFromCard: a missing or non-numeric value throws an Error that names its 
   throwsAt((c) => { delete c.speeds.VS0_kt.u; }, /speeds\.VS0_kt is in undefined, not kt CAS/);
   const c = card(); delete c.aero.ref.b;
   assert.throws(() => acFromCard(c), (e) => e.path === 'aero.ref.b');
+});
+
+test('AC.act (plan D1): rate (rad/s) and lag (s) of each surface from controls.actuators; not a listed field of AC, follows setAircraft', (t) => {
+  t.after(() => setAircraft(CARD));
+  const want = { de: { rate: 70 * DEG, tau: 0 }, da: { rate: 80 * DEG, tau: 0 }, dr: { rate: 60 * DEG, tau: 0 } };
+  assert.deepEqual(acFromCard(CARD).act, want); assert.deepEqual(AC.act, want);
+  // like AC.kias and AC.spd: the actuators stand outside deriv() and the JSBSim oracle flies surface angles, so AC's
+  // field list, which its fixture records, does not change
+  assert.ok(!Object.keys(AC).includes('act') && !('act' in JSON.parse(JSON.stringify(AC))) && !('act' in { ...AC }));
+  const c = card(); c.controls.actuators.v.aileron = { rate_dps: 40, tau_s: 0.06 };
+  setAircraft(c); assert.deepEqual(AC.act, { ...want, da: { rate: 40 * DEG, tau: 0.06 } });
+  // every card in data/aircraft flies the rates the simulator had before plan D1, with no lag, and says they are estimates
+  for (const f of files) {
+    const k = JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8')), l = k.controls.actuators;
+    assert.deepEqual(acFromCard(k).act, want, f); assert.ok(l.est && /ค่าประมาณ/.test(l.note) && l.u === 'deg/s, s', f);
+  }
 });
 
 test('acFromCard: training_mass as {kg}, inertia scaled by m/ref_mass, symmetric travel, unit engine axes, other leaves ignored', () => {
