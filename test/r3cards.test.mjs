@@ -265,7 +265,8 @@ test('every airliner loads, trims on a 3° glide at its Vapp (flaps 1, gear down
 // same order: a320ceo 69/63/71/63, 71, 69, 57 → 33/35/35/35, 35, 21, 17; b737_800 76/76/76/76, 83, 76, 78 → 35/35/35/35, 35, 35,
 // 38; a320neo 68/60/68/60, 71, 71, 65 → 32/32/32/32, 35, 23, 15; a330_300 20/20/20/20, 19, 20, 8 → 0; a321neo 35/35/35/35, 73,
 // 35, 35 → 25/25/25/17, 15, 25, 0; atr72_600 86/86/86/86, 83, 77, 35 → 40/40/40/40, 40, 5, 0; a321ceo 56/35/65/55, 81, 71, 77 →
-// 35/17/35/35, 40, 35, 35. Why: every landing skips back over 5 ft after the touchdown (critical: at most 40), most touch down
+// 35/17/35/35, 40, 35, 35. Why: every landing but the A330's, which stalls and hits the ground
+// kilometres short, skips back over 5 ft after the touchdown (critical: at most 40), most touch down
 // harder than 360 fpm with the sink still unchecked at 5 ft, and a crash no longer scores more than 35 (76 on the 737 before).
 const NOSE_FIRST = new Set(['atr72_600 21R xl']);
 const AIRLINER_AUTOLAND = {

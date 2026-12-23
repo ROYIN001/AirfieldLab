@@ -33,19 +33,22 @@ const EV_TH = {
   cl_minor_m: 5, cl_major_m: 10,
   long_ppl_ft: 400, long_cpl_ft: 200,          // ACS PA.IV.B, CA.IV.B: within 400 / 200 ft beyond the point
   float_s: 6, float_ft: 3,                     // est (AFH p.9-32)
-  dir_hdg_deg: 10, dir_latv_ms: 2, dir_min_gs: 10, dir_off_m: 2,   // est; dir_off_m ours: crossing the centre line on the way back is control
+  dir_hdg_deg: 10, dir_latv_ms: 2, dir_min_gs: 10,             // est
+  dir_off_m: 2, dir_back_ms: 3,                // ours, est: on the way back to the centre line, or within 2 m of it, up to 3 m/s is
+                                               // steering (4 to 5° of track at 60 to 80 kt); the research flags 2 m/s either way
   ail_rollout_gs: 20, ail_xw_kt: 5,            // est (AFH p.9-36)
   brake_hi_frac: 0.8,                          // est
   carb_thr: 0.35, carb_s: 10, mixture_rich: 0.9, mixture_ft: 1000,  // est
   trim_de_deg: 3, trim_s: 10, trim_below_ft: 1000,             // est: about 10 lbf held for long
   ga_pitch_lead_s: 2, ga_pitch_deg: 5, ga_full_thr: 0.9, ga_flap_s: 3, ga_flap_ft: 300,  // AFH p.9-11
   ga_late_ft: 100,                             // est
+  ga_climb_ft: 100, ga_off_dots: 2,            // ours, est: a climb this far above the lowest point and the path is a go-around at any power
   rot_early_kt: 5, rot_pitch_deg: 3, vy_lo: -5, vy_hi: 10, vy_from_ft: 200, vy_to_ft: 700,  // ACS PA.IV.A; est
   gear_ft: 500,
 };
 // The standard the trainee chooses: speed above Vapp and touchdown beyond the aim point
 const EV_LEVEL = { ppl: { name: 'PPL', hi: EV_TH.spd_hi_ppl, longFt: EV_TH.long_ppl_ft }, cpl: { name: 'CPL', hi: EV_TH.spd_hi_cpl, longFt: EV_TH.long_cpl_ft } };
-const evLevel = (l) => EV_LEVEL[l] || EV_LEVEL.ppl;
+const evLevel = (l) => (Object.hasOwn(EV_LEVEL, l) ? EV_LEVEL[l] : EV_LEVEL.ppl);
 // Full marks for the touchdown point, m past the threshold: from 30 m before the aim point (the glide-path origin,
 // FIELD.aim; the 30 m are est) to the ACS tolerance beyond it. On 21R 284–436 m (PPL) or 284–375 m (CPL).
 const EV_SHORT_M = 30;
@@ -74,7 +77,7 @@ function evGateItems(x, P, { level = 'ppl' } = {}) {
 const evN = (v, d = 0) => { const x = Number(v).toFixed(d); return x.replace(/^-0(\.0+)?$/, '0').replace(/^-/, '−').replace(/\B(?=(\d{3})+(?!\d))/g, d ? '' : ','); };
 const EV_RULES = {
   unstable_500: { phase: 'final', sev: 'major', pts: 10, th: (e) => `ยังไม่เสถียรที่ ${evN(e.gate || 500)} ft`, seen: (e) => `ผิดเกณฑ์: ${e.why.map((k) => EV_WHY[k]).join(' ')}`, fix: 'ตั้งความเร็ว อัตราร่อน แนวร่อน และแฟลปให้ครบก่อนถึงความสูงนี้' },
-  unstable_300: { phase: 'final', sev: 'major', pts: 10, th: 'ยังไม่เสถียรที่ 300 ft', seen: (e) => `ผิดเกณฑ์: ${e.why.map((k) => EV_WHY[k]).join(' ')}`, fix: 'ต่ำกว่า 300 ft แล้วยังไม่เสถียร ให้ go-around ทันที' },
+  unstable_300: { phase: 'final', sev: 'major', pts: 10, th: 'ยังไม่เสถียรที่ 300 ft', seen: (e) => `ผิดเกณฑ์: ${e.why.map((k) => EV_WHY[k]).join(' ')}`, fix: (e) => (e.ga ? 'ตั้งความเร็ว อัตราร่อน แนวร่อน และแฟลปให้ครบก่อนถึง 500 ft' : 'ต่ำกว่า 300 ft แล้วยังไม่เสถียร ให้ go-around ทันที') },
   continued_unstable: { phase: 'landing', sev: 'critical', pts: 30, th: 'ลงจอดต่อทั้งที่ยังไม่เสถียรที่ 300 ft', fix: 'ให้ go-around: เพิ่มกำลังเต็ม แล้วยกหัวเป็นท่าไต่' },
   high_on_path: { phase: 'final', sev: 'minor', pts: 3, th: 'สูงกว่าแนวร่อนเกิน 1 จุด', seen: (e) => `สูง ${evN(e.value, 1)} จุด`, fix: 'ลดกำลังเล็กน้อยแล้วรักษาความเร็ว อย่ากดหัวลงแรง' },
   low_on_path: { phase: 'final', sev: 'major', pts: 6, th: 'ต่ำกว่าแนวร่อนเกิน 1 จุด', seen: (e) => `ต่ำ ${evN(-e.value, 1)} จุด`, fix: 'เพิ่มกำลังพร้อมยกหัวเล็กน้อย ให้กลับเข้าแนวก่อนร่อนต่อ' },
@@ -99,7 +102,7 @@ const EV_RULES = {
   off_centre: { phase: 'landing', sev: 'minor', pts: 0, th: 'แตะพื้นห่างเส้นกลาง', seen: (e) => `${evN(Math.abs(e.value), 1)} ม. ทาง${e.value > 0 ? 'ขวา' : 'ซ้าย'}`, fix: 'อยู่บนเส้นกลางก่อนเริ่ม flare แล้วมองไปปลายทางวิ่ง' },
   short_landing: { phase: 'landing', sev: 'critical', pts: 0, th: 'แตะพื้นก่อนหัวทางวิ่ง', seen: (e) => `ขาดไป ${evN(-e.value)} ม.`, fix: 'ถ้าต่ำกว่าแนวร่อนให้เพิ่มกำลังทันที หรือ go-around' },
   long_landing: { phase: 'landing', sev: 'major', pts: 0, th: 'แตะพื้นเลยช่วงที่กำหนด', seen: (e) => `${evN(e.value)} ม. (ไม่ควรเกิน ${evN(e.limit)})`, fix: 'ถ้าลอยเลยช่วงแตะพื้นให้ go-around' },
-  dir_control: { phase: 'rollout', sev: 'major', pts: 10, th: 'เบี่ยงทิศทางมากขณะวิ่ง', seen: (e) => (e.what === 'crab' ? `หัวเบี่ยง ${evN(Math.abs(e.value))}°` : `ไถลข้าง ${evN(Math.abs(e.value), 1)} ม./วิ`), fix: 'ใช้ rudder แก้ทันทีแต่ทีละน้อย และมองไปปลายทางวิ่ง' },
+  dir_control: { phase: 'rollout', sev: 'major', pts: 10, th: 'เบี่ยงทิศทางมากขณะวิ่ง', seen: (e) => (e.what === 'crab' ? `หัวเบี่ยง ${evN(Math.abs(e.value))}°` : `${e.what === 'back' ? 'ตัดกลับเข้าเส้นกลาง' : 'เลื่อนออกข้าง'} ${evN(Math.abs(e.value), 1)} ม./วิ`), fix: 'ใช้ rudder แก้ทันทีแต่ทีละน้อย และมองไปปลายทางวิ่ง' },
   excursion: { phase: 'rollout', sev: 'critical', pts: 0, th: 'ออกนอกทางวิ่ง', fix: 'คุมเส้นกลางด้วย rudder ตั้งแต่ล้อแตะจนหยุด' },
   aileron_rollout: { phase: 'rollout', sev: 'minor', pts: 2, th: 'ขณะวิ่งในลมขวางไม่ได้บิดคันไปทางลม', fix: 'หลังแตะพื้นให้บิดคันไปทางที่ลมมา และบิดเพิ่มเมื่อช้าลง' },
   brake_fast: { phase: 'rollout', sev: 'minor', pts: 2, th: 'เบรกแรงขณะยังเร็ว', seen: (e) => `ที่ ${evN(e.value)} kt`, fix: 'ให้ล้อหน้าแตะและความเร็วลดก่อนจึงเบรกแรง' },
@@ -127,6 +130,8 @@ const EV_OFF = {
   rotate_early: { need: 'ยังไม่มีการฝึกวิ่งขึ้น', plan: 'J2 (takeoff phase; evaluation M4)' },
   vy_hold: { need: 'ยังไม่มีการฝึกวิ่งขึ้นและไต่', plan: 'J2 (takeoff phase; evaluation M4)' },
 };
+// With the autothrottle on the pilot has no throttle, so these two of the go-around cannot be judged on that flight
+const EV_OFF_AT = { ga_pitch_first: 'คันเร่งอัตโนมัติคุมกำลังแทนนักบิน', ga_no_climb: 'คันเร่งอัตโนมัติคุมกำลังแทนนักบิน' };
 const EV_SEV = { info: 0, minor: 1, major: 2, critical: 3 };
 
 // first sample on the wheels after one in the air, −1 if none
@@ -138,8 +143,8 @@ function evTouchdown(S) {
 }
 
 // Run the rules over a series. opts: level 'ppl' | 'cpl' · gates (heights, ft) · bankBelow ft (a circuit turns final above
-// its 300 ft gate) · from the Evaluator, which sees every step: live (its gate records by height), ga ({ t } or null).
-// (ga after the touchdown: a bounce flown away). Findings, worst first: { id, t, h ft, value, limit, sev, pts, … }
+// its 300 ft gate) · from the Evaluator, which sees every step: live (its gate records by height), ga ({ t, climb, at } or
+// null; after the touchdown: a bounce flown away; climb: known by the climb alone, at: with the autothrottle on). Findings, worst first: { id, t, h ft, value, limit, sev, pts, … }
 function evDetect(S, P, opts = {}) {
   const T = EV_TH, level = opts.level || 'ppl', ev = [], spdHi = evLevel(level).hi, bankBelow = opts.bankBelow ?? T.gate_hi_ft;
   if (!S.length) return ev;
@@ -159,19 +164,20 @@ function evDetect(S, P, opts = {}) {
     const list = opts.gates || [T.gate_hi_ft, T.gate_lo_ft];
     for (let i = 1; i < S.length && !(iGA >= 0 && i > iGA); i++) for (const g of list) if (S[i - 1].h >= g && S[i].h < g) {
       atGate.push([g, S[i], evGateItems(S[i], P, { level })]);
-      if (g === T.gear_ft && P.retract && S[i].gear < 0.98) add('gear_up', S[i], S[i].gear, 0.98);
     }
   }
+  if (P.retract) for (let i = 1; i < S.length && !(iGA >= 0 && i > iGA); i++) if (S[i - 1].h >= T.gear_ft && S[i].h < T.gear_ft && S[i].gear < 0.98) add('gear_up', S[i], S[i].gear, 0.98);
+  const away = iGA >= 0 && !(iTD >= 0 && iTD < iGA);   // a go-around before any touchdown
   let unst300 = false;
   for (const [g, x, items] of atGate) {
     const why = Object.keys(items).filter((k) => !items[k]);
     if (!why.length) continue;
     if (g === T.gate_lo_ft) unst300 = true;
-    add(g === T.gate_lo_ft ? 'unstable_300' : 'unstable_500', x, why.length, 0, { why, gate: g });
+    add(g === T.gate_lo_ft ? 'unstable_300' : 'unstable_500', x, why.length, 0, { why, gate: g, ga: away });
   }
   if (unst300 && td && !(iGA >= 0 && iGA < iTD)) add('continued_unstable', td, 1, 0);
   // deviations that last, on final
-  const endA = iGA >= 0 && !(iTD >= 0 && iTD < iGA) ? iGA : iTD >= 0 ? iTD : S.length;
+  const endA = away ? iGA : iTD >= 0 ? iTD : S.length;
   let cHi = 0, cLo = 0, cFast = 0, cSlow = 0, cSink = 0, cTrim = 0, cCarb = 0;
   for (let i = 0; i < endA; i++) {
     const x = S[i], dt = step(i);
@@ -234,18 +240,18 @@ function evDetect(S, P, opts = {}) {
     for (let i = iTD + 1; i < S.length; i++) {
       const x = S[i]; if (x.t < td.t + 0.5 - 1e-6) continue;
       if (airborne(x)) { cAil = 0; continue; }
-      const hd = Math.abs(x.crab) > T.dir_hdg_deg, off = Math.abs(x.latV) > T.dir_latv_ms && Math.abs(x.y) > T.dir_off_m && x.latV * x.y > 0;   // sideways away from the centre line
-      if (x.gs > T.dir_min_gs && (hd || off)) add('dir_control', x, hd ? x.crab : x.latV, hd ? T.dir_hdg_deg : T.dir_latv_ms, { what: hd ? 'crab' : 'drift' });
+      const hd = Math.abs(x.crab) > T.dir_hdg_deg, out = Math.abs(x.y) > T.dir_off_m && x.latV * x.y > 0, lat = out ? T.dir_latv_ms : T.dir_back_ms;   // out: leaving the centre line
+      if (x.gs > T.dir_min_gs && (hd || Math.abs(x.latV) > lat)) add('dir_control', x, hd ? x.crab : x.latV, hd ? T.dir_hdg_deg : lat, { what: hd ? 'crab' : out ? 'drift' : 'back' });
       if (x.halfWidth != null && Math.abs(x.y) > x.halfWidth) add('excursion', x, x.y, x.halfWidth);
       cAil = x.gs > T.ail_rollout_gs && Math.abs(x.xw || 0) > T.ail_xw_kt && x.da != null && Math.sign(x.da) !== Math.sign(x.xw) ? cAil + step(i) : 0; if (cAil >= 2 - 1e-6) add('aileron_rollout', x, x.da, 0);
       if (x.brake > 0.5 && (x.ias > T.brake_hi_frac * P.Vapp || !x.wow[0])) add('brake_fast', x, x.ias, T.brake_hi_frac * P.Vapp);
     }
   }
   if (iGA >= 0) {
-    const g = S[iGA], j = S.findIndex((x) => x.t >= g.t - 5 - 1e-6);
+    const g = S[iGA], j = S.findIndex((x) => x.t >= g.t - 5 - 1e-6), how = opts.ga || {};
     if (unst300 && g.h < T.ga_late_ft) add('ga_late', g, g.h, T.ga_late_ft);
     let up = -Infinity; for (let i = j; i <= iGA; i++) if (S[i].thr < 0.5) up = Math.max(up, S[i].theta - S[j].theta);
-    if (up >= T.ga_pitch_deg) add('ga_pitch_first', g, up, T.ga_pitch_deg);
+    if (up >= T.ga_pitch_deg && !how.at) add('ga_pitch_first', g, up, T.ga_pitch_deg);
     let climbed = false, k = 0;
     for (let i = iGA; i < S.length; i++) {
       const x = S[i], age = x.t - g.t;
@@ -254,7 +260,7 @@ function evDetect(S, P, opts = {}) {
       if (x.h < T.ga_flap_ft && S[k].flap - x.flap > 0.7) add('ga_flaps_dump', x, S[k].flap - x.flap, 0.7);
       if (P.carb && age > 5 && age < 6 && x.carbHeat === true) add('carb_heat_ga', x, 1, 0);
     }
-    if (!climbed) add('ga_no_climb', { t: g.t + 5, h: g.h }, 0, 100);
+    if (!climbed && !how.climb) add('ga_no_climb', { t: g.t + 5, h: g.h }, 0, 100);
   }
   // takeoff and climb: a series that starts at rest on the wheels
   if (S[0].wow && S[0].wow[0] && S[0].gs < 5) {
@@ -280,7 +286,9 @@ function evScore(S, P, ev, opts = {}) {
   push('pos', td.s < 0 ? 0 : td.s >= W.from && td.s <= W.to ? 25 : d >= -100 && d <= 250 ? 18 : d <= 400 ? 10 : 0, 25);
   push('cl', cl <= 2 ? 15 : cl <= T.cl_minor_m ? 12 : cl <= T.cl_major_m ? 6 : 0, 15);
   const v = opts.v50 || S.find((x, i) => i > 0 && S[i - 1].h >= 50 && x.h < 50) || td, [lo, hi] = evBand(v, P, level), top = hi - evLevel(level).hi;
-  push('spd', v.ias >= lo && v.ias <= hi && td.ias <= P.Vapp + T.spd_lo ? 10 : v.ias >= lo - 5 && v.ias <= top + 15 ? 6 : 2, 10);
+  const in50 = v.ias >= lo && v.ias <= hi, tdMax = P.Vapp + T.spd_lo;
+  push('spd', in50 && td.ias <= tdMax ? 10 : v.ias >= lo - 5 && v.ias <= top + 15 ? 6 : 2, 10);
+  Object.assign(parts[parts.length - 1], { in50, lo, hi, tdMax });   // for the page: which of the two speeds cost the points
   const nose = td.wow[0] && !(td.wow[1] || td.wow[2]), three = (x, a, b, p) => (Math.abs(x) <= a ? p : Math.abs(x) <= b ? p / 2 : 0);
   push('att', Math.max(0, three(td.phi, 3, 6, 4) + three(td.crab, 3, 6, 3) + three(td.latV, 0.8, T.drift_td_ms, 3) - (nose ? 5 : 0)), 10);
   const ded = ev.reduce((a, e) => a + (EV_IN_ATT.includes(e.id) ? 0 : EV_RULES[e.id].pts), 0);
@@ -298,7 +306,9 @@ function evScore(S, P, ev, opts = {}) {
 }
 
 // For the page: the texts of a finding with the points it costs, and which few to show first. A finding that only repeats a worse one waits in the rest.
-const evText = (e) => { const r = EV_RULES[e.id]; return { title: typeof r.th === 'function' ? r.th(e) : r.th, seen: r.seen ? r.seen(e) : '', fix: r.fix, ded: EV_IN_ATT.includes(e.id) ? 0 : r.pts }; };
+const evText = (e) => { const r = EV_RULES[e.id]; return { title: typeof r.th === 'function' ? r.th(e) : r.th, seen: r.seen ? r.seen(e) : '', fix: typeof r.fix === 'function' ? r.fix(e) : r.fix, ded: EV_IN_ATT.includes(e.id) ? 0 : r.pts }; };
+// The research (§08.7.2) wants a go-around after a failed gate praised: '' unless one was flown, before any touchdown and not late
+const evPraise = (ga, gates, ev) => (ga && !ga.after && Object.values(gates).some((g) => !g.ok) && !ev.some((e) => e.id === 'ga_late') ? 'แนวร่อนยังไม่เสถียรแล้วเลือก go-around คือการตัดสินใจที่ถูกต้อง' : '');
 const EV_COVERS = { continued_unstable: ['unstable_300', 'unstable_500'], unstable_300: ['unstable_500'], near_stall: ['stall_warning', 'slow'], bounce_big: ['bounce'], porpoise: ['bounce', 'bounce_big'], very_hard_landing: ['late_flare'], excursion: ['dir_control'] };
 function evHead(ev, n = 3) {
   const covered = new Set(ev.flatMap((e) => EV_COVERS[e.id] || [])), head = ev.filter((e) => !covered.has(e.id)).slice(0, n);

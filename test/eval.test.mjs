@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import { M, AIRCRAFT_CARD } from './harness.mjs';
 import * as LH from '../docs/research/02-light-aircraft/scripts/lh_eval.mjs';
 const { Flight, SCENARIOS, KT, FT, DEG, FIELD, AC, RWY_END, Evaluator, Recorder, Approach, setAircraft, setActiveRunway, setPapiSiting, speedsKias, papiSeen, gpHeight,
-  EV_TH, EV_RULES, EV_OFF, EV_WHY, EV_LEVEL, evWindow, evGateList, evGateItems, evGustAdd, evDetect, evScore, evHead, evText, evEyeWheel, eyeAboveWheels } = M;
+  EV_TH, EV_RULES, EV_OFF, EV_OFF_AT, EV_WHY, EV_LEVEL, evWindow, evGateList, evGateItems, evGustAdd, evDetect, evScore, evHead, evText, evPraise, evEyeWheel, eyeAboveWheels, clamp } = M;
 const read = (p) => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
 const APP = read('../src/90-app.js'), HTML = read('../src/template.html'), HUD = read('../src/80-hud.js');
 const near = (a, b, tol) => Math.abs(a - b) <= tol;
@@ -20,6 +20,11 @@ const LINERS = ['a320ceo', 'b737_800', 'a320neo', 'a330_300', 'a321neo', 'atr72_
 const withType = (id, fn) => { setAircraft(card(id)); try { return fn(); } finally { setAircraft(card('trainer')); setActiveRunway('21R'); setPapiSiting('aip'); } };
 const fly = (o, tMax = 300) => { const f = new Flight(o); while (!f.ev.done && !f.crashed && f.ac.t < tMax) f.tick(f.dt); return f; };
 const ids = (ev) => ev.map((e) => e.id);
+// a pilot by hand: hand() follows the flight director (the throttle too when the autothrottle is off), land() also flares and stops
+const hand = (f, dv = 0) => { const g = f.ap.guidance(), a = f.ac.air; f.input.x = clamp((g.phiCmd - a.phi) * 2 - a.p * 0.8, -1, 1); f.input.y = clamp((g.gammaCmd - a.gamma) * 5 - a.q * 1.2, -1, 1); if (!(f.opts.assist && f.opts.autoThr)) f.input.thr = clamp(0.3 + 0.02 * (f.appr.vapp + dv - a.ias / KT), 0, 1); };
+const land = (f, dv = 0) => { const a = f.ac.air; if (f.ev.td) { f.input.x = f.input.y = f.input.thr = 0; f.input.brake = f.ac.t - f.ev.td.t > 3 ? 0.5 : 0; } else { hand(f, dv); if (a.hWheel < 6) { f.input.thr = 0; f.input.y = clamp((-0.6 * DEG - a.gamma) * 6 - a.q, -1, 1); } } };
+const byHand = (o, ctl = land, tMax = 300) => { const f = new Flight({ wind: SCENARIOS.calm, pilot: 'man', ...o }); while (!f.ev.done && !f.crashed && f.ac.t < tMax) { ctl(f); f.tick(f.dt); } return f; };
+const noseUp = (f, deg) => { f.input.x = 0; f.input.y = clamp((deg * DEG - f.ac.air.theta) * 5, -1, 1); };
 
 // ── 1. the 41 rules on the research's synthetic flights ──
 const C = LH.PROFILES.c172s, T6 = LH.PROFILES.t6a;
@@ -85,13 +90,19 @@ for (const [id, what, P, p, must, not, score = null, level = 'ppl'] of CASES) {
     assert.ok(ev.every((e) => evText(e).title && evText(e).fix), 'each finding has a Thai title and what to do next time');
   });
 }
+test('T-LH-34 on the path a flight takes (the gates recorded live, a circuit without a 500 ft gate too): gear up is still found at 500 ft', () => {
+  const P = LH.PROFILES.da42ng, S = LH.synth({ ...P }, { gear: 0 }), at = (g) => { const i = S.findIndex((x, k) => k && S[k - 1].h >= g && x.h < g); return { ft: g, t: S[i].t, items: evGateItems(S[i], P) }; };
+  for (const live of [{ g500: at(500), g300: at(300) }, { g300: at(300) }]) assert.ok(ids(evDetect(S, P, { live, ga: null })).includes('gear_up'), Object.keys(live).join());
+  const f = new Flight({ wind: SCENARIOS.calm }); f.ac.gearPos = 0; f.ac.cmd.gear = 0; while (!f.ev.td && f.ac.t < 100) f.tick(f.dt);
+  assert.ok(ids(f.ev.findings()).includes('gear_up'), ids(f.ev.findings()).join());
+});
 
 test('the 41 rules: the research\'s ids, severities, points and thresholds, each with a Thai title and a Thai next step; those the model cannot feed are listed, not dropped', () => {
   assert.equal(Object.keys(EV_RULES).length, 41);
   assert.deepEqual(Object.keys(EV_RULES), Object.keys(LH.RULES));
   for (const [k, r] of Object.entries(LH.RULES)) {
     assert.deepEqual([EV_RULES[k].phase, EV_RULES[k].sev, EV_RULES[k].pts], [r.phase, r.sev, r.pts], k);
-    assert.ok(/[ก-๙]/.test(EV_RULES[k].fix) && !/โรงเรียนการบินทหาร|กองทัพ/.test(EV_RULES[k].fix), `${k}: Thai advice`);
+    assert.ok(/[ก-๙]/.test(String(EV_RULES[k].fix)) && !/โรงเรียนการบินทหาร|กองทัพ/.test(String(EV_RULES[k].fix)), `${k}: Thai advice`);
   }
   for (const [k, v] of Object.entries(LH.TH)) assert.equal(EV_TH[k], v, `threshold ${k}`);
   // not active: the signal is missing from the model, with the plan item that brings it and a Thai reason for the page
@@ -104,7 +115,11 @@ test('the inactive rules stay inactive only while the model lacks their signal: 
   const F = f.rec.f;
   for (const k of ['carbHeat', 'mixture']) assert.ok(F.every((x) => !(k in x)) && !(k in f.ac) && !(k in f.ac.air) && !(k in f.input), `${k} is a signal now`);
   for (const k of ['fl', 'gr']) assert.ok(F.every((x) => x[k] === 1), `${k}: flaps and gear move in flight now (gear_up, ga_flaps_dump; plan G3)`);
-  assert.ok(!('flaps' in f.input) && !('gear' in f.input), 'no flap or gear lever in the pilot\'s input');
+  // no lever in any form: the pilot's input holds only these axes, the flap and gear buttons the pad already reads
+  // (PAD_EDGE of 25-input.js) go nowhere in the page, and a lever written into the input moves nothing
+  assert.deepEqual(Object.keys(f.input).sort(), ['brake', 'rud', 'thr', 'trim', 'x', 'y'], 'a new pilot input: is it a flap, gear, carburettor heat or mixture lever?');
+  assert.ok(!/flapUp|flapDn|flapNotch|['"]gear['"]|\.cmd\.(flaps|gear)/.test(APP), 'the page moves the flaps or the gear now');
+  for (const assist of [true, false]) { const h = new Flight({ wind: SCENARIOS.calm, pilot: 'man', assist, autoThr: false }); Object.assign(h.input, { flap: 0, flaps: 0, gear: 0, flapUp: 1, flapDn: 0 }); for (let i = 0; i < 480; i++) h.tick(h.dt); assert.deepEqual([h.ac.flaps, h.ac.gearPos], [1, 1], 'a lever in Flight.input moves the flaps or the gear now'); }
   assert.ok(F[0].wow === 0, 'every flight starts in the air (rotate_early, vy_hold need a takeoff)');
 });
 
@@ -164,6 +179,57 @@ test('the gates of a flight: 500 and 300 ft of wheel height on a straight-in, 1,
   const c = fly({ wind: SCENARIOS.calm, circuit: true });
   assert.deepEqual(Object.keys(c.ev.gates), ['g300']);
   assert.equal(new Flight({ wind: SCENARIOS.calm }).ev.imc, false, 'imc is off by default');
+  // the page's 2 nm start is under 1,000 ft: a gate the flight never crosses is not judged (it was "passed" in the start state)
+  for (const [dist, pilot] of [[3704, 'ap'], [3704, 'man'], [5500, 'ap']]) { const s = new Flight({ wind: SCENARIOS.calm, imc: true, dist, pilot }); s.tick(s.dt); s.tick(s.dt); assert.ok(s.ev.ra0 < 1000 && !Object.keys(s.ev.gates).length && !s.ev.v50, `${dist} m, ${s.ev.ra0.toFixed(0)} ft: ${Object.keys(s.ev.gates)}`); }
+  assert.match(APP, /f\.ev\.ra0 < g \? 'ไม่ได้ตรวจ'/);
+});
+test('the speed of a gate is the mean of the last 3 s: a gust of 15 kt for a quarter of a second at the crossing does not make a stable approach unstable, 15 kt all the way does', () => {
+  const g500 = (gust) => { const f = new Flight({ wind: SCENARIOS.calm }); for (const [o, k] of [[f.ev, 'update'], [f.rec, 'sample']]) { const g = o[k].bind(o); o[k] = (ac, ...r) => { const v = ac.air.ias; if (gust(ac.air.hWheel / FT)) ac.air.ias += 15 * KT; g(ac, ...r); ac.air.ias = v; }; } while (!f.ev.gates.g500) f.tick(f.dt); return f.ev.gates.g500; };
+  const a = g500((h) => h < 501), b = g500(() => true);
+  assert.ok(a.ok && a.ias > 105 && a.iasMean < 100, JSON.stringify(a)); assert.deepEqual([b.ok, b.items.spd], [false, false]);
+});
+test('PPL and CPL reach the rules and the score of a flight: 7.5 kt over Vapp by hand is inside +10 and outside +5', () => {
+  const [p, c] = ['ppl', 'cpl'].map((level) => byHand({ autoThr: false, level }, (f) => land(f, 7.5)).ev), P = ids(p.findings()), C = ids(c.findings());
+  assert.ok(p.gates.g500.ok && p.gates.g300.ok && !P.includes('fast') && !P.includes('unstable_500'), P.join());
+  assert.ok(!c.gates.g500.ok && ['fast', 'unstable_500', 'unstable_300', 'continued_unstable'].every((k) => C.includes(k)), C.join());
+  assert.ok(p.score().total >= 75 && c.score().total <= 40, `${p.score().total}, ${c.score().total}`);
+  for (const l of ['toString', null, 'x']) assert.equal(new Flight({ wind: SCENARIOS.calm, level: l }).ev.level, 'ppl');
+});
+test('a reported gust: the half gust shifts the whole band for a pilot with the throttle in hand; under the Autopilot or the autothrottle, whose target carries none of it, only the top moves, so a stable autoland stays stable', () => {
+  const wind = { rel: 0, kt: 12, W20: 0, gust: 15 };
+  for (const id of ['trainer', 'c172s', 'da40_180']) withType(id, () => { const f = fly({ wind, seed: 5 }), V = f.appr.Vapp; assert.ok(Object.values(f.ev.gates).every((g) => g.ok) && f.ev.score().total >= 95, `${id}: ${f.ev.score().total} ${ids(f.ev.findings())}`); assert.deepEqual(f.ev.speedBand(200).map((v) => v - V), [-5, 17.5]); });
+  const band = (o) => new Flight({ wind, ...o }).ev.speedBand(200).map((v) => +(v - AC.Vapp).toFixed(6));
+  assert.deepEqual([band({ pilot: 'man', autoThr: false }), band({ pilot: 'man' })], [[2.5, 17.5], [-5, 17.5]]);
+  assert.equal(new Approach({ wind }).gust, 15, 'the setup, which builds its Approach from the wind alone, shows the same band');
+  // the band is recorded as the flight goes: who has the throttle later does not change it
+  const f = new Flight({ wind, assist: false, autoThr: false }); while (f.ac.air.hWheel / FT > 700) f.tick(f.dt); f.setPilot('man'); const t0 = f.ac.t; for (let i = 0; i < 480; i++) { hand(f); f.tick(f.dt); }
+  const lo = (x) => +(x.vlo - AC.Vapp).toFixed(6), S = f.ev.series(); assert.deepEqual([lo(S.find((x) => x.t > t0 - 1)), lo(S.at(-1))], [0, 7.5]);
+});
+test('an Airbus in a headwind: the band of every sample and of the gates carries the ground speed mini of that moment', () => withType('a320ceo', () => {
+  const f = new Flight({ wind: SCENARIOS.head, seed: 5 }), X = new Map(); while (!f.ev.td && !f.crashed) { f.tick(f.dt); X.set(f.ac.t, f.appr.extra); }
+  const S = f.ev.series().filter((x) => X.has(x.t) && x.h > 300); assert.ok(S.length > 300 && Math.max(...X.values()) > 1);
+  for (const x of S) assert.ok(near(x.vhi, f.appr.Vapp + X.get(x.t), 1e-9), `${x.h.toFixed(0)} ft: ${x.vhi} against ${f.appr.Vapp} + ${X.get(x.t)}`);
+}));
+test('DIRECT: an elevator held 4° off its trim all the way down raises trim, a trimmed one does not; the first contact on the nose wheel is taken from the flight', () => {
+  const [a, b] = [0, 4].map((off) => { const f = new Flight({ wind: SCENARIOS.calm, pilot: 'man', assist: false, autoThr: false }); f.laws.trimDe += off * DEG; while (!f.ev.td && !f.crashed) { land(f); f.tick(f.dt); } return f; });
+  assert.ok(!ids(a.ev.findings()).includes('trim') && ids(b.ev.findings()).includes('trim'), `${ids(a.ev.findings())} | ${ids(b.ev.findings())}`);
+  const n = byHand({ autoThr: false }, (f) => (f.ev.td ? land(f) : hand(f)));   // no flare at all
+  assert.deepEqual(n.ev.td.wow, [true, false, false]); assert.ok(ids(n.ev.findings()).includes('nose_first'), ids(n.ev.findings()).join());
+});
+test('excursion: the centre of gravity beyond the edge of the pavement (half the runway width, 08-handling.md §08.7.3), though the flight itself ends only 8 m further: 26 m from the centre line of 21L, 45 m wide, and back scores 15 at most', () => {
+  setActiveRunway('21L'); const f = new Flight({ wind: SCENARIOS.calm, seed: 5 }), target = 26; let far = 0;
+  while (!f.ev.done && !f.crashed && f.ac.t < 400) {
+    const a = f.ac.air;
+    if (f.ev.td && f.ac.t > f.ev.td.t + 1.5) {
+      if (f.pilot === 'ap' && a.gs < 24) { f.opts.assist = f.opts.autoThr = false; f.setPilot('man'); }
+      f.input.x = f.input.y = 0; f.input.thr = a.t < target - 1 && a.gs < 16 ? 0.35 : 0; f.input.brake = a.t > target - 2 ? 0.45 : 0;
+      f.input.rud = clamp((clamp((target - a.t) * 0.03, -0.12, 0.12) - M.wrapPi(a.psi - FIELD.rwyHdg * DEG)) * 6 - a.r * 1.5, -1, 1);
+    }
+    f.tick(f.dt); if (f.ev.td) far = Math.max(far, Math.abs(f.ac.air.t));
+  }
+  const s = f.ev.score(), w = FIELD.rwyWid / 2; setActiveRunway('21R');
+  assert.ok(far > w + 2 && far < w + 8 && f.ev.events.length === 0, `${far.toFixed(1)} m, ${JSON.stringify(f.ev.events)}`);
+  assert.ok(ids(s.findings).includes('excursion') && s.total <= 15 && !s.pass, `${s.total}: ${ids(s.findings)}`);
 });
 
 test('a circuit joins final from a base turn: 25° of bank above 300 ft is no finding, below it it is; the path and speed rules wait until the aircraft is on final', () => {
@@ -175,6 +241,10 @@ test('a circuit joins final from a base turn: 25° of bank above 300 ft is no fi
   // on a flight: the Evaluator marks what is on final by heading (30°) and localizer (2 dots)
   const f = new Flight({ wind: SCENARIOS.calm, circuit: true }); f.tick(f.dt); f.ac.t = 0.2; f.rec.f.push({ ...f.rec.f[0], t: 0.1, crab: -60 }, { ...f.rec.f[0], t: 0.2, locd: 3 });
   assert.deepEqual(f.ev.series().map((x) => x.fin), [true, false, false]);
+  // 25° of bank for a moment at 470 ft of a hand flight: a finding on a straight-in, none in a circuit
+  const banked = (circuit) => { let t0 = null; return byHand({ circuit }, (g) => { land(g); if (t0 === null && g.ac.air.hWheel / FT < 470) t0 = g.ac.t; if (t0 !== null && g.ac.t - t0 < 1.8) g.input.x = 0.8; }); };
+  const [s, c] = [banked(false), banked(true)]; assert.ok([s, c].every((g) => Math.max(...g.rec.f.map((x) => Math.abs(x.phi))) > 20));
+  assert.deepEqual([s, c].map((g) => ids(g.ev.findings()).includes('bank_final')), [true, false]);
 });
 
 test('touchdown window: aim −30 … +122 m (PPL, 400 ft) or +61 m (CPL, 200 ft): 284–436 / 284–375 m on 21R, 261–413 m on 03R', () => {
@@ -196,27 +266,67 @@ test('the speed is judged over the threshold (50 ft of wheel height), not at the
   const spd = (v50, td, o = {}) => evScore([{ t: 0, h: 60, ias: v50, vs: -500, wow: [false, false, false] }, { t: 5, h: 0, ias: td, vs: -100, phi: 0, crab: 0, latV: 0, s: 320, y: 0, wow: [false, true, true] }], P, [], { v50: { ias: v50, vlo: 88, vhi: 95 }, ...o }).parts.find((p) => p.k === 'spd').pts;
   assert.deepEqual([88, 83, 82.9, 105, 105.1, 111].map((v) => spd(v, 80)), [10, 10, 6, 10, 6, 2]);
   assert.deepEqual([spd(101, 80, { level: 'cpl' }), spd(88, 91)], [6, 6], 'CPL + 5; a touchdown above Vapp − 5 is too fast');
+  // the page names the speed that cost the points: a calm autoland of the DA40 D is on speed at 50 ft and touches 1 kt too fast
+  withType('da40d', () => { const g = fly({ wind: SCENARIOS.calm, seed: 5 }), q = g.ev.score().parts.find((p) => p.k === 'spd'); assert.ok(q.pts === 6 && q.in50 && g.ev.td.ias > q.tdMax && q.tdMax === speedsKias().Vapp - 5, JSON.stringify([q, g.ev.td.ias])); });
 });
 
-test('go-around: full power on the approach, held, then a climb through 400 ft ends the flight with no landing score; stable or not, its findings follow the research; a burst of power in the flare is none', () => {
-  // a hand flight in ASSIST: full power at 200 ft of wheel height, then 8° nose up
-  const ga = (o) => { const f = new Flight({ wind: SCENARIOS.calm, pilot: 'man', assist: true, autoThr: true }); let t0 = null;
-    while (!f.ev.done && !f.crashed && f.ac.t < 200) { const a = f.ac.air, h = a.hWheel / FT, g = f.ap.guidance();
-      if (t0 === null && h < o.at) { t0 = f.ac.t; f.opts.autoThr = false; }
-      if (t0 === null) { f.input.x = M.clamp(g.phiCmd / (33 * DEG), -1, 1); f.input.y = M.clamp((g.gammaCmd - a.gamma) * 6 - a.q * 0.5 + (o.off && h < 560 ? o.off : 0), -1, 1); }
-      else { const dt = f.ac.t - t0; f.input.x = 0; f.input.thr = dt < (o.lag || 0) ? 0.2 : 1; f.input.y = M.clamp(((o.th ?? 8) * DEG - a.theta) * 6, -1, 1); }
-      f.tick(f.dt); }
-    return { f, t0 }; };
-  const { f, t0 } = ga({ at: 200 });
-  assert.ok(f.ev.ga && near(f.ev.ga.t, t0, 2.5) && near(f.ev.ga.h, 200, 25) && f.ev.done && !f.ev.td, JSON.stringify(f.ev.ga));
+test('go-around with the throttle in hand: full power on the approach, held, then a climb through 400 ft ends the flight with no landing score; its findings follow the research; a burst of power is none', () => {
+  // full power at `at` ft of wheel height, then o.th (8°) nose up; o.lag s of idle first; o.level s of level flight first
+  const ga = (o) => { let t0 = null; const f = byHand({ autoThr: false, circuit: o.circuit }, (f) => {
+    const a = f.ac.air; if (t0 === null && a.hWheel / FT < o.at) t0 = f.ac.t;
+    if (t0 === null) return hand(f, o.dv);
+    const dt = f.ac.t - t0 - (o.level || 0);
+    if (dt < 0) { f.input.x = 0; f.input.y = clamp((0.5 * DEG - a.gamma) * 5 - a.q, -1, 1); f.input.thr = clamp(0.5 + 0.03 * (95 - a.ias / KT), 0.1, 0.8); }
+    else if (o.level && dt < 2) { f.input.y = clamp((0.5 * DEG - a.gamma) * 5 - a.q, -1, 1); f.input.thr = 1; }
+    else { noseUp(f, o.th ?? 8); f.input.thr = dt < (o.lag || 0) ? 0.2 : 1; }
+  }, 200); return { f, t0 }; };
+  let on = false; const { f, t0 } = ga({ at: 200 });
+  assert.ok(f.ev.ga && near(f.ev.ga.t, t0, 2.5) && near(f.ev.ga.h, 200, 25) && !f.ev.ga.climb && !f.ev.ga.at && f.ev.done && !f.ev.td, JSON.stringify(f.ev.ga));
   assert.ok(f.ac.air.hWheel / FT >= 400 && f.ac.air.vs > 0, 'the debrief waits until the aircraft is climbing through 400 ft');
   assert.equal(f.ev.score(), null, 'no touchdown, no landing score');
   assert.deepEqual(ids(f.ev.findings()), [], ids(f.ev.findings()).join());
   const p = ga({ at: 200, lag: 3, th: 10 });
   assert.ok(ids(p.f.ev.findings()).includes('ga_pitch_first'), ids(p.f.ev.findings()).join());
-  const b = new Flight({ wind: SCENARIOS.calm });   // an autoland with 1 s of open throttle put in at 30 ft
-  let burst = 0; while (!b.ev.done && !b.crashed) { b.tick(b.dt); if (b.ac.air.hWheel / FT < 30 && !b.ev.td && burst < 240) { b.ac.thr = Math.max(b.ac.thr, 0.95); burst++; } }
-  assert.ok(b.ev.td && !b.ev.ga && b.ev.score() !== null, 'it still lands and is scored');
+  const l = ga({ at: 260, level: 13 });   // levelled off for 13 s, climbing slightly, then power first and pitch 2 s later: the research's 200 fpm
+  assert.ok(l.f.ev.ga && !l.f.ev.ga.climb && l.f.ev.ga.t > l.t0 + 12 && l.f.ev.done, JSON.stringify(l.f.ev.ga));
+  const c = ga({ at: 200, circuit: true });   // a circuit flies on (plan D6)
+  assert.ok(c.f.ev.ga && !c.f.ev.done && c.f.ac.air.hWheel / FT > 1000, JSON.stringify(c.f.ev.ga));
+  let burst = 0; const b = byHand({ autoThr: false }, (f) => { land(f); if (f.ac.air.hWheel / FT < 200 && burst < 2) { if (f.ac.thr >= 0.95) burst = 1; if (burst && f.ac.thr < 0.45) burst = 2; f.input.thr = burst ? 0 : 1; } });
+  assert.ok(burst === 2 && b.ev.td && !b.ev.ga && b.ev.score() !== null, 'power opened to 95 % and closed again: it still lands and is scored');
+  // a burst at 450 ft, closed again, then a real go-around at 200 ft: it counts from 200 ft
+  let st = 0; const two = byHand({ autoThr: false }, (f) => { const h = f.ac.air.hWheel / FT; hand(f); if (st < 2 && h < 450) { if (f.ac.thr >= 0.95) st = 1; if (st && f.ac.thr < 0.45) st = 2; f.input.thr = st ? 0 : 1; } else if (st >= 2 && (st === 3 || h < 200)) { st = 3; noseUp(f, 8); f.input.thr = 1; } });
+  assert.ok(two.ev.ga && near(two.ev.ga.h, 200, 25) && two.ev.done, JSON.stringify(two.ev.ga));
+  // full power at 330 ft and still down the path to 285 ft: the 300 ft gate comes after the decision, so it is not judged
+  const past = byHand({ autoThr: false }, (f) => { const h = f.ac.air.hWheel / FT; hand(f); if (on || h < 335) f.input.thr = 1; if (on || h < 285) { on = true; noseUp(f, 8); } });
+  assert.ok(past.ev.ga && past.ev.ga.h > 300 && past.ev.done, JSON.stringify(past.ev.ga)); assert.deepEqual(Object.keys(past.ev.gates), ['g500']);
+  const a = byHand({ autoThr: false }, (f) => { if (f.ev.td && f.ac.t > f.ev.td.t + 3) { f.input.thr = 1; noseUp(f, 8); } else land(f); }, 260);   // power held in the ground roll, then flown off
+  assert.ok(a.ev.ga && a.ev.ga.after && a.ev.ga.t > a.ev.td.t && a.ev.score() === null && a.ev.done, JSON.stringify(a.ev.ga));
+});
+test('go-around in the page\'s default hand mode (ASSIST with the autothrottle, no throttle for the pilot): pulling up is enough; it counts from the lowest point, ends the flight at 400 ft, may be late, and is not blamed for the power; regaining the path or flying on the Autopilot is none', () => {
+  const up = (o, h0, dv) => { let on = false; return byHand(o, (f) => { if (f.ac.air.hWheel / FT < h0) on = true; if (on) { noseUp(f, 8); f.input.thr = 1; } else hand(f, dv); }, 400); };
+  for (const [dist, h0] of [[5500, 250], [3704, 250], [5500, 700], [5500, 60]]) {
+    const f = up({ dist }, h0), g = f.ev.ga; assert.ok(f.opts.assist && f.opts.autoThr);
+    assert.ok(g && g.climb && g.at && !g.after && near(g.h, h0, 25) && f.ev.done && f.ac.t < 180 && f.ev.score() === null, `${h0} ft: ${JSON.stringify(g)}, done ${f.ev.done}`);
+    assert.deepEqual(ids(f.ev.findings()), [], `${h0} ft: ${ids(f.ev.findings())}`);
+  }
+  // 20 m above the path all the way, more than a dot at 300 ft, and up only at 70 ft
+  let on = false; const late = byHand({ dh: 20 }, (f) => { const a = f.ac.air; if (a.hWheel / FT < 70) on = true; hand(f); if (on) noseUp(f, 8); else f.input.y = clamp((-3 * DEG - a.gamma) * 5 - a.q * 1.2, -1, 1); }, 400); assert.ok(!late.ev.gates.g300.ok && ids(late.ev.findings()).includes('ga_late') && evPraise(late.ev.ga, late.ev.gates, late.ev.findings()) === '', ids(late.ev.findings()).join());
+  // from 2.5 dots under the path back to it at 4° of climb: no go-around, the flight goes on to its landing
+  let mode = 0; const r = byHand({ dist: 7408 }, (f) => { const a = f.ac.air; if (mode === 0) { hand(f); if (a.hWheel / FT < 1100) f.input.y = clamp((-4.5 * DEG - a.gamma) * 5 - a.q, -1, 1); if (a.gsDots < -2.5) mode = 1; } else if (mode === 1) { f.input.x = 0; f.input.y = clamp((4 * DEG - a.gamma) * 5 - a.q, -1, 1); if (a.gsDots > 0.2) mode = 2; } else land(f); });
+  assert.ok(mode === 2 && !r.ev.ga && r.ev.td && r.ev.score() !== null, JSON.stringify(r.ev.ga));
+  // who flies and who has the throttle, as the Evaluator hears it
+  for (const [o, want] of [[{ pilot: 'ap' }, [false, false]], [{ pilot: 'ap', assist: false }, [false, true]], [{ pilot: 'man' }, [true, false]], [{ pilot: 'man', autoThr: false }, [true, true]], [{ pilot: 'man', assist: false }, [true, true]]]) { const f = new Flight({ wind: SCENARIOS.calm, ...o }); let got; f.ev.update = (...a) => { got = a.slice(2); }; f.tick(f.dt); assert.deepEqual(got, want, JSON.stringify(o)); }
+  const f = new Flight({ wind: SCENARIOS.calm }); while (f.ac.air.hWheel / FT > 250) f.tick(f.dt); f.ap.update = () => { f.ac.cmd.thr = 1; f.ac.cmd.de = -4 * DEG; }; for (let i = 0; i < 240 * 20; i++) f.tick(f.dt);
+  assert.ok(f.ac.air.hWheel / FT > 400 && !f.ev.ga, 'a climb of the Autopilot is not a pilot\'s go-around');
+});
+test('a go-around after a failed gate is praised, as the research asks (§08.7.2), and the advice on the 300 ft gate no longer tells the pilot to go around; without a go-around it does', () => {
+  let on = false; const f = byHand({ autoThr: false }, (f) => { if (f.ac.air.hWheel / FT < 280) on = true; if (on) { noseUp(f, 8); f.input.thr = 1; } else hand(f, 18); });
+  const ev = f.ev.findings(), u = ev.find((e) => e.id === 'unstable_300'); assert.ok(f.ev.ga && u && !f.ev.gates.g300.ok, ids(ev).join());
+  assert.match(evPraise(f.ev.ga, f.ev.gates, ev), /go-around คือการตัดสินใจที่ถูกต้อง/); assert.doesNotMatch(evText(u).fix, /go-around/);
+  const l = byHand({ autoThr: false }, (f) => land(f, 18)), e = l.ev.findings(); assert.match(evText(e.find((x) => x.id === 'unstable_300')).fix, /go-around ทันที/); assert.equal(evPraise(l.ev.ga, l.ev.gates, e), '');
+  const ok = { g500: { ok: true }, g300: { ok: true } }, bad = { ...ok, g300: { ok: false } }, g = { t: 1 };
+  assert.deepEqual([evPraise(g, ok, []), evPraise({ ...g, after: true }, bad, []), evPraise(g, bad, [{ id: 'ga_late' }]), evPraise(null, bad, [])], ['', '', '', '']);
+  assert.match(APP, /evPraise\(ga, f\.ev\.gates, found\)/); assert.match(APP, /\(praise \? `<p class="note good">/);
 });
 
 test('a crash is never a pass: the score is capped at 35 as a very hard landing, also when the first contact was soft', () => {
@@ -227,7 +337,7 @@ test('a crash is never a pass: the score is capped at 35 as a very hard landing,
 // ── 4. Recorder ──
 test('Recorder keeps bank, pitch, sideslip, crab, drift, ground speed, wheels and horn at 10 Hz; Recorder.at mixes the angles on the shorter arc and never mixes the wheels', () => {
   const f = fly({ wind: SCENARIOS.xl }), F = f.rec.f, x = F[100], k = Object.keys(x);
-  for (const n of ['phi', 'theta', 'beta', 'crab', 'drift', 'gs', 'wow', 'horn', 'dtr', 'vx']) assert.ok(k.includes(n) && F.every((y) => Number.isFinite(y[n])), n);
+  for (const n of ['phi', 'theta', 'beta', 'crab', 'drift', 'gs', 'wow', 'horn', 'dtr', 'vlo', 'vhi']) assert.ok(k.includes(n) && F.every((y) => Number.isFinite(y[n])), n);
   assert.ok(F.length < f.ac.t * 10 + 3, `${F.length} frames in ${f.ac.t.toFixed(0)} s`);
   assert.ok(JSON.stringify(F).length < 900 * F.length, `${(JSON.stringify(F).length / F.length).toFixed(0)} bytes a frame`);
   const on = F.find((y) => y.wow), i = F.indexOf(on); assert.ok(on.wow >= 2 && F[i - 1].wow === 0 && F[F.length - 1].wow === 7, 'bits: 1 nose, 2 left, 4 right');
@@ -273,18 +383,21 @@ test('T-D-07 (debrief) wheels, eye and white PAPI lights over the threshold on a
 // to the Recorder the rules read). The causes are the Autopilot's own: it flies Vref with no gust additive (stall_warning,
 // near_stall; an owner question), and its flare and rollout laws are the trainer's (the rest; plans E5 and M2).
 const RW = ['21R', '21L', '03L', '03R'];
+// The trainer rolls back to the centre line at 3.3 to 4.3 m/s (0.2 to 0.3 g sideways) and stops there: a hard swerve, pinned as one.
 const XL = {
-  trainer: ['off_centre', 'off_centre', 'off_centre', 'off_centre'],
+  trainer: ['dir_control off_centre', 'dir_control off_centre', 'dir_control off_centre', 'dir_control off_centre'],
   c172s: ['stall_warning side_load off_centre', 'stall_warning side_load off_centre', 'stall_warning off_centre', 'stall_warning side_load off_centre'],
   c172r: ['stall_warning side_load bounce dir_control off_centre', 'stall_warning side_load bounce dir_control off_centre', 'stall_warning side_load bounce dir_control off_centre', 'stall_warning side_load off_centre'],
-  da42ng: ['dir_control aileron_rollout', 'dir_control aileron_rollout', 'dir_control aileron_rollout', 'bounce'],
+  da42ng: ['dir_control aileron_rollout', 'dir_control aileron_rollout', 'dir_control aileron_rollout', 'bounce dir_control'],
   da42_tae125: ['dir_control off_centre aileron_rollout', 'dir_control off_centre aileron_rollout', 'dir_control off_centre', 'dir_control off_centre'],
-  da40d: ['stall_warning dir_control', 'stall_warning dir_control', 'stall_warning dir_control', 'stall_warning'],
+  da40d: ['stall_warning dir_control', 'stall_warning dir_control', 'stall_warning dir_control', 'stall_warning dir_control'],
   da40_180: ['near_stall stall_warning dir_control', 'near_stall stall_warning dir_control', 'near_stall stall_warning dir_control', 'near_stall stall_warning dir_control'],
 };
+// the 10 kt crosswind on 21R
+const XR = { trainer: '', c172s: 'off_centre', c172r: 'off_centre', da42ng: '', da42_tae125: '', da40d: 'dir_control', da40_180: 'dir_control' };
 // one flight with the largest values met on the way
 function witness(rw, o) {
-  const r = RWY_END[rw].r, f = new Flight(o), w = { f, horn: 0, kias: Infinity, crab: 0, away: 0, skip: 0, noAil: 0 }; let up = 0, ail = 0;
+  const r = RWY_END[rw].r, f = new Flight(o), w = { f, horn: 0, kias: Infinity, crab: 0, away: 0, back: 0, skip: 0, noAil: 0 }; let up = 0, ail = 0;
   const xw = Math.sign(o.wind.kt * Math.sin((M.windFrom(o.wind) - FIELD.rwyHdg) * DEG));
   while (!f.ev.done && !f.crashed && f.ac.t < 400) {
     f.tick(f.dt); const a = f.ac.air, h = a.hWheel / FT, td = f.ev.td, dr = f.ac.x[3] * r[0] + f.ac.x[4] * r[1];
@@ -292,7 +405,7 @@ function witness(rw, o) {
     up = a.onGround ? 0 : up + f.dt; if (h > 1) w.skip = Math.max(w.skip, up);
     if (f.ac.t < td.t + 0.5 || !a.onGround || a.gs < 10 * M.KT) continue;
     w.crab = Math.max(w.crab, Math.abs(M.wrapPi(a.psi - FIELD.rwyHdg * DEG)) * M.RAD);
-    if (dr * a.t > 0 && Math.abs(a.t) > 2) w.away = Math.max(w.away, Math.abs(dr));
+    if (dr * a.t > 0 && Math.abs(a.t) > 2) w.away = Math.max(w.away, Math.abs(dr)); else w.back = Math.max(w.back, Math.abs(dr));
     ail = Math.sign(f.ac.da) !== xw && a.gs > 20 * M.KT ? ail + f.dt : 0; w.noAil = Math.max(w.noAil, ail);
   }
   return w;
@@ -300,27 +413,30 @@ function witness(rw, o) {
 const TRUE = {
   off_centre: (w) => Math.abs(w.f.ev.td.tl) > 5, side_load: (w) => Math.abs(w.f.ev.td.drift) > 1.6 || Math.abs(w.f.ev.td.crab) > 5,
   stall_warning: (w) => w.horn > 20, near_stall: (w) => w.kias < speedsKias().Vs0 + 5, bounce: (w) => w.skip >= 0.25,
-  dir_control: (w) => w.crab > 10 || w.away > 2, aileron_rollout: (w) => w.noAil >= 1.9,
+  dir_control: (w) => w.crab > 10 || w.away > 2 || w.back > 3, aileron_rollout: (w) => w.noAil >= 1.9,
 };
-test('no false alarm: calm autolands of the trainer and the six light types on the four ends raise no finding, nor do the trainer\'s in a 10 kt headwind or crosswind', () => {
-  for (const id of ['trainer', ...LIGHT]) withType(id, () => { for (const rw of RW) for (const w of id === 'trainer' ? ['calm', 'head', 'xr'] : ['calm']) { setActiveRunway(rw); const f = fly({ wind: SCENARIOS[w], seed: 5 }); assert.deepEqual(ids(f.ev.findings()), [], `${id} ${rw} ${w}`); } });
+const held = (w, found, what) => { for (const k of found) assert.ok(TRUE[k](w), `${what} ${k}: td ${JSON.stringify(w.f.ev.td)}, horn ${w.horn.toFixed(0)} ft, ${w.kias.toFixed(1)} kt, heading ${w.crab.toFixed(1)}°, away ${w.away.toFixed(1)}, back ${w.back.toFixed(1)} m/s, skip ${w.skip.toFixed(2)} s, aileron ${w.noAil.toFixed(1)} s`); };
+test('no false alarm: calm autolands of the trainer and the six light types on the four ends raise no finding, nor do the trainer\'s in a 10 kt headwind or crosswind, nor the light types\' in that headwind (21R)', () => {
+  for (const id of ['trainer', ...LIGHT]) withType(id, () => { for (const rw of RW) for (const w of id === 'trainer' ? ['calm', 'head', 'xr'] : rw === '21R' ? ['calm', 'head'] : ['calm']) { setActiveRunway(rw); const f = fly({ wind: SCENARIOS[w], seed: 5 }); assert.deepEqual(ids(f.ev.findings()), [], `${id} ${rw} ${w}`); } });
   setActiveRunway('21R');
 });
-test('no false alarm: each finding of the 15 kt gusty crosswind (seed 5, four ends) is one of the pinned ones and true of the flight itself; the trainer\'s only one is a touchdown 6–7 m off the centre line', (t) => {
+test('no false alarm: each finding of the 15 kt gusty crosswind (seed 5, four ends) and of the 10 kt crosswind (21R) is one of the pinned ones and true of the flight itself', (t) => {
   for (const id of ['trainer', ...LIGHT]) withType(id, () => {
-    for (const [i, rw] of RW.entries()) {
-      setActiveRunway(rw); const w = witness(rw, { wind: SCENARIOS.xl, seed: 5 }), found = ids(w.f.ev.findings());
-      assert.deepEqual(found, XL[id][i].split(' '), `${id} ${rw}: ${found.join(' ')}`);
-      for (const k of found) assert.ok(TRUE[k](w), `${id} ${rw} ${k}: td ${JSON.stringify(w.f.ev.td)}, horn ${w.horn.toFixed(0)} ft, ${w.kias.toFixed(1)} kt, heading ${w.crab.toFixed(1)}°, away ${w.away.toFixed(1)} m/s, skip ${w.skip.toFixed(2)} s, aileron ${w.noAil.toFixed(1)} s`);
-      t.diagnostic(`${id} ${rw} ${w.f.ev.score().total}: ${found.join(' ')} (${w.f.ev.td.tl.toFixed(1)} m, drift ${w.f.ev.td.drift.toFixed(1)} m/s, horn ${w.horn.toFixed(0)} ft, least ${w.kias.toFixed(1)} KIAS, heading ${w.crab.toFixed(1)}°)`);
+    for (const [rw, wind, pin] of [...RW.map((rw, i) => [rw, 'xl', XL[id][i]]), ['21R', 'xr', XR[id]]]) {
+      setActiveRunway(rw); const w = witness(rw, { wind: SCENARIOS[wind], seed: 5 }), found = ids(w.f.ev.findings()), what = `${id} ${rw} ${wind}`;
+      assert.equal(found.join(' '), pin, what); held(w, found, what);
+      t.diagnostic(`${what} ${w.f.ev.score().total}: ${found.join(' ')} (${w.f.ev.td.tl.toFixed(1)} m, drift ${w.f.ev.td.drift.toFixed(1)} m/s, horn ${w.horn.toFixed(0)} ft, least ${w.kias.toFixed(1)} KIAS, heading ${w.crab.toFixed(1)}°, away ${w.away.toFixed(1)}, back ${w.back.toFixed(1)} m/s)`);
     }
   });
   setActiveRunway('21R');
 });
-test('dir_control: rolling back over the centre line at 2.2 m/s with 6° of heading (the trainer, 21R) is steering, the same speed 3 m out and leaving is not', () => {
+test('dir_control: back towards the centre line up to 3 m/s is steering (the research flags 2 m/s either way), faster is a swerve; away from it 2 m/s, 2 m or more off; the fastest return measured in 24 gusty crosswinds (seed 108, trainer, 21R: 4.4 m/s at 70 kt) is found', () => {
   const P = { Vapp: 95, Vref: 88, VS0: 67.5, landFlap: 1, retract: true, aim: 314 };
   const mk = (y, latV) => [...Array(12)].map((_, i) => ({ t: i * 0.1, h: i < 2 ? 5 - 4 * i : 0, ias: 80, vs: i < 3 ? -100 : 0, phi: 0, theta: 3, beta: 0, crab: i > 7 ? -6 : 0, latV: i > 7 ? latV : 0, s: 320 + 4 * i, y: i > 7 ? y : 0, gsd: 0, locd: 0, flap: 1, gear: 1, thr: 0, gs: 70, wow: i < 2 ? [false, false, false] : [true, true, true], brake: 0, da: 0, xw: 0, halfWidth: 22.5 }));
-  assert.deepEqual([[4, -3], [-0.5, -2.2], [-3, -2.2]].map(([y, v]) => ids(evDetect(mk(y, v), P)).join()), ['', '', 'dir_control']);
+  const what = (y, v) => evDetect(mk(y, v), P).map((e) => `${e.id} ${e.what} ${e.limit}`).join();
+  assert.deepEqual([[4, -2.9], [4, -3.1], [-0.5, -2.2], [-0.5, -3.1], [-3, -1.9], [-3, -2.2]].map(([y, v]) => what(y, v)), ['', 'dir_control back 3', '', 'dir_control back 3', '', 'dir_control drift 2']);
+  const w = witness('21R', { wind: SCENARIOS.xl, seed: 108 }), found = w.f.ev.findings(); assert.ok(w.back > 4.2 && w.away < 2 && w.crab < 10, `back ${w.back.toFixed(2)}, away ${w.away.toFixed(2)} m/s`);
+  assert.ok(ids(found).includes('dir_control')); held(w, ids(found), 'seed 108');
 });
 
 // ── 7. the page ──
@@ -330,17 +446,23 @@ test('setup: a PPL/CPL choice, PPL by default, kept per viewer, in the brief wit
   assert.match(APP, /store\.get\('afl-level', 'ppl'\)/); assert.match(APP, /store\.set\('afl-level', app\.train\.level\)/); assert.match(APP, /Object\.hasOwn\(EV_LEVEL, app\.train\.level\)/, 'a stored value that is not a standard falls back');
   assert.equal((APP.match(/new Flight\(\{ \.\.\.flightOpts\(\), level: app\.train\.level \}\)/g) || []).length, 2, 'the preview and the flight');
   assert.equal((APP.match(/\$\{levelNote\(\)\}/g) || []).length, 2, 'on an airliner the setup and the debrief say that the standard is the light aircraft\'s');
+  // the text says what is scored: Vapp −5 at the gates, Vref −5 at 50 ft, and the touchdown limit
+  for (const x of ['ความเร็วที่จุดตรวจ Vapp −', 'คะแนนความเร็วที่ 50 ft จึงเต็มตั้งแต่ Vref −', 'ต้องแตะพื้นไม่เร็วกว่า Vapp −']) assert.ok(APP.includes(x), x);
+  assert.match(HTML, /ถ้าเปิดไว้ ทำ go-around โดยดึงคันให้เครื่องไต่/);
   assert.match(APP, /evWindow\(FIELD\.aim, app\.train\.level\)/); assert.match(APP, /new Evaluator\(V, \{ level: app\.train\.level \}\)\.speedBand\(/);
 });
 test('live and debrief: the gate rows follow the flight\'s own gates and speed band, bank is one of them, and none of the old figures is left (200 ft gate, Vref −5/+20, 300–600 m, TDZ 350–600 m)', () => {
   assert.match(APP, /for \(const g of f\.ev\.gateFt\)/); assert.match(APP, /f\.ev\.speedBand\(a\.hWheel\)/); assert.match(APP, /EV_TH\.bank_final_deg/); assert.match(APP, /EV_WHY\[/);
+  assert.match(APP, /f\.ev\.profile\(\)\.sinkLow/, 'the live sink limit is the one of the finding below 300 ft');
   assert.match(HUD, /evWindow\(FIELD\.aim, fl\.ev\.level\)/);
   for (const [n, s] of [['90-app.js', APP], ['80-hud.js', HUD], ['template.html', HTML]]) assert.ok(!/g200|200 ft แบบเสถียร|−5\/\+20|X\(350\)|300–600|350–600|300 ถึง 600/.test(s), n);
 });
 test('debrief: the findings (three first, the rest folded), the speed at 50 ft and the touchdown against Vref, the wheels, eye and PAPI over the threshold, and the line that the PAPI may read low at the end of an ILS', () => {
   for (const id of ['scStd', 'finds', 'findBlk', 'findH', 'thrBlk', 'thrRows', 'thrNote', 'papiLow']) assert.match(HTML, new RegExp(`id="${id}"`), id);
-  assert.match(HTML, /บน ILS ช่วงท้าย PAPI อาจแสดงต่ำเล็กน้อย ให้ยึด ILS/);
-  assert.ok(APP.includes("$('#papiLow').hidden = FIELD.appr !== 'ILS' || FIELD.papiSiting === 'ils';"));
+  assert.match(HTML, /บน ILS ช่วงท้าย PAPI แสดงต่ำได้แม้อยู่ตรงแนวร่อน เพราะ MEHT สูงกว่าแนว ILS ให้ยึด ILS/);
+  assert.ok(APP.includes("$('#papiLow').hidden = FIELD.appr !== 'ILS' || FIELD.papiSiting === 'ils' || T.whites >= 2;"));
+  assert.match(APP, /ความเร็วที่ 50 ft \/ ตอนแตะพื้น/); assert.match(APP, /แตะพื้นเร็วไป เต็มคะแนนต้องไม่เกิน/); assert.match(APP, /เกณฑ์บางข้อเป็นค่าประมาณของโปรแกรม/); assert.match(APP, /ไม่ใช่เกณฑ์ของนักบิน/);
+  assert.match(APP, /f\._everMan && f\.opts\.assist && f\.opts\.autoThr \? Object\.entries\(EV_OFF_AT\)/); assert.ok(Object.entries(EV_OFF_AT).every(([k, v]) => EV_RULES[k].phase === 'go_around' && /[ก-๙]/.test(v)));
   assert.match(APP, /evHead\(/); assert.match(APP, /evText\(/); assert.match(APP, /EV_OFF/); assert.match(APP, /ev\.v50/); assert.match(APP, /Vref/);
 });
 test('the texts of the debrief: every finding has a title, most a figure, and what to do next time, in Thai with no plan code; three come first, one that only repeats a worse one waits', () => {

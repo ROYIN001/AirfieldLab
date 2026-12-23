@@ -488,8 +488,8 @@ test('page wiring: cards load with the scene data, AC is switched only by useTyp
   assert.match(APP, /\[lo, hi\] = f\.ev\.speedBand\(a\.hWheel\), v = f\.ac\.kias\(\)[^]{0,1200}\[`ความเร็ว \$\{fmt\(lo\)\}–\$\{fmt\(hi\)\}`, [^\n]*`\$\{fmt\(v\)\} \$\{spdUnit\(\)\}`\]\);/);
   // the instrument strip's speed tile names the unit spdUnit gives (CAS kt on an airliner, IAS kt otherwise)
   assert.match(APP, /iasTxt = spdUnit\(\) === 'KCAS' \? 'CAS kt' : 'IAS kt'; if \(iasLbl\.textContent !== iasTxt\) iasLbl\.textContent = iasTxt;/);
-  assert.match(APP, /\['ความเร็วเมื่อล้อสูง 50 ft', ev\.v50 \? `\$\{fmt\(ev\.v50\.ias\)\} \$\{spdUnit\(\)\}` : '—', P\.spd\]/);
-  assert.match(APP, /mRow\('ความเร็วตอนแตะพื้น', `\$\{fmt\(td\.ias\)\} \$\{spdUnit\(\)\} · \$\{f\.appr\.label\} /);
+  assert.match(APP, /\['ความเร็วที่ 50 ft \/ ตอนแตะพื้น', `\$\{ev\.v50 \? fmt\(ev\.v50\.ias\) : '—'\} \/ \$\{fmt\(td\.ias\)\} \$\{spdUnit\(\)\}`, P\.spd\]/);
+  assert.match(APP, /mRow\(`ตอนแตะพื้นเทียบ \$\{f\.appr\.label\}`, `\$\{dv < 0 \? '−' : '\+'\}\$\{Math\.abs\(dv\)\} kt`\)/);
   assert.doesNotMatch(APP, /\} K[IC]AS`/, 'a speed shown with a fixed unit');
   // plan C5: the brief, the FMA, the speed colour, the gate row and the HUD read the flight's Approach (src/20-flight.js: the
   // type's speeds at the mass flown and in the wind; a card with no approach rule gives speedsKias() unchanged, test/speeds.test.mjs)

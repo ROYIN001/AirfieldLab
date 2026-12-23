@@ -441,7 +441,7 @@ async function main() {
     $('#papiSiteTxt').textContent = papiSiteText(app.train.rwy);
     for (const b of $('#segLevel').children) b.setAttribute('aria-pressed', String(b.dataset.level === app.train.level));
     const L = EV_LEVEL[app.train.level], W = evWindow(FIELD.aim, app.train.level);
-    $('#levelTxt').textContent = `${L.name}: แตะพื้นเลยจุดที่แนวร่อนตัดพื้นไม่เกิน ${L.longFt} ft (${fmt(L.longFt * FT)} ม.) และความเร็วไม่เกิน Vapp +${L.hi} ไม่ต่ำกว่า Vapp −${-EV_TH.spd_lo} kt ตามมาตรฐานสอบบินของ FAA (ACS) · แตะก่อนจุดนั้นได้ ${EV_SHORT_M} ม. (ค่าประมาณ)${levelNote()}`;
+    $('#levelTxt').textContent = `${L.name}: แตะพื้นเลยจุดที่แนวร่อนตัดพื้นไม่เกิน ${L.longFt} ft (${fmt(L.longFt * FT)} ม.) และความเร็วที่จุดตรวจ Vapp −${-EV_TH.spd_lo} ถึง +${L.hi} kt ตามมาตรฐานสอบบินของ FAA (ACS) · แตะก่อนจุดนั้นได้ ${EV_SHORT_M} ม. (ค่าประมาณ) · ต่ำกว่า 200 ft ลดความเร็วเข้าหา Vref ได้ คะแนนความเร็วที่ 50 ft จึงเต็มตั้งแต่ Vref −${-EV_TH.spd_lo} ถึง Vapp +${L.hi} kt และต้องแตะพื้นไม่เร็วกว่า Vapp −${-EV_TH.spd_lo} kt (เกณฑ์ของโปรแกรม)${levelNote()}`;
     for (const b of $('#segPilot').children) b.setAttribute('aria-pressed', String(b.dataset.p === app.train.pilot));
     const curMin = localParts(app.date).min;
     for (const b of $('#segTrTime').children) b.setAttribute('aria-pressed', String(Math.abs(+b.dataset.min - curMin) < 1));
@@ -803,31 +803,33 @@ async function main() {
   function gateRows(el, f, live) {
     const a = f.ac.air, rows = [];
     if (live) {
-      const [lo, hi] = f.ev.speedBand(a.hWheel), v = f.ac.kias(), bank = Math.abs(a.phi) * RAD, low = a.hWheel < (f.ev.circuit ? EV_TH.gate_lo_ft : EV_TH.gate_hi_ft) * FT;
+      const [lo, hi] = f.ev.speedBand(a.hWheel), v = f.ac.kias(), bank = Math.abs(a.phi) * RAD, low = a.hWheel < (f.ev.circuit ? EV_TH.gate_lo_ft : EV_TH.gate_hi_ft) * FT, sink = a.hWheel < EV_TH.sink_low_ft * FT ? f.ev.profile().sinkLow : EV_TH.sink_max_fpm;
       rows.push(['ล้อลงและแฟลปลงจอด', f.ac.gearPos > 0.98 && f.ac.flaps > 0.95 ? 'ok' : 'bad', 'ครบ']);
       rows.push(['แนวกลาง (LOC)', Math.abs(a.locDots) <= 1 ? 'ok' : 'bad', `${a.locDots >= 0 ? '+' : ''}${a.locDots.toFixed(1)} จุด`]);
       rows.push(['แนวร่อน (G/S)', a.s > FIELD.aim - 50 ? '' : Math.abs(a.gsDots) <= 1 ? 'ok' : 'bad', a.s > FIELD.aim - 50 ? '—' : `${a.gsDots >= 0 ? '+' : ''}${a.gsDots.toFixed(1)} จุด`]);
       rows.push([`ความเร็ว ${fmt(lo)}–${fmt(hi)}`, f.ev.td ? '' : v >= lo && v <= hi ? 'ok' : 'bad', `${fmt(v)} ${spdUnit()}`]);
       rows.push([`เอียงไม่เกิน ${EV_TH.bank_final_deg}°`, bank <= EV_TH.bank_final_deg ? 'ok' : low ? 'bad' : '', `${fmt(bank)}°`]);
-      rows.push(['อัตราจม ≤ 1,000 fpm', a.vs / FT * 60 >= -1000 ? 'ok' : 'bad', `${fmt(a.vs / FT * 60)}`]);
+      rows.push([`อัตราจม ≤ ${fmt(sink)} fpm`, a.vs / FT * 60 >= -sink ? 'ok' : 'bad', `${fmt(a.vs / FT * 60)}`]);
     }
     for (const g of f.ev.gateFt) {
       const G = f.ev.gates['g' + g], why = G ? Object.keys(G.items).filter((k) => !G.items[k]).map((k) => EV_WHY[k]) : [];
-      rows.push([`ผ่าน ${fmt(g)} ft แบบเสถียร`, G ? (G.ok ? 'ok' : 'bad') : '', !G ? (live ? 'ยังไม่ถึง' : '—') : G.ok ? 'ผ่าน' : `ไม่ผ่าน: ${why.join(' ')}`]);
+      rows.push([`ผ่าน ${fmt(g)} ft แบบเสถียร`, G ? (G.ok ? 'ok' : 'bad') : '', !G ? (f.ev.ra0 < g ? 'ไม่ได้ตรวจ' : live ? 'ยังไม่ถึง' : '—') : G.ok ? 'ผ่าน' : 'ไม่ผ่าน', why.join(' ')]);
     }
-    el.innerHTML = rows.map(([n, s, v]) => `<div class="gate" data-s="${s}"><span class="dot"></span><span>${n}</span><em>${v}</em></div>`).join('');
+    el.innerHTML = rows.map(([n, s, v, why]) => `<div class="gate" data-s="${s}"><span class="dot"></span><span>${n}</span><em>${v}</em>${why ? `<small>ผิดเกณฑ์: ${why}</small>` : ''}</div>`).join('');
   }
   // The findings of the 41 rules (evDetect), worst first: three with what to do next time, the rest folded, and the rules the
   // model cannot check yet named (EV_OFF)
   function showFindings(f, found) {
     const auto = f.pilot === 'ap' && !f._everMan, { head, rest } = evHead(found), next = auto ? 'ถ้าบินเอง' : 'ครั้งหน้า';
     const li = (e) => { const x = evText(e), seen = [x.seen, e.h > 0 && !e.gate && ['final', 'base', 'any'].includes(EV_RULES[e.id].phase) ? `ที่ความสูง ${fmt(e.h)} ft` : ''].filter(Boolean).join(' · '); return `<li data-sev="${e.sev}"><b>${x.title}</b><i>${x.ded && f.ev.td ? '−' + x.ded : ''}</i>${seen ? `<span>${seen}</span>` : ''}<p>${next}: ${x.fix}</p></li>`; };
-    const failed = Object.values(f.ev.gates).some((g) => !g.ok), ga = f.ev.ga;
-    const none = ga ? (failed ? 'แนวร่อนยังไม่เสถียรแล้วเลือก go-around คือการตัดสินใจที่ถูกต้อง' : 'go-around เรียบร้อย ไม่พบข้อผิดพลาด') : f.crashed ? 'ไม่พบข้อผิดพลาดก่อนกระแทกพื้น' : 'ไม่พบข้อผิดพลาดในเที่ยวนี้';
+    const ga = f.ev.ga, praise = auto ? '' : evPraise(ga, f.ev.gates, found), none = ga ? 'go-around เรียบร้อย ไม่พบข้อผิดพลาด' : f.crashed ? 'ไม่พบข้อผิดพลาดก่อนกระแทกพื้น' : 'ไม่พบข้อผิดพลาดในเที่ยวนี้';
+    // the rules without a signal, and with the autothrottle on the two of a go-around that need the throttle in the pilot's hand
+    const off = [...Object.entries(EV_OFF).map(([id, o]) => [id, o.need]), ...(f._everMan && f.opts.assist && f.opts.autoThr ? Object.entries(EV_OFF_AT) : [])];
     $('#findH').textContent = auto ? 'สิ่งที่ตรวจพบ (ออโต้ไพลอตบิน)' : 'สิ่งที่ควรแก้';
-    $('#finds').innerHTML = (head.length ? `<ul class="finds">${head.map(li).join('')}</ul>` : `<p class="note">${none}</p>`)
+    $('#finds').innerHTML = (praise ? `<p class="note good">${praise}</p>` : '') + (head.length ? `<ul class="finds">${head.map(li).join('')}</ul>` : `<p class="note">${none}</p>`)
+      + (found.length ? '<p class="hint">เกณฑ์บางข้อเป็นค่าประมาณของโปรแกรม ความเร็ว จุดแตะพื้น มุมเอียง และจุดตรวจ 500/300 ft อ้างอิงคู่มือและมาตรฐานสอบบินของ FAA (AFH, ACS)</p>' : '')
       + (rest.length ? `<details class="more"><summary>อีก ${rest.length} ข้อ</summary><ul class="finds">${rest.map(li).join('')}</ul></details>` : '')
-      + `<details class="more"><summary>สิ่งที่ยังตรวจไม่ได้ ${Object.keys(EV_OFF).length} ข้อ</summary><ul>${Object.entries(EV_OFF).map(([id, o]) => `<li>${evText({ id }).title}: ${o.need}</li>`).join('')}</ul></details>`;
+      + `<details class="more"><summary>สิ่งที่ยังตรวจไม่ได้ ${off.length} ข้อ</summary><ul>${off.map(([id, need]) => `<li>${evText({ id }).title}: ${need}</li>`).join('')}</ul></details>`;
   }
   // The wheels, the eye and the PAPI over the threshold, for a landing (research round 3 §3.5.8; Evaluator.overThreshold)
   function showThreshold(f) {
@@ -835,8 +837,8 @@ async function main() {
     $('#thrBlk').hidden = !T; if (!T) return;
     $('#thrRows').innerHTML = mRow('ล้อหลักสูงจากหัวทางวิ่ง', m(T.wheel)) + mRow('ตานักบินสูงจากหัวทางวิ่ง', m(T.eye)) + mRow('PAPI ที่ตาเห็นตรงนั้น', `ขาว ${T.whites} แดง ${4 - T.whites}`)
       + mRow(`ล้อ ถ้าตาผ่านที่ MEHT ${T.meht.toFixed(1)} ม.`, m(T.wheelAtMeht));
-    $('#thrNote').textContent = `MEHT คือความสูงต่ำสุดของตาตรงนี้ที่ยังเห็น PAPI ไม่ต่ำ (AIP) · ตาอยู่เหนือล้อ ${T.h1.toFixed(1)} ม. (ค่าประมาณ) · ICAO Annex 14 ต้องการให้ล้อสูง ${T.need.want} ม. ยอมให้ต่ำสุด ${T.need.min} ม.`;
-    $('#papiLow').hidden = FIELD.appr !== 'ILS' || FIELD.papiSiting === 'ils';
+    $('#thrNote').textContent = `MEHT คือความสูงต่ำสุดของตาตรงนี้ที่ยังเห็น PAPI ไม่ต่ำ (AIP) · ตาอยู่เหนือล้อ ${T.h1.toFixed(1)} ม. (ค่าประมาณ) · เกณฑ์วางตำแหน่ง PAPI ของ ICAO Annex 14 (ไม่ใช่เกณฑ์ของนักบิน): เมื่อตาอยู่ที่ MEHT ล้อควรพ้นหัวทางวิ่ง ${T.need.want} ม. อย่างน้อย ${T.need.min} ม.`;
+    $('#papiLow').hidden = FIELD.appr !== 'ILS' || FIELD.papiSiting === 'ils' || T.whites >= 2;
   }
   function showResult() {
     const f = app.flight, ev = f.ev, sc = ev.score(), td = ev.td, L = EV_LEVEL[ev.level], W = evWindow(FIELD.aim, ev.level);
@@ -857,16 +859,17 @@ async function main() {
         ['อัตราจมตอนแตะพื้น', `${fmt(-td.vsFpm)} fpm`, P.sink],
         ['จุดแตะพื้นจากหัวทางวิ่ง', `${fmt(td.s)} ม.`, P.pos],
         ['ห่างเส้นกลาง', `${Math.abs(td.tl).toFixed(1)} ม. ${td.tl > 0.3 ? 'ขวา' : td.tl < -0.3 ? 'ซ้าย' : ''}`, P.cl],
-        ['ความเร็วเมื่อล้อสูง 50 ft', ev.v50 ? `${fmt(ev.v50.ias)} ${spdUnit()}` : '—', P.spd],
+        ['ความเร็วที่ 50 ft / ตอนแตะพื้น', `${ev.v50 ? fmt(ev.v50.ias) : '—'} / ${fmt(td.ias)} ${spdUnit()}`, P.spd],
         ['เอียง / ปัดหัว / ลอยข้าง', `${Math.abs(td.bank).toFixed(1)}° / ${Math.abs(td.crab).toFixed(1)}° / ${Math.abs(td.drift).toFixed(1)} ม./วิ`, P.att],
       ];
       // the points of the findings and the cap after a serious one, so that the rows add up to the total
       const raw = Math.round(Math.max(0, sc.parts.reduce((q, p) => q + p.pts, 0) - sc.ded));
       const known = new Set(sc.findings.map((e) => e.id));
-      $('#scRows').innerHTML = rows.map(([n, v, p]) => mRow(n, v, `${Math.max(0, p.pts).toFixed(0)}/${p.max}`) + `<div class="bar"><div style="width:${Math.max(0, p.pts) / p.max * 100}%"></div></div>`).join('')
+      const S = P.spd, slowTd = td.ias > S.tdMax ? `แตะพื้นเร็วไป เต็มคะแนนต้องไม่เกิน ${fmt(S.tdMax)}` : '', why = [S.in50 ? '' : `ที่ 50 ft ควรอยู่ที่ ${fmt(S.lo)}–${fmt(S.hi)}`, slowTd].filter(Boolean).join(' · ');
+      $('#scRows').innerHTML = rows.map(([n, v, p]) => mRow(n, v, `${Math.max(0, p.pts).toFixed(0)}/${p.max}`) + (p === S && why ? `<small>${why} ${spdUnit()}</small>` : '') + `<div class="bar"><div style="width:${Math.max(0, p.pts) / p.max * 100}%"></div></div>`).join('')
         + (sc.ded ? mRow('หักจากสิ่งที่ตรวจพบ', '', `−${sc.ded}`) : '')
         + (sc.total < raw ? mRow('มีข้อร้ายแรง จำกัดคะแนนไว้ที่', '', sc.total) : '')
-        + mRow('ความเร็วตอนแตะพื้น', `${fmt(td.ias)} ${spdUnit()} · ${f.appr.label} ${dv < 0 ? '−' : '+'}${Math.abs(dv)}`)
+        + mRow(`ตอนแตะพื้นเทียบ ${f.appr.label}`, `${dv < 0 ? '−' : '+'}${Math.abs(dv)} kt`)
         + (stop != null ? mRow('ระยะวิ่งจนหยุด', `${fmt(stop)} ม.`) : '')
         + ev.events.filter((e) => !known.has(e.k)).map((e) => `<span style="color:var(--warn)">${{ stall: 'เกือบ stall: มุมปะทะเข้าใกล้มุม stall', excursion: 'ออกนอกทางวิ่ง', wingtip: 'ปลายปีกแตะพื้น', crash: 'กระแทกพื้นแรงเกินไป' }[e.k] || e.k}</span><em></em><i></i>`).join('');
     }

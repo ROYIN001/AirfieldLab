@@ -100,6 +100,7 @@ input[type=date], select { background: var(--ink); border: 1px solid var(--line)
 .gate .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--dim); }
 .gate[data-s="ok"] .dot { background: var(--good); }
 .gate[data-s="bad"] .dot { background: var(--warn); }
+.gate small { grid-column: 2 / -1; margin-top: -6px; font-size: 12px; color: var(--muted); }
 .gate em { font-style: normal; font-family: var(--f-mono); font-size: 12px; color: var(--muted); }
 .score { display: flex; align-items: baseline; gap: 12px; }
 .score b { font-family: var(--f-display); font-size: 54px; line-height: 1; font-weight: 700; color: var(--good); font-variant-numeric: tabular-nums; }
@@ -111,7 +112,9 @@ input[type=date], select { background: var(--ink); border: 1px solid var(--line)
 .res i:empty { min-width: 0; }
 .res .bar { grid-column: 1 / -1; height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; margin-bottom: 4px; }
 .res .bar > div { height: 100%; background: var(--good); }
+.res small { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
 .note { margin: 0; font-size: 13px; color: var(--text); }
+.note.good { border-left: 3px solid var(--good); padding-left: 9px; margin-bottom: 10px; }
 .finds { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
 .finds li { display: grid; grid-template-columns: 18px 1fr auto; gap: 1px 8px; font-size: 13.5px; }
 .finds li::before { content: ""; width: 10px; height: 10px; border-radius: 50%; margin-top: 6px; background: var(--dim); }
@@ -121,6 +124,7 @@ input[type=date], select { background: var(--ink); border: 1px solid var(--line)
 .finds i { font-style: normal; font-family: var(--f-mono); font-size: 11.5px; color: var(--muted); padding-top: 2px; }
 .finds span, .finds p { grid-column: 2 / -1; margin: 0; font-size: 13px; color: var(--muted); }
 .finds p { color: var(--text); }
+.finds + .hint { margin-top: 10px; }
 .more { font-size: 13px; color: var(--muted); }
 .more summary { cursor: pointer; padding: 6px 0; }
 .more[open] summary { margin-bottom: 6px; }
@@ -317,6 +321,7 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
             <label class="toggle"><input type="checkbox" id="chkAssist" checked>ระบบช่วยบังคับ (คันบังคับสั่งมุมเอียงและมุมเงย)</label>
             <p class="hint" id="assistTxt">มือใหม่ควรเปิดไว้ ถ้าปิด คันบังคับจะสั่งพื้นบังคับโดยตรงและต้อง trim เอง คือกดปุ่ม trim ค้างไว้จนปล่อยคันแล้วหัวนิ่ง และทำอีกเมื่อเปลี่ยนความเร็วหรือคันเร่ง ตัวเลข TRIM บนจอคือมุม elevator ตอนปล่อยคัน (▲ หัวขึ้น ▼ หัวลง)</p>
             <label class="toggle"><input type="checkbox" id="chkAt" checked>คันเร่งอัตโนมัติ (ถือความเร็ว Vapp)</label>
+            <p class="hint">ถ้าเปิดไว้ ทำ go-around โดยดึงคันให้เครื่องไต่ ระบบจะเพิ่มกำลังให้เอง ถ้าอยากฝึกเพิ่มกำลังเองให้ปิด</p>
             <label class="toggle" id="tiltRow" hidden><input type="checkbox" id="chkTilt">บังคับด้วยการเอียงโทรศัพท์ แทนจอยบนจอ</label>
             <p class="hint" id="tiltTxt" hidden>ถือโทรศัพท์แนวนอนในท่าที่สบาย ตอนเริ่มบินท่านั้นจะเป็นจุดกลาง ถ้าถือตั้งขึ้น (ยกจอขึ้นจากแนวราบ 40° ขึ้นไป) ให้หมุนโทรศัพท์แบบหมุนพวงมาลัยเพื่อเอียงเครื่อง ถ้าถือเกือบราบ ให้กดขอบซ้ายหรือขวาลงแทน เอียงขอบบนเข้าหาตัวเพื่อเงยหัว ออกจากตัวเพื่อกดหัว กดค้างที่วงกลมบนจอเพื่อตั้งศูนย์ใหม่ ถ้าจอหมุนเองระหว่างบิน ทิศการบังคับยังเหมือนเดิม จัดท่าถือให้สบายแล้วกดค้างที่วงกลมเพื่อตั้งศูนย์ใหม่</p>
           </div>
@@ -347,7 +352,7 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
           <header class="ph"><p class="eyebrow">ผลการร่อนลงจอด</p><div class="score"><b id="scTotal">—</b><div><span id="scGrade">—</span><br><small id="scSub">จาก 100 คะแนน</small></div></div><p class="hint" id="scStd"></p></header>
           <div class="blk" id="findBlk"><h2 id="findH">สิ่งที่ควรแก้</h2><div id="finds"></div></div>
           <div class="res" id="scRows"></div>
-          <div class="blk" id="thrBlk"><h2>ตอนผ่านหัวทางวิ่ง</h2><div class="res" id="thrRows"></div><p class="hint" id="thrNote"></p><p class="note" id="papiLow">บน ILS ช่วงท้าย PAPI อาจแสดงต่ำเล็กน้อย ให้ยึด ILS</p></div>
+          <div class="blk" id="thrBlk"><h2>ตอนผ่านหัวทางวิ่ง</h2><div class="res" id="thrRows"></div><p class="hint" id="thrNote"></p><p class="note" id="papiLow">บน ILS ช่วงท้าย PAPI แสดงต่ำได้แม้อยู่ตรงแนวร่อน เพราะ MEHT สูงกว่าแนว ILS ให้ยึด ILS</p></div>
           <div class="blk"><h2>แนวที่บินเทียบแนวร่อน 3°</h2><canvas class="chart" id="chart"></canvas>
             <div class="legend"><span><i style="background:var(--accent)"></i>แนวร่อน ILS</span><span><i style="background:var(--cyan)"></i>เส้นทางที่บิน</span><span><i style="background:var(--good);height:6px"></i>ช่วงแตะพื้นเต็มคะแนน</span></div></div>
           <div class="blk"><h2>จุดตรวจแนวร่อนเสถียร</h2><div class="gates" id="gatesR"></div></div>
