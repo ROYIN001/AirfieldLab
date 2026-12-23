@@ -15,8 +15,8 @@
 //
 //   circuitFor(endId, typeId, opt) → a circuit of VTBD_CIRCUITS for a type of CIRCUIT_TYPES, or null (an airliner: show
 //       CIRCUIT_NONE). The type's card must be the one in AC: the final speed is speedsKias().Vapp, and one that does not
-//       fit the type's base speed throws a RangeError (explore keeps the trainer in AC); opt.vapp (a flight's appr.Vapp)
-//       replaces it. opt also takes any parameter of makeCircuit; { ...circuitAir(ac, card, typeId) } gives the wind by
+//       fit the type's base speed throws a RangeError (explore keeps the trainer in AC); opt.vapp replaces it, opt.add (kt,
+//       a flight's gust additive, appr.Keep) goes on top. opt also takes any parameter of makeCircuit; { ...circuitAir(ac, card, typeId) } gives the wind by
 //       height and the TAS of an Aircraft, without it the air is still and TAS = KIAS (the research's tables). The circuit
 //       also has def (its row of VTBD_CIRCUITS), type, hNote (Thai, where its height comes from) and est (leg speeds
 //       ค่าประมาณ): the brief prints def.tag, def.reason and hNote.
@@ -60,10 +60,11 @@ const CIRCUIT_LEGS = ['upwind', 'crosswind', 'downwind', 'base', 'final'];
 // circuit height [LO1][LO2], descent from abeam the threshold [LO1][LO3], final 3° [LO4] (every PAPI of VTBD) and at least
 // ¼ mile [LO1]. Estimates (ค่าประมาณ): 25° in the circuit and 20° onto final ("medium bank" [LO3]), the 400 ft roll-out
 // (the 300 ft gate + 100 ft), 200 m of straight base, lift-off 400 m, and maxBankDeg: in wind a turn is made wider until
-// the ground path needs no more than 30°, and maxCrabDeg: over it a turn in the wind needs more than twice the radius and the
-// ground speed of a leg goes towards nothing, so no circuit is drawn. baseRule 'gate' puts base where the 3° final starts at rolloutFt; '45' is the
+// the ground path needs no more than 30°, and maxCrabDeg, over which no circuit is drawn: up to 45° the robot pilot of the
+// tests, in the turbulence of a weather state, keeps within 45 m and 55 ft of the path of every type; at 48° it lost the path
+// of the c172r by 250 m, with 14 s of stall horn, and towards 90° the ground speed of a leg goes to nothing. baseRule 'gate' puts base where the 3° final starts at rolloutFt; '45' is the
 // handbook's rule of thumb, which on a 3° final rolls out under the 300 ft gate (T-LO-06).
-const CIRCUIT_RULES = { bankDeg: 25, finalBankDeg: 20, maxBankDeg: 30, maxCrabDeg: 60, gpDeg: 3, rolloutFt: 400, baseRule: 'gate', turnWithinFt: 300, minFinal: 0.25 * STATUTE_MILE, minBase: 200 };
+const CIRCUIT_RULES = { bankDeg: 25, finalBankDeg: 20, maxBankDeg: 30, maxCrabDeg: 45, gpDeg: 3, rolloutFt: 400, baseRule: 'gate', turnWithinFt: 300, minFinal: 0.25 * STATUTE_MILE, minBase: 200 };
 
 const turnRadius = (V, bank) => (V * KT) ** 2 / (G0 * Math.tan(bank * DEG));
 // The bank that holds a ground arc of radius R at ground speed gs: V·dψ/dt with the crab changing along the arc is
@@ -259,7 +260,7 @@ const VTBD_CIRCUITS = [
 ];
 const CIRCUIT_NONE = 'วงจรฝึกมีเฉพาะเครื่องฝึกและเครื่องเล็ก แบบนี้ให้ฝึกจากแนวร่อนตรง';
 // the limits of WeatherState.imc (wxMake, 19-weather.js): no VFR flight in the control zone under them without a clearance
-const CIRCUIT_IMC = 'อากาศตอนนี้เป็น IMC วงจรบินแบบ VFR ต้องมีทัศนวิสัย 5 กม. และเพดานเมฆ 1,500 ft ขึ้นไป (ICAO Annex 2 ข้อ 4.2 · AIP ENR 1.2)';
+const CIRCUIT_IMC = 'อากาศตอนนี้เป็น IMC วงจรบินแบบ VFR ต้องมีทัศนวิสัย 5 กม. และเพดานเมฆ 1,500 ft ขึ้นไป (ICAO Annex 2 ข้อ 4.2 · AIP ENR 1.2) เว้นแต่ ATC อนุญาตเป็น special VFR ซึ่งซิมนี้ไม่มีให้ฝึก';
 // Leg speeds (KIAS), rate of climb (fpm) and flap detents of §09.1.3, for what the cards do not hold: the final speed is
 // the card's Vapp. cls picks the height and the lift-off point. est: the legs with no school or manual figure are
 // estimates (ค่าประมาณ, §09.1.5); the c172s ones come from two published school SOPs [LO17][LO18] and the POH [LC1].
@@ -300,14 +301,14 @@ function circuitRefused(typeId, { imc = false, air = null } = {}) {
   if (!air || legAir({ V: { ...T.V, final: speedsKias().Vapp }, hP_ft, rolloutFt: Q.rolloutFt, tas: air.tas, windAt: air.wind }).crab <= Q.maxCrabDeg) return null;
   return `ลมแรงเกินไปสำหรับวงจรของแบบนี้: ราว ${Math.round(air.wind(hP_ft * FT).kt)} kt ที่ความสูงวงจร ต้องหันหัวแก้ลมเกิน ${Q.maxCrabDeg}° (ค่าประมาณ)`;
 }
-function circuitFor(endId, typeId, { vapp = null, ...opt } = {}) {
+function circuitFor(endId, typeId, { vapp = null, add = 0, ...opt } = {}) {
   const def = VTBD_CIRCUITS.find((d) => d.ends.includes(endId)), T = circuitType(typeId);
   if (!def || !T) return null;
   const end = RWY_END[endId], side = (end.r[1] > 0) === (def.side === 'E') ? 'R' : 'L', final = vapp ?? speedsKias().Vapp;
   // another type's card in AC: base is flown 5 to 15 kt over the final speed of its own type (§09.1.5)
   if (vapp == null && !(final < T.V.base && final > T.V.base - 20)) throw new RangeError(`circuit: Vapp ${final} kt of the card in AC does not fit ${typeId} (base ${T.V.base} kt)`);
   const { hNote, ...cls } = CIRCUIT_CLASS[T.cls];
-  const c = makeCircuit({ end, side, ...cls, V: { ...T.V, final }, roc_fpm: T.roc, flaps: T.flaps, maxBankDeg: T.maxBankDeg ?? CIRCUIT_RULES.maxBankDeg, ...opt });
+  const c = makeCircuit({ end, side, ...cls, V: { ...T.V, final: final + add }, roc_fpm: T.roc, flaps: T.flaps, maxBankDeg: T.maxBankDeg ?? CIRCUIT_RULES.maxBankDeg, ...opt });
   return Object.assign(c, { def, type: typeId, hNote, est: T.est });
 }
 

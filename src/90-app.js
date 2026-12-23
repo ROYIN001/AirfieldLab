@@ -226,14 +226,14 @@ async function main() {
   function setWeather(state, edit = false) {
     if (app.mode === 'train' && app.train.state !== 'setup') return false;
     if (!state && !app.wxs) return true;
-    const T = app.train, was = inUse(), sameWay = app.wxs && !app.wxs.imc && circuitPick() && T.rwy.slice(0, 2) === was.slice(0, 2);
-    const advised = app.wxs && (T.rwy === was || sameWay);   // the training runway is still the one recommended, or the circuit's end that lands the same way
+    const T = app.train, was = inUse(), sameWay = circuitPick() && (circuitDef() || rwyMoved) && T.rwy.slice(0, 2) === was.slice(0, 2);
+    const advised = app.wxs && (T.rwy === was || sameWay);   // the training runway is still the one recommended, or the end that lands the same way and has the circuit (flown, or refused since)
     if (state && !app.wxs) wxKeep = { wind: app.wind, scn: T.scn, rwy: T.rwy, date: app.date, set: null };
     const back = !state && app.date === wxKeep.set;   // the clock is still the one a state set (its handlers make a new Date)
     app.wxs = state; app.wx = wxAir(state);
     app.wind = state ? { fromDeg: state.wind.fromDeg, kt: state.wind.kt } : wxKeep.wind;
     if (state && !edit) {
-      T.scn = 'wx'; T.rwy = inUse();
+      T.scn = 'wx'; T.rwy = inUse(); rwyMoved = false;
       app.date = wxKeep.set = state.source === 'metar' ? new Date(state.issued ?? Date.now()) : makeDate(localParts(app.date).y, state.month - 1, state.day, state.localMin);
     } else if (state) { if (advised) T.rwy = inUse(); } else {
       if (T.scn === 'wx') T.scn = wxKeep.scn;
@@ -431,10 +431,12 @@ async function main() {
   }
   const circuitDef = () => (circuitWhy() ? null : circuitPick());
   // the runway end in use, moved to one the circuit has: in a weather state the one that lands the same way
+  let rwyMoved = false;   // it stands where a circuit put it, not where the viewer or the weather did
   function fitRunway() {
-    const T = app.train, c = circuitDef(); if (c && !c.ends.includes(T.rwy)) T.rwy = (app.wxs && c.ends.find((e) => e.slice(0, 2) === T.rwy.slice(0, 2))) || c.ends[0];
+    const T = app.train, c = circuitDef(); if (c && !c.ends.includes(T.rwy)) { T.rwy = (app.wxs && c.ends.find((e) => e.slice(0, 2) === T.rwy.slice(0, 2))) || c.ends[0]; rwyMoved = true; }
     setActiveRunway(T.rwy); buildScnCards();
   }
+  function pickRunway(id) { app.train.rwy = id; rwyMoved = false; setActiveRunway(id); buildScnCards(); refreshSetup(); previewFlight(); }
   for (const d of [{ id: 'straight', name: 'ร่อนตรง (straight-in)' }, ...VTBD_CIRCUITS]) {
     const b = document.createElement('button'); b.type = 'button'; b.dataset.s = d.id;
     b.innerHTML = `<b>${d.name}</b><em>${d.tag || ''}</em><span></span>`;
@@ -449,7 +451,7 @@ async function main() {
       b.lastChild.textContent = !d ? 'เริ่มบน final ในแนวร่อน 3°' : why || `ฝั่งตะวัน${d.side === 'E' ? 'ออก' : 'ตก'}ของสนาม · เริ่มกลาง downwind ที่ ${fmt(CIRCUIT_CLASS[T.cls].hP_ft)} ft`;
     }
     for (const b of $('#rwyList').children) b.disabled = !!circ && !circ.ends.includes(b.dataset.r);
-    $('#sceneTxt').textContent = circ ? 'บิน downwind → base → final แล้วลงจอดเอง แผงมุมขวาบนบอกขา ความสูง ความเร็ว หัว และจุดเลี้ยวถัดไป' : held ? `เลือก${held.name} ไว้ แต่บินวงจรในอากาศนี้ไม่ได้ เที่ยวนี้จึงร่อนตรงแทน วงจรจะกลับมาเองเมื่ออากาศเปลี่ยน` : '';
+    $('#sceneTxt').textContent = circ ? 'บิน downwind → base → final แล้วลงจอดเอง แผงมุมขวาบนบอกขา ความสูง ความเร็ว หัว และจุดเลี้ยวถัดไป' : held ? `เลือก${held.name} ไว้ แต่บินวงจรในอากาศนี้ไม่ได้ เที่ยวนี้จึงร่อนตรงแทน วงจรจะกลับมาเองเมื่ออากาศเปลี่ยน${why === CIRCUIT_IMC ? '' : ' · ลมแรงขนาดนี้ร่อนตรงก็เสี่ยงสำหรับแบบนี้ ออโต้ไพลอตอาจกระแทกพื้นหรือออกนอกแนว ควรเลือกลมที่เบากว่า'}` : '';
     $('#sceneTxt').hidden = !circ && !held; $('#distBlk').hidden = !!circ; $('#pilotTxt').hidden = !circ;
   }
   // the brief of the circuit the flight will fly: drawn for the same wind and air
@@ -469,7 +471,7 @@ async function main() {
   for (const id of ['21R', '21L', '03L', '03R']) {
     const b = document.createElement('button'); b.type = 'button'; b.dataset.r = id;
     b.innerHTML = `<b>ทางวิ่ง ${id}</b><em>${RWY_INFO[id][0]}</em><span>${RWY_INFO[id][1]}</span>`;
-    b.onclick = () => { app.train.rwy = id; setActiveRunway(id); buildScnCards(); refreshSetup(); previewFlight(); };
+    b.onclick = () => pickRunway(id);
     $('#rwyList').appendChild(b);
   }
   // PAPI siting (setPapiSiting in 20-flight.js): the housings, the light sprites, the pin and papiSeen move at once
@@ -498,6 +500,7 @@ async function main() {
   // §8.17 item 3): xl's 22 kt is light, not moderate
   const turbWord = (w) => (w >= 45 ? 'ปั่นป่วนรุนแรง' : w >= 30 ? 'ปั่นป่วนปานกลาง' : w > 0 ? 'ปั่นป่วนเล็กน้อย' : '');
   function buildScnCards() {
+    const on = document.activeElement, held = on && on.closest && on.closest('#scnList') ? on.dataset.k : null;   // the keyboard stays on its card
     $('#scnList').innerHTML = '';
     for (const k of app.wxs ? ['wx', ...scnKeys] : scnKeys) {
       const sc = scnOf(k), from = windFrom(sc); const b = document.createElement('button'); b.type = 'button'; b.dataset.k = k;
@@ -507,7 +510,7 @@ async function main() {
       const parts = sc.vrb ? `ลมขวางได้ถึง ${Math.round(sc.kt)} kt` : `${Math.round(hw) < 0 ? 'ลมส่งท้าย' : 'ลมปะทะหน้า'} ${Math.abs(Math.round(hw))} kt · ลมขวาง ${Math.abs(Math.round(xw))} kt`;
       b.innerHTML = `<b>${k === 'wx' ? 'ลมตามสภาพอากาศ' : sc.label}</b><em>${windTxt(sc)}${sc.kt ? ' kt' : ''}</em><span>${sc.kt ? `${parts}${tw ? ' · ' + tw : ''}${sc.vary ? ' · ทิศแปรปรวน' : ''}` : tw ? `ไม่มีลม · ${tw}` : 'ไม่มีลม ไม่มีความปั่นป่วน'}</span>`;
       b.onclick = () => { app.train.scn = k; const c = circuitDef(); if (c && !c.ends.includes(app.train.rwy)) fitRunway(); refreshSetup(); previewFlight(); };   // a circuit may come back with a weaker wind
-      $('#scnList').appendChild(b);
+      $('#scnList').appendChild(b); if (k === held) b.focus({ preventScroll: true });
     }
   }
   buildScnCards();
@@ -537,7 +540,6 @@ async function main() {
     $('#papiSiteTxt').textContent = papiSiteText(app.train.rwy);
     for (const b of $('#segLevel').children) b.setAttribute('aria-pressed', String(b.dataset.level === app.train.level));
     const L = EV_LEVEL[app.train.level], W = evWindow(FIELD.aim, app.train.level);
-    $('#levelTxt').textContent = `${L.name}: แตะพื้นเลยจุดที่แนวร่อนตัดพื้นไม่เกิน ${L.longFt} ft (${fmt(L.longFt * FT)} ม.) และความเร็วที่จุดตรวจ Vapp −${-EV_TH.spd_lo} ถึง +${L.hi} kt ตามมาตรฐานสอบบินของ FAA (ACS) · แตะก่อนจุดนั้นได้ ${EV_SHORT_M} ม. (ค่าประมาณ) · ต่ำกว่า 200 ft ลดความเร็วเข้าหา Vref ได้ คะแนนความเร็วที่ 50 ft จึงเต็มตั้งแต่ Vref −${-EV_TH.spd_lo} ถึง Vapp +${L.hi} kt และต้องแตะพื้นไม่เร็วกว่า Vapp −${-EV_TH.spd_lo} kt (เกณฑ์ของโปรแกรม)${levelNote()}`;
     const man = !!circ || app.train.pilot === 'man';
     for (const b of $('#segPilot').children) { b.setAttribute('aria-pressed', String((b.dataset.p === 'man') === man)); b.disabled = !!circ && b.dataset.p === 'ap'; }
     const curMin = localParts(app.date).min;
@@ -557,9 +559,10 @@ async function main() {
     const V = new Approach({ wind: sc, atOn: !man || app.train.autoThr });
     const vb = new Evaluator(V, { level: app.train.level }).speedBand(300);   // at the gates, before the speed comes down to Vref
     rwyCells.unshift([`ช่วงแตะพื้นเต็มคะแนน (${L.name})`, `${fmt(W.from)}–${fmt(W.to)} ม. จากหัวทางวิ่ง`, 2], ['ความเร็วที่จุดตรวจ', `${fmt(vb[0])}–${fmt(vb[1])} ${spdUnit()}`]);
-    $('#brief').innerHTML = [['แบบ', info.name, 2], ['มวล (ค่าประมาณ)', `${fmt(AC.m)} kg`], [V.label, `${fmt(V.Vref)} ${spdUnit()}`], [V.kind === 'airbus' ? 'VAPP' : 'Vapp', `${fmt(V.Vapp)} ${spdUnit()}`], ['แนวร่อน', `${FIELD.gs.toFixed(1)}°`], ['ลมผิวพื้น (ทิศจริง)', windTxt(sc)], ['อุณหภูมิ', `${fmt(wx.oatC)}°C`], ['จุดน้ำค้าง', wx.dewC == null ? '—' : `${fmt(wx.dewC)}°C`], ['QNH', `${Math.floor(qnh)} hPa`], ['ความชื้นสัมพัทธ์', wx.dewC == null ? '—' : `${fmt(relHumidity(wx.oatC, wx.dewC))}%`], ['ความสูงความหนาแน่น', `${fmt(Math.round(da / 100) * 100)} ft`], ...rwyCells]
+    $('#brief').innerHTML = [['แบบ', info.name, 2], ['มวล (ค่าประมาณ)', `${fmt(AC.m)} kg`], [V.label, `${fmt(V.Vref)} ${spdUnit()}`], [V.kind === 'airbus' ? 'VAPP' : V.kind === 'fixed' && V.Keep ? 'Vapp (รวม gust)' : 'Vapp', `${fmt(V.Vapp)} ${spdUnit()}`], ['แนวร่อน', `${FIELD.gs.toFixed(1)}°`], ['ลมผิวพื้น (ทิศจริง)', windTxt(sc)], ['อุณหภูมิ', `${fmt(wx.oatC)}°C`], ['จุดน้ำค้าง', wx.dewC == null ? '—' : `${fmt(wx.dewC)}°C`], ['QNH', `${Math.floor(qnh)} hPa`], ['ความชื้นสัมพัทธ์', wx.dewC == null ? '—' : `${fmt(relHumidity(wx.oatC, wx.dewC))}%`], ['ความสูงความหนาแน่น', `${fmt(Math.round(da / 100) * 100)} ft`], ...rwyCells]
       .map(([k, v, span]) => `<div${span ? ` style="grid-column: span ${span}"` : ''}><small>${k}</small><b>${v}</b></div>`).join('') + '<div style="grid-column: 1 / -1"><small>ค่าประมาณของวันทั่วไป: QNH เฉลี่ยทั้งปีและจุดน้ำค้างเฉลี่ยเวลา 11:00 น. จากสถิติ METAR ดอนเมือง 2016–2025 (Iowa Environmental Mesonet) · อุณหภูมิเป็นค่าเริ่มต้นของโปรแกรม</small></div>';
-    if (app.wxs) wxBrief($('#brief'), app.wxs, app.train.rwy, app.train.scn === 'wx');   // visibility, RVR, weather, cloud, source (86-wxui.js)
+    $('#levelTxt').textContent = evLevelTh(app.train.level, V) + levelNote();
+    if (app.wxs) wxBrief($('#brief'), app.wxs, app.train.rwy, app.train.scn === 'wx', app.wxs.imc && startFt());   // visibility, RVR, weather, cloud, source (86-wxui.js)
   }
   function refreshLive() { for (const b of $('#segWarp').children) b.setAttribute('aria-pressed', String(+b.dataset.w === app.train.warp)); $('#btnTake').textContent = app.flight && app.flight.pilot === 'ap' ? 'รับช่วงบังคับเอง' : 'ให้ออโต้ไพลอตบิน'; }
   function showTrainPane(which) { $('#trSetup').hidden = which !== 'setup'; $('#trLive').hidden = which !== 'fly'; $('#trResult').hidden = which !== 'result'; }
@@ -574,6 +577,7 @@ async function main() {
     demoFirst = false; return f;
   }
   function flightOpts() { const sc = scnOf(app.train.scn), circ = circuitDef(); return { wind: sc, imc: !!(app.wxs && app.wxs.imc), circuit: circ ? { type: app.train.type, card: TYPES[app.train.type].card } : false, dist: app.train.dist, pilot: app.train.pilot, assist: app.train.assist, autoThr: app.train.autoThr, seed: 7 + Math.floor(Math.random() * 1000), oatC: app.wx.oatC, qnh: app.wx.qnh, dewC: app.wx.dewC, dh: app.train.pilot === 'man' ? 12 : 0, dtl: app.train.pilot === 'man' ? 40 : 0 }; }
+  function startFt() { const f = new Flight(flightOpts()); f.tick(f.dt); return f.ev.ra0; }   // the wheel height a flight of this setup starts at, ft
   function newTraining() { const o = flightOpts(), f = new Flight({ ...o, level: app.train.level }); if (app.train.scn === 'wx') wxWindVar(f, app.wxs, o.seed); return f; }   // a VRB or nnnVnnn wind wanders
   function previewFlight() { setActiveRunway(app.train.rwy); app.flight = newTraining(); app.train.state = 'setup'; chase.init = false; }
   function startFlight() {
@@ -934,7 +938,7 @@ async function main() {
     const off = [...Object.entries(EV_OFF).map(([id, o]) => [id, o.need]), ...(f._everMan && f.opts.assist && f.opts.autoThr ? Object.entries(EV_OFF_AT) : [])];
     $('#findH').textContent = auto ? 'สิ่งที่ตรวจพบ (ออโต้ไพลอตบิน)' : 'สิ่งที่ควรแก้';
     $('#finds').innerHTML = (praise ? `<p class="note good">${praise}</p>` : '') + (head.length ? `<ul class="finds">${head.map(li).join('')}</ul>` : `<p class="note">${none}</p>`)
-      + (found.length ? '<p class="hint">เกณฑ์บางข้อเป็นค่าประมาณของโปรแกรม ความเร็ว จุดแตะพื้น มุมเอียง และจุดตรวจ 500/300 ft อ้างอิงคู่มือและมาตรฐานสอบบินของ FAA (AFH, ACS)</p>' : '')
+      + (found.length ? `<p class="hint">เกณฑ์บางข้อเป็นค่าประมาณของโปรแกรม ความเร็ว จุดแตะพื้น มุมเอียง และจุดตรวจ ${f.ev.gateFt.map((g) => fmt(g)).join('/')} ft อ้างอิงคู่มือและมาตรฐานสอบบินของ FAA (AFH, ACS)</p>` : '')
       + (rest.length ? `<details class="more"><summary>อีก ${rest.length} ข้อ</summary><ul class="finds">${rest.map(li).join('')}</ul></details>` : '')
       + `<details class="more"><summary>สิ่งที่ยังตรวจไม่ได้ ${off.length} ข้อ</summary><ul>${off.map(([id, need]) => `<li>${evText({ id }).title}: ${need}</li>`).join('')}</ul></details>`;
   }

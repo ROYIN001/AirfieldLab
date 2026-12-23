@@ -236,7 +236,9 @@ const kiasOf = (ac) => casToIas(AC.kias, ac.flaps, ac.air.ias / KT);
 //  - ops.gs_mini: the ground speed mini factors of the Airbus cards; aero.flaps.detents: the VFE of each detent.
 // A card with no approach_rule (the trainer and the six light cards: their POH figures stand for the training mass, the
 // page offers no other) is kind 'fixed': Vref, Vapp and Vs0 are AC's own numbers whatever the mass, so nothing moves
-// for them (the bit-identity check of plan C5 flies them again). Boeing's wind additive: A/T engaged Vref + 5 kt; A/T
+// for them (the bit-identity check of plan C5 flies them again), but for a reported gust with the throttle in the pilot's
+// hand: half of it, at most 10 kt (evGustAdd, 19-eval.js), on both, kept to the threshold (AFH p. 9-20, ACS PA.IV.B.S7;
+// 02-light-aircraft/09-procedures.md §09.3.2). Boeing's wind additive: A/T engaged Vref + 5 kt; A/T
 // off Vref + max(5, ½ steady headwind + full gust), commanded at most Vref + cap (cap 20 kt, FCTM 2013, the default)
 // and VFE − 5 kt; the FCTM bleeds the steady part off in the flare and keeps the gust part to touchdown (`keep`); see
 // Approach.target for what the sim does (known gap). Owner decision
@@ -311,7 +313,7 @@ const SPD = {
   },
   // the wind additive of a type at mass m: { vref, vapp, add, keep } in kt CAS
   vapp(S, m, w = {}, conf) {
-    if (S.kind === 'fixed') return { vref: AC.Vref, vapp: AC.Vapp, add: AC.Vapp - AC.Vref, keep: 0 };
+    if (S.kind === 'fixed') { const g = w.atOn === false ? evGustAdd(w.gust || 0) : 0; return { vref: AC.Vref, vapp: AC.Vapp + g, add: AC.Vapp - AC.Vref + g, keep: g }; }
     const c = conf === undefined || conf === null ? S.land : String(conf);
     if (S.kind === 'airbus') {
       const vls = SPD.vls(S, m, c), r = SPD.airbus(S.rule, vls, w);
@@ -331,9 +333,9 @@ const SPD = {
 // (`wind` is its wind spec, as Flight takes it; `gust` the reported gust increment, kt: of a weather state with a gust,
 // 19-weather.js; the four fixed scenarios give none).
 // Vref and Vapp are in the unit of the HUD (KIAS from the card's table, else KCAS, as speedsKias), vref and vapp in kt CAS.
-// `keep` is the gust allowance kept to touchdown (Boeing), `extra` the ground speed mini part of the target (Airbus),
-// updated every tick. For a 'fixed' card every number is AC's own, so the trainer and the light types fly and score
-// as before plan C5.
+// `keep` is the gust allowance kept to touchdown (Boeing; a fixed card with the throttle in hand), `extra` the ground speed mini part of the target (Airbus),
+// updated every tick. For a 'fixed' card with no gust every number is AC's own, so the trainer and the light types fly and
+// score as before plan C5.
 // a wind component the cosine of a right angle leaves at 1e-15 kt is no wind: a crosswind adds nothing to the speed
 const snapZero = (x) => (Math.abs(x) < 1e-9 ? 0 : x);
 class Approach {
@@ -347,17 +349,18 @@ class Approach {
     this.setAt(atOn);
   }
   alongRwy(w) { const crs = FIELD.rwyHdg * DEG; return snapZero(-(w[0] * Math.cos(crs) + w[1] * Math.sin(crs)) / KT); }
-  // autothrottle on or off (Boeing's additive depends on it); recomputes the speeds, a no-op when unchanged
+  // autothrottle on or off (Boeing's additive and the gust of a fixed card depend on it); recomputes the speeds, a no-op when unchanged
   setAt(atOn) {
     if (this.atOn === atOn && this.vref !== undefined) return;
     this.atOn = atOn;
     const S = this.S, r = SPD.vapp(S, this.m, { hw: this.hwTower, gust: this.gust, atOn, cap: this.cap ?? undefined });
     this.vref = r.vref; this.vapp = r.vapp; this.add = r.add; this.keep = r.keep;
-    const fixed = this.kind === 'fixed', K = speedsKias();
+    const fixed = this.kind === 'fixed', K = speedsKias(), g = fixed ? r.keep : 0;
     // HUD unit: a fixed card's own KIAS figures; a rule card's CAS through its IAS–CAS table when it has one
     this.Vref = fixed ? K.Vref : AC.kias ? casToIas(AC.kias, 1, r.vref) : r.vref;
-    this.Vapp = fixed ? K.Vapp : AC.kias ? casToIas(AC.kias, 1, r.vapp) : r.vapp;
-    this.Keep = fixed ? 0 : AC.kias ? casToIas(AC.kias, 1, r.vref + r.keep) - this.Vref : r.keep;
+    this.Vapp = fixed ? K.Vapp + g : AC.kias ? casToIas(AC.kias, 1, r.vapp) : r.vapp;
+    if (g && AC.kias) { this.vapp = iasToCas(AC.kias, 1, this.Vapp); this.keep = iasToCas(AC.kias, 1, K.Vref + g) - r.vref; }   // the gust is on the pilot's scale
+    this.Keep = fixed ? g : AC.kias ? casToIas(AC.kias, 1, r.vref + r.keep) - this.Vref : r.keep;
     if (!atOn) { this.extra = 0; this.tBelow = 0; }
   }
   // the ground speed mini of the flight, once a tick before the autopilot: the headwind of the mean wind at the aircraft
@@ -1356,11 +1359,11 @@ const aWarnAt = (f) => (AC.aWarn + AC.aWarnFlap * f) * DEG;
 // the threshold, the touchdown, a go-around, the callouts and the stall horn. After the flight: findings() runs the 41
 // rules over the Recorder's 10 Hz series with the touchdown sample put in, and score() marks the landing.
 // Speeds: one scale, the HUD's (plan C3: KIAS from the card's table at the flap position of that moment; KCAS without one),
-// against the flight's own Approach (plan C5): Vapp with the ground speed mini, plus half the reported gust on a card
-// with fixed speeds (the other kinds' own rules carry the wind already), −5/+10 kt (+5 on the CPL standard). The
-// lower end follows the speed the POH and the autothrottle fly, Vapp down to Vref between 200 and 50 ft (Approach.target):
-// at 50 ft Vref − 5, not the research's Vapp − 5, by which a flight at the POH's own speed there loses points. While the
-// Autopilot or the autothrottle has the speed the half gust widens only the top, since their target carries none of it.
+// against the flight's own Approach (plan C5), the speeds the HUD shows: Vapp with the ground speed mini and what the wind
+// adds, −5/+10 kt (+5 on the CPL standard). The lower end follows the speed the POH and the autothrottle fly, Vapp down to
+// Vref between 200 and 50 ft (Approach.target): at 50 ft Vref − 5, not the research's Vapp − 5, by which a flight at the
+// POH's own speed there loses points. On a card with fixed speeds half the reported gust is in the target of a pilot with the
+// throttle in hand; the target of the Autopilot and the autothrottle carries none of it, so there it widens only the top.
 // The touchdown speed is shown against Vref and is not marked slow: the research judges the speed at 50 ft.
 // In a circuit (plan D6) `leg` is the piece of the path the aircraft is on (0 upwind … 4 downwind … 8 final, CircuitRun;
 // 8 always on a straight-in approach). The callouts and the 300 ft gate count from the turn onto base, whether 300 ft are
@@ -1387,9 +1390,8 @@ class Evaluator {
   }
   // the speeds the flight should fly at wheel height h (m), HUD scale: [vlo, vhi] of a sample (19-eval.js)
   speeds(h) {
-    const V = this.appr || speedsKias(), extra = V.extra || 0, add = V.kind && V.kind !== 'fixed' ? 0 : evGustAdd(V.gust || 0);
-    const v = V.Vapp + extra, lo = V.atOn ? 0 : add;
-    return { vlo: lerp(V.Vref + (V.Keep || 0), v, smoothstep(15, 61, h)) + lo, vhi: v + add };
+    const V = this.appr || speedsKias(), v = V.Vapp + (V.extra || 0), add = V.kind === 'fixed' && V.atOn ? evGustAdd(V.gust || 0) : 0;
+    return { vlo: lerp(V.Vref + (V.Keep || 0), v, smoothstep(15, 61, h)), vhi: v + add };
   }
   speedBand(h) { return evBand(this.speeds(h), {}, this.level); }   // the band the speed must be in there, kt
   profile() {
@@ -1483,10 +1485,12 @@ class Evaluator {
   // (of this approach, or of an earlier one, p of passes)
   series(p = this) {
     if (!this.rec) return [];
+    // on final: the ground track, not the heading, within 30° of the runway's (est), and within 2 dots
+    const along = (f) => Math.abs(f.crab) < 90 && Math.abs(f.drift) <= Math.sin(30 * DEG) * f.gs * KT && Math.abs(f.locd) <= 2;
     const td = p.td, t1 = p.t1 ?? Infinity, W = FIELD.rwyWid / 2, S = this.rec.f.filter((f) => f.t >= p.t0 && f.t < t1).map((f) => ({
       t: f.t, h: f.hw / FT, ias: f.ias, vs: f.vs, phi: f.phi, theta: f.theta, beta: f.beta, crab: f.crab, latV: f.drift, s: f.s, y: f.tl, gsd: f.gsd, locd: f.locd,
       flap: f.fl, gear: f.gr, thr: f.thr, gs: f.gs, wow: [!!(f.wow & 1), !!(f.wow & 2), !!(f.wow & 4)], brake: f.brake, da: f.da, xw: f.xw ?? this.xw, stallWarn: !!f.horn, deTrim: f.dtr, halfWidth: W,
-      fin: !this.circuit || (!(f.lg < 2) && Math.abs(f.crab) <= 30 && Math.abs(f.locd) <= 2), vlo: f.vlo, vhi: f.vhi,
+      fin: !this.circuit || (!(f.lg < 2) && along(f)), vlo: f.vlo, vhi: f.vhi,
     }));
     if (td && S.length) {
       const i = S.findIndex((x) => x.t >= td.t - 1e-6), k = i < 0 ? S.length : i;
@@ -1569,7 +1573,7 @@ const windFrom = (sc) => (sc.fromDeg != null ? sc.fromDeg : Math.round(wrap360(F
 
 class Flight {
   // gust (plan C5): the reported gust increment, kt, for the wind additive of the 737 (SPD.boeing), the wind
-  // factor of the ATR and the Evaluator's speed band (evGustAdd); by default the wind's own, from a weather state (the
+  // factor of the ATR, and the Vapp and speed band of the fixed cards (evGustAdd); by default the wind's own, from a weather state (the
   // scenarios have none). It moves speeds only: the turbulence of a gust is in W20 already (wxW20, 19-weather.js).
   // windCap: the cap of that additive in kt (null = the card's, Vref + 20; SPD.capOption(AC.spd) is the 15 kt of
   // OD-WIND-ADDITIVE, unconfirmed)
@@ -1581,9 +1585,10 @@ class Flight {
     this.ac = new Aircraft();
     qnh = qnh ?? P0_HPA; this.ac.isaDev = oatC - (15 - 0.0065 * FIELD.elev); this.ac.qnh = qnh; this.ac.dewC = dewC;
     this.ac.wind = new Wind({ fromDeg: windFrom(wind), kt: wind.kt, W20: W20 ?? windW20(wind), seed }); this.W20 = this.ac.wind.W20;
-    // the approach speeds of this flight (plan C5): the autopilot's autothrottle is always on, a hand flight has the
-    // autothrottle only when autoThr is set (the 737's additive depends on it)
-    this.appr = new Approach({ wind, gust, atOn: pilot === 'ap' || autoThr, cap: windCap });
+    // the approach speeds of this flight (plan C5): the autopilot's autothrottle is always on, a hand flight, as a circuit
+    // is, has the autothrottle only when autoThr is set (the 737's additive and the gust of a fixed card depend on it)
+    const round = !!(circuit && circuit.card);
+    this.appr = new Approach({ wind, gust, atOn: (pilot === 'ap' && !round) || autoThr, cap: windCap });
     let trim = this.ac.setApproach({ dist, dh, dt: dtl, ias: this.appr.vapp });
     // the ground speed mini of an Airbus card is part of the speed it commands from the first tick, so the flight starts
     // trimmed at VAPP plus the mini at the start height, not about 6 kt below its own target in a headwind (review of
@@ -1594,8 +1599,8 @@ class Flight {
       if (this.appr.extra > 0) trim = this.ac.setApproach({ dist, dh, dt: dtl, ias: this.appr.vapp + this.appr.extra });
     }
     const thTrim = trim.th; this.run = null;
-    if (circuit && circuit.card) {
-      const c = circuitFor(FIELD.rwy, circuit.type, circuitAir(this.ac, circuit.card, circuit.type));
+    if (round) {
+      const c = circuitFor(FIELD.rwy, circuit.type, { ...circuitAir(this.ac, circuit.card, circuit.type), add: this.appr.Keep });
       if (!c) throw new RangeError(`Flight: no circuit for ${circuit.type} on ${FIELD.rwy}`);
       this.run = new CircuitRun(c); trim = this.run.place(this.ac); pilot = 'man';
     }
@@ -1622,8 +1627,8 @@ class Flight {
   // the guidance the HUD shows: round the circuit to final, then the Autopilot's own
   guide() { return this.run && !this.run.final ? this.run.guide(this.ac) : this.ap.guidance(); }
   // the Autopilot has laws for a straight-in approach only: in a circuit it takes over once the aircraft is on final, within
-  // 2 dots of the centre line and 30° of the runway heading (est)
-  canAp() { const a = this.ac.air; return !this.run || (this.run.final && Math.abs(a.locDots) <= 2 && Math.abs(wrapPi(a.psi - FIELD.rwyHdg * DEG)) <= 30 * DEG); }
+  // 2 dots of the centre line, its track within 30° of the runway's (est; the heading may need more in a strong crosswind)
+  canAp() { const a = this.ac.air; return !this.run || (this.run.final && Math.abs(a.locDots) <= 2 && Math.abs(wrapPi((a.onGround ? a.psi : a.track) - FIELD.rwyHdg * DEG)) <= 30 * DEG); }
   setPilot(p) {
     if (p === this.pilot || (p === 'ap' && !this.canAp())) return;
     if (p === 'ap') {           // hand back: re-seed the autopilot from the current state

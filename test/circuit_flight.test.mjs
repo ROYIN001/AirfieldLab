@@ -240,6 +240,29 @@ test('in the wind of a pasted METAR, varying, VRB or gusting, the robot stays on
   t.diagnostic(`off the line at most ${worst.off.toFixed(0)} m, ${(worst.dh / FT).toFixed(0)} ft from the height, bank ${worst.bank.toFixed(0)}°`);
 });
 
+// The limit of circuitRefused: what this robot can still fly in the turbulence a weather state gives such a wind (W20 = the wind).
+// From 24 kt across, the crab on a stable final is over 30°: it is final all the same, for the rules and for the Autopilot.
+test('at the most wind a circuit is drawn for, in the turbulence of a weather state, the robot stays on the line, and the crabbed final counts as final', (t) => {
+  const most = (id) => { let kt = 20; for (; ; kt += 0.5) { M.setAircraft(CARDS[id]); M.setActiveRunway('21R'); const f = new M.Flight({ wind: { fromDeg: 208, kt: kt + 0.5, W20: 0 } }); if (M.circuitRefused(id, { air: M.circuitAir(f.ac, CARDS[id], id) })) return kt; } }, lim = {};
+  for (const [id, off] of [['c172r', 298], ['c172r', 208], ['da40d', 118], ['da42_tae125', 208]]) {
+    const kt = lim[id] ??= most(id); let horn = 0; const { f, max } = fly(id, '21R', { wind: { fromDeg: off, kt, W20: kt } }, { until: (f) => f.run.final && f.ac.air.hWheel / FT < 280, hook: (f) => { horn += f.ev.stallHorn && !f.run.final ? f.dt : 0; } });
+    t.diagnostic(`${id} ${off}/${kt} kt: ${max.off.toFixed(0)} m, ${(max.dh / FT).toFixed(0)} ft, bank ${max.bank.toFixed(0)}°, horn ${horn.toFixed(1)} s`);
+    assert.ok(f.run.final && !f.crashed && max.off < 70 && max.dh < 70 * FT && max.bank < f.run.c.maxBank + 5 && horn < 5, `${id} ${off}/${kt}: ${JSON.stringify(max)}, horn ${horn}`);
+  }
+  assert.ok(lim.da40d < 30 && lim.c172r > 30 && lim.da42_tae125 > 33, JSON.stringify(lim));
+  let took = null; const { f } = fly('c172s', '21R', { wind: { fromDeg: 298, kt: 28, W20: 0 } }, { hook: (f) => { if (took === null && f.canAp()) { took = { h: f.ac.air.hWheel / FT, crab: Math.abs(M.wrapPi(f.ac.air.psi - FIELD.rwyHdg * DEG)) * RAD }; f.setPilot('ap'); } } });
+  t.diagnostic(`c172s 298/28 kt: the Autopilot takes it at ${took.h.toFixed(0)} ft with ${took.crab.toFixed(0)}° of crab, touchdown ${f.ev.td.s.toFixed(0)} m`);
+  assert.ok(took.h > 330 && took.crab > 30 && f.pilot === 'ap' && !f.crashed && f.ev.td.onRunway && f.ev.gates.g300.ok, JSON.stringify(took));
+  const S = f.ev.series().filter((x) => x.h > 60 && x.h < 330 && Math.abs(x.locd) < 1); assert.ok(S.length > 100 && S.filter((x) => Math.abs(x.crab) > 30).length > 50 && S.every((x) => x.fin), `${S.filter((x) => x.fin).length} of ${S.length}`);
+});
+
+test('a gust with the throttle in hand: the brief, the final and the HUD give the speed the 300 ft gate wants, and the robot that flies it passes', () => {
+  const s = M.readReport('VTBD 231000Z 21015G27KT 9999 FEW020 30/22 Q1010', Date.UTC(2026, 11, 23, 12)).state, o = { wind: M.wxWind(s), ...M.wxAir(s), autoThr: false };
+  for (const pilot of ['man', 'ap']) { const f = start('trainer', '21R', { ...o, pilot }); assert.deepEqual([f.run.c.V.final, f.appr.Vapp, M.circuitBrief(f.run.c).rows.at(-1).kias], [101, 101, 101], 'whoever flew before: a circuit is flown by hand'); }
+  assert.equal(start('trainer', '21R', { ...o, autoThr: true }).run.c.V.final, 95);
+  for (const seed of [1, 2, 4]) { const { f } = fly('trainer', '21R', { ...o, seed }, { until: (f) => !!f.ev.gates.g300 }), G = f.ev.gates.g300; assert.ok(G.items.spd && f.appr.cmd === 101, `seed ${seed}: ${G.iasMean} KIAS`); }
+});
+
 test('the page: scene cards with the ends that fit, airliners refused in Thai, one options object, the panel until final, the Autopilot button, the debrief', () => {
   const app = read('src/90-app.js'), hud = read('src/80-hud.js'), html = read('src/template.html');
   for (const id of ['sceneList', 'sceneTxt', 'circBrief', 'circ', 'circLeg', 'circMap', 'circTgt', 'circCue', 'trackBlk', 'track', 'passes']) assert.match(html, new RegExp(`id="${id}"`), id);

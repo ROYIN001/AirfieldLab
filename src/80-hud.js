@@ -66,12 +66,13 @@ function drawHUD(ctx, w, h, dpr, cam, fl, guide) {
   const ias = fl.ac.kias();   // KIAS from the card's IAS–CAS table (plan C3); the trainer has none, KIAS = KCAS
   box(w * 0.24, h * 0.5, fmt(ias));
   // Vref (VLS on an Airbus card) and the approach speed in the HUD's unit, from the flight's Approach (plan C5): the type's
-  // table at the mass flown, the wind additive in the Vapp line (and, on an Airbus card, its ground speed mini)
+  // table at the mass flown, the wind additive in the Vapp line (and, on an Airbus card, its ground speed mini); the part of a
+  // gust to keep to the threshold with the throttle in hand stands beside Vref
   const ap = fl.appr;
   ctx.textAlign = 'center';
   if (leg) ctx.fillText(`SPD ${fmt(ap.cmd)}`, w * 0.24, h * 0.5 + 26 * dpr);
   else {
-    ctx.fillText(`${ap.label} ${fmt(ap.Vref)}`, w * 0.24, h * 0.5 + 26 * dpr);
+    ctx.fillText(`${ap.label} ${fmt(ap.Vref)}${ap.Keep >= 0.5 ? '+' + fmt(ap.Keep) : ''}`, w * 0.24, h * 0.5 + 26 * dpr);
     ctx.fillText(`${ap.kind === 'airbus' ? 'VAPP' : 'Vapp'} ${fmt(ap.cmd)}`, w * 0.24, h * 0.5 + 44 * dpr);
   }
   const trend = clamp((ias - (fl._iasPrev || ias)) * 10, -30, 30); fl._iasPrev = lerp(fl._iasPrev || ias, ias, 0.1);

@@ -270,9 +270,9 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   point mass in wind, `legAt` and `turnCue` on and off it, also after an early or a late base turn; the leg-speed table
   against `params-light.json`; no target above the stall-warning angle; the clearances over the AIP obstacles, the towers
   and the city in still air and in the four wind scenarios, pinned; the whole wind and air of a weather state finite and flyable, or
-  refused; about 10 s), `circuit_flight` (about 35 s: the flown half of
+  refused; about 10 s), `circuit_flight` (about 45 s: the flown half of
   those rows; the robot of `test/lib/circuit_robot.mjs` flies the HUD's cue from downwind to a stop on all four ends, inside the
-  window in calm air and 10 kt, with no finding before final, and stays on the line in the wind of a varying or gusting METAR; go-around and second approach, gates, the Autopilot on final only,
+  window in calm air and 10 kt, with no finding before final, and stays on the line in the wind of a varying or gusting METAR and at the crab limit; go-around and second approach, gates, the Autopilot on final only,
   brief, map and page wiring),
   `wxstate` (plans B10 and B11, `19-weather.js` and `86-wxui.js`; 60 tests, about 17 s; research round 4 ATM-11, CLM-3,
   CLM-4, WND-1…WND-3, WND-10, VIS-4…VIS-7, CLD-1, MET-1…MET-4, MET-7, MET-8: the climate tables equal to
@@ -355,7 +355,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 | 15-geo.js | pure: ARP, local projection `llToNE`/`neToLL`, `PAPI_GEOM`, `papiFromMEHT` and `PAPI_MEHT_ANG`, `RWY_DATA` from AIP (with `thrElev`, `declared`, LOC/GP/DME), derived `RUNWAYS` and `RWY_END[id]` (`gpST`: the GP mast), `ARP.pub`, `MAGVAR`/`magHeading`, `brgText`, wind cones `WDI`/`WDI_POS`, `OBSTACLES` (AD 2.10) and `DVOR` with `dvorReadout(n, e, h)` (radial °M, slant DME NM) and `radialText` (R-001…R-360) |
 | 17-siting.js | pure: where something tall may stand: obstacle limitation surfaces `olsHeight(e, n)`, approach light lanes `alsLaneOf`, `ALS` (length and spacing per system), `RWY_PAD`, `TWY_W`, `SiteIndex` (clearances from buildings, decks, aprons, taxiways, water, the DVOR circle; the land-use class under a point), the estimated shapes `OBSTACLE_SIZE`/`obstacleBox` and `DVOR_SIZE`, `STATIONS` and `stationSites(af)`, `mappedSite`, `placeTrees`, `siteBuildings` (`buildingProblem`, `groundShare`); also `rwyST`, `rwyEN`, `onAnyRunway`, `pointInPoly`, `nearestOnLine`, `lineLength`, `pointAlong` |
 | 18-keys.js | pure: `DEFAULT_KEYMAP` (physical key codes), `TOGGLE_ACTIONS`, `resolveKey`, `keymapProblems`, `isToggleEdge`, `KeyState` (held keys + keydown/keyup decisions + `frame()` with sub-frame taps; `app.keys`) |
-| 19-eval.js | pure: the landing evaluation (plan D3): `EV_TH` (thresholds and sources), `EV_LEVEL` (PPL/CPL), `evWindow(aim, level)`, `evGateList`, `evGateItems`, `evBand`, `EV_RULES` (the 41 rules with their Thai texts), `EV_OFF` (the rules that wait for a signal, with the plan item), `EV_OFF_AT`, `evDetect`, `evScore`, `evText`, `evHead`, `evPraise` (a go-around after a failed gate), `evEyeWheel` |
+| 19-eval.js | pure: the landing evaluation (plan D3): `EV_TH` (thresholds and sources), `EV_LEVEL` (PPL/CPL), `evWindow(aim, level)`, `evLevelTh` (the standard in Thai), `evGateList`, `evGateItems`, `evBand`, `EV_RULES` (the 41 rules with their Thai texts), `EV_OFF` (the rules that wait for a signal, with the plan item), `EV_OFF_AT`, `evDetect`, `evScore`, `evText`, `evHead`, `evPraise` (a go-around after a failed gate), `evEyeWheel` |
 | 19-weather.js | pure: climate tables of VTBD (`WX_NORMALS`, `WX_TS`, `WX_PM25`, `WX_HOURLY`, `WX_MONTHLY`), `windOnRunway`, `runwayInUse`, haze from PM2.5 and humidity (`hazeMor`, `hazePm25`), the weather state from `sceneState(id)` (`WX_SCENES`), `climoState(month, min, { rng })`, `metarState`, `readReport(text)` (the paste box) and `wxEdit`; to the simulator `wxAir`, `wxWind`, `wxW20`, `wxWindVar`, `wxCover`; Thai text `wxText`, `wxNotDrawn`. It stands before 20-flight.js and 21-metar.js, so only its functions use their names, nothing at the top level |
 | 20-flight.js | pure: `FIELD` + active-runway frame (`setActiveRunway(id)`), `PAPI` and `papiSeen`, `Wind` (shear + Dryden), `AC` (empty until `setAircraft(card, opts)` fills it from an aircraft card; `acFromCard`, `inertiaInverse`; `AC.K_CL_offset` of the drag polar), `table1`/`table2` (clamped tables), `toSI`/`UNIT_SI` (card units), `pctMAC`/`armAtPctMAC`, `engineLoads`, `eyeAboveBeam`, `eyeAboveWheels`, `PAPI_SITINGS` + `setPapiSiting(mode)` (called by `setAircraft`, so the `ils` siting follows the type flown, airliners included), `SPD` (Vref, VLS, VS1g, V2min, VAPP by mass, configuration and wind; `AC.spd`) and `Approach` (the speeds one flight flies), `Aircraft` (6-DOF), `Autopilot`, `PilotLaws`, `Evaluator`, `Recorder`, `SCENARIOS`, `Flight` |
 | 21-metar.js | pure: METAR/SPECI decoder `parseMetar` (research round 4 §3, OD-METAR: our own decoder; TAF not read), and the helpers `metarCeilingFt`, `metarRvrFor`, `metarGustSigmaKt`, `metarRainMmh`, `metarRunway`, `metarIssuedMs`; `19-weather.js` makes the weather state from its result |
@@ -505,20 +505,19 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   `table1`/`table2` (clamped, T-S-07): `table1` converts kt IAS (plan C1) and reads the airliners' mass tables (plan C4); `table2` is not yet used by a card.
 - Approach speeds (plan C5, research round 3 task item 3, R3-3): `SPD` and `Approach` in `src/20-flight.js`, with the
   generator's `speeds.approach_rule` on the seven airliner cards (`tools/aircraft/build_airliners.mjs`; `AL:C5`). The
-  card's mass tables are read with `table1` (clamped, never extrapolated): `speeds.VREF_kt` now holds every column the
+  card's mass tables are read with `table1` (clamped, never extrapolated): `speeds.VREF_kt` holds every column the
   research gives (the 737's flaps 30 and 40, the Airbus VLS of each CONF), `speeds.VS0_kt` every flap column,
   `speeds.VAPP_kt` the landing one. `AC.spd` (a property that is not enumerable, like `AC.kias`; `setAircraft` keeps it)
   is `{ kind, land, rule, ref, stall, app, vfe, gs }`; a card without a rule is `{ kind: 'fixed' }`: the trainer and the six
-  light cards, whose `Approach` returns `AC.Vref` / `AC.Vapp` and adds `+ 0`, so their hashes did not move. Rules, in
-  kt: **Boeing** (737-800; FCTM 2013) with the autothrottle on Vref + 5; off, Vref + max(5, ½ steady headwind + the whole
+  light cards fly `AC.Vref` / `AC.Vapp`, with half the reported gust on Vapp (`evGustAdd`) only when the throttle is in hand,
+  kept to the threshold (`Keep`; HUD "Vref 88+6"). Rules, in kt: **Boeing** (737-800; FCTM 2013) with the autothrottle on Vref + 5; off, Vref + max(5, ½ steady headwind + the whole
   gust), at most Vref + 20 (`OD-WIND-ADDITIVE`, the default) or + 15 (the option `windCap: 15`, labelled unconfirmed) and at
   most VFE − 5; the gust part is kept to touchdown (`keep`). On every kind `Approach.target` bleeds the whole additive
   (Boeing's, the Airbus APPR COR and ground speed mini, the ATR's WF) between 61 and 15 m of wheel height, the trainer's
   POH rule. Known gap: that is before the flare, where the research keeps Vref + 5 at least until the flare (Boeing FCTM,
   the steady part bled in the flare) and VAPP + the mini on an Airbus; holding it to the flare alone makes the 737 and the
   A320ceo touch down outside T-K-07 and T-K-08 (the trainer's flare loses about 2 kt, the research 5 to 8; measured
-  before the glide-path fix of 2026-12-01 and not re-measured since), so it waits
-  for the flare law and A/THR of plans M2 and M5 (an owner question in the review of plans C3–C7). A flight on an Airbus
+  before the glide-path fix), so it waits for the flare law and A/THR of plans M2 and M5 (an owner question). A flight on an Airbus
   card starts trimmed at VAPP plus the ground speed mini at its start height (`Flight` constructor).
   `OD-737-VREF`: Vref = 1.23 VS1g (the card's table). **Airbus** VAPP = VLS + clamp(headwind / 3, 5, 15), VLS from the
   card's CG ≥ 25 % table (1.23 VS1g, an estimate, where a CONF has no column); the ground speed mini adds
@@ -527,13 +526,12 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   Dryden gusts are not compensated by it, a simplification the research does not make: plan M5, the A/THR). **ATR** VAPP = max(VmHB30 +
   WF, VMCL), WF = min(15, max(headwind / 3, gust)), VmHB30 = VREF = max(1.23 VSR30, VMCL 98 kt): the table's rows, except
   between 16,000 and 18,000 kg where the definition is used (the floor ends at 17,124 kg). ICAO approach category from Vat (A < 91, B < 121, C < 141, D < 166, E < 211 kt);
-  V2min = 1.13 VS1g. `OD-A321NEO-CLMAX`: CLmax FULL 3.05 (category C at MLW). The four fixed
-  scenarios give no reported gust, so it is 0 (`Flight` option `gust`, by default the wind's own; a weather state gives
-  its METAR's), and none of them reaches the 15 kt cap: there is no switch for it on the page. The
-  wind is the scenario's at the tower (a whole-degree direction, so 03L's 10 kt `head` is 9.99996 kt). The HUD prints
-  `VLS` (Airbus) or `Vref` and the approach speed (`VAPP` on an Airbus, `Vapp` otherwise) under it, in the HUD, the brief and the type card; the brief, the FMA and the gate row use the same `Approach`;
-  mass changes follow (`setAircraft` with a mass). The light cards have no mass option on the page, so their `fixed`
-  speeds do not follow a mass.
+  V2min = 1.13 VS1g. `OD-A321NEO-CLMAX`: CLmax FULL 3.05 (category C at MLW). The reported gust
+  (`Flight` option `gust`) is by default the wind's own: 0 in the four fixed scenarios, the METAR's in a weather state. No scenario
+  reaches the 15 kt cap: there is no switch for it on the page. The
+  wind is the scenario's at the tower (a whole-degree direction, so 03L's 10 kt `head` is 9.99996 kt). The HUD, the brief and the type card
+  print `VLS` (Airbus) or `Vref` and the approach speed (`VAPP` on an Airbus, `Vapp` otherwise); the FMA and the gate row use the same `Approach`;
+  mass changes follow (`setAircraft` with a mass). The light cards have no mass option.
 - Airliner trims (plan C6, research round 3 task item 4, R3-4; `test/airliner.test.mjs`): every airliner trims in the
   landing configuration on a 3° path at every mass the page offers, inside its control limits, throttle 0.15–0.34, θ
   −0.28° (ATR) to 2.54° (A330). Against the research: the ATR, the 737 and the A330's attitude pass; the A320 family sits
@@ -653,8 +651,8 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   bit): `Evaluator(appr, { rec, level, imc, circuit, thTrim, xw })` in `20-flight.js` feeds the rules of `19-eval.js`. Gates at 500 and 300 ft
   of wheel height (AFH [LH1]), 1,000 ft too with the Flight option `imc` (an IMC weather state), only 300 ft in a circuit
   (below): speed Vapp −5/+10 kt (CPL +5) as the mean of the last
-  3 s (estimate: a gust of a moment is not an unstable approach), plus half the reported gust on `fixed` cards (only on the top while the Autopilot or the
-  autothrottle flies, as `Approach.target` adds none of it: change both together, the owner's open question), sink ≤ 1,000 fpm, bank ≤ 15°, 1 dot,
+  3 s (estimate: a gust of a moment is not an unstable approach), half the reported gust more on the top on `fixed` cards while the Autopilot or the
+  autothrottle flies (`Approach.target` adds none of it then: change both together, an owner question), sink ≤ 1,000 fpm, bank ≤ 15°, 1 dot,
   gear and flaps. Score as before (sink 40, position 25, centre line 15, speed 10, attitude 10) less the points of the findings,
   at most 40 after a critical one and 35 after a crash; position is full from 30 m (estimate) before the GP origin `FIELD.aim` to 400 ft
   (PPL) or 200 ft (CPL) beyond it (FAA ACS): 21R 284–436 / 284–375 m, 03R 261–413 m; speed is judged at 50 ft, Vref −5 to Vapp +10
@@ -670,7 +668,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   straight-in approach (`circuitRefused`: disabled for airliners, `CIRCUIT_NONE`, and in a weather state below). `Flight({ circuit: { type, card } })` starts trimmed and crabbed abeam
   the middle of the runway and holds one `CircuitRun` (`run`), drawn for its own air and mean wind, which gives the HUD, the brief, the
   panel `#circ`, the debrief map and the Evaluator the leg, height, KIAS, flaps and next turn; the ILS and PAPI displays return on
-  final. The pilot flies: the Autopilot is refused until final, 2 dots and 30° (`canAp`). The flaps follow the legs by
+  final. The pilot flies: the Autopilot is refused until final, 2 dots and 30° of track (`canAp`). The flaps follow the legs by
   themselves until there is a lever (G3, G5); `Approach.leg` gives the autothrottle the speed of the leg. The Evaluator reads
   `leg`: callouts and the 300 ft gate from the turn onto base, threshold and go-around from the turn onto final, the bank, fast
   and slow rules on final below 300 ft; after a go-around the next approach is judged by itself (`nextPass`, `passes`). Full stop only. A flight without
@@ -741,9 +739,9 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   wanders (`wxWindVar`): once per physics step, 45 s time constant, own generator, so the turbulence draws do not change; each
   recorded sample keeps its crosswind (`windVaries`), and a circuit keeps the headings and banks of the mean direction.
 - IMC (`imc`: under 5 km, or a ceiling under 1,500 ft; ICAO Annex 2 §4.2, AIP ENR 1.2) adds the 1,000 ft gate to every training
-  flight, with the fixed winds too (not judged from the 2 nm start, which is lower), and no circuit is flown (`CIRCUIT_IMC`). Nor is one in a
-  wind that asks for over 60° of crab (`maxCrabDeg`, an estimate): in the default air only the DA40s, above 36 kt. The setup then flies
-  straight in and says why; the choice returns with the weather. A circuit takes the end that lands the way of the runway in use.
+  flight, with the fixed winds too (not judged when the flight starts lower: from 2 nm, and most airliners on the Autopilot from 3 nm; the brief says so),
+  and no circuit is flown (`CIRCUIT_IMC`). Nor is one in a wind that asks for over 45° of crab (`maxCrabDeg`, an estimate: at 48° the
+  robot lost the path): in the default air the DA40s from 30 kt, the C172s 34, the da42_tae125 36. The setup then flies straight in and says why; the choice returns with the weather. A circuit takes the end that lands the way of the runway in use.
 - W20 (`wxW20`, §6.4; the largest that applies, at most 45 kt): TS or VCTS 30; a reported gust through σu = (G − U) / 3;
   hot afternoon 15 (11–17 LT, 32 °C or more, no ceiling or rain), also in calm air; at most 5 kt of wind in fog or at
   19–08 LT, the wind itself; else max(U10, 5).

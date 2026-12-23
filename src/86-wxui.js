@@ -82,9 +82,9 @@ function mountWeather(host, api, { open = false } = {}) {
 }
 
 // The cells the briefing gains while a weather state is in use: visibility, RVR of the runway chosen, weather, clouds, VMC or
-// IMC (with the gate the Evaluator adds; the 2 nm start has the wheels under 730 ft), and
-// its footnote, which names the state's source in place of the default day's. ownWind: the wind is the state's own.
-function wxBrief(el, s, rwyId, ownWind) {
+// IMC (with the gate the Evaluator adds), and its footnote, which names the state's source in place of the default day's.
+// ownWind: the wind is the state's own. startFt: the wheel height the flight starts at (Evaluator.ra0): a gate above it is not judged.
+function wxBrief(el, s, rwyId, ownWind, startFt) {
   const val = (k) => wxText(s).find((r) => r.key === k).value, foot = el.lastElementChild, rvr = metarRvrFor(s, rwyId);
   const vis = val('vis'), pair = rvr && vis.length < 12;   // a long text ('ตั้งแต่ 10 กม. (…)', a directional minimum) takes the whole row
   const cell = (k, v, col) => { const d = wxEl('div', 't'); d.style.gridColumn = col; d.append(wxEl('small', '', k), wxEl('b', '', v)); foot.before(d); };
@@ -92,6 +92,6 @@ function wxBrief(el, s, rwyId, ownWind) {
   if (rvr) cell(`RVR ทาง ${rwyId}`, wxRvrTh(rvr).replace(/^\S+ (= )?/, ''), pair ? 'span 2' : '1 / -1');   // without the end the report names
   cell('อากาศ', val('wx'), '1 / -1');
   cell('เมฆ', val('cloud'), '1 / -1');
-  cell('VMC/IMC', val('rules') + (s.imc ? ' · เพิ่มจุดตรวจความเสถียรที่ 1,000 ft (เริ่มที่ 2 nm จะต่ำกว่าจุดนี้แล้ว)' : ''), '1 / -1');
+  cell('VMC/IMC', val('rules') + (!s.imc ? '' : startFt >= 1000 ? ' · เพิ่มจุดตรวจความเสถียรที่ 1,000 ft' : ' · จุดตรวจความเสถียรที่ 1,000 ft จะไม่ได้ตรวจ เพราะเที่ยวนี้เริ่มต่ำกว่านั้น ถ้าต้องการให้เริ่มที่ 4 nm'), '1 / -1');
   foot.firstElementChild.textContent = `${s.label} · ${val('source')}${ownWind ? '' : ' · ลมมาจากตัวเลือกลม ไม่ใช่ลมของสภาพอากาศนี้'}`;
 }

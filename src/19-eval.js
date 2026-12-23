@@ -63,6 +63,15 @@ const EV_WHY = { spd: 'ความเร็ว', vs: 'อัตราจม', b
 // included), vlo the speed its schedule has come down to: the POH speeds go from Vapp to Vref between 200 and 50 ft, so
 // a pilot on speed is not called slow. With neither (the research's series) both are Vapp.
 const evBand = (x, P, level) => [(x.vlo ?? P.Vapp) + EV_TH.spd_lo, (x.vhi ?? P.Vapp) + evLevel(level).hi];
+// The standard in words, for the setup pane: V the flight's Approach. In a gust the half of it is in the Vapp shown (and in
+// Keep, down to the threshold) of a pilot with the throttle in hand; with the autothrottle on it is only on the top.
+function evLevelTh(level, V) {
+  const L = evLevel(level), kt = (x) => `${x < 0 ? '−' : '+'}${evN(Math.abs(x), Math.abs(x - Math.round(x)) < 0.05 ? 0 : 1)}`, gust = V.kind === 'fixed' ? V.gust || 0 : 0;
+  const hi = kt(L.hi + (V.atOn ? evGustAdd(gust) : 0)), lo = kt(EV_TH.spd_lo), said = `ลมกระโชกแรงกว่าลมเฉลี่ย ${evN(gust)} kt`;
+  return `${L.name}: แตะพื้นเลยจุดที่แนวร่อนตัดพื้นไม่เกิน ${L.longFt} ft (${evN(L.longFt * FT)} ม.) และความเร็วที่จุดตรวจ Vapp ${lo} ถึง ${hi} kt ตามมาตรฐานสอบบินของ FAA (ACS) · แตะก่อนจุดนั้นได้ ${EV_SHORT_M} ม. (ค่าประมาณ)`
+    + ` · ต่ำกว่า 200 ft ลดความเร็วเข้าหา Vref ได้ คะแนนความเร็วที่ 50 ft จึงเต็มตั้งแต่ Vref ${kt(EV_TH.spd_lo + (V.Keep || 0))} ถึง Vapp ${hi} kt และต้องแตะพื้นไม่เร็วกว่า Vapp ${lo} kt (เกณฑ์ของโปรแกรม)`
+    + (!gust ? '' : V.atOn ? ` · ${said} ขีดบนจึงบวกครึ่งหนึ่งของส่วนนั้นแล้ว (ไม่เกิน 10 kt)` : ` · ${said} และคุณคุมคันเร่งเอง Vapp ที่แสดงจึงบวกครึ่งหนึ่งของส่วนนั้นไว้แล้ว (ไม่เกิน 10 kt) ให้คงส่วนนี้ไว้จนถึงหัวทางวิ่ง`);
+}
 function evGateItems(x, P, { level = 'ppl' } = {}) {
   const [lo, hi] = evBand(x, P, level);
   return {
@@ -76,8 +85,8 @@ function evGateItems(x, P, { level = 'ppl' } = {}) {
 //    to do next time (Thai, our own wording; the texts of lh_eval.mjs cut in two) ──
 const evN = (v, d = 0) => { const x = Number(v).toFixed(d); return x.replace(/^-0(\.0+)?$/, '0').replace(/^-/, '−').replace(/\B(?=(\d{3})+(?!\d))/g, d ? '' : ','); };
 const EV_RULES = {
-  unstable_500: { phase: 'final', sev: 'major', pts: 10, th: (e) => `ยังไม่เสถียรที่ ${evN(e.gate || 500)} ft`, seen: (e) => `ผิดเกณฑ์: ${e.why.map((k) => EV_WHY[k]).join(' ')}`, fix: 'ตั้งความเร็ว อัตราร่อน แนวร่อน และแฟลปให้ครบก่อนถึงความสูงนี้' },
-  unstable_300: { phase: 'final', sev: 'major', pts: 10, th: 'ยังไม่เสถียรที่ 300 ft', seen: (e) => `ผิดเกณฑ์: ${e.why.map((k) => EV_WHY[k]).join(' ')}`, fix: (e) => (e.ga ? 'ตั้งความเร็ว อัตราร่อน แนวร่อน และแฟลปให้ครบก่อนถึง 500 ft' : 'ต่ำกว่า 300 ft แล้วยังไม่เสถียร ให้ go-around ทันที') },
+  unstable_500: { phase: 'final', sev: 'major', pts: 10, th: (e) => `ยังไม่เสถียรที่ ${(e.gates || [{ ft: e.gate || 500 }]).map((g) => evN(g.ft)).join(' และ ')} ft`, seen: (e) => `ผิดเกณฑ์: ${(e.gates || [e]).map((g, i, a) => (a.length > 1 ? `${evN(g.ft)} ft ` : '') + g.why.map((k) => EV_WHY[k]).join(' ')).join(' · ')}`, fix: 'ตั้งความเร็ว อัตราร่อน แนวร่อน และแฟลปให้ครบก่อนถึงความสูงนี้' },
+  unstable_300: { phase: 'final', sev: 'major', pts: 10, th: 'ยังไม่เสถียรที่ 300 ft', seen: (e) => `ผิดเกณฑ์: ${e.why.map((k) => EV_WHY[k]).join(' ')}`, fix: (e) => (e.ga ? `ตั้งความเร็ว อัตราร่อน แนวร่อน และแฟลปให้ครบก่อนถึง ${evN(e.top || 500)} ft` : 'ต่ำกว่า 300 ft แล้วยังไม่เสถียร ให้ go-around ทันที') },
   continued_unstable: { phase: 'landing', sev: 'critical', pts: 30, th: 'ลงจอดต่อทั้งที่ยังไม่เสถียรที่ 300 ft', fix: 'ให้ go-around: เพิ่มกำลังเต็ม แล้วยกหัวเป็นท่าไต่' },
   high_on_path: { phase: 'final', sev: 'minor', pts: 3, th: 'สูงกว่าแนวร่อนเกิน 1 จุด', seen: (e) => `สูง ${evN(e.value, 1)} จุด`, fix: 'ลดกำลังเล็กน้อยแล้วรักษาความเร็ว อย่ากดหัวลงแรง' },
   low_on_path: { phase: 'final', sev: 'major', pts: 6, th: 'ต่ำกว่าแนวร่อนเกิน 1 จุด', seen: (e) => `ต่ำ ${evN(-e.value, 1)} จุด`, fix: 'เพิ่มกำลังพร้อมยกหัวเล็กน้อย ให้กลับเข้าแนวก่อนร่อนต่อ' },
@@ -169,11 +178,12 @@ function evDetect(S, P, opts = {}) {
   if (P.retract) for (let i = 1; i < S.length && !(iGA >= 0 && i > iGA); i++) if (S[i - 1].h >= T.gear_ft && S[i].h < T.gear_ft && S[i].gear < 0.98) add('gear_up', S[i], S[i].gear, 0.98);
   const away = iGA >= 0 && !(iTD >= 0 && iTD < iGA);   // a go-around before any touchdown
   let unst300 = false;
+  const upper = [], top = Math.max(...atGate.map(([g]) => g));   // the gates above 300 ft that failed (500 ft, in IMC 1,000 ft too), one finding; the first gate the flight came to
   for (const [g, x, items] of atGate) {
     const why = Object.keys(items).filter((k) => !items[k]);
     if (!why.length) continue;
-    if (g === T.gate_lo_ft) unst300 = true;
-    add(g === T.gate_lo_ft ? 'unstable_300' : 'unstable_500', x, why.length, 0, { why, gate: g, ga: away });
+    if (g === T.gate_lo_ft) { unst300 = true; add('unstable_300', x, why.length, 0, { why, gate: g, ga: away, top }); }
+    else { upper.push({ ft: g, why }); add('unstable_500', x, why.length, 0, { why, gate: g, ga: away, gates: upper }); }
   }
   if (unst300 && td && !(iGA >= 0 && iGA < iTD)) add('continued_unstable', td, 1, 0);
   // deviations that last, on final

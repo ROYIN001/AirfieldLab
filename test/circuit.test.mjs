@@ -473,21 +473,23 @@ test('over the whole wind and air of a weather state a circuit is finite, within
     if (why !== null) { assert.match(why, /^ลมแรงเกินไปสำหรับวงจรของแบบนี้: ราว \d+ kt .* \(ค่าประมาณ\)$/, what); assert.throws(() => M.circuitFor(end, id, A), RangeError, what); (refused[`${k} ${kt} kt`] ??= new Set()).add(id); continue; }
     const c = M.circuitFor(end, id, A); n++; assert.ok([c.D, c.len, c.timeS, ...c.legs.flatMap((l) => [l.t, l.gs, l.hdgMag])].every((x) => Number.isFinite(x) && x > 0) && c.seg.every((g) => g.len >= 0), what); assert.doesNotMatch(JSON.stringify(M.circuitBrief(c)), /NaN|Infinity|null|undefined/, what);
     for (const p of M.circuitPoints(c, 150)) {
-      const T = M.circuitTarget(c, p.s); assert.ok(Object.values(T).every((x) => typeof x !== 'number' || Number.isFinite(x)), what); assert.ok(T.bank <= c.maxBank + 0.05 && T.gs > 5 && Math.abs(T.crab) <= 60, `${what} ${p.k}: bank ${T.bank}, GS ${T.gs}, crab ${T.crab}`);
+      const T = M.circuitTarget(c, p.s); assert.ok(Object.values(T).every((x) => typeof x !== 'number' || Number.isFinite(x)), what); assert.ok(T.bank <= c.maxBank + 0.05 && T.gs > 15 && Math.abs(T.crab) <= 46, `${what} ${p.k}: bank ${T.bank}, GS ${T.gs}, crab ${T.crab}`);
       w.gs = Math.min(w.gs, T.gs); w.crab = Math.max(w.crab, Math.abs(T.crab)); w.far = Math.max(w.far, Math.hypot(p.n, p.e) / NM); w.r81 = Math.min(w.r81, Math.hypot(p.n - rn, p.e - re) / NM - 1);
     }
   }
   t.diagnostic(`${n} circuits: least ground speed ${w.gs.toFixed(1)} kt, most crab ${w.crab.toFixed(1)}°, farthest ${w.far.toFixed(2)} NM, VT R81 ${w.r81.toFixed(2)} NM away; refused: ${Object.entries(refused).map(([k, s]) => `${k}: ${[...s].join(' ')}`).join('; ')}`);
-  assert.ok(w.far <= 5 && w.r81 >= 1); assert.deepEqual([...refused['day 40 kt']], ['da40d', 'da40_180'], 'in the air of the default day only the DA40s, at 40 kt'); assert.equal(refused['day 30 kt'], undefined);
-  // the limit by hand: the DA40's climb at 62 KIAS against the log-law wind at 800 ft, sin 60°
-  const da = plane('da40d', { fromDeg: 0, kt: 1 }), A = M.circuitAir(da, card('da40d'), 'da40d'), h = 800 * FT, most = A.tas(62, h, 'climb') * Math.sin(60 * DEG) / (Math.log(h / 0.05) / Math.log(10 / 0.05)); near(most, 36.3, 0.3, 'surface wind, kt');
+  assert.ok(w.far <= 5 && w.r81 >= 1); assert.deepEqual([[...refused['day 40 kt']], [...refused['day 30 kt']], refused['day 20 kt']], [['c172s', 'c172r', 'da42_tae125', 'da40d', 'da40_180'], ['da40d', 'da40_180'], undefined], 'in the air of the default day');
+  // the limit by hand: the DA40's climb at 62 KIAS against the log-law wind at 800 ft, sin 45°
+  const da = plane('da40d', { fromDeg: 0, kt: 1 }), A = M.circuitAir(da, card('da40d'), 'da40d'), h = 800 * FT, most = A.tas(62, h, 'climb') * Math.sin(45 * DEG) / (Math.log(h / 0.05) / Math.log(10 / 0.05)); near(most, 29.6, 0.3, 'surface wind, kt');
   for (const d of [-0.1, 0.1]) assert.equal(M.circuitRefused('da40d', { air: M.circuitAir(plane('da40d', { fromDeg: 77, kt: most + d }), card('da40d'), 'da40d') }) === null, d < 0);
   // no wind takes a turn over maxBankDeg, so the warning is as far as at that bank: every type, turn, speed and flap setting
   for (const id of TYPES) { const c = circ('21L', id, airOf(id, { fromDeg: 0, kt: 0 })), ac = plane(id, { fromDeg: 0, kt: 0 });
     for (const g of c.seg) if (g.turn) for (const u of [0.02, 0.98]) { const T = M.circuitTarget(c, g.s + u * g.len), m = warnMargin(ac, { ...T, bank: c.maxBank }, tasAt(c, g.s + u * g.len), T.flapF); assert.ok(m > 0.25, `${id} ${g.k} at ${c.maxBank}°: ${m}° under the warning`); } }
   // an airliner, IMC and a wind, in that order; without a weather only the type counts
   assert.deepEqual([M.circuitRefused('a320ceo', { imc: true }), M.circuitRefused('c172s', { imc: true }), M.circuitRefused('c172s')], [M.CIRCUIT_NONE, M.CIRCUIT_IMC, null]);
-  assert.match(M.CIRCUIT_IMC, /5 กม\./); assert.match(M.CIRCUIT_IMC, /1,500 ft/); assert.match(M.CIRCUIT_IMC, /ICAO Annex 2 ข้อ 4\.2 · AIP ENR 1\.2/);
+  assert.match(M.CIRCUIT_IMC, /5 กม\./); assert.match(M.CIRCUIT_IMC, /1,500 ft/); assert.match(M.CIRCUIT_IMC, /ICAO Annex 2 ข้อ 4\.2 · AIP ENR 1\.2\) เว้นแต่ ATC อนุญาตเป็น special VFR/);
+  // a flight's gust additive goes on the final speed only; the check of the card in AC stays
+  { const a = circ('21L', 'c172s'), b = circ('21L', 'c172s', { add: 6 }); assert.deepEqual(b.V, { ...a.V, final: a.V.final + 6 }); assert.equal(b.D, a.D); M.setAircraft(card('trainer')); assert.throws(() => M.circuitFor('21L', 'c172s', { add: 6 }), RangeError); }
 });
 
 test('a wind that wanders (VRB, 180V270) leaves the circuit drawn for the mean direction: path, headings, banks and the cue', () => {

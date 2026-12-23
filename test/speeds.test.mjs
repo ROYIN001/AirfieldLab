@@ -56,14 +56,15 @@ test('every airliner card has speeds.approach_rule of its kind and a column per 
   assert.match(card('b737_800').speeds.approach_rule.note, /ยังไม่ยืนยัน/, 'the 15 kt option is labelled unconfirmed');
 });
 
-test('a card with no approach_rule (the trainer and the six light cards) is kind fixed: every function returns the card\'s own numbers at any mass and configuration', () => {
+test('a card with no approach_rule (the trainer and the six light cards) is kind fixed: every function returns the card\'s own numbers at any mass and configuration, plus half a gust (at most 10 kt) with the throttle in hand', () => {
   for (const id of ['trainer', ...TYPE_IDS]) {
     const S = model(id);
     assert.equal(S.kind, 'fixed', id);
     for (const m of [0.5 * AC.m, AC.m, 2 * AC.m]) {
       assert.equal(SPD.vref(S, m), AC.Vref, id); assert.equal(SPD.vs1g(S, m, '0'), AC.Vs0, id);
-      const w = SPD.vapp(S, m, { hw: 30, gust: 20, atOn: false });
-      assert.deepEqual([w.vref, w.vapp, w.keep], [AC.Vref, AC.Vapp, 0], `${id}: no wind additive`);
+      for (const [w, g] of [[{ hw: 30, gust: 20 }, 0], [{ hw: 30, gust: 20, atOn: true }, 0], [{ hw: 30, atOn: false }, 0], [{ gust: 13, atOn: false }, 6.5], [{ hw: 30, gust: 30, atOn: false }, 10]]) {
+        const v = SPD.vapp(S, m, w); assert.deepEqual([v.vref, v.vapp, v.keep], [AC.Vref, AC.Vapp + g, g], `${id}: no wind additive but the gust by hand ${JSON.stringify(w)}`);
+      }
     }
     // the flight's Approach: AC's numbers in CAS, speedsKias() in the HUD's unit, the autopilot's target as before plan C5
     const a = new Approach({ wind: SCENARIOS.head, atOn: true }), K = speedsKias();
@@ -306,12 +307,28 @@ test('the Autopilot and the autothrottle fly the flight\'s target speed; the Eva
   const stubAc = (kt) => ({ air: { locDots: 0, gsDots: 0, vs: 0, ias: kt * KT, h: 100 }, flaps: 1, gearPos: 1 });
   const gate = (o, kt) => { const ev = mkEv(o); ev.gateCheck(stubAc(kt), 'g500'); return ev.gates.g500.items.spd; };
   assert.deepEqual([139, 140, 155, 156].map((v) => gate(A, v)), [false, true, true, false], 'Vapp 145: 140…155 kt');
-  assert.deepEqual([159, 161].map((v) => gate({ ...A, kind: 'fixed', gust: 10 }, v)), [true, false], 'half of a 10 kt gust on a fixed card: up to 160 kt');
+  assert.deepEqual([159, 161].map((v) => gate({ ...A, kind: 'fixed', gust: 10, atOn: true }, v)), [true, false], 'half of a 10 kt gust on a fixed card: up to 160 kt');
   assert.equal(gate({ ...A, extra: 6 }, 160), true, 'an Airbus\'s ground speed mini moves the band with it');
   // with no Approach (a direct caller) it is speedsKias() as before
   setAircraft(trainer()); assert.deepEqual([80, 91].map((v) => pts(new Evaluator(), speedsKias().Vref + 3, v)), [10, 6], 'the trainer: 91 kt over the threshold; a touchdown at 91 kt is over Vapp − 5');
   // the page: the brief, FMA, HUD read it (the strings are pinned in test/cards.test.mjs)
   assert.match(read('src/80-hud.js'), /const ap = fl\.appr;/); assert.match(read('src/90-app.js'), /V = fl\.appr/);
+});
+
+test('the approach speed shown to the pilot lies inside the band it is judged by: every type, gust, standard and hand on the throttle, at the gates and over the threshold, and a hand flight starts at it', () => {
+  for (const id of ['trainer', ...TYPE_IDS, 'b737_800', 'atr72_600', 'a320ceo', 'a330_300']) {
+    model(id);
+    for (const gust of [0, 7, 12, 30, 45]) for (const atOn of [true, false]) {
+      const wind = { rel: 0, kt: 15, W20: 0, gust }, a = new Approach({ wind, atOn }), what = `${id} gust ${gust} ${atOn ? 'A/THR' : 'by hand'}`;
+      for (const level of ['ppl', 'cpl']) {
+        const ev = new Evaluator(a, { level }), [lo, hi] = ev.speedBand(90), [l50, h50] = ev.speedBand(15), v50 = a.Vref + a.Keep;
+        assert.ok(a.cmd >= lo + 5 - 1e-9 && a.cmd <= hi - 5 + 1e-9, `${what}: ${a.cmd} in ${lo}…${hi}`); assert.ok(v50 >= l50 + 5 - 1e-9 && v50 <= h50 - 5 + 1e-9, `${what} at 50 ft: ${v50} in ${l50}…${h50}`);
+      }
+      const f = new Flight({ wind, pilot: 'man', autoThr: atOn }), K = speedsKias(); assert.ok(Math.abs(f.ac.kias() - f.appr.cmd) < 0.6, `${what}: starts at ${f.ac.kias()} KIAS, shown ${f.appr.cmd}`);
+      if (a.kind === 'fixed') assert.deepEqual([a.Vref, a.Vapp, a.Keep], [K.Vref, K.Vapp + (atOn ? 0 : Math.min(10, gust / 2)), atOn ? 0 : Math.min(10, gust / 2)], what);
+    }
+  }
+  assert.match(read('src/80-hud.js'), /\$\{ap\.label\} \$\{fmt\(ap\.Vref\)\}\$\{ap\.Keep >= 0\.5 \? '\+' \+ fmt\(ap\.Keep\) : ''\}/, 'the part kept to the threshold stands beside Vref');
 });
 
 test('mass changes the speeds a flight flies: a lighter 737 and A320ceo are slower on the approach and in the Evaluator\'s Vref', () => {

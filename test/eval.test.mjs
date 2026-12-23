@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import { M, AIRCRAFT_CARD } from './harness.mjs';
 import * as LH from '../docs/research/02-light-aircraft/scripts/lh_eval.mjs';
 const { Flight, SCENARIOS, KT, FT, DEG, FIELD, AC, RWY_END, Evaluator, Recorder, Approach, setAircraft, setActiveRunway, setPapiSiting, speedsKias, papiSeen, gpHeight,
-  EV_TH, EV_RULES, EV_OFF, EV_OFF_AT, EV_WHY, EV_LEVEL, evWindow, evGateList, evGateItems, evGustAdd, evDetect, evScore, evHead, evText, evPraise, evEyeWheel, eyeAboveWheels, clamp } = M;
+  EV_TH, EV_RULES, EV_OFF, EV_OFF_AT, EV_WHY, EV_LEVEL, evWindow, evGateList, evGateItems, evGustAdd, evLevelTh, evDetect, evScore, evHead, evText, evPraise, evEyeWheel, eyeAboveWheels, clamp } = M;
 const read = (p) => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
 const APP = read('../src/90-app.js'), HTML = read('../src/template.html'), HUD = read('../src/80-hud.js');
 const near = (a, b, tol) => Math.abs(a - b) <= tol;
@@ -210,6 +210,16 @@ test('an Airbus in a headwind: the band of every sample and of the gates carries
   const S = f.ev.series().filter((x) => X.has(x.t) && x.h > 300); assert.ok(S.length > 300 && Math.max(...X.values()) > 1);
   for (const x of S) assert.ok(near(x.vhi, f.appr.Vapp + X.get(x.t), 1e-9), `${x.h.toFixed(0)} ft: ${x.vhi} against ${f.appr.Vapp} + ${X.get(x.t)}`);
 }));
+test('a failed gate names itself: 1,000 and 500 ft in one finding with the reasons of each, and the advice after a go-around names the first gate of the flight', () => {
+  const S = [], all = ['spd', 'vs', 'bank', 'cfg', 'gs', 'loc'], V = { Vapp: 95, Vref: 88, VS0: 67.5, landFlap: 1, retract: true, aim: 314 }; for (let i = 0; i < 100; i++) S.push({ t: i / 10, h: 600, ias: 95, vs: -540, phi: 0, theta: 0, beta: 0, crab: 0, latV: 0, s: -3000, y: 0, flap: 1, gear: 1, thr: 0.3, gs: 95, wow: [false, false, false] });
+  const live = (o) => Object.fromEntries(Object.entries(o).map(([ft, bad], i) => ['g' + ft, { ft: +ft, t: i, items: Object.fromEntries(all.map((k) => [k, !bad.includes(k)])) }]).sort((a, b) => a[1].t - b[1].t)), run = (o, ga = null) => evDetect(S, V, { live: Object.fromEntries(Object.entries(live(o)).sort((a, b) => b[1].ft - a[1].ft)), ga });
+  const both = run({ 1000: ['spd'], 500: ['vs', 'loc'], 300: [] }); assert.deepEqual(ids(both), ['unstable_500']); let x = evText(both[0]);
+  assert.deepEqual([x.title, x.seen, x.ded], ['ยังไม่เสถียรที่ 1,000 และ 500 ft', 'ผิดเกณฑ์: 1,000 ft ความเร็ว · 500 ft อัตราจม แนวกลาง', 10]); assert.deepEqual([both[0].gate, both[0].why], [1000, ['spd']]);
+  for (const [ft, name] of [[1000, '1,000'], [500, '500']]) { x = evText(run({ 1000: [], 500: [], 300: [], [ft]: ['gs'] })[0]); assert.deepEqual([x.title, x.seen], [`ยังไม่เสถียรที่ ${name} ft`, 'ผิดเกณฑ์: แนวร่อน']); }
+  const S2 = { t: 5, h: 250, s: 0 }, fix = (o) => evText(run(o, S2).find((e) => e.id === 'unstable_300')).fix;
+  assert.match(fix({ 1000: [], 500: [], 300: ['spd'] }), /ให้ครบก่อนถึง 1,000 ft$/); assert.match(fix({ 500: [], 300: ['spd'] }), /ให้ครบก่อนถึง 500 ft$/); assert.match(fix({ 300: ['spd'] }), /ให้ครบก่อนถึง 300 ft$/, 'a circuit has the 300 ft gate only');
+  assert.match(APP, /และจุดตรวจ \$\{f\.ev\.gateFt\.map\(\(g\) => fmt\(g\)\)\.join\('\/'\)\} ft อ้างอิงคู่มือ/);
+});
 test('DIRECT: an elevator held 4° off its trim all the way down raises trim, a trimmed one does not; the first contact on the nose wheel is taken from the flight', () => {
   const [a, b] = [0, 4].map((off) => { const f = new Flight({ wind: SCENARIOS.calm, pilot: 'man', assist: false, autoThr: false }); f.laws.trimDe += off * DEG; while (!f.ev.td && !f.crashed) { land(f); f.tick(f.dt); } return f; });
   assert.ok(!ids(a.ev.findings()).includes('trim') && ids(b.ev.findings()).includes('trim'), `${ids(a.ev.findings())} | ${ids(b.ev.findings())}`);
@@ -238,9 +248,10 @@ test('a circuit joins final from a base turn: 25° of bank above 300 ft is no fi
   assert.deepEqual(ids(evDetect(mk(380), V, { gates: [300], gateTop: 300 })), [], 'final joined at 380 ft: clean');
   assert.deepEqual(ids(evDetect(mk(250), V, { gates: [300], gateTop: 300 })).sort(), ['bank_final', 'unstable_300'], 'still turning at 300 ft');
   assert.ok(ids(evDetect(mk(380), V, {})).includes('bank_final'), 'the same turn on a straight-in is a finding');
-  // on a flight: the Evaluator marks what is on final by heading (30°) and localizer (2 dots)
-  const f = new Flight({ wind: SCENARIOS.calm, circuit: true }); f.tick(f.dt); f.ac.t = 0.2; f.rec.f.push({ ...f.rec.f[0], t: 0.1, crab: -60 }, { ...f.rec.f[0], t: 0.2, locd: 3 });
-  assert.deepEqual(f.ev.series().map((x) => x.fin), [true, false, false]);
+  // on a flight: the Evaluator marks what is on final by the ground track (30°, whatever crab a crosswind asks for) and the localizer (2 dots)
+  const f = new Flight({ wind: SCENARIOS.calm, circuit: true }); f.tick(f.dt); f.ac.t = 0.2; const at = (deg) => f.rec.f[0].gs * KT * Math.sin(deg * DEG), S = [{ crab: -60, drift: at(-60) }, { locd: 3 }, { crab: -38, drift: at(2) }, { crab: -10, drift: at(-31) }, { crab: 170, drift: at(-10) }];
+  S.forEach((x, i) => f.rec.f.push({ ...f.rec.f[0], t: (i + 1) / 10, ...x })); f.ac.t = 0.5;
+  assert.deepEqual(f.ev.series().map((x) => x.fin), [true, false, false, true, false, false], 'on final; base; off the line; crabbed 38° on the line; still turning; back on downwind');
   // 25° of bank for a moment at 470 ft of a hand flight: a finding on a straight-in, none in a circuit
   const banked = (circuit) => { let t0 = null; return byHand({ circuit }, (g) => { land(g); if (t0 === null && g.ac.air.hWheel / FT < 470) t0 = g.ac.t; if (t0 !== null && g.ac.t - t0 < 1.8) g.input.x = 0.8; }); };
   const [s, c] = [banked(false), banked(true)]; assert.ok([s, c].every((g) => Math.max(...g.rec.f.map((x) => Math.abs(x.phi))) > 20));
@@ -445,9 +456,15 @@ test('setup: a PPL/CPL choice, PPL by default, kept per viewer, in the brief wit
   assert.match(HTML, /id="levelTxt"/);
   assert.match(APP, /store\.get\('afl-level', 'ppl'\)/); assert.match(APP, /store\.set\('afl-level', app\.train\.level\)/); assert.match(APP, /Object\.hasOwn\(EV_LEVEL, app\.train\.level\)/, 'a stored value that is not a standard falls back');
   assert.match(APP, /function newTraining\(\) \{ const o = flightOpts\(\), f = new Flight\(\{ \.\.\.o, level: app\.train\.level \}\);/); assert.equal((APP.match(/app\.flight = newTraining\(\);/g) || []).length, 2, 'the preview and the flight');
-  assert.equal((APP.match(/\$\{levelNote\(\)\}/g) || []).length, 2, 'on an airliner the setup and the debrief say that the standard is the light aircraft\'s');
+  assert.ok(APP.includes("$('#levelTxt').textContent = evLevelTh(app.train.level, V) + levelNote();")); assert.equal((APP.match(/levelNote\(\)/g) || []).length, 2, 'on an airliner the setup and the debrief say that the standard is the light aircraft\'s');
   // the text says what is scored: Vapp −5 at the gates, Vref −5 at 50 ft, and the touchdown limit
-  for (const x of ['ความเร็วที่จุดตรวจ Vapp −', 'คะแนนความเร็วที่ 50 ft จึงเต็มตั้งแต่ Vref −', 'ต้องแตะพื้นไม่เร็วกว่า Vapp −']) assert.ok(APP.includes(x), x);
+  const wind = { rel: 0, kt: 15, W20: 0 }, said = (level, o) => { const V = new Approach({ wind, ...o }), t = evLevelTh(level, V), m = t.match(/จุดตรวจ Vapp ([−+][\d.]+) ถึง ([−+][\d.]+) kt .*ตั้งแต่ Vref ([−+][\d.]+) ถึง Vapp ([−+][\d.]+) kt และต้องแตะพื้นไม่เร็วกว่า Vapp −5 kt/), ev = new Evaluator(V, { level });
+    const n = (x) => +x.replace('−', '-'), b = [...ev.speedBand(300), ...ev.speedBand(15)]; [V.Vapp + n(m[1]), V.Vapp + n(m[2]), V.Vref + n(m[3]), V.Vapp + n(m[4])].forEach((x, i) => assert.ok(near(x, b[i], 0.0501), `${t} against ${b}`)); return t; };   // the text rounds to 0.1 kt
+  assert.equal(said('ppl', { atOn: true }), 'PPL: แตะพื้นเลยจุดที่แนวร่อนตัดพื้นไม่เกิน 400 ft (122 ม.) และความเร็วที่จุดตรวจ Vapp −5 ถึง +10 kt ตามมาตรฐานสอบบินของ FAA (ACS) · แตะก่อนจุดนั้นได้ 30 ม. (ค่าประมาณ) · ต่ำกว่า 200 ft ลดความเร็วเข้าหา Vref ได้ คะแนนความเร็วที่ 50 ft จึงเต็มตั้งแต่ Vref −5 ถึง Vapp +10 kt และต้องแตะพื้นไม่เร็วกว่า Vapp −5 kt (เกณฑ์ของโปรแกรม)');
+  assert.match(said('cpl', { atOn: false }), /^CPL: .* 200 ft \(61 ม\.\)/);
+  // a gust: on the top of the band with the autothrottle, in the Vapp shown with the throttle in hand; the limits in the text are those of the Evaluator
+  for (const level of ['ppl', 'cpl']) { assert.match(said(level, { atOn: true, gust: 12 }), / · ลมกระโชกแรงกว่าลมเฉลี่ย 12 kt ขีดบนจึงบวกครึ่งหนึ่ง.*ไม่เกิน 10 kt/); assert.match(said(level, { atOn: false, gust: 13 }), /13 kt และคุณคุมคันเร่งเอง Vapp ที่แสดงจึงบวกครึ่งหนึ่ง/); }
+  for (const id of ['c172s', 'b737_800', 'atr72_600', 'a320ceo']) withType(id, () => { for (const atOn of [true, false]) for (const gust of [0, 12]) said('ppl', { atOn, gust }); });
   assert.match(HTML, /ถ้าเปิดไว้ ทำ go-around โดยดึงคันให้เครื่องไต่/);
   assert.match(APP, /evWindow\(FIELD\.aim, app\.train\.level\)/); assert.match(APP, /new Evaluator\(V, \{ level: app\.train\.level \}\)\.speedBand\(/);
 });
