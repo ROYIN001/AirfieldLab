@@ -216,11 +216,14 @@ function papiPlace(pp) {
 function papiLightAt(pp) { return [pp.e - pp.u[0] * 0.55, PAPI_GEOM.h, -(pp.n - pp.u[1] * 0.55)]; }
 
 // Obstacle lights of the AD 2.10 obstacles (all five lighted). ICAO Annex 14 Vol I, 6.2 (Thailand files no difference,
-// AIP GEN 1.7): an object higher than 45 m carries medium-intensity lights at the top and, this much higher than 45 m, a
-// further level between the ground and the top (spacing not more than 52 m). The AIP does not say which type each has:
-// flashing red (Type B, 20 to 60 a minute, shader kind 6 flashes 40 a minute) on the masts and fixed red (Type C) on
-// the buildings, with fixed low-intensity (Type B) at the middle level of a mast, and lights at the four corners of a
-// building, are estimates (ค่าประมาณ), as are the brightnesses. They are on at night and in low visibility by day.
+// AIP GEN 1.7), with the numbers checked against EASA's text of it, CS-ADR-DSN Issue 6, chapter Q
+// (https://www.easa.europa.eu/en/downloads/136283/en, read 2026-12-23): lights at the top (Q.846(d)); from 45 m up,
+// medium intensity (Q.848; its GM1 allows low where sufficient) with intermediate levels at most 52 m apart under a top
+// more than 45 m high (Q.848(c), (d)): low-intensity Type B below a Type B top (c), Type C below a Type C top (d).
+// Table Q-1: medium Type B flashes red 20 to 60 a minute, medium Type C and low Type B are fixed red. The AIP does not
+// say which type each has: Type B (shader kind 6 flashes 40 a minute) on the masts, Type C on the buildings and four
+// corner lights on a building are estimates (ค่าประมาณ), as are the brightnesses as drawn. They are on at night and in
+// low visibility by day.
 const OBST_I = { medium: 0.35, low: 0.18 };
 function obstacleLightsOf(o) {
   const mast = o.type === 'mast', w = obstacleBox(o).len / 2 + 0.3, out = [];

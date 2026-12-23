@@ -150,6 +150,7 @@ const DVOR = (() => {
 // What a receiver shows at (n, e), h metres above ground: the radial (magnetic bearing FROM the station, degrees) and
 // the DME distance (slant range, NM). AD 2.19 gives no declination for the station: MAGVAR is used, so the radial is an
 // estimate (ค่าประมาณ), up to 1.7° more than the AIP's own at the two VOR checkpoints of AD 2.8.
+// ENR 4.1 (eAIP of 26 NOV 2026, checked 2026-12-23) gives none either: no VAR for BKK.
 function dvorReadout(n, e, h = 0) {
   const dn = n - DVOR.n, de = e - DVOR.e;
   return { radial: magHeading(Math.atan2(de, dn) * RAD), dme: Math.hypot(dn, de, h - DVOR.antH) / NM };

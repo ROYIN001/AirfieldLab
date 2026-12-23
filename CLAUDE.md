@@ -770,9 +770,9 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   taxiway centre line lights of TWY D, E, F, J, O, R, S and C (south) (the vector lines carry no names; research
   round 5 has them in `tw_names.json`, not yet in the page data) and the intermediate holding position lights along
   TWY C.
-- Obstacle lights of the five AD 2.10 obstacles (all > 45 m, all lighted per AIP): Annex 14 6.2 medium intensity at
-  the top and a second level at half height; flashing red on the masts, fixed red on the buildings, low intensity at a
-  mast's middle, four corners per building (the type of each is not published: estimates). Category 0.
+- Obstacle lights of the five AD 2.10 obstacles (all > 45 m, all lighted per AIP): Annex 14 6.2 (checked against
+  EASA CS-ADR-DSN Issue 6 Q.846, Q.848(c)(d), Table Q-1) medium intensity at the top and a second level at half height
+  (≤ 52 m apart); flashing red on the masts, fixed red on the buildings, low intensity at a mast's middle, four corners per building (the type of each is not published: estimates). Category 0.
 - Estimates in the lighting: the 30 m spacing of the 420 m simple system on 03L (60 m is also allowed), stand
   heights and their rise, the wing bars at 21L (the AIP column was not read), that the 900 m of the 21L system are
   measured from the displaced threshold (so its first 350 m are inset in the runway), the number of lights in a
@@ -954,7 +954,7 @@ Suggested order, each with a Node test before tuning by feel in the browser:
   of `data/LICENSE-DATA.md`; regenerate only if the layout must change).
 - AD 2.10 obstacles and DVOR/DME BKK: AIP coordinates written as DMS in `src/15-geo.js` (values in the fixture's
   `obstacles_ad2_10` and `navaids`); the DME antenna 13.9 m above ground (elevation 16.58 m in the 2021
-  issue less the field's) and the station declination (`MAGVAR`; AD 2.19 gives none) are estimates, so the radial shown
+  issue less the field's) and the station declination (`MAGVAR`; AD 2.19 and ENR 4.1 give none) are estimates, so the radial shown
   is one too (1–2° from the AIP's own).
 - `city.json`: base64 records, generated buildings (9 bytes each) and street lights (5 bytes each); the artifact
   host refuses `.bin`, so binary data travels inside JSON.
