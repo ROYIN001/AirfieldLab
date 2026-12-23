@@ -1325,6 +1325,7 @@ class PilotLaws {
       } else if (opts.autoThr) c.thr = Math.max(0, c.thr - dt / AC.thrClose);   // on the runway too: a gust can leave it open at the touchdown
       else c.thr = onG ? Math.min(inp.thr, c.thr) : inp.thr;
       if (opts.autoThr) inp.thr = c.thr;
+      if (a.hWheel > 9) this.tdAt = null;   // flown away again: the next touchdown is a new one
       const tdAge = this.tdAt != null ? ac.t - this.tdAt : 0;
       if (mainsDown && this.tdAt == null) this.tdAt = ac.t;
       c.brake = Math.max(inp.brake, a.wow[0] && tdAge > 2.5 ? (a.gs > 3 ? 0.42 : 1) : 0);
@@ -1393,6 +1394,7 @@ class Evaluator {
     const V = this.appr || speedsKias(), v = V.Vapp + (V.extra || 0), add = V.kind === 'fixed' && V.atOn ? evGustAdd(V.gust || 0) : 0;
     return { vlo: lerp(V.Vref + (V.Keep || 0), v, smoothstep(15, 61, h)), vhi: v + add };
   }
+  get gsMax() { return this.circuit ? EV_TH.papi_deg / FIELD.gsDot : EV_TH.dots; }   // off the glide path at a gate, dots
   speedBand(h) { return evBand(this.speeds(h), {}, this.level); }   // the band the speed must be in there, kt
   profile() {
     const V = this.appr || speedsKias();
@@ -1404,7 +1406,7 @@ class Evaluator {
     // step of the crossing does not make a stable approach unstable: at 10 Hz from the Recorder, the step itself without one
     const F = this.rec ? this.rec.f.filter((f) => f.t >= ac.t - EV_TH.slow_hold_s) : [], iasMean = (F.reduce((q, f) => q + f.ias, 0) + ias) / (F.length + 1);
     const x = { ias: iasMean, vs: vsFpm, phi: (a.phi || 0) * RAD, gsd: a.gsDots, locd: a.locDots, flap: ac.flaps, gear: ac.gearPos, ...this.speeds(a.hWheel ?? a.h ?? Infinity) };
-    const items = evGateItems(x, this.profile(), { level: this.level });
+    const items = evGateItems(x, this.profile(), { level: this.level, gsMax: this.gsMax });
     this.gates[name] = { ok: Object.values(items).every(Boolean), items, ft: +name.slice(1), t: ac.t, ias, iasMean, vsFpm, bank: x.phi, loc: a.locDots, gs: a.gsDots };
   }
   // man: a pilot flies; own: with the throttle in hand too (no autothrottle), so full power is a decision to go around
@@ -1489,7 +1491,7 @@ class Evaluator {
     const along = (f) => Math.abs(f.crab) < 90 && Math.abs(f.drift) <= Math.sin(30 * DEG) * f.gs * KT && Math.abs(f.locd) <= 2;
     const td = p.td, t1 = p.t1 ?? Infinity, W = FIELD.rwyWid / 2, S = this.rec.f.filter((f) => f.t >= p.t0 && f.t < t1).map((f) => ({
       t: f.t, h: f.hw / FT, ias: f.ias, vs: f.vs, phi: f.phi, theta: f.theta, beta: f.beta, crab: f.crab, latV: f.drift, s: f.s, y: f.tl, gsd: f.gsd, locd: f.locd,
-      flap: f.fl, gear: f.gr, thr: f.thr, gs: f.gs, wow: [!!(f.wow & 1), !!(f.wow & 2), !!(f.wow & 4)], brake: f.brake, da: f.da, xw: f.xw ?? this.xw, stallWarn: !!f.horn, deTrim: f.dtr, halfWidth: W,
+      flap: f.fl, gear: f.gr, thr: f.thr, gs: f.gs, wow: [!!(f.wow & 1), !!(f.wow & 2), !!(f.wow & 4)], brake: f.brake, da: f.da, xw: f.xw ?? this.xw, stallWarn: !!f.horn, deTrim: f.dtr, ar: !!f.ar, halfWidth: W,
       fin: !this.circuit || (!(f.lg < 2) && along(f)), vlo: f.vlo, vhi: f.vhi,
     }));
     if (td && S.length) {
@@ -1501,12 +1503,12 @@ class Evaluator {
   }
   // the findings of the 41 rules, worst first ([] without a Recorder)
   findings(S, p = this) {
-    const F = evDetect(S || this.series(p), this.profile(), { level: this.level, live: p.gates, ga: p.ga, gateTop: this.circuit ? EV_TH.gate_lo_ft : EV_TH.gate_hi_ft });
+    const F = evDetect(S || this.series(p), this.profile(), { level: this.level, live: p.gates, ga: p.ga, join: this.circuit, gateTop: this.circuit ? EV_TH.gate_lo_ft : EV_TH.gate_hi_ft });
     // flown into the ground on a leg of a circuit: no flare, landing or roll to judge, only how hard it hit
     return p.td && p.td.leg < 7 ? F.filter((e) => /hard_landing$/.test(e.id) || !['flare', 'landing', 'rollout'].includes(EV_RULES[e.id].phase)) : F;
   }
   score() {
-    const td = this.td; if (!td || (this.ga && this.ga.after)) return null;   // no landing, or one flown away after a bounce
+    const td = this.td; if (!td || td.leg < 7 || (this.ga && this.ga.after)) return null;   // no landing, one on a leg of a circuit, or one flown away after a bounce
     let S = this.series();
     if (!S.length) S = [{ t: td.t - 1, h: 10, ias: td.ias, vs: td.vsFpm, wow: [false, false, false] }, { t: td.t, h: 0, ias: td.ias, vs: td.vsFpm, phi: td.bank, crab: td.crab, latV: td.drift, s: td.s, y: td.tl, wow: td.wow || [td.noseFirst, !td.noseFirst, !td.noseFirst] }];
     const findings = this.rec ? this.findings(S) : [], is = (k) => this.events.some((e) => e.k === k && e.t >= this.t0);
@@ -1525,7 +1527,7 @@ const qNlerp = (a, ia, b, ib, u, out) => {
 // ── Recorder for replay, the debrief charts and the findings (10 Hz) ──
 // Angles in degrees: phi bank, theta pitch, beta sideslip, crab the heading less the runway's; drift m/s across the runway
 // (+ right), gs kt, wow a sum of bits (1 nose, 2 left, 4 right). Flight adds horn (0 or 1), dtr (elevator off its trimmed
-// rest in DIRECT, deg), in a circuit lg (the piece of the path, Evaluator.leg), in a wind that varies xw (the crosswind then, kt) and vlo, vhi (Evaluator.speeds at that moment, kt: who has the throttle may change in the flight).
+// rest in DIRECT, deg), ar 1 while ASSIST moves the rudder by itself, in a circuit lg (the piece of the path, Evaluator.leg), in a wind that varies xw (the crosswind then, kt) and vlo, vhi (Evaluator.speeds at that moment, kt: who has the throttle may change in the flight).
 class Recorder {
   constructor() { this.f = []; this.next = 0; }
   sample(ac, extra = {}) {
@@ -1547,7 +1549,7 @@ class Recorder {
     while (hi - lo > 1) { const m = (lo + hi) >> 1; if (f[m].t <= t) lo = m; else hi = m; }
     const A = f[lo], B = f[hi], u = (t - A.t) / (B.t - A.t);
     const o = {};
-    for (const k in A) if (typeof A[k] === 'number') o[k] = k === 'wow' || k === 'horn' || k === 'lg' ? A[k] : k === 'phi' || k === 'crab' ? A[k] + wrapPi((B[k] - A[k]) * DEG) * RAD * u : lerp(A[k], B[k], u);
+    for (const k in A) if (typeof A[k] === 'number') o[k] = k === 'wow' || k === 'horn' || k === 'lg' || k === 'ar' ? A[k] : k === 'phi' || k === 'crab' ? A[k] + wrapPi((B[k] - A[k]) * DEG) * RAD * u : lerp(A[k], B[k], u);
     o.q = qNlerp(A.q, 0, B.q, 0, u, [0, 0, 0, 0]);
     return o;
   }
@@ -1635,7 +1637,8 @@ class Flight {
       const a = this.ac.air;
       this.ap.thBias = a.theta - (a.alpha || 0) * 0; this.ap.thCmd = a.theta; this.ap.deI = this.ac.de; this.ap.thrI = this.ac.thr;
       this.ap.clW = this.ap.vF = null;   // the speed-bleed feed-forward restarts here (no step from the hand-flown part)
-      if (this.ap.mode === 'STOP') this.ap.mode = 'ROLLOUT';
+      // in the air it is an approach again, whatever it did before (a flare left for a go-around, a bounce)
+      if (!a.onGround) this.ap.mode = 'APP'; else if (this.ap.mode === 'STOP') this.ap.mode = 'ROLLOUT';
     } else {
       this.laws.takeOver(); this.input.thr = this.ac.thr;
     }
@@ -1694,7 +1697,7 @@ class Flight {
     if (a.onGround && Math.abs(a.phi) > 15.5 * DEG && !this.ev.events.some((e) => e.k === 'wingtip')) this.ev.events.push({ t: ac.t, k: 'wingtip' });
     if (a.h < -0.5) { this.crashed = true; }
     this.ev.update(ac, this.ap, this.pilot === 'man', !(this.opts.assist && this.opts.autoThr));
-    if (ac.t >= this.rec.next) this.rec.sample(ac, { mode: this.pilot === 'ap' ? this.ap.mode : 'MAN', horn: this.ev.stallHorn ? 1 : 0, dtr: this.pilot === 'man' && !this.opts.assist ? (ac.de - this.laws.trimDe) * RAD : 0, ...this.ev.speeds(a.hWheel), ...(this.run ? { lg: this.run.at.i } : null), ...(this.windVaries ? { xw: this.xwNow() } : null) });
+    if (ac.t >= this.rec.next) this.rec.sample(ac, { mode: this.pilot === 'ap' ? this.ap.mode : 'MAN', horn: this.ev.stallHorn ? 1 : 0, dtr: this.pilot === 'man' && !this.opts.assist ? (ac.de - this.laws.trimDe) * RAD : 0, ...this.ev.speeds(a.hWheel), ...(this.pilot === 'man' && this.opts.assist && Math.abs(this.input.rud) < 0.05 ? { ar: 1 } : null), ...(this.run ? { lg: this.run.at.i } : null), ...(this.windVaries ? { xw: this.xwNow() } : null) });
     if (this.ev.done && this.finishedAt == null) this.finishedAt = ac.t;
   }
   phase() {

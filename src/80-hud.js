@@ -183,7 +183,7 @@ function drawDebrief(canvas, fl) {
   let started = false;
   for (const p of f) { if (p.s < s0 || p.s > s1) continue; const x = X(p.s), y = Y(Math.max(0, p.hw)); if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y); }
   ctx.stroke();
-  const td = fl.ev.td;
+  const td = fl.ev.td && fl.ev.td.leg >= 7 ? fl.ev.td : null;   // not one on a leg of a circuit
   if (td) { ctx.fillStyle = good; ctx.beginPath(); ctx.arc(X(td.s), Y(0), 4, 0, Math.PI * 2); ctx.fill(); ctx.textAlign = 'center'; ctx.fillText(`แตะพื้น ${fmt(td.s)} ม.`, clamp(X(td.s), 60, W - 60), Y(0) - 14); }
   // lateral track
   ctx.strokeStyle = grid; ctx.lineWidth = 1;

@@ -1,7 +1,8 @@
 // The traffic circuit in flight (plan D6, research round 2 task item 17, R2-17): a Flight that starts on downwind, the
 // guidance, flaps and speeds of the legs (CircuitRun of 22-circuit.js), a robot pilot that flies what the HUD shows from
 // downwind to the touchdown, the Evaluator on the final of a circuit and round a go-around, the Autopilot on final only,
-// and the setup, brief, HUD and debrief of the page. The geometry itself is in circuit.test.mjs.
+// and the setup, brief, HUD and debrief of the page. The geometry itself is in circuit.test.mjs, a learner off the drawn path in
+// circuit_off.test.mjs.
 // Run: node --test test/circuit_flight.test.mjs
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -70,14 +71,16 @@ test('T-LO-01 a level turn flown in the sim at 25° of bank has the radius V²/(
 });
 
 // The whole circuit by the robot, ASSIST with the autothrottle (the page's default)
-const lands = (t, id, end, k, opts = {}) => {
+// Inside the window of full marks in calm air; elsewhere `short` pins a touchdown before it, null asks nothing of it
+const lands = (t, id, end, k, opts = {}, short = false) => {
   let abeam = null, sink = []; const low = (f) => f.run.final && f.ac.air.hWheel < 300 * FT && f.ac.air.hWheel > 100 * FT; const { f, max } = fly(id, end, { wind: SCENARIOS[k], ...opts }, { hook: (f) => {
     if (abeam === null && f.run.at.k === 'downwind' && f.run.at.s >= f.run.c.sAbeam) abeam = f.ac.t;
     if (low(f)) sink.push(-f.ac.air.vs / FT * 60 / (f.ac.air.gs / KT));
   } });
   const td = f.ev.td, sc = f.ev.score(), W = evWindow(FIELD.aim, 'ppl'), what = `${id} ${end} ${k}`;
   t.diagnostic(`${what}: ${td ? `${td.s.toFixed(0)} m, ${td.vsFpm.toFixed(0)} fpm, ${td.tl.toFixed(1)} m off, score ${sc.total}` : 'no touchdown'} [${ids(f)}]; before final bank ≤ ${max.bank.toFixed(1)}°, off the path ≤ ${max.off.toFixed(0)} m, height ± ${(max.dh / FT).toFixed(0)} ft; abeam to threshold ${(f.ev.thr.t - abeam).toFixed(0)} s`);
-  assert.ok(!f.crashed && td && td.onRunway && f.ev.done, what); if (k !== 'xl') assert.ok(td.s >= W.from && td.s <= W.to, `${what}: touchdown ${td.s} m outside ${W.from.toFixed(0)}–${W.to.toFixed(0)} m`);
+  assert.ok(!f.crashed && td && td.onRunway && f.ev.done, what);
+  if (short) { near(td.s, short, 8, `${what}: touchdown, m`); assert.ok(short < W.from, what); } else if (short === false) assert.ok(td.s >= W.from && td.s <= W.to, `${what}: touchdown ${td.s} m outside ${W.from.toFixed(0)}–${W.to.toFixed(0)} m`);
   return { f, max, td, sc, abeam, sink: sink.reduce((a, b) => a + b, 0) / sink.length, what };
 };
 for (const end of ['21L', '03R']) for (const id of ['trainer', 'c172s']) {
@@ -94,9 +97,14 @@ for (const end of ['21L', '03R']) for (const id of ['trainer', 'c172s']) {
     near(f.ev.thr.t - abeam, want, 0.05 * want, `${what}: abeam to the threshold, s (generator ${want.toFixed(0)})`);
   });
 }
-test('the robot on the west circuits and in every wind of the page: lands on the runway, in calm air and 10 kt inside the window, with no finding before final', (t) => {
-  for (const [id, end, k] of [['c172s', '03L', 'calm'], ['trainer', '21R', 'calm'], ['c172s', '21L', 'xl'], ['trainer', '03R', 'xl'], ['da42ng', '21R', 'head'], ['da40d', '03L', 'xr']]) {
-    const { f, max, what } = lands(t, id, end, k), S = f.ev.series(), tFinal = f.rec.f.find((x) => x.lg === 8).t;
+// Calm: all seven types on all four ends are inside (28 of 28; the two here and above, then one end of each other type).
+// Known gap: in 10 kt 17 of the 56 land short, at most 15 m before the window: the robot's flare is made for still air, and the
+// light cards fly no wind additive (the owner's open question; plan E5 has the flare)
+const SHORT = { 'da40_180 21L head': 269, 'da40d 03R head': 256, 'c172r 03R xr': 258, 'c172s 21L xr': 277 };
+test('the robot in every type and every wind of the page: on the runway with no finding before final; inside the window in calm air, short of it by a few metres in some of the 10 kt winds (known gap)', (t) => {
+  for (const [id, end, k] of [['c172s', '03L', 'calm'], ['trainer', '21R', 'calm'], ['c172r', '21R', 'calm'], ['da42ng', '03L', 'calm'], ['da42_tae125', '21L', 'calm'], ['da40d', '03R', 'calm'], ['da40_180', '03R', 'calm'],
+    ['da42ng', '21R', 'head'], ['da40d', '03L', 'xr'], ...Object.keys(SHORT).map((s) => s.split(' ')), ['c172s', '21L', 'xl'], ['trainer', '03R', 'xl']]) {
+    const { f, max, what } = lands(t, id, end, k, {}, k === 'xl' ? null : SHORT[`${id} ${end} ${k}`] || false), S = f.ev.series(), tFinal = f.rec.f.find((x) => x.lg === 8).t;
     assert.ok(max.bank <= 33, `${what} ${max.bank}`);
     for (const e of f.ev.findings()) assert.ok(e.t >= tFinal, `${what}: ${e.id} at ${e.t} s, before final (${tFinal} s)`);
     assert.ok(S.filter((x) => x.t < tFinal - 15).every((x) => !x.fin), what);
@@ -117,6 +125,10 @@ test('the cue leads round the turn: on the leg it points along the track, 6 s be
   assert.ok(put(c.sAbeam - 600, 0, 40).gammaCmd < -1 * DEG && put(c.sAbeam - 600, 0, -40).gammaCmd > 1 * DEG, 'back to the height');
   assert.ok(put(c.sAbeam + 700).gammaCmd < -1 * DEG, 'down from abeam the threshold');
   const turn = c.seg[5]; near(put(turn.s + turn.len / 2).phiCmd * RAD, -25, 4, 'the bank of a left turn onto base'); assert.ok(Math.abs(put(turn.s - 30).phiCmd) > 8 * DEG, 'starts into the turn');
+  // far off the leg the bank does not fade with the distance to the line, and far above the path the descent stays at 900 fpm
+  g = put(c.sAbeam - 600, 1000); assert.equal(f.run.at.k, 'downwind'); assert.ok(g.phiCmd < -20 * DEG, `${g.phiCmd * RAD}° of bank 1 km off`);
+  const h = start('trainer', '21L'), C = h.run.c, s = C.seg[6].s + 20, P = M.circuitPoints(C, 2).reduce((a, p) => (Math.abs(p.s - s) < Math.abs(a.s - s) ? p : a));
+  h.ac.setLeg({ n: P.n, e: P.e, h: C.hP, trk: M.circuitTarget(C, s).trk, tas: C.T.base * KT }); h.run.at = null; h.run.update(h.ac, h.ev); assert.equal(h.run.at.k, 'base'); near(h.guide().gammaCmd * h.ac.air.gs / FT * 60, -900, 1, 'fpm');
 });
 
 // ───────────────────────── the Evaluator ─────────────────────────
@@ -128,11 +140,19 @@ test('on downwind nothing of an approach is judged: abeam the threshold, a burst
   for (let i = 0; i < 240 * 14; i++) { const a = h.ac.air; h.input.thr = i > 240 * 3 ? 1 : h.input.thr; h.input.y = i < 240 * 3 ? -0.15 : 0.25; low = Math.min(low, a.h); h.tick(h.dt); }
   assert.ok(h.ac.air.h - low > 150 * FT, `${(h.ac.air.h - low) / FT} ft`); assert.equal(h.ev.ga, null); assert.deepEqual(h.ev.callouts, []);
 });
+test('down through 300, 100 and 50 ft on downwind, before the aim point: no gate, no callout, no speed at 50 ft; the 300 ft gate is then judged at the turn onto base, and failed', () => {
+  const f = start('c172s', '21L'), c = f.run.c, put = (s, h) => { const P = M.circuitPoints(c, 2).reduce((a, p) => (Math.abs(p.s - s) < Math.abs(a.s - s) ? p : a)), T = M.circuitTarget(c, s); f.ac.setLeg({ n: P.n, e: P.e, h, trk: T.trk, tas: c.T.base * KT }); f.run.at = null; };
+  put(c.sAbeam + 60, 95); let low = Infinity;
+  for (let i = 0; i < 240 * 14; i++) { const a = f.ac.air; f.input.y = Math.max(-1, Math.min(1, (-0.17 * Math.min(1, a.hWheel / 25) - a.gamma) * 6 - a.q * 0.5)); assert.ok(a.s < FIELD.aim); low = Math.min(low, a.hWheel); f.tick(f.dt); }
+  assert.ok(low < 40 * FT && !f.ev.td && f.run.at.k === 'downwind', `${low / FT} ft`); assert.deepEqual([f.ev.gates, f.ev.callouts, f.ev.v50], [{}, [], null]);
+  put(c.seg[5].s + 100, 80); f.tick(f.dt); assert.equal(f.run.at.k, 'to-base');
+  assert.ok(f.ev.gates.g300 && !f.ev.gates.g300.ok && !f.ev.gates.g300.items.cfg, JSON.stringify(f.ev.gates));
+});
 
 test('flown into the ground on downwind: the debrief names the sink and the impact, nothing about a runway it was not landing on', () => {
   const f = start('c172s', '03R'); while (!f.crashed && f.ac.t < 60) { f.input.y = -1; f.tick(f.dt); }
   assert.ok(f.crashed && f.ev.td && f.run.at.k === 'downwind'); assert.deepEqual(ids(f).filter((k) => ['landing', 'rollout', 'flare'].includes(M.EV_RULES[k].phase)), ['very_hard_landing']);
-  assert.ok(ids(f).includes('sink_high')); assert.equal(f.ev.score().total <= 35, true);
+  assert.ok(ids(f).includes('sink_high')); assert.equal(f.ev.score(), null, 'no score of a landing it did not make');
 });
 test('a descent through 300 ft before final, still in the turn, fails the 300 ft gate (09-procedures.md §09.3.3); on downwind there is no gate', () => {
   const f = start('c172s', '21L'), c = f.run.c, put = (s, h) => { const P = M.circuitPoints(c, 2).reduce((a, p) => (Math.abs(p.s - s) < Math.abs(a.s - s) ? p : a)), T = M.circuitTarget(c, s); f.ac.setLeg({ n: P.n, e: P.e, h, trk: T.trk, tas: c.T.base * KT }); f.run.at = null; };
@@ -143,10 +163,10 @@ test('a descent through 300 ft before final, still in the turn, fails the 300 ft
 });
 
 for (const own of [false, true]) test(`T-LO-08 a go-around at 200 ft flown on round the circuit ${own ? 'with the throttle in hand' : 'with the autothrottle'}: the climb, the crosswind turn within 300 ft of the circuit height, and the second final judged by itself`, (t) => {
-  const seen = []; let cw = null, stage = null; const { f, max } = fly('c172s', '21L', { autoThr: !own }, { goAt: 200, hook: (f) => {
+  const seen = []; let cw = null, stage = null, wide = 0; const { f, max } = fly('c172s', '21L', { autoThr: !own }, { goAt: 200, hook: (f) => {
     const k = f.run.at.k; if (seen.at(-1) !== k) seen.push(k);
     if (f.run.away && k === 'to-crosswind' && cw === null) cw = { h: f.ac.air.h, s: f.ac.air.s, kias: f.ac.kias(), flaps: f.ac.flaps };
-    if (f.run.away && stage === null) stage = f.ac.cmd.flaps;
+    if (f.run.away && stage === null) stage = f.ac.cmd.flaps; if (k === 'upwind') wide = Math.max(wide, f.run.at.off);
   } });
   const c = f.run.c, p = f.ev.passes;
   t.diagnostic(`crosswind turn ${cw && `${cw.s.toFixed(0)} m past the threshold at ${(cw.h / FT).toFixed(0)} ft, ${cw.kias.toFixed(0)} KIAS`}; landed ${f.ev.td && f.ev.td.s.toFixed(0)} m, score ${f.ev.score()?.total}; first go-around ${JSON.stringify(p[0]?.ga)}; bank ≤ ${max.bank.toFixed(1)}°; [${ids(f)}]`);
@@ -155,6 +175,8 @@ for (const own of [false, true]) test(`T-LO-08 a go-around at 200 ft flown on ro
   assert.ok(stage > 0 && stage < 1, `flaps a stage up first, ${stage}`); near(cw.flaps, 0, 1e-9, 'clean before the turn');
   assert.equal(p.length, 1); assert.ok(p[0].ga && Math.abs(p[0].ga.h - 200) < 60 && !p[0].ga.after); assert.deepEqual(Object.keys(p[0].gates), ['g300']); assert.ok(p[0].gates.g300.ok);
   assert.ok(f.ev.done && f.ev.td && f.ev.ga === null); assert.ok(f.ev.gates.g300 && f.ev.gates.g300.t > p[0].t1, 'its own gate'); assert.ok(f.ev.td.t > p[0].t1);
+  const up = new Set(f.rec.f.filter((x) => x.lg === 0).map((x) => x.t)), climb = f.ev.series(p[0]).filter((x) => up.has(x.t)); assert.ok(climb.length > 100 && climb.every((x) => !x.fin), 'the climb-out along the centre line is not final');
+  assert.ok(wide < 40, `flown straight on over the runway it is on the circuit, ${wide} m off`);
   const sc = f.ev.score(), W = evWindow(FIELD.aim, 'ppl'); assert.ok(f.ev.td.s >= W.from && f.ev.td.s <= W.to && sc.total >= 85, `${f.ev.td.s} ${sc.total}`); assert.deepEqual(sc.findings.map((e) => e.id), []);
   assert.deepEqual(f.ev.findings(undefined, p[0]).map((e) => e.id), [], 'a clean go-around has no finding'); assert.ok([300, 200, 100, 50].every((x) => f.ev.callouts.includes(x)), 'called out again');
 });
@@ -166,6 +188,11 @@ test('an unstable first approach stays with its own pass: the debrief of the sec
   const p = f.ev.passes; assert.equal(p.length, 1); assert.ok(p[0].gates.g300 && !p[0].gates.g300.ok, JSON.stringify(p[0].gates));
   assert.ok(f.ev.findings(undefined, p[0]).some((e) => e.id === 'unstable_300')); assert.ok(!ids(f).includes('unstable_300') && !ids(f).includes('continued_unstable'));
   assert.ok(M.evPraise(p[0].ga, p[0].gates, f.ev.findings(undefined, p[0])).length > 10); assert.ok(f.ev.score().total >= 85);
+  // and by what the Recorder kept: the bank of the first approach is the first one's
+  assert.ok(f.ev.findings(undefined, p[0]).some((e) => e.id === 'bank_final')); assert.deepEqual(ids(f), []); assert.ok(f.ev.series().length > 500 && f.ev.series().every((x) => x.t >= p[0].t1), 'its own samples only');
+  // an event of the first approach caps nothing on the second
+  const total = f.ev.score().total; f.ev.events.push({ t: p[0].t1 - 5, k: 'wingtip' }); assert.equal(f.ev.score().total, total); f.ev.events.push({ t: f.ev.td.t, k: 'wingtip' }); assert.ok(f.ev.score().total <= 40);
+  f.ev.stallWarn = true; f.ev.nextPass(f.ac.t); assert.equal(f.ev.stallWarn, false, 'the near-stall event may come again');
 });
 
 test('flying past the runway without a go-around or a touchdown leads round again', () => {
@@ -203,10 +230,10 @@ test('T-LO-33 T-LS-10 the brief of a circuit: สถานการณ์สม�
     assert.match(all, /VT R1 .*ENR 5\.1.*3,000 ft/); assert.match(all, /จนหยุด/); assert.equal(/ความเร็วของขา.*ค่าประมาณ/.test(all), c.est, id); assert.match(all, /แฟลป/);
     assert.deepEqual(B.rows.map((r) => r.k), ['downwind', 'abeam', 'base', 'final']);
     const [d, , b, fin] = B.rows; assert.match(d.hdg, /^\d{3}$/); assert.equal(d.kias, M.CIRCUIT_TYPES[id].V.downwind); assert.equal(d.ft, id === 'trainer' ? 1000 : 800); assert.equal(fin.kias, Math.round(c.V.final)); assert.equal(fin.ft, 400);
-    near(Math.abs(wrap180(+d.hdg - +fin.hdg)), 180, 1.01, `${end}: downwind against final, still air`); assert.ok(b.t > 5 && d.t > 5);
+    near(Math.abs(wrap180(+d.hdg - +fin.hdg)), 180, 1.01, `${end}: downwind against final, still air`); assert.ok(b.t > 5 && d.t > 5); assert.ok(B.rows.every((r) => Number.isInteger(r.t)), 'whole seconds, so 59.6 s is 1:00');
   }
   // the times by hand in still air: the C172S on 21L flies 1,575 m at 90 kt to abeam
-  const c = M.circuitFor('21L', (M.setAircraft(CARDS.c172s), 'c172s')), B = M.circuitBrief(c); near(B.rows[0].t, RWY_END['21L'].lda / 2 / (90 * KT), 0.5, 's to abeam');
+  const c = M.circuitFor('21L', (M.setAircraft(CARDS.c172s), 'c172s')), B = M.circuitBrief(c); near(B.rows[0].t, RWY_END['21L'].lda / 2 / (90 * KT), 1, 's to abeam');
   // airliners: no circuit, with the Thai reason
   assert.equal(M.circuitFor('21L', 'a320ceo'), null); assert.match(M.CIRCUIT_NONE, /แนวร่อนตรง/);
 });
@@ -272,6 +299,13 @@ test('the page: scene cards with the ends that fit, airliners refused in Thai, o
   assert.match(app, /const scnOf = \(k\) => \(k === 'wx' \? \{ \.\.\.wxWind\(app\.wxs\), .*\} : SCENARIOS\[k\]\);/); assert.match(app, /function flightOpts\(\) \{ const sc = scnOf\(app\.train\.scn\), circ = circuitDef\(\); return \{ wind: sc, imc: !!\(app\.wxs && app\.wxs\.imc\), circuit: circ \?/);
   assert.match(app, /if \(!toMan && !app\.flight\.canAp\(\)\)/); assert.match(app, /fl\.guide\(\)/); assert.doesNotMatch(app, /fl\.ap\.guidance\(\)/);
   assert.match(app, /a\.gsDots < -1\.6 && a\.s < 0 && !leg/);
+  assert.match(app, /Math\.floor\(r\.t \/ 60\)\}:\$\{String\(r\.t % 60\)\.padStart\(2, '0'\)/);
+  assert.match(app, /else if \(isLiner\(app\.train\.type\)\) selectType\('trainer'\);\s*if \(app\.mode === 'train'\) refreshSetup\(\);/, 'the airliner cards may come after the user left the training');
+  assert.match(app, /Math\.abs\(a\.gsDots\) <= f\.ev\.gsMax/, 'the live row and the gate share their limit');
+  // a crash on a leg: no score (Evaluator.score), so no landing figures, no deductions and no touchdown on the chart
+  assert.match(app, /showFindings\(f, sc \? sc\.findings : ev\.findings\(\), !!sc\)/); assert.match(app, /x\.ded && scored/); assert.match(hud, /fl\.ev\.td\.leg >= 7 \? fl\.ev\.td : null/);
+  // a phone held upright, cockpit view: the panel and the strip stand under the heading tape
+  assert.match(app, /viewport\.dataset\.cam = id;/); assert.match(html, /\.viewport\.manual\[data-cam="cockpit"\] :is\(\.instr, \.circ\) \{ top: calc\(12% \+ 38px\); \}/); assert.match(hud, /const hy = h \* 0\.12/);
   assert.match(hud, /const leg = fl\.run && !fl\.run\.final/); assert.match(hud, /a\.s < FIELD\.aim - 50 && !leg/);
   assert.deepEqual(Object.keys(SCENARIOS), ['calm', 'head', 'xr', 'xl']); assert.deepEqual(Object.keys(SCENARIOS.xl), ['label', 'rel', 'kt', 'W20']);
   assert.doesNotMatch(read('src/22-circuit.js'), /does not use this module yet/);

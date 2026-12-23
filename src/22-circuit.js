@@ -37,13 +37,14 @@
 //       crab, gs, bank, vsFpm } (flaps null = up; flapF, for AC.flaps, only with circuitAir; bank: the one that holds the
 //       turn in this wind, 0 on a straight leg)
 //   legAt(c, pos, trk, prev, how) → where an aircraft at pos { n, e, h } on ground track trk (° true, null if unknown) is:
-//       { i, k, leg, to, turn, s, toGo, dev, trkErr, off, near, target, dh }. dev m right of the leg's track (left −),
-//       trkErr ° right of it, dh m above the target, toGo m to the end of the piece (negative: flown past it, a late
-//       turn), off m from the path as drawn, near false when off > D/3. prev = the last result: it keeps the leg from
-//       flickering at a corner and keeps a landing roll on final; without it a roll past the aim point reads as upwind.
-//       Base is where the pilot turned, early or after a long downwind: k, toGo and the cue follow it, and the target height
-//       there is the one that meets the 3° final; dev and off still measure from the base leg as drawn. how { out: true }:
-//       flying away after a go-around, only upwind to the turn onto downwind; { hold: true } keeps final at any height.
+//       { i, k, leg, to, turn, s, toGo, dx, dev, trkErr, off, near, target, dh }. dev m right of the leg's track as drawn
+//       (left −), trkErr ° right of it, dh m above the target, toGo m to the end of the piece (negative: flown past it, a
+//       late turn). prev = the last result: it keeps the leg from flickering at a corner and keeps a landing roll on final;
+//       without it a roll past the aim point reads as upwind. Crosswind and base are where the pilot turned, early or late:
+//       k, toGo and the cue follow it, dx is how far along the landing direction that is from the leg as drawn, m, off the
+//       distance from the path moved so (near false over D/3), and the target height on base the one that meets the 3°
+//       final. how { from, to }: only the pieces with these numbers, 0 upwind … 8 final; { join: true }: an approach is
+//       joined only where one is left to fly (LEG_AT.join); { hold: true } keeps final at any height.
 //   turnCue(c, at, gs) → the next turn for at = legAt(…): { inTurn: false, to, m, t, bank, R, hdgMag, abeam } (m and t s
 //       to its start, negative when late; hdgMag to roll out on; abeam { m, t } while the threshold is still ahead on
 //       downwind, else null); in a turn { inTurn: true, … } counts to the roll-out; null on final. gs kt, default target.
@@ -188,37 +189,46 @@ function circuitPoints(c, step = 100) {
 // ── Where an aircraft is. Each piece is scored by the distance to it plus 5 m per degree between the tracks (ours): half a
 // turn weighs 900 m, less than any downwind offset here, so an orbit away from the field stays on downwind. Flying on past
 // the end of a leg costs a quarter of the distance, at most 300 m (a late turn is still that leg), and before the roll-out
-// point nothing at all (a long final). Base is where the pilot turns: the base leg and the turns at its ends are also looked
-// for farther out (a quarter of the distance, at most 300 m) and closer in (half of it) than drawn. The piece of prev has
-// 60 m in hand. ──
-const LEG_AT = { perDeg: 5, late: 0.25, lateMax: 300, short: 0.5, keep: 60, rollH: 15 };
-function legAt(c, pos, trk = null, prev = null, { out = false, hold = false } = {}) {
+// point nothing at all (a long final). Crosswind and base are where the pilot turns: these legs and the turns at their ends
+// move with the aircraft, farther out (a quarter of the distance, at most 300 m) or closer in (half of it) than drawn, all
+// the way from 120 m on and not at all under 30 m, so that a small error is flown back to the line. The piece of prev has
+// 60 m in hand. join, for a flight on downwind: a turn toward the field is base only while it leaves the
+// ¼ mile of final of [LO1] and a descent of 5° at most to the aim point, and final without a base leg starts within 200 m of
+// the centre line and 30° of its track, with the same left or already under half the circuit height; so an orbit toward the
+// field beside the runway stays on downwind, and so does a turn too close in to land from. ──
+const LEG_AT = { perDeg: 5, late: 0.25, lateMax: 300, short: 0.5, keep: 60, own: [30, 120], rollH: 15, join: { dev: 200, trk: 30, deg: 5 } };
+function legAt(c, pos, trk = null, prev = null, { from = 0, to = 8, hold = false, join = false } = {}) {
   const dn = pos.n - c.E.thr[0], de = pos.e - c.E.thr[1], x = dn * c.E.u[0] + de * c.E.u[1], y = dn * c.E.r[0] + de * c.E.r[1];
   const err = (g, l) => (trk == null ? 0 : wrapPi((trk - trkOn(c, g, l)) * DEG) * RAD), slow = (m) => Math.min(LEG_AT.late * m, LEG_AT.lateMax);
+  const fresh = join && !(prev && prev.i > 4), down = (left) => pos.h == null || pos.h <= left * Math.tan(LEG_AT.join.deg * DEG);     // not on an approach yet
   let best = null;
   c.seg.forEach((g, i) => {
-    if (!(g.len > 0) || (out && i > 3)) return;
-    const [ux, uy] = quarter(c, g.a), px = x - g.x, py = y - g.y; let l = px * ux + py * uy, late = 0, early = 0;
-    if (g.turn) {     // the angle about the centre, or the nearer end outside the quarter turn
-      const [nx, ny] = quarter(c, g.a + 1), f = Math.atan2(l, g.R - px * nx - py * ny), d = (m) => { const [ax, ay] = xyOn(c, g, m); return Math.hypot(x - ax, y - ay); };
-      l = f >= 0 && f <= Math.PI / 2 ? f * g.R : d(0) < d(g.len) ? 0 : g.len;
-    } else { late = Math.max(0, l - g.len); early = i === 8 ? 0 : Math.max(0, -l); }
-    const see = (l, long) => {     // the aircraft at l on the piece, taken `long` m farther out than drawn (closer in −)
-      const [ax, ay] = xyOn(c, g, l), th = (trkOn(c, g, l) - c.E.hdg) * DEG, dev = (y - ay) * Math.cos(th) - (x - ax) * Math.sin(th);
-      const off = g.turn ? Math.hypot(x - ax, y - ay) : Math.hypot(dev, late, early), side = long ? (long > 0 ? slow(long) : -LEG_AT.short * long) + (g.turn ? Math.abs(y - ay) : 0) : g.turn ? off : Math.abs(dev);
-      let cost = side + (i === 8 ? late : slow(late)) + early + LEG_AT.perDeg * Math.abs(err(g, l)) - (prev && prev.i === i ? LEG_AT.keep : 0);
+    if (!(g.len > 0) || i < from || i > to) return;
+    if (i === 8 && fresh && !(Math.abs(y) <= LEG_AT.join.dev && Math.abs(err(g, 0)) <= LEG_AT.join.trk && ((x <= -CIRCUIT_RULES.minFinal && down(c.aim - x)) || pos.h < c.hP / 2))) return;
+    const [ux, uy] = quarter(c, g.a), py = y - g.y, own = (m) => m * smoothstep(...LEG_AT.own, Math.abs(m)), moved = [0];
+    if (g.leg === 'base' || g.leg === 'crosswind') {     // how much farther out (+) than the piece as drawn has it at this distance from the centre line
+      const sg = g.leg === 'base' ? -1 : 1, f = clamp(sg * (c.s * y - Math.abs(g.y)) / g.R, 0, 1), m = g.turn ? (g.a & 1 ? Math.asin(f) : Math.acos(1 - f)) * g.R : py * uy;
+      const far = sg * (x - xyOn(c, g, m)[0]);
+      if (g.leg === 'base' && fresh && (c.F + far < CIRCUIT_RULES.minFinal || !down(c.len - g.s - m + far))) return;
+      if (g.turn) moved.push(sg * own(far)); else moved[0] = sg * own(far);     // a turn: that far out, or as drawn
+    }
+    for (let dx of moved) {
+      const px = x - dx - g.x, out = g.leg === 'base' ? -dx : dx; let l = px * ux + py * uy, late = 0, early = 0;
+      if (g.turn) {     // the angle about the centre, or the nearer end outside the quarter turn
+        const [nx, ny] = quarter(c, g.a + 1), f = Math.atan2(l, g.R - px * nx - py * ny), d = (m) => { const [ax, ay] = xyOn(c, g, m); return Math.hypot(x - dx - ax, y - ay); };
+        l = f >= 0 && f <= Math.PI / 2 ? f * g.R : d(0) < d(g.len) ? 0 : g.len;
+      } else { late = Math.max(0, l - g.len); early = i === 8 ? 0 : Math.max(0, -l); }
+      if (i === 0) dx = own(late); else if (i === 4) dx = -own(late);     // the turn comes that much farther out
+      const [ax, ay] = xyOn(c, g, l), th = (trkOn(c, g, l) - c.E.hdg) * DEG, across = (m) => (y - ay) * Math.cos(th) - (x - m - ax) * Math.sin(th);
+      const off = g.turn ? Math.hypot(x - dx - ax, y - ay) : Math.abs(across(dx));
+      let cost = off + (out > 0 ? slow(out) : -LEG_AT.short * out) + (i === 8 ? late : slow(late)) + early + LEG_AT.perDeg * Math.abs(err(g, l)) - (prev && prev.i === i ? LEG_AT.keep : 0);
       if (i === 8 && prev && prev.i === 8 && (hold || (pos.h != null && pos.h < LEG_AT.rollH)) && Math.abs(err(g, l)) < 45) cost = -Infinity;   // the landing roll
-      if (!best || cost < best.cost) best = { cost, i, l, dev, off, long };
-    };
-    see(l, 0);
-    if (g.leg === 'base') {     // the same distance from the centre line on the piece as drawn
-      const f = clamp((g.a === 2 ? c.D : Math.abs(g.y)) / g.R - c.s * y / g.R, 0, 1), m = g.turn ? (g.a === 2 ? Math.acos(1 - f) : Math.asin(f)) * g.R : l, long = xyOn(c, g, m)[0] - x;
-      see(m, long);
+      if (!best || cost < best.cost) best = { cost, i, l, dev: across(0), off, dx };
     }
   });
-  const g = c.seg[best.i], { l } = best, target = targetOn(c, g, l);
-  if (best.long) { target.h = clamp(target.h + best.long * c.tg, 0, c.hP); target.hFt = target.h / FT; }     // where the 3° final starts higher, or lower
-  return { i: best.i, k: g.k, leg: g.leg, to: g.to, turn: g.turn, s: g.s + clamp(l, 0, g.len), toGo: g.len - l, dev: best.dev, trkErr: err(g, clamp(l, 0, g.len)), off: best.off, near: best.off <= c.D / 3, target, dh: pos.h == null ? null : pos.h - target.h };
+  const g = c.seg[best.i], { l, dx } = best, target = targetOn(c, g, l);
+  if (g.leg === 'base' && dx) { target.h = clamp(target.h - dx * c.tg, 0, c.hP); target.hFt = target.h / FT; }     // where the 3° final starts higher, or lower
+  return { i: best.i, k: g.k, leg: g.leg, to: g.to, turn: g.turn, s: g.s + clamp(l, 0, g.len), toGo: g.len - l, dx, dev: best.dev, trkErr: err(g, clamp(l, 0, g.len)), off: best.off, near: best.off <= c.D / 3, target, dh: pos.h == null ? null : pos.h - target.h };
 }
 function turnCue(c, at, gs = at.target.gs) {
   const g = c.seg[at.i], eta = (m) => (gs > 0 ? m / (gs * KT) : Infinity);
@@ -318,17 +328,22 @@ function circuitFor(endId, typeId, { vapp = null, add = 0, ...opt } = {}) {
 // by themselves until there is a lever (plans G3, G5). A go-around is flown on round the circuit: at the final speed with
 // the flaps a stage up, then from gaFt on the climb setting and speed (the order of the C172S's published SOP [LO17] and of
 // AFH p. 9-11 [LO4]); once the aircraft is headed back past the runway the next approach starts (Evaluator.nextPass).
-// The cue: the direction to the point of the path lookS seconds ahead (not under lookM, nor nearer than the aircraft is off
-// the path, so it comes back at 45° at most), and the bank whose circle through the aircraft meets that point, tan φ =
-// 2·gs²·sin η / (d·g) (Park, Deyst and How, "A New Nonlinear Guidance Logic for Trajectory Tracking", AIAA 2004-4900): on a
-// turn of the path that is the turn's own bank. The numbers are ours (ค่าประมาณ); gLim: the steepest path asked for on
-// downwind and base; climbing, a knot under the speed takes slowDeg off the climb, which stays 1° or more. ──
-const CIRCUIT_FLY = { lookS: 6, lookM: 250, gLim: 6, gaFt: 300, slowDeg: 0.5 };
+// The cue follows the path from where the pilot turned (legAt, dx). The climb after a go-around goes straight on past the
+// runway end until 300 ft below the circuit height [LO1] (low). A base leg farther out than drawn keeps the height it has, or
+// that of the drawn base turn, until the 3° path comes down to it; only final climbs no more.
+// The bearing is that of the point of the path lookS seconds ahead (not under lookM, nor nearer than the aircraft is off
+// the path, so it comes back at 45° at most), and the bank that of the circle through the aircraft that meets that point, tan
+// φ = 2·gs²·sin η / (d·g) (Park, Deyst and How, "A New Nonlinear Guidance Logic for Trajectory Tracking", AIAA 2004-4900): on
+// a turn of the path that is the turn's own bank; far off the path d counts as 1.5 times the look-ahead at most. The numbers
+// are ours (ค่าประมาณ); gLim °, sink fpm: the steepest descent asked for on downwind and base; climbing, a knot under the speed takes
+// slowDeg off the climb, which stays 1° or more. ──
+const CIRCUIT_FLY = { lookS: 6, lookM: 250, gLim: 6, sink: 900, gaFt: 300, slowDeg: 0.5, dMax: 1.5 };
 const hAt = (c, s) => { const x = clamp(s, 0, c.len), g = segAt(c, x); return hOn(c, g, x - g.s); };
 class CircuitRun {
   constructor(c) {
     this.c = c; this.at = null; this.cue = null;
     this.away = this.turned = this.clean = false;     // flying away after a go-around; turned back since; flaps in
+    this.low = false; this.height = c.hP;     // too low yet to turn crosswind; the height to climb to, or of the path, m
     const F = Object.values(c.flapF || {}).filter((f) => f < 0.999); this.gaFlap = Math.max(0, ...F);
   }
   // the aircraft trimmed in level flight on downwind; returns what Aircraft.trim says
@@ -342,30 +357,35 @@ class CircuitRun {
     const c = this.c, a = ac.air, leave = () => { this.away = true; this.turned = this.clean = false; };
     if (ev.ga && !this.away && !(ev.ga.after && a.onGround)) leave();
     if (this.away && Math.abs(wrapPi(a.track - c.E.hdg * DEG)) > Math.PI / 2) this.turned = true;
-    // low over the runway is still that approach, at any height until its end; flown past it without a touchdown, a go-around
-    // on its wheels the heading counts: the track of a stopped aircraft points anywhere
-    const at = legAt(c, { n: ac.x[0], e: ac.x[1], h: a.h }, (a.onGround ? a.psi : a.track) * RAD, this.at, { out: this.away && !this.turned, hold: !this.away && a.s > 0 && a.s < c.L });
-    if (!this.away && at.i < 4) leave();
+    this.low = this.away && !this.turned && !(this.at.i > 0 && this.at.i < 4) && a.h < c.hP - CIRCUIT_RULES.turnWithinFt * FT;
+    // On the way round only the legs that can come next: the climb-out after a go-around, else downwind to final. Over the
+    // runway it is still that approach, at any height until its end, unless it is left; flown on past it without a touchdown
+    // it is a go-around. On its wheels it is that landing to the end (the track of a stopped aircraft points anywhere).
+    const over = !this.away && !!this.at && this.at.i === 8, pos = { n: ac.x[0], e: ac.x[1], h: a.h }, trk = (a.onGround ? a.psi : a.track) * RAD;
+    const find = () => legAt(c, pos, trk, this.at, this.away ? { to: this.turned ? 8 : this.low ? 0 : 3, join: true } : { from: over && a.onGround ? 8 : 4, join: true, hold: a.s > 0 && a.s < c.L });
+    let at = find();
+    if (over && !a.onGround && a.s > 0 && (at.i !== 8 || a.s > c.L)) { leave(); this.low = a.h < c.hP - CIRCUIT_RULES.turnWithinFt * FT; at = find(); }
     else if (this.away && this.turned && at.i >= 4) { this.away = false; ev.nextPass(ac.t); }
     if (this.away && a.hWheel >= CIRCUIT_FLY.gaFt * FT && ac.kias() >= Math.min(c.V.climb - 10, c.V.final - 3)) this.clean = true;
     this.at = at; this.cue = turnCue(c, at, a.gs / KT); ev.leg = at.i;
+    this.height = at.i < 4 ? c.hP : at.dx < 0 ? Math.min(at.target.h - (at.i === 4 ? at.dx * c.tg : 0), Math.max(hAt(c, c.seg[5].s), a.h)) : at.target.h;
   }
   // the first stage of a go-around: final speed, flaps a stage up
   get stage() { return this.away && !this.clean; }
   get flaps() { return this.stage ? this.gaFlap : this.at.target.flapF || 0; }
-  get height() { return this.at.i < 4 ? this.c.hP : this.at.target.h; }     // to climb to, or of the path, m
   get kias() { return this.stage ? this.c.V.final : this.at.target.kias; }
   // the speed of the leg as Approach.leg takes it, null on final, where the flight's own approach speeds count
   speed(ac) { return this.final ? null : { kias: this.kias, cas: iasToCas(AC.kias, ac.flaps, this.kias) }; }
   // the guidance on the legs, in the form of Autopilot.guidance (track off the landing direction)
   guide(ac) {
-    const { c, at } = this, Q = CIRCUIT_FLY, a = ac.air, vg = Math.max(a.gs, 15), look = Math.max(Q.lookS * vg, Q.lookM, at.off);
-    const s = Math.min(at.s + look, c.len), g = segAt(c, s), p = placeXY(c, xyOn(c, g, s - g.s)), dn = p.n - ac.x[0], de = p.e - ac.x[1];
-    const to = Math.atan2(de, dn), eTrk = wrapPi(to - a.track), most = c.maxBank * DEG, d = Math.max(Math.hypot(dn, de), 1);
+    const { c, at } = this, Q = CIRCUIT_FLY, a = ac.air, vg = Math.max(a.gs, 15), ahead = Math.max(Q.lookS * vg, Q.lookM), look = Math.max(ahead, at.off);
+    const s = Math.min(at.s + look, c.len), g = segAt(c, s), [x, y] = xyOn(c, g, s - g.s), late = at.dx && at.i % 4 === 0 ? (a.t - c.seg[at.i].y) * Math.abs(at.dx / at.toGo) : 0;
+    const p = placeXY(c, this.low ? [a.s + look, 0] : [x + at.dx, y + late]), dn = p.n - ac.x[0], de = p.e - ac.x[1];
+    const to = Math.atan2(de, dn), eTrk = wrapPi(to - a.track), most = c.maxBank * DEG, d = clamp(Math.hypot(dn, de), 1, Q.dMax * ahead);
     const phiCmd = clamp(Math.atan(2 * vg * vg * Math.sin(clamp(eTrk, -Math.PI / 2, Math.PI / 2)) / (d * G0)), -most, most);
-    const gammaCmd = at.i < 4
-      ? Math.min(Math.atan(c.grad) - clamp(Q.slowDeg * DEG * (this.kias - ac.kias()), 0, Math.atan(c.grad) - DEG), Math.atan((c.hP - a.h) / look))
-      : clamp(Math.atan((at.target.h + hAt(c, s) - hAt(c, at.s) - a.h) / look), -Q.gLim * DEG, Q.gLim * DEG);
+    const climb = Math.atan(c.grad), up = climb - clamp(Q.slowDeg * DEG * (this.kias - ac.kias()), 0, climb - DEG);
+    const h = at.i < 4 ? c.hP : Math.min(Math.max(0, hAt(c, at.s + ahead) - at.dx * c.tg), at.dx < 0 ? this.height : Infinity);
+    const gammaCmd = at.i < 4 ? Math.min(up, Math.atan((h - a.h) / look)) : clamp(Math.atan((h - a.h) / ahead), -Math.min(Q.gLim * DEG, Q.sink * FT / 60 / vg), up);
     return { phiCmd, gammaCmd, eTrk, dTrackCmd: wrapPi(to - c.E.hdg * DEG) };
   }
   // the panel over the picture, in Thai: { leg, tgt: [height, speed, heading, flaps], cue, warn }; null on final
@@ -374,14 +394,17 @@ class CircuitRun {
     const { c, at, cue, away } = this, g = c.seg[at.i], T = at.target, side = c.side === 'L' ? 'ซ้าย' : 'ขวา', m = (x) => (x < 950 ? `${Math.max(0, Math.round(x / 50) * 50)} ม.` : `${(x / 1000).toFixed(1)} กม.`);
     const sec = (q) => `อีก ${Math.max(0, Math.round(q.t))} วิ`, hdg = (h) => `${brgText(h)}°M`;
     const flapName = this.stage ? this.gaFlap && Object.keys(c.flapF).find((k) => c.flapF[k] === this.gaFlap) : null;
-    const tgt = [`${Math.round(this.height / FT / 10) * 10} ft`, `${Math.round(this.kias)} KIAS`, hdg(cue.inTurn ? cue.hdgMag : T.hdgMag), `แฟลป${circuitFlapText(flapName ? c.flaps[flapName] : this.stage ? null : T.flaps)}`];
+    const ft = (h) => `${(Math.round(h / FT / 10) * 10).toLocaleString('en-US')} ft`;
+    const tgt = [ft(this.height), `${Math.round(this.kias)} KIAS`, hdg(cue.inTurn ? cue.hdgMag : T.hdgMag), `แฟลป${circuitFlapText(flapName ? c.flaps[flapName] : this.stage ? null : T.flaps)}`];
     const leg = (away && at.i === 0 ? 'go-around ไต่ตรง ' : '') + (g.turn ? `เลี้ยว${side}เข้า ${g.to}` : `ขา ${g.leg}`);
     if (!at.near && !(away && at.i === 0)) return { leg, tgt, cue: `ห่างเส้นวงจร ${m(at.off)} ไปทาง ${hdg(magHeading((this.guide(ac).dTrackCmd * RAD) + c.E.hdg))}`, warn: true };
     const turn = `เลี้ยว${side}เข้า ${cue.to} เอียง ${Math.round(cue.bank)}°`;
     if (cue.inTurn) return { leg, tgt, cue: `เอียง ${Math.round(cue.bank)}° ปีกระดับที่ ${hdg(cue.hdgMag)}`, warn: false };
     if (cue.abeam) return { leg, tgt, cue: `${sec(cue.abeam)} ถึงข้างหัวทางวิ่ง แล้วเริ่มลด`, warn: false };
-    // the leg changes up to LEG_AT.keep late, so a turn is late only well past its point
-    return cue.m < -2 * LEG_AT.keep ? { leg, tgt, cue: `เลยจุดเลี้ยวแล้ว ${turn}`, warn: true } : { leg, tgt, cue: cue.m > 0 ? `${sec(cue)} ${turn}` : turn, warn: false };
+    // too low for the crosswind turn at the runway end: the climb goes on straight (update, low)
+    if (this.low && ac.air.h + cue.m * c.grad < c.hP - CIRCUIT_RULES.turnWithinFt * FT) return { leg, tgt, cue: `ไต่ตรงต่อถึง ${ft(c.hP - CIRCUIT_RULES.turnWithinFt * FT)} แล้ว${turn}`, warn: false };
+    // the leg changes up to LEG_AT.keep late, so a turn onto base is late only well past its point
+    return at.i === 4 && cue.m < -2 * LEG_AT.keep ? { leg, tgt, cue: `เลยจุดเลี้ยวแล้ว ${turn}`, warn: true } : { leg, tgt, cue: cue.m > 0 ? `${sec(cue)} ${turn}` : turn, warn: false };
   }
 }
 const circuitFlapText = (name) => (name == null ? 'ขึ้น' : /^\d+$/.test(name) ? ` ${name}°` : ` ${name}`);
@@ -402,7 +425,7 @@ function circuitTime(c, s0, s1) { const n = Math.max(1, Math.ceil((s1 - s0) / 25
 // What the setup pane prints: rows from the start of a flight on: { k, hdg (°M, crabbed), ft (at the start of the row), kias, flaps, t s }
 function circuitBrief(c) {
   const cut = [['downwind', c.sStart], ['abeam', c.sAbeam], ['base', c.seg[5].s], ['final', c.sRoll]], on = { downwind: 2, abeam: 2, base: 3, final: 4 }, F = CIRCUIT_AIP.freq;
-  const rows = cut.map(([k, s], i) => ({ k, hdg: brgText(c.legs[on[k]].hdgMag), ft: Math.round(hAt(c, s) / FT / 10) * 10, kias: Math.round(c.V[k]), flaps: circuitFlapText(c.flaps?.[k]).trim(), t: circuitTime(c, s, i < 3 ? cut[i + 1][1] : c.len - c.aim) }));
+  const rows = cut.map(([k, s], i) => ({ k, hdg: brgText(c.legs[on[k]].hdgMag), ft: Math.round(hAt(c, s) / FT / 10) * 10, kias: Math.round(c.V[k]), flaps: circuitFlapText(c.flaps?.[k]).trim(), t: Math.round(circuitTime(c, s, i < 3 ? cut[i + 1][1] : c.len - c.aim)) }));
   return { title: `${c.def.name} · ทางวิ่ง ${c.end.id}`, tag: c.def.tag, rows, notes: [
     `${c.def.tag}: ${c.def.reason} (${c.def.src})`,
     c.hNote,
