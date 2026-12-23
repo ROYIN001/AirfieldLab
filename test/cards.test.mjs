@@ -375,9 +375,9 @@ test('T-LS-11: c172s is the first real type; the DA40 entries are the DA40 D and
 });
 
 // ───────────────────────── owner rule: no military user (design §3.2) ─────────────────────────
-test('no military unit, academy, institution or user, not even generically: 22-types.js, the selector lines of 90-app.js and the template, every typeInfo', () => {
+test('no military unit, academy, institution or user, not even generically: 22-types.js, 22-circuit.js, the selector lines of 90-app.js and the template, every typeInfo', () => {
   const hit = (t, where) => { const m = t.match(MILITARY); assert.equal(m, null, `${where}: "${m?.[0]}"`); };
-  hit(read('src/22-types.js'), 'src/22-types.js');
+  hit(read('src/22-types.js'), 'src/22-types.js'); hit(read('src/22-circuit.js'), 'src/22-circuit.js');
   const SEL = /typeInfo|TYPES|useType|selectType|afl-type|typeList|typeNote|trLede|TypeNote|liveEyebrow|scSub|typeOk|cardsP|loadCards/;
   const lines = APP.split('\n').map((l, i) => [l, i + 1]).filter(([l]) => SEL.test(l));
   assert.ok(lines.length >= 20, `${lines.length} selector lines in src/90-app.js`);
