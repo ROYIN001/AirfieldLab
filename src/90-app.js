@@ -12,8 +12,8 @@ const easeIO = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
 
 // position relative to a runway end: s metres past its landing threshold (negative = on the approach), t metres right
 function RE(id, s, t, y) { const E = RWY_END[id]; return [E.thr[1] + E.u[1] * s + E.r[1] * t, E.thr[0] + E.u[0] * s + E.r[0] * t, y]; }
-// runway in use from the surface wind: 03 when the north-easterly gives a headwind on 03, otherwise 21 (AIP preferential)
-const inUse = () => (app.wind.kt * Math.cos((app.wind.fromDeg - RWY_END['03L'].hdg) * DEG) > 3 ? '03L' : '21R');
+// runway in use from the surface wind: 03 when the north-easterly gives a headwind on 03, otherwise 21 (19-weather.js)
+const inUse = () => runwayInUse(app.wind);
 const PTS = {};   // filled from the scene data in main()
 // the Thai point of the compass of (e, n) seen from the reference point, one of eight
 function compass(e, n) { return ['ทางเหนือ', 'ทางตะวันออกเฉียงเหนือ', 'ทางตะวันออก', 'ทางตะวันออกเฉียงใต้', 'ทางใต้', 'ทางตะวันตกเฉียงใต้', 'ทางตะวันตก', 'ทางตะวันตกเฉียงเหนือ'][Math.round(wrap360(Math.atan2(e, n) * RAD) / 45) % 8]; }
@@ -79,13 +79,15 @@ const app = {
   view: 'overview', trainCam: 'chase', spot: null,
   wind: { fromDeg: 40, kt: 9 }, visIdx: 5, cloudIdx: 1,
   train: { state: 'setup', scn: 'xr', dist: 5556, pilot: 'ap', assist: true, autoThr: true, warp: 1, rwy: '03L', type: 'trainer', scene: 'straight' },
-  wx: { ...WX_DEFAULT },   // OAT, QNH, dew point of the flights and the briefing (B10 WeatherState will set them)
+  wx: { ...WX_DEFAULT },   // OAT, QNH, dew point of the flights and the briefing (setWeather sets them from app.wxs)
+  wxs: null,               // the WeatherState in use (19-weather.js), null = the default day
   input: { x: 0, y: 0, rud: 0, thr: 0.25, brake: 0, trim: 0 }, keys: new KeyState(), pin: new PilotInput(), padIndex: null,
 };
 if (!QUALITY[app.q]) app.q = 'balanced';
 // visibility (MOR, m); 500 m to 3 km are the morning fog and haze of research round 4 (§1, §5.7)
 const VIS = [500, 1500, 3000, 5000, 10000, 20000, 40000], VIS_T = ['500 ม.', '1.5 กม.', '3 กม.', '5 กม.', '10 กม.', '20 กม.', '40 กม.'];
 const CLOUD = [0, 0.32, 0.5, 0.68], CLOUD_T = ['ไม่มี', 'บางส่วน', 'มาก', 'ครึ้ม'];
+const CLOUD_AMT = [null, 'SCT', 'BKN', 'OVC'];   // the slider's steps on a WeatherState (its FEW shows as the step of SCT)
 
 async function main() {
   patchShaderChunks();
@@ -194,14 +196,60 @@ async function main() {
     $('#inDate').value = `${lp.y}-${String(lp.m + 1).padStart(2, '0')}-${String(lp.d).padStart(2, '0')}`;
     const sp = sky.sunPos; $('#roElev').textContent = `${sp.elev.toFixed(1)}°`; $('#roAz').textContent = `${sp.az.toFixed(0)}°`;
     $('#clkSun').textContent = `${sp.elev.toFixed(0)}° · ${sp.az.toFixed(0)}°`;
+    refreshWx();
   }
+  // visibility (MOR, m) and cloud cover now: the weather state's, else the viewer's sliders
+  const visNow = () => (app.wxs ? app.wxs.visibility_m : VIS[app.visIdx]);
+  const cloudNow = () => (app.wxs ? wxCover(app.wxs) : CLOUD[app.cloudIdx]);
   function applyWeather() {
-    sky.setWeather({ cloud: CLOUD[app.cloudIdx], visibility: VIS[app.visIdx] });
+    sky.setWeather({ cloud: cloudNow(), visibility: visNow() });
     $('#outVis').textContent = VIS_T[app.visIdx]; $('#outCloud').textContent = CLOUD_T[app.cloudIdx];
     $('#outWdir').textContent = `${String(app.wind.fromDeg).padStart(3, '0')}°T`; $('#outWkt').textContent = `${app.wind.kt} kt`;
     const ru = inUse(); $('#roRwy').textContent = `${ru} · ${ru === '03L' ? 'ลมตะวันออกเฉียงเหนือ' : 'ทิศหลัก'}`;
+    let vis = app.visIdx, cloud = app.cloudIdx;
+    if (app.wxs) {   // the outputs print the state's own values, the sliders stand at the nearest step
+      const amt = app.wxs.vv_ft !== null ? 'OVC' : ['OVC', 'BKN', 'SCT', 'FEW'].find((a) => app.wxs.clouds.some((c) => c.amt === a)) ?? null, far = (v) => Math.abs(Math.log(v / visNow()));
+      vis = VIS.reduce((a, v, i) => (far(v) < far(VIS[a]) ? i : a), 0); cloud = CLOUD_AMT.indexOf(amt === 'FEW' ? 'SCT' : amt);
+      $('#outVis').textContent = wxVisTh(visNow()); $('#outCloud').textContent = app.wxs.vv_ft !== null ? 'VV' : amt ?? CLOUD_T[0];
+      [$('#outWdir').textContent, $('#outWkt').textContent] = wxWindCode(app.wxs).map((t, i) => (i ? t + ' kt' : t));
+    }
+    $('#inWdir').value = app.wind.fromDeg % 360; $('#inWkt').value = app.wind.kt; $('#inVis').value = vis; $('#inCloud').value = cloud;
   }
-  const lightsOnF = () => (sky.state.night > 0.22 || VIS[app.visIdx] <= LIGHTS_DAY_VIS_M ? 1 : 0);
+  const lightsOnF = () => (sky.state.night > 0.22 || visNow() <= LIGHTS_DAY_VIS_M ? 1 : 0);
+  // The weather state in use (plans B10 and B11): a scene, the statistics, a pasted METAR or an edit of one, from the panels of
+  // 86-wxui.js. It sets the air, wind, visibility, cloud and the scene clock, recommends the runway and a training wind of its
+  // own, and starts new flights; null puts back the default day with the viewer's own wind, visibility, cloud (visIdx and
+  // cloudIdx are never touched), clock (unless it was moved since), training wind and runway. edit: a slider moved, so the
+  // clock and the training wind stay. Never under a running training flight: returns false.
+  const wxPanels = [], refreshWx = () => { for (const p of wxPanels) p.refresh(); };
+  let wxKeep = null;
+  function setWeather(state, edit = false) {
+    if (app.mode === 'train' && app.train.state !== 'setup') return false;
+    if (!state && !app.wxs) return true;
+    const T = app.train, was = inUse(), advised = app.wxs && T.rwy === was;   // the training runway is still the one recommended
+    if (state && !app.wxs) wxKeep = { wind: app.wind, scn: T.scn, rwy: T.rwy, date: app.date, set: null };
+    const back = !state && app.date === wxKeep.set;   // the clock is still the one a state set (its handlers make a new Date)
+    app.wxs = state; app.wx = wxAir(state);
+    app.wind = state ? { fromDeg: state.wind.fromDeg, kt: state.wind.kt } : wxKeep.wind;
+    if (state && !edit) {
+      T.scn = 'wx'; T.rwy = inUse();
+      app.date = wxKeep.set = state.source === 'metar' ? new Date(state.issued ?? Date.now()) : makeDate(localParts(app.date).y, state.month - 1, state.day, state.localMin);
+    } else if (state) { if (advised) T.rwy = inUse(); } else {
+      if (T.scn === 'wx') T.scn = wxKeep.scn;
+      if (advised) T.rwy = wxKeep.rwy;
+      if (back) app.date = wxKeep.date;
+    }
+    applyWeather();
+    if ((state && !edit) || back) applyTime(); else refreshWx();
+    if (!edit || inUse() !== was) app.demo = null;   // the next frame of explore builds one
+    // from high up or far out the field is lost in fog (an empty picture): look from the runway, as the wx screenshots do; and
+    // the approach view follows the runway in use to its other end
+    const blind = state && !edit && state.visibility_m < 2000 && ['overview', 'approach'].includes(app.view);
+    if (blind) app.view = 'runway';
+    if (app.mode === 'explore' && (blind || (app.view === 'approach' && inUse() !== was))) setView(app.view);
+    if (app.mode === 'train') { fitRunway(); refreshSetup(); previewFlight(); }
+    return true;
+  }
 
   // ── camera handling ──
   const tween = { on: false };
@@ -269,11 +317,13 @@ async function main() {
   }
   $('#inTime').oninput = (e) => { const lp = localParts(app.date); app.date = makeDate(lp.y, lp.m, lp.d, +e.target.value); applyTime(); };
   $('#inDate').onchange = (e) => { const [y, m, d] = e.target.value.split('-').map(Number); if (!y) return; app.date = makeDate(y, m - 1, d, localParts(app.date).min); applyTime(); };
-  $('#inWdir').value = app.wind.fromDeg; $('#inWkt').value = app.wind.kt; $('#inVis').value = app.visIdx; $('#inCloud').value = app.cloudIdx;
-  $('#inWdir').oninput = (e) => { const was = inUse(); app.wind.fromDeg = +e.target.value; applyWeather(); if (app.mode === 'explore' && inUse() !== was) app.demo = null; };
-  $('#inWkt').oninput = (e) => { const was = inUse(); app.wind.kt = +e.target.value; applyWeather(); if (app.mode === 'explore' && inUse() !== was) app.demo = null; };
-  $('#inVis').oninput = (e) => { app.visIdx = +e.target.value; applyWeather(); };
-  $('#inCloud').oninput = (e) => { app.cloudIdx = +e.target.value; applyWeather(); };
+  $('#inWdir').oninput = (e) => { if (app.wxs) return void setWeather(wxEdit(app.wxs, { wind: { fromDeg: +e.target.value } }), true); const was = inUse(); app.wind.fromDeg = +e.target.value; applyWeather(); if (app.mode === 'explore' && inUse() !== was) app.demo = null; };
+  $('#inWkt').oninput = (e) => { if (app.wxs) return void setWeather(wxEdit(app.wxs, { wind: { kt: +e.target.value } }), true); const was = inUse(); app.wind.kt = +e.target.value; applyWeather(); if (app.mode === 'explore' && inUse() !== was) app.demo = null; };
+  $('#inVis').oninput = (e) => { if (app.wxs) return void setWeather(wxEdit(app.wxs, { visibility_m: VIS[+e.target.value] }), true); app.visIdx = +e.target.value; applyWeather(); };
+  $('#inCloud').oninput = (e) => { if (app.wxs) return void setWeather(wxEdit(app.wxs, { cloud: CLOUD_AMT[+e.target.value] }), true); app.cloudIdx = +e.target.value; applyWeather(); };
+  // the weather panel of each pane (86-wxui.js)
+  const wxApi = { state: () => app.wxs, set: (s) => setWeather(s), clock: () => { const lp = localParts(app.date); return { month: lp.m + 1, min: lp.min }; }, runway: () => inUse() };
+  wxPanels.push(mountWeather($('#wxExplore'), wxApi, { open: matchMedia('(min-width: 1001px)').matches }), mountWeather($('#wxTrain'), wxApi));   // details open beside the scene, closed under it (phone) and in the long training setup
   for (const b of $('#segQ').querySelectorAll('button')) {
     b.setAttribute('aria-pressed', String(b.dataset.q === app.q));
     b.onclick = () => { if (b.dataset.q === app.q) return; store.set('afl-quality', b.dataset.q); toast('กำลังโหลดใหม่ตามคุณภาพที่เลือก…'); setTimeout(() => location.reload(), 300); };
@@ -433,17 +483,22 @@ async function main() {
     if (app.spot === 'papi') $('#cardP').textContent = spotText(sp);
     refreshSetup();
   };
+  // the training winds: the four fixed scenarios and, while a weather state is in use, its own wind (key wx)
   const scnKeys = Object.keys(SCENARIOS);
+  const scnOf = (k) => (k === 'wx' ? { ...wxWind(app.wxs), code: wxWindCode(app.wxs).join('/'), vary: wxWindRange(app.wxs) !== null, vrb: app.wxs.wind.vrb } : SCENARIOS[k]);
+  const windTxt = (sc) => (!sc.kt ? 'สงบ' : sc.code ?? `${String(windFrom(sc)).padStart(3, '0')}°T/${sc.kt}`);
   // turbulence word from W20 against MIL-F-8785C light 15 / moderate 30 / severe 45 kt (01-flight-physics/08-wind.md §8.1,
   // §8.17 item 3): xl's 22 kt is light, not moderate
   const turbWord = (w) => (w >= 45 ? 'ปั่นป่วนรุนแรง' : w >= 30 ? 'ปั่นป่วนปานกลาง' : w > 0 ? 'ปั่นป่วนเล็กน้อย' : '');
   function buildScnCards() {
     $('#scnList').innerHTML = '';
-    for (const k of scnKeys) {
-      const sc = SCENARIOS[k], from = windFrom(sc); const b = document.createElement('button'); b.type = 'button'; b.dataset.k = k;
+    for (const k of app.wxs ? ['wx', ...scnKeys] : scnKeys) {
+      const sc = scnOf(k), from = windFrom(sc); const b = document.createElement('button'); b.type = 'button'; b.dataset.k = k;
       const xw = sc.kt * Math.sin((from - FIELD.rwyHdg) * DEG), hw = sc.kt * Math.cos((from - FIELD.rwyHdg) * DEG);
       const tw = turbWord(windW20(sc));
-      b.innerHTML = `<b>${sc.label}</b><em>${sc.kt ? `${String(from).padStart(3, '0')}°T/${sc.kt} kt` : 'สงบ'}</em><span>${sc.kt ? `ลมปะทะหน้า ${Math.round(hw)} kt · ลมขวาง ${Math.abs(Math.round(xw))} kt${tw ? ' · ' + tw : ''}` : tw ? `ไม่มีลม · ${tw}` : 'ไม่มีลม ไม่มีความปั่นป่วน'}</span>`;
+      // VRB: the direction wanders 90° to either side (wxWindVar), so the whole wind can come across
+      const parts = sc.vrb ? `ลมขวางได้ถึง ${Math.round(sc.kt)} kt` : `${Math.round(hw) < 0 ? 'ลมส่งท้าย' : 'ลมปะทะหน้า'} ${Math.abs(Math.round(hw))} kt · ลมขวาง ${Math.abs(Math.round(xw))} kt`;
+      b.innerHTML = `<b>${k === 'wx' ? 'ลมตามสภาพอากาศ' : sc.label}</b><em>${windTxt(sc)}${sc.kt ? ' kt' : ''}</em><span>${sc.kt ? `${parts}${tw ? ' · ' + tw : ''}${sc.vary ? ' · ทิศแปรปรวน' : ''}` : tw ? `ไม่มีลม · ${tw}` : 'ไม่มีลม ไม่มีความปั่นป่วน'}</span>`;
       b.onclick = () => { app.train.scn = k; refreshSetup(); previewFlight(); };
       $('#scnList').appendChild(b);
     }
@@ -481,7 +536,7 @@ async function main() {
     const curMin = localParts(app.date).min;
     for (const b of $('#segTrTime').children) b.setAttribute('aria-pressed', String(Math.abs(+b.dataset.min - curMin) < 1));
     $('#chkAssist').disabled = !man; $('#chkAt').disabled = !man || !app.train.assist;
-    const sc = SCENARIOS[app.train.scn], wx = app.wx, qnh = wx.qnh ?? P0_HPA;   // no QNH = 1013.25 hPa, as in Flight
+    const sc = scnOf(app.train.scn), wx = app.wx, qnh = wx.qnh ?? P0_HPA;   // no QNH = 1013.25 hPa, as in Flight
     // humid air at the field from QNH (research round 4, 04-weather.md §6.1, ATM-5); the old dry rule read ~420 ft low.
     // QNH is shown as a METAR gives it, rounded down to a whole hPa (ICAO Annex 3 App. 3)
     const da = densityAltitudeFt(airDensity(fieldPressure(qnh, FIELD.elev), wx.oatC, wx.dewC));
@@ -495,8 +550,9 @@ async function main() {
     const V = new Approach({ wind: sc, atOn: app.train.pilot === 'ap' || app.train.autoThr });
     const vb = new Evaluator(V, { level: app.train.level }).speedBand(300);   // at the gates, before the speed comes down to Vref
     rwyCells.unshift([`ช่วงแตะพื้นเต็มคะแนน (${L.name})`, `${fmt(W.from)}–${fmt(W.to)} ม. จากหัวทางวิ่ง`, 2], ['ความเร็วที่จุดตรวจ', `${fmt(vb[0])}–${fmt(vb[1])} ${spdUnit()}`]);
-    $('#brief').innerHTML = [['แบบ', info.name, 2], ['มวล (ค่าประมาณ)', `${fmt(AC.m)} kg`], [V.label, `${fmt(V.Vref)} ${spdUnit()}`], [V.kind === 'airbus' ? 'VAPP' : 'Vapp', `${fmt(V.Vapp)} ${spdUnit()}`], ['แนวร่อน', `${FIELD.gs.toFixed(1)}°`], ['ลมผิวพื้น (ทิศจริง)', sc.kt ? `${String(windFrom(sc)).padStart(3, '0')}°T/${sc.kt}` : 'สงบ'], ['อุณหภูมิ', `${fmt(wx.oatC)}°C`], ['จุดน้ำค้าง', wx.dewC == null ? '—' : `${fmt(wx.dewC)}°C`], ['QNH', `${Math.floor(qnh)} hPa`], ['ความชื้นสัมพัทธ์', wx.dewC == null ? '—' : `${fmt(relHumidity(wx.oatC, wx.dewC))}%`], ['ความสูงความหนาแน่น', `${fmt(Math.round(da / 100) * 100)} ft`], ...rwyCells]
+    $('#brief').innerHTML = [['แบบ', info.name, 2], ['มวล (ค่าประมาณ)', `${fmt(AC.m)} kg`], [V.label, `${fmt(V.Vref)} ${spdUnit()}`], [V.kind === 'airbus' ? 'VAPP' : 'Vapp', `${fmt(V.Vapp)} ${spdUnit()}`], ['แนวร่อน', `${FIELD.gs.toFixed(1)}°`], ['ลมผิวพื้น (ทิศจริง)', windTxt(sc)], ['อุณหภูมิ', `${fmt(wx.oatC)}°C`], ['จุดน้ำค้าง', wx.dewC == null ? '—' : `${fmt(wx.dewC)}°C`], ['QNH', `${Math.floor(qnh)} hPa`], ['ความชื้นสัมพัทธ์', wx.dewC == null ? '—' : `${fmt(relHumidity(wx.oatC, wx.dewC))}%`], ['ความสูงความหนาแน่น', `${fmt(Math.round(da / 100) * 100)} ft`], ...rwyCells]
       .map(([k, v, span]) => `<div${span ? ` style="grid-column: span ${span}"` : ''}><small>${k}</small><b>${v}</b></div>`).join('') + '<div style="grid-column: 1 / -1"><small>ค่าประมาณของวันทั่วไป: QNH เฉลี่ยทั้งปีและจุดน้ำค้างเฉลี่ยเวลา 11:00 น. จากสถิติ METAR ดอนเมือง 2016–2025 (Iowa Environmental Mesonet) · อุณหภูมิเป็นค่าเริ่มต้นของโปรแกรม</small></div>';
+    if (app.wxs) wxBrief($('#brief'), app.wxs, app.train.rwy, app.train.scn === 'wx');   // visibility, RVR, weather, cloud, source (86-wxui.js)
   }
   function refreshLive() { for (const b of $('#segWarp').children) b.setAttribute('aria-pressed', String(+b.dataset.w === app.train.warp)); $('#btnTake').textContent = app.flight && app.flight.pilot === 'ap' ? 'รับช่วงบังคับเอง' : 'ให้ออโต้ไพลอตบิน'; }
   function showTrainPane(which) { $('#trSetup').hidden = which !== 'setup'; $('#trLive').hidden = which !== 'fly'; $('#trResult').hidden = which !== 'result'; }
@@ -505,15 +561,18 @@ async function main() {
   let demoFirst = true;
   function newDemo() {
     setActiveRunway(inUse());
-    const f = new Flight({ wind: { fromDeg: app.wind.fromDeg, kt: app.wind.kt, turb: app.wind.kt > 12 ? 1.1 : 0.5 }, pilot: 'ap', dist: demoFirst ? 1700 : 5600, seed: Math.floor(Math.random() * 1e6), ...app.wx });
+    const seed = Math.floor(Math.random() * 1e6), wind = app.wxs ? wxWind(app.wxs) : { fromDeg: app.wind.fromDeg, kt: app.wind.kt, turb: app.wind.kt > 12 ? 1.1 : 0.5 };
+    const f = new Flight({ wind, pilot: 'ap', dist: demoFirst ? 1700 : 5600, seed, ...app.wx });
+    if (app.wxs) wxWindVar(f, app.wxs, seed);
     demoFirst = false; return f;
   }
-  function flightOpts() { const sc = SCENARIOS[app.train.scn], circ = circuitDef(); return { wind: sc, circuit: circ ? { type: app.train.type, card: TYPES[app.train.type].card } : false, dist: app.train.dist, pilot: app.train.pilot, assist: app.train.assist, autoThr: app.train.autoThr, seed: 7 + Math.floor(Math.random() * 1000), oatC: app.wx.oatC, qnh: app.wx.qnh, dewC: app.wx.dewC, dh: app.train.pilot === 'man' ? 12 : 0, dtl: app.train.pilot === 'man' ? 40 : 0 }; }
-  function previewFlight() { setActiveRunway(app.train.rwy); app.flight = new Flight({ ...flightOpts(), level: app.train.level }); app.train.state = 'setup'; chase.init = false; }
+  function flightOpts() { const sc = scnOf(app.train.scn), circ = circuitDef(); return { wind: sc, circuit: circ ? { type: app.train.type, card: TYPES[app.train.type].card } : false, dist: app.train.dist, pilot: app.train.pilot, assist: app.train.assist, autoThr: app.train.autoThr, seed: 7 + Math.floor(Math.random() * 1000), oatC: app.wx.oatC, qnh: app.wx.qnh, dewC: app.wx.dewC, dh: app.train.pilot === 'man' ? 12 : 0, dtl: app.train.pilot === 'man' ? 40 : 0 }; }
+  function newTraining() { const o = flightOpts(), f = new Flight({ ...o, level: app.train.level }); if (app.train.scn === 'wx') wxWindVar(f, app.wxs, o.seed); return f; }   // a VRB or nnnVnnn wind wanders
+  function previewFlight() { setActiveRunway(app.train.rwy); app.flight = newTraining(); app.train.state = 'setup'; chase.init = false; }
   function startFlight() {
     if (app.tilt.want && !app.tilt.on) enableTilt();   // the option was kept from an earlier visit; this is a tap
     setActiveRunway(app.train.rwy);
-    app.flight = new Flight({ ...flightOpts(), level: app.train.level });
+    app.flight = newTraining();
     Object.assign(app.input, { x: 0, y: 0, rud: 0, thr: app.flight.ac.thr, brake: 0, trim: 0 }); app.pin.reset(); centreTilt(false);
     app.train.state = 'fly'; app.train.warp = 1; app.resultShown = false;
     showTrainPane('fly'); refreshLive(); chase.init = false;
@@ -549,6 +608,7 @@ async function main() {
     $('#paneExplore').hidden = m !== 'explore'; $('#paneTrain').hidden = m !== 'train';
     $('#pins').hidden = m !== 'explore'; $('#card').hidden = m !== 'explore' || !app.spot;
     $('#fma').hidden = m !== 'train'; $('#instr').hidden = m !== 'train';
+    if (m === 'explore' && FIELD.rwy !== inUse()) app.demo = null;   // training left another runway active: the demo flight, laid out on the one in use, would steer for it
     if (m === 'explore') { useType('trainer'); controls.enabled = true; ac3.helmets[0].visible = true; setView(app.view === 'overview' || PRESETS[app.view] ? app.view : 'overview'); }
     else { useType(app.train.type); fitRunway(); showTrainPane('setup'); refreshSetup(); previewFlight(); setTrainCam(app.trainCam === 'free' ? 'chase' : app.trainCam); }
     renderDock(); updateCtlVisibility();
@@ -902,7 +962,7 @@ async function main() {
     } else {
       $('#scTotal').textContent = sc.total; $('#scTotal').style.color = sc.total >= 75 ? 'var(--good)' : sc.total >= 60 ? 'var(--warn)' : 'var(--bad)';
       $('#scGrade').textContent = f.crashed ? 'เครื่องบินเสียหาย' : sc.grade;
-      $('#scSub').textContent = `จาก 100 คะแนน · ${f.pilot === 'ap' && !f._everMan ? 'ออโต้ไพลอต' : 'บินเอง'} · ${SCENARIOS[app.train.scn].label} · ${typeInfoOf(app.train.type).name}${f.run ? ` · ${f.run.c.def.name}` : ''}`;
+      $('#scSub').textContent = `จาก 100 คะแนน · ${f.pilot === 'ap' && !f._everMan ? 'ออโต้ไพลอต' : 'บินเอง'} · ${app.wxs ? app.wxs.label + ' · ' : ''}${scnOf(app.train.scn).label} · ${typeInfoOf(app.train.type).name}${f.run ? ` · ${f.run.c.def.name}` : ''}`;
       const P = Object.fromEntries(sc.parts.map((p) => [p.k, p]));
       const stop = ev.stopS != null ? ev.stopS - td.s : null, dv = Math.round(td.ias - f.appr.Vref);
       const rows = [
@@ -1130,7 +1190,7 @@ async function main() {
     frames++;
   }
   requestAnimationFrame(frame);
-  window.__app = { app, scene, camera, renderer, sky, field, city, setMode, setView, setTrainCam, startFlight, selectSpot, applyTime, applyWeather, makeDate, localParts, lights, ac3, setType: selectType, TYPES };
+  window.__app = { app, scene, camera, renderer, sky, field, city, setMode, setView, setTrainCam, startFlight, selectSpot, applyTime, applyWeather, makeDate, localParts, lights, ac3, setType: selectType, TYPES, setWeather, sceneState, climoState, readReport, flightOpts };
 }
 
 main().catch((e) => { console.error(e); const m = $('#loadMsg'); if (m) { m.className = 'err'; m.textContent = `เปิดฉาก 3 มิติไม่ได้: ${e.message || e}`; } });

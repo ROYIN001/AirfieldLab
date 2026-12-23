@@ -273,13 +273,15 @@ test('the training HUD and strip read the magnetic heading (°M), the wind stays
   // the brief: magnetic runway course, threshold elevation with the issue it comes from, declared distances
   const brief = /\$\('#brief'\)\.innerHTML = (\[\[.*\])\n/.exec(app)?.[1] ?? '', cells = /const rwyCells = (\[[\s\S]*?\]\]);\n/.exec(app)?.[1] ?? '';
   assert.match(brief, /, \.\.\.rwyCells\]$/, 'the brief shows the runway cells');
-  assert.match(brief, /°T\/\$\{sc\.kt\}/, 'the brief marks the wind as true');
+  assert.match(brief, /\['ลมผิวพื้น \(ทิศจริง\)', windTxt\(sc\)\]/, 'the brief marks the wind as true');
   const D = { tora: 1, toda: 2, asda: 3, lda: 4 }, shown = new Function('FIELD', 'E', 'D', 'FT', 'fmt', 'magHeading', 'brgText', 'THR_ELEV_SRC', `return ${cells};`)(
     { rwy: '03R', rwyHdg: 28.744 }, { thrElev: 1.49 }, D, FT, (x) => String(Math.round(x)), magHeading, brgText, THR_ELEV_SRC).map(([k, v]) => `${k}: ${v}`);
   assert.deepEqual(shown, ['ทางวิ่ง (course): 03R · 029°M', `ความสูงหัวทางวิ่ง (${THR_ELEV_SRC}): 1.5 ม. (5 ft) · ฉากใช้พื้นราบ`,
     'ระยะประกาศ (declared distances) ตาม AIP: TORA 1 · TODA 2 · ASDA 3 · LDA 4 ม.']);
   // every other wind direction on the page is marked true as well: the scenario cards and the slider of the explore pane
-  assert.match(app, /<em>\$\{sc\.kt \? `\$\{String\(from\)\.padStart\(3, '0'\)\}°T\/\$\{sc\.kt\} kt`/);
+  // (windTxt writes them, for the brief too: the fixed winds here, a weather state's own through wxWindCode, tested in wxstate)
+  assert.match(app, /const windTxt = \(sc\) => \(!sc\.kt \? 'สงบ' : sc\.code \?\? `\$\{String\(windFrom\(sc\)\)\.padStart\(3, '0'\)\}°T\/\$\{sc\.kt\}`\);/);
+  assert.match(app, /<em>\$\{windTxt\(sc\)\}\$\{sc\.kt \? ' kt' : ''\}<\/em>/);
   assert.match(app, /\$\('#outWdir'\)\.textContent = `[^`]*°T`/);
   assert.match(tpl, /<output id="outWdir">\d{3}°T</);
   assert.deepEqual([0, 0.4, 29.43, 359.6, -90].map((d) => brgText(d)), ['000', '000', '029', '000', '270']);

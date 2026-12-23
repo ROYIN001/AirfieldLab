@@ -444,7 +444,7 @@ test('setup: a PPL/CPL choice, PPL by default, kept per viewer, in the brief wit
   assert.match(HTML, /<div class="seg" id="segLevel"><button type="button" data-level="ppl">PPL<\/button><button type="button" data-level="cpl">CPL<\/button><\/div>/);
   assert.match(HTML, /id="levelTxt"/);
   assert.match(APP, /store\.get\('afl-level', 'ppl'\)/); assert.match(APP, /store\.set\('afl-level', app\.train\.level\)/); assert.match(APP, /Object\.hasOwn\(EV_LEVEL, app\.train\.level\)/, 'a stored value that is not a standard falls back');
-  assert.equal((APP.match(/new Flight\(\{ \.\.\.flightOpts\(\), level: app\.train\.level \}\)/g) || []).length, 2, 'the preview and the flight');
+  assert.match(APP, /function newTraining\(\) \{ const o = flightOpts\(\), f = new Flight\(\{ \.\.\.o, level: app\.train\.level \}\);/); assert.equal((APP.match(/app\.flight = newTraining\(\);/g) || []).length, 2, 'the preview and the flight');
   assert.equal((APP.match(/\$\{levelNote\(\)\}/g) || []).length, 2, 'on an airliner the setup and the debrief say that the standard is the light aircraft\'s');
   // the text says what is scored: Vapp −5 at the gates, Vref −5 at 50 ft, and the touchdown limit
   for (const x of ['ความเร็วที่จุดตรวจ Vapp −', 'คะแนนความเร็วที่ 50 ft จึงเต็มตั้งแต่ Vref −', 'ต้องแตะพื้นไม่เร็วกว่า Vapp −']) assert.ok(APP.includes(x), x);

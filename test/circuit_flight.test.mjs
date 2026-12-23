@@ -226,7 +226,8 @@ test('the page: scene cards with the ends that fit, airliners refused in Thai, o
   for (const id of ['sceneList', 'sceneTxt', 'circBrief', 'circ', 'circLeg', 'circMap', 'circTgt', 'circCue', 'trackBlk', 'track', 'passes']) assert.match(html, new RegExp(`id="${id}"`), id);
   assert.match(app, /VTBD_CIRCUITS/); assert.match(app, /CIRCUIT_NONE/); assert.match(app, /circuitBrief\(/); assert.match(app, /circuitMap\(/);
   assert.match(app, /circuit: circ \? \{ type: app\.train\.type, card: TYPES\[app\.train\.type\]\.card \} : false/);
-  assert.equal([...app.matchAll(/SCENARIOS\[/g)].length, 4, 'the scenario is read where it was read before');
+  assert.equal([...app.matchAll(/SCENARIOS\[/g)].length, 1, 'a fixed wind is read in scnOf only, which gives the wind of the weather state too');
+  assert.match(app, /const scnOf = \(k\) => \(k === 'wx' \? \{ \.\.\.wxWind\(app\.wxs\), .*\} : SCENARIOS\[k\]\);/); assert.match(app, /function flightOpts\(\) \{ const sc = scnOf\(app\.train\.scn\), circ = circuitDef\(\); return \{ wind: sc, circuit: circ \?/);
   assert.match(app, /if \(!toMan && !app\.flight\.canAp\(\)\)/); assert.match(app, /fl\.guide\(\)/); assert.doesNotMatch(app, /fl\.ap\.guidance\(\)/);
   assert.match(app, /a\.gsDots < -1\.6 && a\.s < 0 && !leg/);
   assert.match(hud, /const leg = fl\.run && !fl\.run\.final/); assert.match(hud, /a\.s < FIELD\.aim - 50 && !leg/);

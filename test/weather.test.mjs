@@ -6,7 +6,7 @@
 // owner's decision OD-WX-DEFAULTS).
 // Then the wind (plan item A9; 04-weather.md §6.3, §6.4, §10.2 tests WND-4…WND-6 and WND-8…WND-10, §13 item 3; round 1
 // 01-flight-physics/08-wind.md §8.3, §8.7, T-W-08): log-law mean wind with z0 0.05 m and the turbulence intensity W20
-// set apart from it. WND-7 tests the 3 s gust-factor table (`GUST_FACTOR_3S`); nothing reads it before B10/B11's METAR gusts.
+// set apart from it. WND-7 tests the 3 s gust-factor table (`GUST_FACTOR_3S`); nothing reads it (a METAR gust goes through metarGustSigmaKt).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -156,7 +156,7 @@ test('WND-7 gust factor: U10 10 kt in-land gives a 3 s gust of 16.6 kt ± 0.05 (
   near(10 * GUST_FACTOR_3S.inLand, 16.6, 0.05, 'in-land 3 s gust');
   assert.deepEqual(GUST_FACTOR_3S, { inLand: 1.66, offLand: 1.52, offSea: 1.38, atSea: 1.23 });
 });
-// hot_apr_afternoon arrives with B10's WeatherState; its W20 15 kt is §6.4's "บ่ายร้อน (thermal)" and byRegime convective
+// The scene hot_apr_afternoon has W20 15 kt: §6.4's "บ่ายร้อน (thermal)" and byRegime convective
 // (ค่าประมาณ). A9 tests the mechanism: 600 s at 100 ft, 50 m/s, seed 7 gives RMS w 0.774 against σw 0.772 m/s.
 test('WND-10 calm air can be turbulent: U10 0 with W20 15 kt gives RMS w ≈ σw 0.772 m/s ± 10 % (was 0), also in a Flight', () => {
   const w = new Wind({ kt: 0, W20: 15, seed: 7 }); let s2 = 0; const n = 240 * 600;

@@ -90,6 +90,26 @@ input[type=date], select { background: var(--ink); border: 1px solid var(--line)
 .brief div { background: var(--ink); padding: 8px 10px; }
 .brief small { display: block; font-size: 11px; color: var(--dim); }
 .brief b { font-family: var(--f-mono); font-weight: 400; font-size: 14px; color: var(--cyan); font-variant-numeric: tabular-nums; }
+.brief .t b { font-family: var(--f-body); font-size: 13.5px; }
+.wx { display: flex; flex-direction: column; gap: 10px; }
+.wx .lbl, .wx dt { color: var(--muted); }
+.wx .lbl { font-size: 13.5px; }
+.wx .ghost, .wx select, .wx summary { min-height: 40px; padding: 7px 12px; font-size: 13.5px; }
+.wx details { border: 1px solid var(--line); border-radius: 10px; background: var(--ink); padding: 0 12px; }
+.wx summary { padding: 9px 0; cursor: pointer; }
+.wx details > :not(summary) { margin: 0 0 10px; }
+.wx .btns { grid-template-columns: 1.7fr 1fr; }
+.wx textarea { width: 100%; font: 13px/1.5 var(--f-mono); color: var(--text); background: var(--ink-2); border: 1px solid var(--line-2); border-radius: 8px; padding: 8px 10px; resize: vertical; }
+.wx textarea::placeholder { color: var(--muted); opacity: 1; }
+.wx dl { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 4px 10px; font-size: 13px; }
+.wx dd { margin: 0; }
+.wx .raw { font: 12px/1.5 var(--f-mono); color: var(--cyan); }
+.wx .hint, .wx .note { font-size: 12.5px; color: var(--muted); } .wx .note p { margin: 0 0 4px; }
+.wx .err { font-size: 13px; color: var(--bad); }
+.wx a { color: var(--cyan); font-size: 13px; padding: 10px 0; }
+.wx p, .wx dd { overflow-wrap: anywhere; }
+.wx p:empty, .wx .note:empty { display: none; }
+@media (pointer: coarse) { .wx textarea { font-size: 16px; } }   /* iOS zooms into a smaller field */
 .primary { border: 0; border-radius: 10px; padding: 12px 16px; font-weight: 600; font-size: 15.5px; background: var(--accent); color: #1a0612; }
 .primary:hover { filter: brightness(1.08); }
 .ghost { border: 1px solid var(--line-2); border-radius: 10px; padding: 10px 14px; background: transparent; color: var(--text); font-weight: 500; }
@@ -318,6 +338,7 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
           <label class="fld" for="inTime">เวลาไทย<input type="range" id="inTime" min="0" max="1439" step="1"><output id="outTime">16:40</output></label>
           <div class="readout"><span>มุมสูง <b id="roElev">—</b></span><span>ทิศ <b id="roAz">—</b></span><span>ไฟสนาม <b id="roLights">—</b></span></div>
         </div>
+        <div class="blk"><h2>สภาพอากาศ</h2><div class="wx" id="wxExplore"></div></div>
         <div class="blk">
           <h2>ลมและทัศนวิสัย</h2>
           <label class="fld" for="inWdir">ลมมาจาก<input type="range" id="inWdir" min="0" max="350" step="10"><output id="outWdir">040°T</output></label>
@@ -330,7 +351,7 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
           <h2>การแสดงผล</h2>
           <div class="row"><div class="seg" id="segQ"><button type="button" data-q="balanced">สมดุล · มือถือ</button><button type="button" data-q="high">สูง</button></div><button class="chipbtn" id="btnShot" type="button" hidden>บันทึกภาพ PNG</button></div>
         </div>
-        <p class="foot">ทางวิ่ง ไฟ เครื่องช่วยเดินอากาศ และสิ่งกีดขวาง (AD 2.10) จาก <a href="https://aip.caat.or.th" target="_blank" rel="noopener">AIP Thailand</a> AD 2 VTBD (กพท. รอบ AIRAC 29 ต.ค. 2026) ใช้เพื่อการฝึกในเกมเท่านั้น ไม่ใช้เพื่อการเดินอากาศจริง · ทางขับ ลานจอด อาคาร และการใช้ที่ดินจาก <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© ผู้ร่วมพัฒนา OpenStreetMap</a> (<a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL</a>, <a href="https://github.com/ROYIN001/AirfieldLab/blob/main/data/LICENSE-DATA.md" target="_blank" rel="noopener">สัญญาอนุญาตของไฟล์ข้อมูล</a>) · ความสูงอาคาร หอบังคับการบิน และอาคารในเมืองเป็นค่าประมาณ · พื้นที่ทหารแสดงแบบทั่วไปเท่านั้น · ตำแหน่งดวงอาทิตย์คำนวณจริงที่ 13°54′52″N 100°36′20″E</p>
+        <p class="foot">ทางวิ่ง ไฟ เครื่องช่วยเดินอากาศ และสิ่งกีดขวาง (AD 2.10) จาก <a href="https://aip.caat.or.th" target="_blank" rel="noopener">AIP Thailand</a> AD 2 VTBD (กพท. รอบ AIRAC 29 ต.ค. 2026) ใช้เพื่อการฝึกในเกมเท่านั้น ไม่ใช้เพื่อการเดินอากาศจริง · ทางขับ ลานจอด อาคาร และการใช้ที่ดินจาก <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© ผู้ร่วมพัฒนา OpenStreetMap</a> (<a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL</a>, <a href="https://github.com/ROYIN001/AirfieldLab/blob/main/data/LICENSE-DATA.md" target="_blank" rel="noopener">สัญญาอนุญาตของไฟล์ข้อมูล</a>) · ความสูงอาคาร หอบังคับการบิน และอาคารในเมืองเป็นค่าประมาณ · พื้นที่ทหารแสดงแบบทั่วไปเท่านั้น · สถิติอากาศจาก METAR ดอนเมือง 2016–2025 (<a href="https://mesonet.agron.iastate.edu/info/datasets/metar.html" target="_blank" rel="noopener">Iowa Environmental Mesonet</a>) ค่าปกติ WMO 1991–2020 สถานี 48456 (<a href="https://ncei.noaa.gov/archive/accession/0253808" target="_blank" rel="noopener">WMO Member Nations 2023, NOAA NCEI</a>) และ PM2.5 จาก <a href="https://mdpi.com/1660-4601/17/19/7298" target="_blank" rel="noopener">Fold et al. 2020</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>) · ตำแหน่งดวงอาทิตย์คำนวณจริงที่ 13°54′52″N 100°36′20″E</p>
       </section>
       <section class="pane" id="paneTrain" hidden>
         <div id="trSetup" class="pane" style="padding:0">
@@ -339,6 +360,7 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
             <label class="toggle"><input type="checkbox" id="chkExp">รุ่นทดลอง: แสดงเครื่องบินโดยสาร (ค่าประมาณทั้งหมด)</label>
             <div id="expOpts" hidden><p class="hint">มวลขณะลงจอด (ค่าตั้งต้นของบัตร)</p><div class="seg" id="segMass"></div><div id="ratingRow"><p class="hint">rating เครื่องยนต์</p><div class="seg" id="segRating"></div></div></div>
             <p class="hint" id="typeNote"></p></div>
+          <div class="blk"><h2>สภาพอากาศ</h2><div class="wx" id="wxTrain"></div></div>
           <div class="blk"><h2>รูปแบบการฝึก</h2><div class="cards" id="sceneList"></div><p class="hint" id="sceneTxt"></p></div>
           <div class="blk"><h2>ทางวิ่ง</h2><div class="cards" id="rwyList"></div></div>
           <div class="blk"><h2>ลม</h2><div class="cards" id="scnList"></div></div>
@@ -392,7 +414,7 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
           <div class="btns"><button class="ghost" id="btnReplay" type="button">ดูการลงจอดซ้ำ</button><button class="primary" id="btnAgain" type="button">บินอีกครั้ง</button></div>
           <button class="ghost" id="btnSetup" type="button">เปลี่ยนสถานการณ์</button>
         </div>
-        <p class="foot">ฉากสนามบินจากข้อมูล <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© ผู้ร่วมพัฒนา OpenStreetMap</a> (<a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL</a>) · ทางวิ่ง ไฟ เครื่องช่วยเดินอากาศ และสิ่งกีดขวาง (AD 2.10) จาก <a href="https://aip.caat.or.th" target="_blank" rel="noopener">AIP Thailand</a> ใช้เพื่อการฝึกในเกมเท่านั้น ไม่ใช้เพื่อการเดินอากาศจริง</p>
+        <p class="foot">ฉากสนามบินจากข้อมูล <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© ผู้ร่วมพัฒนา OpenStreetMap</a> (<a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL</a>) · ทางวิ่ง ไฟ เครื่องช่วยเดินอากาศ และสิ่งกีดขวาง (AD 2.10) จาก <a href="https://aip.caat.or.th" target="_blank" rel="noopener">AIP Thailand</a> ใช้เพื่อการฝึกในเกมเท่านั้น ไม่ใช้เพื่อการเดินอากาศจริง · สถิติอากาศจาก METAR ดอนเมือง 2016–2025 (<a href="https://mesonet.agron.iastate.edu/info/datasets/metar.html" target="_blank" rel="noopener">Iowa Environmental Mesonet</a>) ค่าปกติ WMO 1991–2020 สถานี 48456 (<a href="https://ncei.noaa.gov/archive/accession/0253808" target="_blank" rel="noopener">WMO Member Nations 2023, NOAA NCEI</a>) และ PM2.5 จาก <a href="https://mdpi.com/1660-4601/17/19/7298" target="_blank" rel="noopener">Fold et al. 2020</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>)</p>
       </section>
     </aside>
   </main>
