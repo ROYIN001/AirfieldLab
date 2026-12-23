@@ -11,7 +11,8 @@
 //   phi, theta, beta deg · crab deg (heading − runway) · latV m/s (across the runway, + right) · s, y m (past the
 //   threshold, right of the centre line) · gsd, locd dots · flap, gear, thr, brake 0..1 · gs kt · wow [nose, left, right] ·
 //   da (+ = right roll) · xw kt (crosswind, + from the right) · stallWarn · deTrim deg (elevator off its trimmed rest) ·
-//   halfWidth m · and, only from a flight: vlo, vhi kt (the speed the flight should fly there, below) · fin (on final).
+//   halfWidth m · and, only from a flight: vlo, vhi kt (the speed the flight should fly there, below) · fin (on final)
+//   · ar (the program moves the rudder: ASSIST with the pedals centred, so a skid is not the pilot's).
 //   Signals the model does not have yet: carbHeat, mixture (EV_OFF).
 // Profile P: Vapp, Vref, VS0 (kt, the HUD's scale) · VR, VY · aim m · landFlap · retract, carb · sinkLow fpm.
 const EV_TH = {
@@ -20,7 +21,7 @@ const EV_TH = {
   sink_max_fpm: 1000,                          // AFH p.9-6 and p.9-30
   sink_low_fpm: 800, sink_low_ft: 300,         // est, light aircraft only (P.sinkLow: a 3° path at 140 kt is already 740 fpm)
   bank_final_deg: 15,                          // AFH p.9-6
-  dots: 1,
+  dots: 1, papi_deg: 0.5,                      // ILS within 1 dot; in a VFR circuit the PAPI's 2.5°–3.5° (09-procedures.md §09.3.2)
   dots_hold_s: 5, slow_hold_s: 3, fast_hold_s: 5,              // est: how long before it counts
   stall_margin_kt: 5,                          // 14 CFR 23.207
   skid_beta_deg: 5, skid_bank_deg: 10, skid_below_ft: 1000,    // est
@@ -63,12 +64,13 @@ const EV_WHY = { spd: 'ความเร็ว', vs: 'อัตราจม', b
 // included), vlo the speed its schedule has come down to: the POH speeds go from Vapp to Vref between 200 and 50 ft, so
 // a pilot on speed is not called slow. With neither (the research's series) both are Vapp.
 const evBand = (x, P, level) => [(x.vlo ?? P.Vapp) + EV_TH.spd_lo, (x.vhi ?? P.Vapp) + evLevel(level).hi];
-function evGateItems(x, P, { level = 'ppl' } = {}) {
+// gsMax: how far off the glide path, dots (in a circuit papi_deg)
+function evGateItems(x, P, { level = 'ppl', gsMax = EV_TH.dots } = {}) {
   const [lo, hi] = evBand(x, P, level);
   return {
     spd: x.ias >= lo && x.ias <= hi, vs: x.vs >= -EV_TH.sink_max_fpm, bank: !(Math.abs(x.phi) > EV_TH.bank_final_deg),
     cfg: x.flap >= P.landFlap - 0.05 && (!P.retract || x.gear >= 0.98),
-    gs: x.gsd == null || Math.abs(x.gsd) <= EV_TH.dots, loc: x.locd == null || Math.abs(x.locd) <= EV_TH.dots,
+    gs: x.gsd == null || Math.abs(x.gsd) <= gsMax, loc: x.locd == null || Math.abs(x.locd) <= EV_TH.dots,
   };
 }
 
@@ -178,13 +180,16 @@ function evDetect(S, P, opts = {}) {
   if (unst300 && td && !(iGA >= 0 && iGA < iTD)) add('continued_unstable', td, 1, 0);
   // deviations that last, on final
   const endA = away ? iGA : iTD >= 0 ? iTD : S.length;
-  let cHi = 0, cLo = 0, cFast = 0, cSlow = 0, cSink = 0, cTrim = 0, cCarb = 0;
+  // opts.join: out of a circuit final is joined level and under the path after a long downwind, so low counts once the path
+  // has been met, or when the aircraft goes on down below it (200 fpm, est)
+  let cHi = 0, cLo = 0, cFast = 0, cSlow = 0, cSink = 0, cTrim = 0, cCarb = 0, met = !opts.join;
   for (let i = 0; i < endA; i++) {
     const x = S[i], dt = step(i);
-    if (x.h > 1000 || x.h < 100 || x.vs > 200 || x.fin === false) cHi = cLo = cFast = cSlow = 0;
+    if (x.h > 1000 || x.h < 100 || x.vs > 200 || x.fin === false) { cHi = cLo = cFast = cSlow = 0; if (x.fin === false) met = !opts.join; }
     else {
+      met ||= !(x.gsd < -T.dots);
       cHi = x.gsd != null && x.gsd > T.dots ? cHi + dt : 0; if (cHi >= T.dots_hold_s - 1e-6) add('high_on_path', x, x.gsd, T.dots);
-      cLo = x.gsd != null && x.gsd < -T.dots ? cLo + dt : 0; if (cLo >= T.dots_hold_s - 2 - 1e-6) add('low_on_path', x, x.gsd, -T.dots);
+      cLo = x.gsd != null && x.gsd < -T.dots && (met || x.vs < -200) ? cLo + dt : 0; if (cLo >= T.dots_hold_s - 2 - 1e-6) add('low_on_path', x, x.gsd, -T.dots);
       if (x.h < gateTop) {
         const [lo, hi] = evBand(x, P, level);
         cFast = x.ias > hi ? cFast + dt : 0; if (cFast >= T.fast_hold_s - 1e-6) add('fast', x, x.ias - (hi - spdHi), spdHi);
@@ -195,7 +200,7 @@ function evDetect(S, P, opts = {}) {
     const sinkLim = x.h < T.sink_low_ft ? P.sinkLow ?? T.sink_low_fpm : T.sink_max_fpm;
     cSink = x.h < 1000 && x.h > 20 && x.vs < -sinkLim ? cSink + dt : 0; if (cSink >= 2 - 1e-6) add('sink_high', x, x.vs, sinkLim);
     cTrim = x.deTrim != null && x.h < T.trim_below_ft && Math.abs(x.deTrim) > T.trim_de_deg ? cTrim + dt : 0; if (cTrim >= T.trim_s - 1e-6) add('trim', x, x.deTrim, T.trim_de_deg);
-    if (x.h < T.skid_below_ft && Math.abs(x.beta) > T.skid_beta_deg && Math.abs(x.phi) > T.skid_bank_deg) add('skid_turn', x, x.beta, T.skid_beta_deg);
+    if (!x.ar && x.h < T.skid_below_ft && Math.abs(x.beta) > T.skid_beta_deg && Math.abs(x.phi) > T.skid_bank_deg) add('skid_turn', x, x.beta, T.skid_beta_deg);
     cCarb = P.carb && x.carbHeat === false && x.thr < T.carb_thr && x.h < 1500 ? cCarb + dt : 0; if (cCarb >= T.carb_s - 1e-6) add('carb_heat', x, x.thr, T.carb_thr);
     if (x.mixture != null && x.mixture < T.mixture_rich && x.h < T.mixture_ft && x.h > 50) add('mixture', x, x.mixture, T.mixture_rich);
   }

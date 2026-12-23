@@ -270,9 +270,10 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   point mass in wind, `legAt` and `turnCue` on and off it, also after an early or a late base turn; the leg-speed table
   against `params-light.json`; no target above the stall-warning angle; the clearances over the AIP obstacles, the towers
   and the city in still air and in the four wind scenarios, pinned; about 6 s), `circuit_flight` (about 30 s: the flown half of
-  those rows; the robot of `test/lib/circuit_robot.mjs` flies the HUD's cue from downwind to a stop on all four ends, inside the
-  window in calm air and 10 kt, with no finding before final; go-around and second approach, gates, the Autopilot on final only,
-  brief, map and page wiring).
+  those rows; the robot of `test/lib/circuit_robot.mjs` flies the HUD's cue from downwind to a stop in every type, no finding
+  before final, inside the window in calm air; known gap: up to 15 m short on 17 of the 56 runs in 10 kt, `SHORT`; go-around and second approach, gates, the Autopilot on final only, brief, map and page wiring),
+  `circuit_off` (about 30 s: off the drawn path: late base turns, heading errors, orbits, low go-arounds, the Autopilot after a
+  go-around, the roll key, the PAPI band).
   Autoland score floors sit at or just under the measured values and are not lowered to get green (plan D3's new rules lowered `xl` of the trainer and three
   light types on purpose, `XL_FLOOR` in `types`; the assist robot's floor is a loose 50); touchdown points and every mode value have regression bands.
   A physics change that moves them updates the test in the same PR.
@@ -652,18 +653,20 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   line, and 3 m/s (estimate) on the way back or near it; a go-around is full power held or, at any power, a climb of 100 ft that leaves the path 2 dots above
   (estimates), so it also works with the autothrottle on, the page's default, which leaves `ga_pitch_first` and `ga_no_climb` unjudged. `ev.thr` holds the wheels, eye and white PAPI lights over the threshold and the
   wheels with the eye at MEHT. The `'stall'` event (σ (`air.stall`) > 0.25 or α > α_stall(flaps) − 4°) is not scored. `Recorder` (10 Hz) also
-  keeps φ, θ, β, crab, drift, GS, wheels and horn.
+  keeps φ, θ, β, crab, drift, GS, wheels, horn and `ar` (ASSIST moves the rudder: no `skid_turn`).
 - Traffic circuits (plan D6, research round 2 task item 17): the setup's "รูปแบบการฝึก" offers วงจรฝึก 21L/03R and 03L/21R beside the
   straight-in approach (airliners: disabled, `CIRCUIT_NONE`). `Flight({ circuit: { type, card } })` starts trimmed and crabbed abeam
   the middle of the runway and holds one `CircuitRun` (`run`), drawn for its own wind and air, which gives the HUD, the brief, the
   panel `#circ`, the debrief map and the Evaluator the leg, height, KIAS, flaps and next turn; the ILS and PAPI displays return on
   final. The pilot flies: the Autopilot is refused until final, 2 dots and 30° (`canAp`). The flaps follow the legs by
-  themselves until there is a lever (G3, G5); `Approach.leg` gives the autothrottle the speed of the leg. The Evaluator reads
-  `leg`: callouts and the 300 ft gate from the turn onto base, threshold and go-around from the turn onto final, the bank, fast
-  and slow rules on final below 300 ft; after a go-around the next approach is judged by itself (`nextPass`, `passes`). Full stop only. A flight without
-  `circuit` is the same to the bit. Robot, calm, ASSIST: trainer 366 / 349 m and c172s 303 / 285 m on 21L / 03R, score 100, bank
-  ≤ 26.2°, ≤ 16 m off the path; in `xl` it lands short of the window (c172s 21L 276 m, trainer 03R 205 m). Our estimates: the cue's
-  numbers (`CIRCUIT_FLY`), the leg speeds without a POH figure. Known gap: the gate asks 1 dot where the research allows a VFR circuit the PAPI's 2.5°–3.5°.
+  themselves until there is a lever (G3, G5); `Approach.leg` gives the autothrottle the speed of the leg. Base and crosswind are
+  where the pilot turns (`legAt`: `dx`; a late base keeps its height until the 3° path meets it), an orbit or a turn too close in stays
+  downwind (`LEG_AT.join`), and a go-around climbs straight on to 300 ft below the circuit height. The Evaluator reads
+  `leg`: callouts and the 300 ft gate (glide path 2.5°–3.5°, `gsMax`) from the turn onto base, threshold and go-around from the turn onto final; bank counts below 300 ft, fast
+  and slow on final below 300 ft; low on the path once it was met; a crash on a leg has no score; after a go-around the next approach is judged by itself (`nextPass`, `passes`). Full stop only. A flight without
+  `circuit` is the same to the bit. Robot, calm, ASSIST: trainer 367 / 349 m and c172s 303 / 286 m on 21L / 03R, score 100, bank
+  ≤ 26.0°, ≤ 16 m off the path; in `xl` it lands short of the window (c172s 21L 276 m, trainer 03R 204 m). Our estimates: the
+  numbers of the cue and of `legAt` (`CIRCUIT_FLY`, `LEG_AT`), the leg speeds without a POH figure. Known gap: final overshot by 400 m needs a go-around; the cue does not call it.
 - Verified (`test/runways.test.mjs` and `flight`, the trainer with plan D2's card, seed 5, A8 default weather, A9 log-law
   wind), autoland on 21R/21L/03L/03R: calm 100/100/100/100 at 341.5/335.7/347.3/318.2 m; 10 kt `head` 100 on every end at
   329.3/324.0/335.8/305.4 m, though it touches down at Vref − 9.4 to − 10.2 kt, as

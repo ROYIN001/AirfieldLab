@@ -233,7 +233,7 @@ async function main() {
   const trainCamName = (id) => (id === 'cockpit' && app.train.type === 'trainer' ? 'ห้องนักบินหน้า · HUD' : TRAIN_CAM_NAMES[id]);
   function setTrainCam(id) {
     app.trainCam = id; $('#viewName').textContent = trainCamName(id); renderDock();
-    controls.enabled = id === 'free';
+    controls.enabled = id === 'free'; viewport.dataset.cam = id;
     if (id === 'free') { controls.target.copy(ac3.group.position); camera.position.copy(ac3.group.position).add(tmpV.set(-18, 7, 14)); }
     chase.init = false;
   }
@@ -328,7 +328,7 @@ async function main() {
     for (const b of $('#typeList').children) if (isLiner(b.dataset.type)) b.hidden = !app.train.exp;
     if (app.train.exp) { await loadLiners(); for (const b of $('#typeList').children) if (isLiner(b.dataset.type)) fillTypeButton(b); }
     else if (isLiner(app.train.type)) selectType('trainer');
-    refreshSetup();
+    if (app.mode === 'train') refreshSetup();   // the cards may arrive after the user went back to explore, which flies the trainer
   };
   // an airliner's mass and engine rating (OD-RATINGS), offered by its card; a new choice rebuilds the preview flight
   function chooseOpt(key, v) {
@@ -400,7 +400,7 @@ async function main() {
     const el = $('#circBrief'); el.hidden = !circ; if (!circ) return;
     const c = new Flight(flightOpts()).run.c, B = circuitBrief(c), LEG = { abeam: 'ข้างหัวทางวิ่ง' };
     el.innerHTML = `<h2>${B.title}</h2><svg class="cmap" viewBox="0 0 330 150" role="img" aria-label="แผนที่วงจร ขาร่อนลงไปทางขวา">${circuitSvg(c, 330, 150, 18, { labels: true })}</svg>`
-      + `<table class="legs"><tr><th>ช่วง</th><th>หัว °M</th><th>ft</th><th>KIAS</th><th>แฟลป</th><th>เวลา</th></tr>${B.rows.map((r) => `<tr><td>${LEG[r.k] || r.k}</td><td>${r.hdg}</td><td>${fmt(r.ft)}</td><td>${r.kias}</td><td>${r.flaps}</td><td>${Math.floor(r.t / 60)}:${String(Math.round(r.t) % 60).padStart(2, '0')}</td></tr>`).join('')}</table>`
+      + `<table class="legs"><tr><th>ช่วง</th><th>หัว °M</th><th>ft</th><th>KIAS</th><th>แฟลป</th><th>เวลา</th></tr>${B.rows.map((r) => `<tr><td>${LEG[r.k] || r.k}</td><td>${r.hdg}</td><td>${fmt(r.ft)}</td><td>${r.kias}</td><td>${r.flaps}</td><td>${Math.floor(r.t / 60)}:${String(r.t % 60).padStart(2, '0')}</td></tr>`).join('')}</table>`
       + `<p class="hint">ค่าตอนเริ่มช่วง หัวรวมมุมแก้ลมแล้ว</p><ul>${B.notes.map((n) => `<li>${n}</li>`).join('')}</ul>`;
   }
   const RWY_INFO = {
@@ -846,7 +846,8 @@ async function main() {
       const [lo, hi] = f.ev.speedBand(a.hWheel), v = f.ac.kias(), bank = Math.abs(a.phi) * RAD, low = a.hWheel < (f.ev.circuit ? EV_TH.gate_lo_ft : EV_TH.gate_hi_ft) * FT, sink = a.hWheel < EV_TH.sink_low_ft * FT ? f.ev.profile().sinkLow : EV_TH.sink_max_fpm;
       rows.push(['ล้อลงและแฟลปลงจอด', f.ac.gearPos > 0.98 && f.ac.flaps > 0.95 ? 'ok' : 'bad', 'ครบ']);
       rows.push(['แนวกลาง (LOC)', Math.abs(a.locDots) <= 1 ? 'ok' : 'bad', `${a.locDots >= 0 ? '+' : ''}${a.locDots.toFixed(1)} จุด`]);
-      rows.push(['แนวร่อน (G/S)', a.s > FIELD.aim - 50 ? '' : Math.abs(a.gsDots) <= 1 ? 'ok' : 'bad', a.s > FIELD.aim - 50 ? '—' : `${a.gsDots >= 0 ? '+' : ''}${a.gsDots.toFixed(1)} จุด`]);
+      const past = a.s > FIELD.aim - 50, deg = (d) => `${(FIELD.gs + d * FIELD.gsDot).toFixed(1)}°`;   // in a circuit the band of the PAPI
+      rows.push([f.ev.circuit ? `แนวร่อน ${deg(-f.ev.gsMax)}–${deg(f.ev.gsMax)}` : 'แนวร่อน (G/S)', past ? '' : Math.abs(a.gsDots) <= f.ev.gsMax ? 'ok' : 'bad', past ? '—' : f.ev.circuit ? deg(a.gsDots) : `${a.gsDots >= 0 ? '+' : ''}${a.gsDots.toFixed(1)} จุด`]);
       rows.push([`ความเร็ว ${fmt(lo)}–${fmt(hi)}`, f.ev.td ? '' : v >= lo && v <= hi ? 'ok' : 'bad', `${fmt(v)} ${spdUnit()}`]);
       rows.push([`เอียงไม่เกิน ${EV_TH.bank_final_deg}°`, bank <= EV_TH.bank_final_deg ? 'ok' : low ? 'bad' : '', `${fmt(bank)}°`]);
       rows.push([`อัตราจม ≤ ${fmt(sink)} fpm`, a.vs / FT * 60 >= -sink ? 'ok' : 'bad', `${fmt(a.vs / FT * 60)}`]);
@@ -859,9 +860,9 @@ async function main() {
   }
   // The findings of the 41 rules (evDetect), worst first: three with what to do next time, the rest folded, and the rules the
   // model cannot check yet named (EV_OFF)
-  function showFindings(f, found) {
+  function showFindings(f, found, scored) {
     const auto = f.pilot === 'ap' && !f._everMan, { head, rest } = evHead(found), next = auto ? 'ถ้าบินเอง' : 'ครั้งหน้า';
-    const li = (e) => { const x = evText(e), seen = [x.seen, e.h > 0 && !e.gate && ['final', 'base', 'any'].includes(EV_RULES[e.id].phase) ? `ที่ความสูง ${fmt(e.h)} ft` : ''].filter(Boolean).join(' · '); return `<li data-sev="${e.sev}"><b>${x.title}</b><i>${x.ded && f.ev.td ? '−' + x.ded : ''}</i>${seen ? `<span>${seen}</span>` : ''}<p>${next}: ${x.fix}</p></li>`; };
+    const li = (e) => { const x = evText(e), seen = [x.seen, e.h > 0 && !e.gate && ['final', 'base', 'any'].includes(EV_RULES[e.id].phase) ? `ที่ความสูง ${fmt(e.h)} ft` : ''].filter(Boolean).join(' · '); return `<li data-sev="${e.sev}"><b>${x.title}</b><i>${x.ded && scored ? '−' + x.ded : ''}</i>${seen ? `<span>${seen}</span>` : ''}<p>${next}: ${x.fix}</p></li>`; };
     const ga = f.ev.ga, praise = auto ? '' : evPraise(ga, f.ev.gates, found), none = ga ? 'go-around เรียบร้อย ไม่พบข้อผิดพลาด' : f.crashed ? 'ไม่พบข้อผิดพลาดก่อนกระแทกพื้น' : 'ไม่พบข้อผิดพลาดในเที่ยวนี้';
     // the rules without a signal, and with the autothrottle on the two of a go-around that need the throttle in the pilot's hand
     const off = [...Object.entries(EV_OFF).map(([id, o]) => [id, o.need]), ...(f._everMan && f.opts.assist && f.opts.autoThr ? Object.entries(EV_OFF_AT) : [])];
@@ -923,7 +924,7 @@ async function main() {
         + (stop != null ? mRow('ระยะวิ่งจนหยุด', `${fmt(stop)} ม.`) : '')
         + ev.events.filter((e) => !known.has(e.k)).map((e) => `<span style="color:var(--warn)">${{ stall: 'เกือบ stall: มุมปะทะเข้าใกล้มุม stall', excursion: 'ออกนอกทางวิ่ง', wingtip: 'ปลายปีกแตะพื้น', crash: 'กระแทกพื้นแรงเกินไป' }[e.k] || e.k}</span><em></em><i></i>`).join('');
     }
-    showFindings(f, sc ? sc.findings : ev.findings());
+    showFindings(f, sc ? sc.findings : ev.findings(), !!sc);
     showThreshold(f); showCircuit(f);
     gateRows($('#gatesR'), f, false);
     requestAnimationFrame(() => drawDebrief($('#chart'), f));
