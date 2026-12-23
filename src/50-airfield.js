@@ -475,11 +475,9 @@ function buildAirfield(scene, renderer, data, quality) {
         const ant = boxGeo(0.12, 0.5, 2.4, x, 2.7, 0); ant.rotateY(yaw + Math.PI / 2); ant.translate(le, 0, -ln); B.add(M.white, ant);
       }
       const shelter = boxGeo(4, 2.6, 3, 0, 1.3, -12); shelter.rotateY(yaw + Math.PI / 2); shelter.translate(le, 0, -ln); B.add(M.white, shelter);
-      // glide-path mast abeam the aim point, 120 m off the centre line (AIP), on the side away from the other runway
-      // glide-path mast between the runways, 120 m off the centre line (AIP); 03L uses the published coordinates
-      const side = E.id.endsWith('L') ? 1 : -1;
-      let gpS = { '21R': 333, '21L': 320 }[E.id] || E.aim + 15, gpT = side * 120;
-      if (E.appr.gp) { const g = llToNE(...E.appr.gp); const dn = g[0] - E.thr[0], de = g[1] - E.thr[1]; gpS = dn * E.u[0] + de * E.u[1]; gpT = dn * E.r[0] + de * E.r[1]; }
+      // glide-path mast at the AIP coordinates of its antenna (AD 2.19, RWY_DATA appr.gp): between the runways,
+      // about 120 m off the centre line
+      const [gpS, gpT] = E.gpST;
       put(M.white, cylGeo(0.16, 0.2, 15, 8, 0, 7.5, 0), gpS, gpT);
       for (const y of [5, 9.5, 14]) put(M.grey, boxGeo(0.4, 1.6, 1.2, -0.5, y, 0), gpS, gpT);
       put(M.red, cylGeo(0.2, 0.2, 0.6, 8, 0, 15.3, 0), gpS, gpT);
@@ -510,14 +508,10 @@ function buildAirfield(scene, renderer, data, quality) {
     out.papiPos.forEach(papiPlace);
   };
   out.placePapi();
-  // windsocks (AIP AD 2.15): WDI 1 375 m from THR 21R and 179 m from its centre line between the runways; WDI 2 left of THR 21L
+  // windsocks (AIP AD 2.15): where 15-geo.js WDI places them
   const sockTex = canvasTex(256, 32, (g, w, h) => { for (let i = 0; i < 5; i++) { g.fillStyle = i % 2 ? '#f2f2ee' : '#ec5b13'; g.fillRect(i * w / 5, 0, w / 5, h); } });
   const sockMat = stdMat({ map: sockTex, roughness: 0.8, side: THREE.DoubleSide });
-  const E21R = RWY_END['21R'], E21L = RWY_END['21L'];
-  const socks = [
-    [E21R.thr[1] + E21R.u[1] * 375 - E21R.r[1] * 179, E21R.thr[0] + E21R.u[0] * 375 - E21R.r[0] * 179],
-    [E21L.thr[1] + E21L.u[1] * 120 - E21L.r[1] * 158, E21L.thr[0] + E21L.u[0] * 120 - E21L.r[0] * 158],
-  ];
+  const socks = WDI_POS.map((p) => [...p]);
   out.sockPos = socks;
   for (const [e, n] of socks) {
     const pole = cylGeo(0.07, 0.1, 6.2, 8, 0, 3.1, 0); pole.translate(e, 0, -n); B.add(M.white, pole);

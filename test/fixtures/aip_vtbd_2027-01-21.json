@@ -1,0 +1,97 @@
+{
+ "aip_vtbd_next": {
+  "effective": "2027-01-21",
+  "amdt": "AIRAC AIP AMDT 01/27",
+  "published": "2026-12-10",
+  "sections": [
+   "AD 2.2",
+   "AD 2.12",
+   "AD 2.19",
+   "AD 2.24"
+  ],
+  "note": "Overlay on aip_vtbd_current.json: only the values that differ or are new in the issue of 21 JAN 2027, numbers only, © CAAT. AD 2.19 changes text only (ILS unavailable while its runway is closed) and AD 2.24 new chart files: no value of the fixture. Not in force until 21 JAN 2027: RWY_DATA stays on AIRAC 29 OCT 2026.",
+  "read": "2026-12-23 (tools/watch)",
+  "changes": {
+   "ref_temp_c": 33.2,
+   "geoid_undulation_m": -31,
+   "ends": {
+    "03L": {
+     "thr": {
+      "dms": "135349.20N 1003545.41E",
+      "lat": 13.897,
+      "lon": 100.59594722,
+      "en": [
+       -1053.1,
+       -1922.0
+      ]
+     },
+     "thr_elev_m": 1.5,
+     "thr_elev_ft": 4.8,
+     "tdz_elev_m": 1.7,
+     "tdz_elev_ft": 5.4,
+     "thr_geoid_m": -31.4
+    },
+    "21R": {
+     "thr": {
+      "dms": "135534.83N 1003644.64E",
+      "lat": 13.92634167,
+      "lon": 100.6124,
+      "en": [
+       725.0,
+       1324.3
+      ]
+     },
+     "thr_elev_m": 1.3,
+     "thr_elev_ft": 4.3,
+     "tdz_elev_m": 1.8,
+     "tdz_elev_ft": 5.9,
+     "thr_geoid_m": -31.4
+    },
+    "03R": {
+     "thr": {
+      "dms": "135358.18N 1003605.39E",
+      "lat": 13.89949444,
+      "lon": 100.60149722,
+      "en": [
+       -453.3,
+       -1646.1
+      ]
+     },
+     "thr_geoid_m": -31,
+     "thr_elev_m": 1.0,
+     "thr_elev_ft": 5
+    },
+    "21L": {
+     "thr": {
+      "dms": "135528.31N 1003655.95E",
+      "lat": 13.92453056,
+      "lon": 100.61554167,
+      "en": [
+       1064.5,
+       1123.9
+      ]
+     },
+     "thr_elev_m": 1.9,
+     "thr_elev_ft": 6.2,
+     "tdz_elev_m": 2.0,
+     "tdz_elev_ft": 6.7,
+     "thr_geoid_m": -31.4
+    }
+   },
+   "runways": {
+    "03L/21R": {
+     "slope": {
+      "03L": "+0.02% 150 m, +0.01% 2900 m, -0.07% 800 m, +0.01% 150 m",
+      "21R": "-0.01% 150 m, +0.07% 800 m, -0.01% 2900 m, -0.02% 150 m"
+     }
+    },
+    "03R/21L": {
+     "slope": {
+      "03R": "+0.03% 2100 m, -0.02% 1150 m, -0.10% 350 m",
+      "21L": "+0.10% 350 m, +0.02% 1150 m, -0.03% 2100 m"
+     }
+    }
+   }
+  }
+ }
+}

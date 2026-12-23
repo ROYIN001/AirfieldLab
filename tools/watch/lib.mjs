@@ -417,7 +417,7 @@ export function buildFacts(fx) {
     (S) => has(S('AD 2.2').text, `${numSrc(fx.elevation.current_m)}\\s*m\\s*\\(\\s*${numSrc(fx.elevation.current_ft)}\\s*ft\\s*\\)`, `${fx.elevation.current_m} m (${fx.elevation.current_ft} ft)`));
   if ('ref_temp_c' in fx) add('reference temperature', 'AD 2.2', 'ref_temp_c', (S) => has(S('AD 2.2').text, `${numSrc(fx.ref_temp_c)}\\s*°\\s*C`, `${fx.ref_temp_c}°C`));
   if ('geoid_undulation_m' in fx) add('geoid undulation', 'AD 2.2', 'geoid_undulation_m', (S) => has(S('AD 2.2').text,
-    `Geoid\\s*Undulation[^\\n]*\\n\\s*${fx.geoid_undulation_m === null ? 'NIL\\b' : `${numSrc(fx.geoid_undulation_m)}\\s*m`}`, `geoid undulation ${fx.geoid_undulation_m ?? 'NIL'}`));
+    `Geoid\\s*Undulation[^\\n]*\\n\\s*${fx.geoid_undulation_m === null ? 'NIL\\b' : `${fx.geoid_undulation_m < 0 ? '-\\s*' : ''}${numSrc(fx.geoid_undulation_m)}\\s*m`}`, `geoid undulation ${fx.geoid_undulation_m ?? 'NIL'}`));
   if (fx.magvar) {
     const a = /^(\d+)\s+(\d+)\s+([EW])\s+\((\d{4})\)$/.exec(fx.magvar.pub_text ?? ''), b = /^(\d+)\s+(\d+)\s+([EW])$/.exec(fx.magvar.annual_text ?? '');
     const dm = (d, mi, hs) => `${numSrc(+d)}\\s*°\\s*${numSrc(+mi)}\\s*['′’]\\s*${hs}`;
@@ -457,6 +457,11 @@ export function buildFacts(fx) {
     add(`RWY ${e} true bearing`, 'AD 2.12', `ends.${e}.true_brg_pub`, inRow('AD 2.12', e, `${numSrc(E.true_brg_pub)}\\s*°`, `${E.true_brg_pub}°`));
     add(`THR ${e} elevation`, 'AD 2.12', [`ends.${e}.thr_elev_m`, `ends.${e}.thr_elev_ft`],
       inRow('AD 2.12', e, `THR\\s*${numSrc(E.thr_elev_m)}\\s*m\\s*\\/\\s*${numSrc(E.thr_elev_ft)}`, `THR ${E.thr_elev_m} m/${E.thr_elev_ft}`));
+    // printed from AIRAC 21 JAN 2027: highest TDZ elevation of the precision approach ends and the THR geoid undulation
+    if (E.tdz_elev_m !== undefined) add(`THR ${e} TDZ elevation`, 'AD 2.12', [`ends.${e}.tdz_elev_m`, `ends.${e}.tdz_elev_ft`],
+      inRow('AD 2.12', e, `TDZ\\s*${numSrc(E.tdz_elev_m)}\\s*m\\s*\\/\\s*${numSrc(E.tdz_elev_ft)}`, `TDZ ${E.tdz_elev_m} m/${E.tdz_elev_ft}`));
+    if (E.thr_geoid_m !== undefined) add(`THR ${e} geoid undulation`, 'AD 2.12', `ends.${e}.thr_geoid_m`,
+      inRow('AD 2.12', e, `-\\s*${numSrc(E.thr_geoid_m)}\\s*m\\s*\\/`, `geoid ${E.thr_geoid_m} m`));
     add(`RWY ${e} length and width`, 'AD 2.12', [`${rp}.len_m`, `${rp}.wid_m`], inRow('AD 2.12', e, `${numSrc(R.len_m)}\\s*[x×]\\s*${numSrc(R.wid_m)}`, `${R.len_m}x${R.wid_m}`));
     const pcr = String(R.pcr ?? '').match(/PCR\s*\d+(?:\/[A-Z]){4}/g) ?? [];
     add(`RWY ${e} PCR`, 'AD 2.12', `${rp}.pcr`, (S) => (pcr.length ? pcr.map((c) => inRow('AD 2.12', e, wordsSrc(c.replace('PCR', 'PCR ')), c)(S)).find((r) => r !== true) ?? true : 'fixture text not understood'));
@@ -472,12 +477,14 @@ export function buildFacts(fx) {
       return need.map(([src, w]) => inRow('AD 2.12', e, src, w)(S)).find((r) => r !== true) ?? true;
     });
   }
-  // AD 2.12 rows 7-14: anchored on each end's slope ("-0.05% 0% -0.05% (350m 2 850m 500m)"), then SWY, CWY, strip, RESA
+  // AD 2.12 rows 7-14: anchored on each end's slope, then SWY, CWY, strip, RESA. Two layouts: all grades and then
+  // the lengths ("-0.05% 0% -0.05% (350m 2 850m 500m)", to AIRAC 24 DEC 2026), or grade and length in turns
+  // ("+0.02 % / 150 m ...", from AIRAC 21 JAN 2027)
   const slopeSrc = (s) => {
     const parts = String(s ?? '').split(',').map((x) => /^([+-]?)(\d+(?:\.\d+)?)%\s+(\d+)\s*m$/.exec(x.trim()));
     if (!parts.length || parts.some((x) => !x)) return null;
-    return parts.map(([, sg, v]) => `${sg === '-' ? '-\\s*' : sg === '+' ? '\\+\\s*' : '(?<![-+]\\s*)'}${numSrc(v)}\\s*%`).join('\\s*')
-      + `\\s*\\(\\s*${parts.map(([, , , l]) => `${numSrc(l)}\\s*m`).join('\\s*')}\\s*\\)`;
+    const grade = ([, sg, v]) => `${sg === '-' ? '-\\s*' : sg === '+' ? '\\+\\s*' : '(?<![-+]\\s*)'}${numSrc(v)}\\s*%`, len = ([, , , l]) => `${numSrc(l)}\\s*m`;
+    return `(?:${parts.map(grade).join('\\s*')}\\s*\\(\\s*${parts.map(len).join('\\s*')}\\s*\\)|${parts.map((p) => `${grade(p)}\\s*${len(p)}`).join('\\s*')})`;
   };
   const segs = (S) => {   // end -> text after its slope up to the next end's slope
     const t = S('AD 2.12').text, at = {}; let from = 0;
@@ -494,7 +501,7 @@ export function buildFacts(fx) {
     const r = rwOf(e), R = fx.runways[r], k = r.split('/').indexOf(e), rp = `runways.${r}`;
     const inSeg = (fn) => (S) => { const g = segs(S)[e]; return g === undefined ? `slope of RWY ${e} not found` : fn(g); };
     if (R.slope?.[e] !== undefined) add(`RWY ${e} slope`, 'AD 2.12', `${rp}.slope.${e}`, inSeg(() => (slopeSrc(R.slope[e]) ? true : 'fixture text not understood')));
-    if (R.swy !== undefined) add(`RWY ${e} stopway`, 'AD 2.12', `${rp}.swy`, inSeg((g) => has(g, `^\\s*${R.swy === 'NIL' ? 'NIL\\b' : wordsSrc(R.swy)}`, `SWY ${R.swy}`)));
+    if (R.swy !== undefined) add(`RWY ${e} stopway`, 'AD 2.12', `${rp}.swy`, inSeg((g) => has(g, `^\\s*(?:-\\s*)?${R.swy === 'NIL' ? 'NIL\\b' : wordsSrc(R.swy)}`, `SWY ${R.swy}`)));
     if (R.cwy_m?.[k] !== undefined) add(`RWY ${e} clearway`, 'AD 2.12', `${rp}.cwy_m[${k}]`, inSeg((g) => has(g, `${numSrc(R.cwy_m[k])}\\s*[x×]\\s*\\d+`, `CWY ${R.cwy_m[k]} m`)));
     if (R.strip_m) add(`RWY ${e} strip`, 'AD 2.12', [`${rp}.strip_m[0]`, `${rp}.strip_m[1]`], inSeg((g) => has(g, `${numSrc(R.strip_m[0])}\\s*[x×]\\s*${numSrc(R.strip_m[1])}`, `strip ${R.strip_m.join('x')}`)));
     if (R.resa_m?.[e]) add(`RWY ${e} RESA`, 'AD 2.12', [`${rp}.resa_m.${e}[0]`, `${rp}.resa_m.${e}[1]`], inSeg((g) => has(g, `${numSrc(R.resa_m[e][0])}\\s*[x×]\\s*${numSrc(R.resa_m[e][1])}`, `RESA ${R.resa_m[e].join('x')}`)));
@@ -589,12 +596,13 @@ export function buildFacts(fx) {
     }));
   }
 
-  // AD 2.19 navaids: blocks start at "ILS CAT ..." or at a navaid type line followed by its ident
+  // AD 2.19 navaids: blocks start at "ILS CAT ..." or at a navaid type line followed by its ident; a remark that
+  // begins "ILS/DME RWY ..." (from AIRAC 21 JAN 2027) does not start one
   const blocks = (lines) => {
     const out = []; let cur = null;
     lines.forEach((l, i) => {
       const nav = Object.keys(fx.navaids ?? {}).find((n) => { const [ty, id] = n.split(/\s+/); return l === ty && lines[i + 1] === id; });
-      if (/^ILS\b/.test(l) || nav) { cur = { nav: nav ?? null, lines: [] }; out.push(cur); }
+      if (/^ILS\b(?!\/)/.test(l) || nav) { cur = { nav: nav ?? null, lines: [] }; out.push(cur); }
       if (cur) cur.lines.push(l);
     });
     return out.map((b) => ({ ...b, text: b.lines.join('\n'), loc: /LOC\s*-?\s*\n?\s*(\d{2}[LRC]?)\b/.exec(b.lines.join('\n'))?.[1] ?? null }));
@@ -668,6 +676,15 @@ export function buildFacts(fx) {
 }
 
 // Run the facts on one edition's sections. Result per fact: status pass | fail | derived, and why when not pass.
+// a fixture with the changes of a later issue laid over it (test/fixtures/aip_vtbd_2027-01-21.json): objects merge
+// key by key, anything else (arrays too) is replaced
+export function mergeFixture(base, changes) {
+  if (!changes || typeof changes !== 'object' || Array.isArray(changes)) return changes === undefined ? base : changes;
+  const out = base && typeof base === 'object' && !Array.isArray(base) ? { ...base } : {};
+  for (const [k, v] of Object.entries(changes)) out[k] = mergeFixture(out[k], v);
+  return out;
+}
+
 export function checkFacts(fx, ad2) {
   const cache = {};
   const S = (k) => (cache[k] ??= { lines: ad2.sections[k] ?? [], text: (ad2.sections[k] ?? []).join('\n') });

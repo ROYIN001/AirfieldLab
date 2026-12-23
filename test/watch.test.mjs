@@ -17,7 +17,19 @@ import * as Y from './fixtures/watch/aip/synth.mjs';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const FX = JSON.parse(fs.readFileSync(path.join(ROOT, 'test/fixtures/aip_vtbd_current.json'), 'utf8')).aip_vtbd_current;
-const META = FX.meta, REPO = META.airac_effective, NEXT = (META.next_issues ?? []).map((n) => n.effective);
+const META = FX.meta, SWITCH = (META.next_issues ?? []).filter((n) => n.fixture), REPO = META.airac_effective, NEXT = (META.next_issues ?? []).map((n) => n.effective);
+// what the page of edition `d` prints: the fixture with every recorded change up to d laid over it, and a made-up line in
+// each section that record names
+function printed(d) {
+  let fx = FX, layout2027 = false;
+  const extra = {};
+  for (const n of SWITCH.filter((x) => x.effective <= d)) {
+    fx = L.mergeFixture(fx, JSON.parse(fs.readFileSync(path.join(ROOT, n.fixture), 'utf8')).aip_vtbd_next.changes);
+    layout2027 = true;
+    for (const [, k] of n.vtbd_changes.matchAll(/AD 2\.(\d+)/g)) extra[`AD 2.${k}`] = `Synthetic change of ${n.effective}.`;
+  }
+  return { fx, extra, layout2027 };
+}
 const clone = (o) => structuredClone(o);
 const setPath = (o, p, v) => { const ks = p.replace(/\[(\d+)\]/g, '.$1').split('.'); let x = o; for (const k of ks.slice(0, -1)) x = x[k]; x[ks.at(-1)] = v; };
 const ad2Of = (fx, opts) => L.splitAd2(Y.ad2Html(fx, opts));
@@ -263,7 +275,8 @@ function makeFrom(name, { extra = [], next = NEXT, ad2 = {}, amdt = {}, lists = 
   if (!noIndex) w('index.html', Y.indexHtml([...eds, ED('2026-10-01', 'expired', '10/26')]));
   const newest = eds.at(-1).effective;
   eds.forEach((e, i) => {
-    w(`${e.effective}/VT-AD-2.VTBD-en-GB.html`, ad2[e.effective] ?? Y.ad2Html(FX, { marks: i === 0, emailKey: 0x20 + i, effective: e.effective, published: e.published }));
+    const P = printed(e.effective);
+    w(`${e.effective}/VT-AD-2.VTBD-en-GB.html`, ad2[e.effective] ?? Y.ad2Html(P.fx, { marks: i === 0, emailKey: 0x20 + i, effective: e.effective, published: e.published, extra: P.extra, layout2027: P.layout2027 }));
     w(`${e.effective}/VT-AMDT-en-GB.html`, amdt[e.effective] ?? Y.amdtHtml(e, i === 0 ? [2, 12] : []));
     w(`${e.effective}/VT-cover-en-GB.html`, Y.coverHtml(e, i === 1 ? cover : []));
     const L2 = e.effective === newest ? lists : nowLists;
@@ -312,6 +325,32 @@ test('CLI aip on synthetic pages: 0 when every edition is recorded, unchanged an
   const res = run(['aip', '--research', '--from', dir, '--out', path.join(dir, 'out'), '--reviewed', path.join(dir, 'reviewed.json')]);
   assert.equal(res.code, 0, res.out);
   assert.match(res.out, /--research ข้ามไป/, 'the research scripts always download, so --from skips them');
+});
+
+test('CLI aip and due: a recorded change not yet in force is checked against its overlay; due from its date', () => {
+  assert.ok(SWITCH.length === 1 && SWITCH[0].effective === '2027-01-21', 'the recorded change of 21 JAN 2027');
+  const d = SWITCH[0].effective, before = L.addDays(d, -1);
+  let dir = makeFrom('switch'), r = aip(dir, before);
+  assert.equal(r.code, 0, r.out + r.err);
+  assert.match(r.out, /จะมีผลในอีก 1 วัน/);
+  const e = report(dir, before).editions.find((x) => x.effective === d);
+  assert.deepEqual([e.verdict, e.facts.failed], ['ok', []]);
+  assert.ok(e.facts.total > report(dir, before).editions[0].facts.total, 'the new values (TDZ elevations, THR geoid) are checked too');
+  // the same page on the day it takes effect: the switch is due
+  r = aip(makeFrom('switch-due'), d);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /มีผลแล้ว: ย้าย RWY_DATA/);
+  // a page that prints another value than the overlay fails on that fact
+  const P = printed(d), fx = clone(P.fx); fx.ends['21R'].thr_elev_m = 9.9;
+  r = aip(makeFrom('switch-wrong', { ad2: { [d]: Y.ad2Html(fx, { effective: d, extra: P.extra, layout2027: true }) } }), before);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /THR 21R elevation/);
+  r = run(['due'], before);
+  assert.match(r.out, /จะมีผลในอีก 1 วัน/);
+  r = run(['due'], d);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /มีผลแล้ว: ย้าย RWY_DATA/);
+  assert.deepEqual(L.mergeFixture({ a: { b: 1, c: [1, 2] }, d: 2 }, { a: { c: [3] } }), { a: { b: 1, c: [3] }, d: 2 });
 });
 
 test('CLI aip: 1 for an unrecorded later edition (with the next_issues entry to add), a changed section or an unread unclear item', () => {

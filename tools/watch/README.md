@@ -29,6 +29,9 @@ Exit: **0** ไม่มีอะไรต้องทำ · **1** ต้อง�
 - **รอบ AIRAC**: `test/fixtures/aip_vtbd_current.json` → `meta.airac_effective` คือฉบับที่ repo อ้าง (footer, `src/15-geo.js`, CLAUDE.md
   ตาม T-K05) ฉบับใน `meta.next_issues` ถือว่าตรวจแล้ว และ `meta.recheck_before` คือวันมีผลของฉบับถัดไปที่ยังไม่ได้ตรวจ ฉบับ AIRAC
   เผยแพร่ล่วงหน้า 42 วัน `due` จึงเตือนตั้งแต่วันที่ฉบับนั้นเผยแพร่
+- **ฉบับที่เปลี่ยน VTBD แต่ยังไม่มีผล**: รายการใน `meta.next_issues` มีช่อง `fixture` ชี้ไฟล์ค่าที่ต่างออกไป (เช่น
+  `test/fixtures/aip_vtbd_2027-01-21.json`: `aip_vtbd_next.changes` ซ้อนทับ fixture ปัจจุบัน) `aip` ตรวจฉบับนั้นและฉบับหลังกับค่าที่ซ้อนแล้ว
+  ส่วน `due` และ `aip` บอกจำนวนวันก่อนมีผล และ exit 1 ตั้งแต่วันมีผลจนกว่าจะสลับ (`meta.airac_effective` เลื่อนเป็นฉบับนั้น)
 - **SUP/AIC**: `tools/watch/reviewed.json` หนึ่งรายการต่อฉบับ (`sup` คีย์ `A25/26`, `aic` คีย์ `07/26`) ช่องบังคับ `read` (วันที่อ่าน),
   `basis` (`text` = เปิดอ่านเนื้อหาแล้ว, `title` = ตัดสินจากชื่อเรื่อง ใช้ได้เฉพาะเมื่อชื่อเรื่องระบุสนามอื่นและไม่มี Bangkok หรือ VTBD),
   `vtbd` (true/false) และ `note` (ภาษาไทย คำของเราเอง) ช่องเสริม `folder`, `in`, `until` (วันที่, `UFN` หรือ `PERM`), `status`, `repo`
@@ -38,7 +41,7 @@ Exit: **0** ไม่มีอะไรต้องทำ · **1** ต้อง�
 
 ## เมื่อมีรอบ AIRAC ใหม่
 
-ฉบับ AIRAC 21 JAN 2027 เผยแพร่ราว 10 DEC 2026 จากนั้นทุก 28 วัน (ตารางปี 2027 อยู่ใน AIC 07/26)
+ฉบับ AIRAC 18 FEB 2027 เผยแพร่ราว 7 JAN 2027 จากนั้นทุก 28 วัน (ตารางปี 2027 อยู่ใน AIC 07/26)
 
 1. `node tools/watch/watch.mjs aip` ถ้า exit 1 เพราะมีฉบับใหม่ที่ยังไม่บันทึก สคริปต์พิมพ์ JSON สำหรับ `meta.next_issues` และวัน
    `recheck_before` ถัดไปให้
