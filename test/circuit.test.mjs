@@ -2,7 +2,7 @@
 // docs/research/02-light-aircraft/09-procedures.md §09.1, §09.2 and §09.8 (T-LO ids) and 02-thai-schools.md (T-LS-10).
 // Expected values are worked here from first principles, not read back from the module; the research's own generator
 // (scripts/lo_lib.mjs, our MIT code) is flown beside it on the 20 types × 4 runways of §09.2.2. Pure geometry, wind and
-// timing: no Flight runs here. What a flight, the HUD or the Evaluator must show is in DEFERRED below.
+// timing: no Flight runs here. What a flight, the HUD or the Evaluator must show is in circuit_flight.test.mjs (FLOWN below).
 // Run: node --test test/circuit.test.mjs
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -37,16 +37,10 @@ const wp = (c, k) => c.wp.find((w) => w.k === k);
 const leg = (c, k) => c.legs.find((l) => l.k === k);
 after(() => { M.setActiveRunway('21R'); M.setAircraft(card('trainer')); });
 
-// ── Deferred to plan D6: what needs a flight, the HUD, the setup pane or the Evaluator (D6 moves each into a test) ──
-const DEFERRED = {
-  'T-LO-01': 'the level turn flown in the sim at the target bank and TAS: the radius of the ground track',
-  'T-LO-08': 'the climb and the crosswind turn: no scene starts with a take-off (D6 starts on downwind)',
-  'T-LO-10': 'the sink rate on final flown from a circuit against 5.31 × GS (the autoland half passes today)',
-  'T-LO-11': 'the downwind leg flown with the crab of windLeg, trimmed in level flight',
-  'T-LO-24': 'the time from abeam to the threshold flown by the robot pilot',
-  'T-LO-33': 'the frequencies and AIP items as the brief prints them',
-  'T-LS-10': 'the setup pane and the brief print สถานการณ์สมมติ with its reason and the height note; airliners show CIRCUIT_NONE; the GA parking apron of the row stands in the AIP, and no scene uses it',
-};
+// ── The rows with a part that needs a flight, the HUD, the setup pane or the Evaluator: tested in circuit_flight.test.mjs.
+// Two pieces of rows have no scene: the take-off before the climb of T-LO-08 (flown from a go-around instead) and the GA
+// parking apron of T-LS-10 (the AIP has it, nothing parks there). ──
+const FLOWN = ['T-LO-01', 'T-LO-08', 'T-LO-10', 'T-LO-11', 'T-LO-24', 'T-LO-33', 'T-LS-10'];
 // the ids of the plan's D6 row; the last test checks that each has a title here
 const D6_IDS = [...Array.from({ length: 11 }, (_, i) => `T-LO-${String(i + 1).padStart(2, '0')}`), 'T-LO-24', 'T-LO-25', 'T-LO-27', 'T-LO-29', 'T-LO-33', 'T-LS-10'];
 
@@ -469,10 +463,11 @@ test('in still air and in every scenario the circuits clear the AIP obstacles, t
   near(out.W, 3.06, 0.05, 'west circuits outside VT R81 (NM)'); near(out.E, 4.32, 0.05, 'east circuits outside VT R81 (NM)'); near(out.wind, 2.65, 0.05, 'the nearest in the scenarios (NM)');
 });
 
-test('every id of plan D6 has a row here, and what is left for a flight, the HUD or the Evaluator is named', () => {
-  const titles = [...fs.readFileSync(new URL(import.meta.url), 'utf8').matchAll(/^test\((['"])(.*?)\1, /gm)].map((m) => m[2]).join('\n');
-  for (const id of D6_IDS) assert.ok(titles.includes(id), id);
-  for (const [id, why] of Object.entries(DEFERRED)) assert.ok(D6_IDS.includes(id) && why.length > 20, id);
-  // the module stays pure, and the page does not use it before D6
+test('every id of plan D6 has a row here, and the ones that need a flight or the page one in circuit_flight.test.mjs too', () => {
+  const titles = (f) => [...fs.readFileSync(new URL(f, import.meta.url), 'utf8').matchAll(/^\s*(?:for \(.*?\) )?test\((['"`])(.*?)\1, /gm)].map((m) => m[2]).join('\n');
+  const here = titles('circuit.test.mjs'), flown = titles('circuit_flight.test.mjs');
+  for (const id of D6_IDS) assert.ok(here.includes(id), id);
+  for (const id of FLOWN) assert.ok(D6_IDS.includes(id) && flown.includes(id), id);
+  // the module stays pure
   const src = fs.readFileSync(new URL('../src/22-circuit.js', import.meta.url), 'utf8'); assert.doesNotMatch(src.replace(/\/\/.*$/gm, ''), /\b(document|window|THREE|localStorage|globalThis)\b/);
 });

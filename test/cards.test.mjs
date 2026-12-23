@@ -323,6 +323,8 @@ test('typeInfo: the name, speeds (KIAS, whole knots) and Thai civil-school line 
 test('typeInfo: the setup lede and the notes of each type, from the card\'s thai_fleet', () => {
   // the trainer: the template's lede (the text before the script runs) and two notes, no links
   const t = TY.typeInfo('trainer', trainer(), acFromCard(trainer()));
+  // 90-app.js swaps what follows this phrase for the start of a circuit (plan D6)
+  for (const id of ['trainer', ...TYPE_IDS]) assert.match((id === 'trainer' ? t : infoOf(id)).lede, / เริ่มบนแนวร่อน /, id);
   assert.equal(t.lede, TPL.match(/<p class="lede" id="trLede">([^<]*)<\/p>/)[1]);
   assert.deepEqual(t.notes, ['เครื่องฝึกเทอร์โบพร็อปสองที่นั่งแบบสมมติของ AirfieldLab ไม่ใช่เครื่องบินของผู้ผลิตจริง ค่าทุกตัวเป็นค่าประมาณ', 'โรงเรียนการบินพลเรือนในไทยไม่มีเครื่องฝึกเทอร์โบพร็อป']);
   assert.deepEqual(t.links, []);
@@ -369,9 +371,9 @@ test('T-LS-11: c172s is the first real type; the DA40 entries are the DA40 D and
   for (const id of TYPE_IDS) assert.ok(infoOf(id).notes.includes(TY.SCENARIO_NOTE), id);
   assert.ok(!TY.typeInfo('trainer', trainer(), acFromCard(trainer())).notes.includes(TY.SCENARIO_NOTE));
   assert.match(APP, /function writeTypeNote\(info\) \{\s*const el = \$\('#typeNote'\);[^\n]*\n\s*info\.notes\.forEach/);
-  assert.match(APP, /function refreshSetup\(\) \{\s*const info = typeInfoOf\(app\.train\.type\);[\s\S]{0,200}writeTypeNote\(info\);/);
+  assert.match(APP, /function refreshSetup\(\) \{\s*const info = typeInfoOf\(app\.train\.type\), circ = circuitDef\(\);[\s\S]{0,400}writeTypeNote\(info\);/);
   // (plan C4: an experimental airliner is labelled รุ่นทดลอง instead; airliners do land at Don Mueang)
-  assert.match(APP, /\$\('#liveEyebrow'\)\.textContent = [^\n]* · \$\{info\.name\}\$\{info\.exp \? ' · รุ่นทดลอง' : info\.real \? ' · สถานการณ์สมมติ' : ''\}`;/);
+  assert.match(APP, /\$\('#liveEyebrow'\)\.textContent = [^\n]* · \$\{info\.name\}\$\{info\.exp \? ' · รุ่นทดลอง' : info\.real \|\| app\.flight\.run \? ' · สถานการณ์สมมติ' : ''\}`;/);
 });
 
 // ───────────────────────── owner rule: no military user (design §3.2) ─────────────────────────
@@ -471,7 +473,7 @@ test('page wiring: cards load with the scene data, AC is switched only by useTyp
   assert.match(sm, /else \{ useType\(app\.train\.type\);[^\n]*refreshSetup\(\); previewFlight\(\);/);
   // a click chooses a type only in the setup pane, only on a good card; it saves the choice and rebuilds the preview
   assert.match(APP, /b\.onclick = \(\) => selectType\(id\);/);
-  assert.match(APP, /function selectType\(id\) \{\s*if \(!typeOk\(id\) \|\| \(app\.mode === 'train' && app\.train\.state !== 'setup'\)\) return false;\s*app\.train\.type = id; store\.set\('afl-type', id\);\s*if \(app\.mode === 'train'\) \{ useType\(id\); refreshSetup\(\); previewFlight\(\); \$\('#viewName'\)\.textContent = trainCamName\(app\.trainCam\); \}/);
+  assert.match(APP, /function selectType\(id\) \{\s*if \(!typeOk\(id\) \|\| \(app\.mode === 'train' && app\.train\.state !== 'setup'\)\) return false;\s*app\.train\.type = id; store\.set\('afl-type', id\);\s*if \(app\.mode === 'train'\) \{ useType\(id\); fitRunway\(\); refreshSetup\(\); previewFlight\(\); \$\('#viewName'\)\.textContent = trainCamName\(app\.trainCam\); \}/);
   // the cockpit camera's name: the trainer's front seat (tandem), plain cockpit for the side-by-side types
   assert.match(APP, /const trainCamName = \(id\) => \(id === 'cockpit' && app\.train\.type === 'trainer' \? 'ห้องนักบินหน้า · HUD' : TRAIN_CAM_NAMES\[id\]\);/);
   assert.match(APP, /cockpit: 'ห้องนักบิน · HUD'/);
@@ -498,12 +500,12 @@ test('page wiring: cards load with the scene data, AC is switched only by useTyp
   assert.match(APP, /const V = new Approach\(\{ wind: sc, atOn: app\.train\.pilot === 'ap' \|\| app\.train\.autoThr \}\);\s*const vb = new Evaluator\(V, [^\n]*\n[^\n]*\n\s*\$\('#brief'\)/);
   assert.match(APP, /ias = fl\.ac\.kias\(\), V = fl\.appr/);
   assert.match(HUD, /const ias = fl\.ac\.kias\(\);/);
-  assert.match(HUD, /const ap = fl\.appr;\s*ctx\.textAlign = 'center'; ctx\.fillText\(`\$\{ap\.label\} \$\{fmt\(ap\.Vref\)\}`/);
+  assert.match(HUD, /const ap = fl\.appr;\s*ctx\.textAlign = 'center';\s*if \(leg\) [^\n]*\s*else \{\s*ctx\.fillText\(`\$\{ap\.label\} \$\{fmt\(ap\.Vref\)\}`/);
   assert.match(HUD, /ctx\.fillText\(`\$\{ap\.kind === 'airbus' \? 'VAPP' : 'Vapp'\} \$\{fmt\(ap\.cmd\)\}`/);
   for (const [f, t] of [['src/90-app.js', APP], ['src/80-hud.js', HUD]]) assert.doesNotMatch(t, /a\.ias \/ KT|AC\.V(?:ref|app|s0)\b/, `${f} reads the CAS or the card's CAS speeds for display`);
   for (const [f, t] of [['src/90-app.js', APP], ['src/80-hud.js', HUD]]) assert.doesNotMatch(t, /\$\{AC\.V(?:ref|app|s0)\}|' \+ AC\.V(?:ref|app|s0)\b/, `${f} shows a speed without fmt`);
   // the result names the type; the cockpit view hides a fitted type's model; shots.mjs can pick a type
-  assert.match(APP, /\$\('#scSub'\)\.textContent = `[^`]*\$\{typeInfoOf\(app\.train\.type\)\.name\}`;/);
+  assert.match(APP, /\$\('#scSub'\)\.textContent = `[^`]*\$\{typeInfoOf\(app\.train\.type\)\.name\}\$\{f\.run \? [^`]*`[^`]*` : ''\}`;/);
   assert.match(APP, /ac3\.inCockpit\(false\);[\s\S]*cam === 'cockpit'[\s\S]*ac3\.inCockpit\(true\);/);
   assert.match(APP, /window\.__app = \{[^}]*setType: selectType/);
 });

@@ -338,6 +338,7 @@ class Approach {
   constructor({ wind = null, gust = (wind && wind.gust) || 0, atOn = true, cap = null } = {}) {
     this.S = AC.spd || { kind: 'fixed' }; this.m = AC.m; this.gust = gust; this.cap = cap;
     this.kind = this.S.kind; this.label = this.kind === 'airbus' ? 'VLS' : 'Vref';
+    this.leg = null;   // { kias, cas } on the legs of a circuit (plan D6), which have speeds of their own
     this.hwTower = 0; this.gs = this.kind === 'airbus' && this.S.gs ? this.S.gs : null; this.extra = 0; this.tBelow = 0;
     // the headwind of the reported (tower) wind, kt, along the landing direction (negative: tail wind)
     if (wind && this.kind !== 'fixed') this.hwTower = snapZero(wind.kt * Math.cos((windFrom(wind) - FIELD.rwyHdg) * DEG));
@@ -382,9 +383,9 @@ class Approach {
   // (Vref − 5 to + 2) and T-K-08 (125 to 131 kt), which they meet today (Vref − 2.0, 126.4 kt; before
   // the glide-path fix of 2026-12-01 Vref − 1.5, 126.9 kt; the hold was tried before that fix, not since).
   // The hold and the flare's thrust retard belong together: plan M2 (flare law per type) and M5 (A/THR).
-  target(hWheel) { return lerp(this.vref + this.keep, this.vapp + this.extra, smoothstep(15, 61, hWheel)); }
+  target(hWheel) { return this.leg ? this.leg.cas : lerp(this.vref + this.keep, this.vapp + this.extra, smoothstep(15, 61, hWheel)); }
   // the approach speed commanded now, in the HUD's unit (the FMA's SPD)
-  get cmd() { return this.Vapp + this.extra; }
+  get cmd() { return this.leg ? this.leg.kias : this.Vapp + this.extra; }
 }
 
 // ── Units and balance arms of the research cards (plan C4, research round 3 task item 1, R3-1) ──
@@ -1031,6 +1032,14 @@ class Aircraft {
     return this.trim({ h, n, e, tas, gammaA, chi: psi });
   }
 
+  // Trimmed level flight over (n, e) along the ground track trk (° true), crabbed into the mean wind there, gear down (the
+  // downwind leg of a circuit, plan D6). Leaves the clock alone.
+  setLeg({ n, e, h, trk, tas, flaps = 0 }) {
+    this.flaps = this.cmd.flaps = flaps; this.gearPos = this.cmd.gear = 1; this.brake = this.cmd.brake = 0; this.steer = 0;
+    const w = this.wind.mean(h), t = trk * DEG, cross = w[1] * Math.cos(t) - w[0] * Math.sin(t);
+    return this.trim({ h, n, e, tas, chi: t - Math.asin(clamp(cross / tas, -0.6, 0.6)) });
+  }
+
   // Numerical trim (plan B2; research round 1 task list item 11, 12-other-sims.md §12.14 task 6, T-S-04): Newton
   // (newtonSolve) on the body-axis accelerations u̇, ẇ and q̇ with unknowns α, δe and throttle, at TAS `tas`, air-path
   // angle `gammaA` and air heading `chi`, wings level with β = 0 and no rotation, so whatever deriv() holds (stall
@@ -1351,6 +1360,11 @@ const aWarnAt = (f) => (AC.aWarn + AC.aWarnFlap * f) * DEG;
 // at 50 ft Vref − 5, not the research's Vapp − 5, by which a flight at the POH's own speed there loses points. While the
 // Autopilot or the autothrottle has the speed the half gust widens only the top, since their target carries none of it.
 // The touchdown speed is shown against Vref and is not marked slow: the research judges the speed at 50 ft.
+// In a circuit (plan D6) `leg` is the piece of the path the aircraft is on (0 upwind … 4 downwind … 8 final, CircuitRun;
+// 8 always on a straight-in approach). The callouts and the 300 ft gate count from the turn onto base, whether 300 ft are
+// passed there or on downwind before it (T-LO-12…20 and §09.3.3: a turn at the gate is not stable); the threshold, the speed at
+// 50 ft and a go-around from the turn onto final. nextPass: a new approach after a go-around, judged by itself; `passes` keeps
+// the ones before.
 // The airliners go through the same rules with their own Approach (plan M3 brings the rules of each type); only the
 // 800 fpm sink limit below 300 ft, an estimate for light aircraft, is left out for them.
 class Evaluator {
@@ -1363,6 +1377,11 @@ class Evaluator {
     this.gates = {}; this.v50 = null; this.thr = null; this.td = null; this.ga = null; this.events = []; this.maxT = 0; this.stopS = null; this.callouts = []; this.done = false;
     this.lastRa = Infinity; this.stallWarn = false; this.gaTry = null; this.gaLow = null; this.thrPrev = 0; this.sinkT = -Infinity; this.cross = null; this.ra0 = null;
     this.stallHorn = false; this.hornOnT = 0;   // stall warning, every step (horn + HUD); stallWarn latches the debrief stall event
+    this.leg = this.legPrev = 8; this.passes = []; this.t0 = 0;
+  }
+  nextPass(t) {
+    this.passes.push({ ga: this.ga, gates: this.gates, td: this.td, t0: this.t0, t1: t });
+    this.gates = {}; this.callouts = []; this.v50 = this.thr = this.td = this.ga = this.gaTry = this.gaLow = this.cross = null; this.maxT = 0; this.stallWarn = false; this.t0 = t;
   }
   // the speeds the flight should fly at wheel height h (m), HUD scale: [vlo, vhi] of a sample (19-eval.js)
   speeds(h) {
@@ -1388,11 +1407,12 @@ class Evaluator {
   update(ac, ap, man = false, own = man) {
     const a = ac.air, ra = a.hWheel / FT, on = a.wow[0] || a.wow[1] || a.wow[2], down = (h) => this.lastRa < Infinity && this.lastRa >= h && ra < h;
     if (this.ra0 === null) this.ra0 = ra;   // where the flight started: a gate above it is never crossed, so it is not judged
-    if (!this.td && !this.ga && a.s < FIELD.aim) for (const g of this.gateFt) if (down(g) && !this.gates['g' + g]) this.gateCheck(ac, 'g' + g);
-    if (!this.td && !this.v50 && down(50)) this.v50 = { t: ac.t, h: ra, s: a.s, ias: kiasOf(ac), vs: a.vs / FT * 60, ...this.speeds(a.hWheel) };
-    if (!this.thr && !this.td && Math.abs(a.s) < 60) this.overThreshold(ac);
-    if (man || this.ga) this.goAround(ac, ra, on, own); else this.gaTry = this.gaLow = null;
-    for (const c of [1000, 500, 400, 300, 200, 100, 50, 40, 30, 20, 10]) {
+    const { leg } = this, late = leg > 4 && this.legPrev < 5, last = leg > 6; this.legPrev = leg;
+    if (leg > 4 && !this.td && !this.ga && a.s < FIELD.aim) for (const g of this.gateFt) if ((down(g) || (late && ra < g)) && !this.gates['g' + g]) this.gateCheck(ac, 'g' + g);
+    if (last && !this.td && !this.v50 && down(50)) this.v50 = { t: ac.t, h: ra, s: a.s, ias: kiasOf(ac), vs: a.vs / FT * 60, ...this.speeds(a.hWheel) };
+    if (last && !this.thr && !this.td && Math.abs(a.s) < 60) this.overThreshold(ac);
+    if (this.ga || (man && last)) this.goAround(ac, ra, on, own); else { this.gaTry = this.gaLow = null; if (!last) this.thrPrev = own ? ac.thr : 0; }
+    if (leg > 4) for (const c of [1000, 500, 400, 300, 200, 100, 50, 40, 30, 20, 10]) {
       if (!this.callouts.includes(c) && down(c)) { this.callouts.push(c); this.lastCallout = { v: c, t: ac.t }; }
     }
     this.lastRa = ra;
@@ -1408,7 +1428,7 @@ class Evaluator {
       this.td = {
         t: ac.t, s: a.s, tl: a.t, vsFpm: a.vs / FT * 60, ias: kiasOf(ac), gs: a.gs / KT,
         bank: a.phi * RAD, pitch: a.theta * RAD, crab: wrapPi(a.psi - FIELD.rwyHdg * DEG) * RAD, drift: ac.x[3] * RWY_R[0] + ac.x[4] * RWY_R[1],
-        noseFirst: a.wow[0] && !(a.wow[1] || a.wow[2]), wow: [...a.wow],
+        noseFirst: a.wow[0] && !(a.wow[1] || a.wow[2]), wow: [...a.wow], leg: this.leg,
         onRunway: a.s >= 0 && a.s <= FIELD.rwyLen && Math.abs(a.t) <= FIELD.rwyWid / 2,
       };
     }
@@ -1437,7 +1457,7 @@ class Evaluator {
   // no throttle (the page's default): a climb of 100 ft above the lowest point below 1,000 ft that also leaves the glide path
   // 2 dots above it, or goes on beyond the aim point (est; regaining the path from below is neither). It counts from that
   // point. After a touchdown it is a bounce flown away (after). It ends the flight when the aircraft climbs through 400 ft,
-  // 10 s or more after its start; not in a circuit, which flies on (D6).
+  // 10 s or more after its start; not in a circuit, which flies on (nextPass).
   goAround(ac, ra, on, own) {
     const a = ac.air, up = own && ac.thr >= EV_TH.ga_full_thr;
     if (a.vs < 0) this.sinkT = ac.t;
@@ -1458,12 +1478,13 @@ class Evaluator {
     this.thrPrev = own ? ac.thr : 0;
   }
   // the Recorder's frames as the sample series of 19-eval.js, with the touchdown at its own step
-  series() {
+  // (of this approach, or of an earlier one, p of passes)
+  series(p = this) {
     if (!this.rec) return [];
-    const td = this.td, W = FIELD.rwyWid / 2, S = this.rec.f.map((f) => ({
+    const td = p.td, t1 = p.t1 ?? Infinity, W = FIELD.rwyWid / 2, S = this.rec.f.filter((f) => f.t >= p.t0 && f.t < t1).map((f) => ({
       t: f.t, h: f.hw / FT, ias: f.ias, vs: f.vs, phi: f.phi, theta: f.theta, beta: f.beta, crab: f.crab, latV: f.drift, s: f.s, y: f.tl, gsd: f.gsd, locd: f.locd,
       flap: f.fl, gear: f.gr, thr: f.thr, gs: f.gs, wow: [!!(f.wow & 1), !!(f.wow & 2), !!(f.wow & 4)], brake: f.brake, da: f.da, xw: this.xw, stallWarn: !!f.horn, deTrim: f.dtr, halfWidth: W,
-      fin: !this.circuit || (Math.abs(f.crab) <= 30 && Math.abs(f.locd) <= 2), vlo: f.vlo, vhi: f.vhi,
+      fin: !this.circuit || (!(f.lg < 2) && Math.abs(f.crab) <= 30 && Math.abs(f.locd) <= 2), vlo: f.vlo, vhi: f.vhi,
     }));
     if (td && S.length) {
       const i = S.findIndex((x) => x.t >= td.t - 1e-6), k = i < 0 ? S.length : i;
@@ -1473,14 +1494,16 @@ class Evaluator {
     return S;
   }
   // the findings of the 41 rules, worst first ([] without a Recorder)
-  findings(S = this.series()) {
-    return evDetect(S, this.profile(), { level: this.level, live: this.gates, ga: this.ga, bankBelow: this.circuit ? EV_TH.gate_lo_ft : EV_TH.gate_hi_ft });
+  findings(S, p = this) {
+    const F = evDetect(S || this.series(p), this.profile(), { level: this.level, live: p.gates, ga: p.ga, gateTop: this.circuit ? EV_TH.gate_lo_ft : EV_TH.gate_hi_ft });
+    // flown into the ground on a leg of a circuit: no flare, landing or roll to judge, only how hard it hit
+    return p.td && p.td.leg < 7 ? F.filter((e) => /hard_landing$/.test(e.id) || !['flare', 'landing', 'rollout'].includes(EV_RULES[e.id].phase)) : F;
   }
   score() {
     const td = this.td; if (!td || (this.ga && this.ga.after)) return null;   // no landing, or one flown away after a bounce
     let S = this.series();
     if (!S.length) S = [{ t: td.t - 1, h: 10, ias: td.ias, vs: td.vsFpm, wow: [false, false, false] }, { t: td.t, h: 0, ias: td.ias, vs: td.vsFpm, phi: td.bank, crab: td.crab, latV: td.drift, s: td.s, y: td.tl, wow: td.wow || [td.noseFirst, !td.noseFirst, !td.noseFirst] }];
-    const findings = this.rec ? this.findings(S) : [], is = (k) => this.events.some((e) => e.k === k);
+    const findings = this.rec ? this.findings(S) : [], is = (k) => this.events.some((e) => e.k === k && e.t >= this.t0);
     const r = evScore(S, this.profile(), findings, { level: this.level, v50: this.v50 || { ias: td.ias, ...this.speeds(0) }, caps: { off: !td.onRunway, excursion: is('excursion'), wingtip: is('wingtip'), crash: is('crash') } });
     return { ...r, findings };
   }
@@ -1496,7 +1519,7 @@ const qNlerp = (a, ia, b, ib, u, out) => {
 // ── Recorder for replay, the debrief charts and the findings (10 Hz) ──
 // Angles in degrees: phi bank, theta pitch, beta sideslip, crab the heading less the runway's; drift m/s across the runway
 // (+ right), gs kt, wow a sum of bits (1 nose, 2 left, 4 right). Flight adds horn (0 or 1), dtr (elevator off its trimmed
-// rest in DIRECT, deg) and vlo, vhi (Evaluator.speeds at that moment, kt: who has the throttle may change in the flight).
+// rest in DIRECT, deg), in a circuit lg (the piece of the path, Evaluator.leg) and vlo, vhi (Evaluator.speeds at that moment, kt: who has the throttle may change in the flight).
 class Recorder {
   constructor() { this.f = []; this.next = 0; }
   sample(ac, extra = {}) {
@@ -1518,7 +1541,7 @@ class Recorder {
     while (hi - lo > 1) { const m = (lo + hi) >> 1; if (f[m].t <= t) lo = m; else hi = m; }
     const A = f[lo], B = f[hi], u = (t - A.t) / (B.t - A.t);
     const o = {};
-    for (const k in A) if (typeof A[k] === 'number') o[k] = k === 'wow' || k === 'horn' ? A[k] : k === 'phi' || k === 'crab' ? A[k] + wrapPi((B[k] - A[k]) * DEG) * RAD * u : lerp(A[k], B[k], u);
+    for (const k in A) if (typeof A[k] === 'number') o[k] = k === 'wow' || k === 'horn' || k === 'lg' ? A[k] : k === 'phi' || k === 'crab' ? A[k] + wrapPi((B[k] - A[k]) * DEG) * RAD * u : lerp(A[k], B[k], u);
     o.q = qNlerp(A.q, 0, B.q, 0, u, [0, 0, 0, 0]);
     return o;
   }
@@ -1545,7 +1568,10 @@ class Flight {
   // gust (plan C5): the reported gust increment, kt, for the wind additive of the 737 (SPD.boeing; no scenario gives one,
   // so 0); windCap: the cap of that additive in kt (null = the card's, Vref + 20; SPD.capOption(AC.spd) is the 15 kt of
   // OD-WIND-ADDITIVE, unconfirmed)
-  // level, imc, circuit (plan D3): the standard and the gates of the Evaluator; they change nothing in the flight
+  // level, imc (plan D3): the standard and the gates of the Evaluator; they change nothing in the flight
+  // circuit (plan D6): { type, card }, the card in AC and its id in CIRCUIT_TYPES: the flight starts trimmed on the downwind
+  // leg of the circuit of the active runway end, drawn for the wind and the air of this flight (run.c), with a pilot at the
+  // controls; `run` (CircuitRun, 22-circuit.js) leads it round. true: only the Evaluator's rules of a circuit.
   constructor({ level = 'ppl', imc = false, circuit = false, wind = SCENARIOS.calm, W20 = null, oatC = WX_DEFAULT.oatC, qnh = WX_DEFAULT.qnh, dewC = WX_DEFAULT.dewC, dist = 5500, pilot = 'ap', assist = true, autoThr = true, seed = 11, dh = 0, dtl = 0, gust = wind.gust ?? 0, windCap = null } = {}) {
     this.ac = new Aircraft();
     qnh = qnh ?? P0_HPA; this.ac.isaDev = oatC - (15 - 0.0065 * FIELD.elev); this.ac.qnh = qnh; this.ac.dewC = dewC;
@@ -1562,19 +1588,36 @@ class Flight {
       this.appr.update(this.ac, 0);
       if (this.appr.extra > 0) trim = this.ac.setApproach({ dist, dh, dt: dtl, ias: this.appr.vapp + this.appr.extra });
     }
+    const thTrim = trim.th; this.run = null;
+    if (circuit && circuit.card) {
+      const c = circuitFor(FIELD.rwy, circuit.type, circuitAir(this.ac, circuit.card, circuit.type));
+      if (!c) throw new RangeError(`Flight: no circuit for ${circuit.type} on ${FIELD.rwy}`);
+      this.run = new CircuitRun(c); trim = this.run.place(this.ac); pilot = 'man';
+    }
     this.trim = trim;
     this.ap = new Autopilot(this.ac, trim, this.appr);
     this.laws = new PilotLaws(this.ac, trim, this.appr);
     this.rec = new Recorder();
-    this.ev = new Evaluator(this.appr, { rec: this.rec, level, imc, circuit, thTrim: trim.th, xw: wind.kt * Math.sin((windFrom(wind) - FIELD.rwyHdg) * DEG) });
+    this.ev = new Evaluator(this.appr, { rec: this.rec, level, imc, circuit, thTrim, xw: wind.kt * Math.sin((windFrom(wind) - FIELD.rwyHdg) * DEG) });
     this.pilot = pilot; this.opts = { assist, autoThr };
+    if (this.run) this.fly();
     this.input = { x: 0, y: 0, rud: 0, thr: trim.thr, brake: 0, trim: 0 };
     this.acc = 0; this.dt = 1 / 240; this.finishedAt = null; this.oatC = oatC; this.qnh = qnh; this.dewC = dewC;
     this.crashed = false;
     this.xPrev = new Float64Array(13); this.sPrev = new Float64Array(6); this.keepPrev();   // state before the last tick (render interpolation)
   }
+  // where in the circuit: the piece of the path, its speed (to the autothrottle and the HUD) and its flaps
+  fly() {
+    const { run, ac } = this;
+    run.update(ac, this.ev); this.appr.leg = this.pilot === 'man' ? run.speed(ac) : null; ac.cmd.flaps = run.flaps;
+  }
+  // the guidance the HUD shows: round the circuit to final, then the Autopilot's own
+  guide() { return this.run && !this.run.final ? this.run.guide(this.ac) : this.ap.guidance(); }
+  // the Autopilot has laws for a straight-in approach only: in a circuit it takes over once the aircraft is on final, within
+  // 2 dots of the centre line and 30° of the runway heading (est)
+  canAp() { const a = this.ac.air; return !this.run || (this.run.final && Math.abs(a.locDots) <= 2 && Math.abs(wrapPi(a.psi - FIELD.rwyHdg * DEG)) <= 30 * DEG); }
   setPilot(p) {
-    if (p === this.pilot) return;
+    if (p === this.pilot || (p === 'ap' && !this.canAp())) return;
     if (p === 'ap') {           // hand back: re-seed the autopilot from the current state
       const a = this.ac.air;
       this.ap.thBias = a.theta - (a.alpha || 0) * 0; this.ap.thCmd = a.theta; this.ap.deI = this.ac.de; this.ap.thrI = this.ac.thr;
@@ -1625,7 +1668,8 @@ class Flight {
     if (this.crashed) return;
     this.appr.setAt(this.pilot === 'ap' || this.opts.autoThr);
     this.appr.update(ac, dt);
-    const apC = this.ap.guidance();
+    if (this.run) this.fly();
+    const apC = this.guide();
     if (this.pilot === 'ap') this.ap.update(dt);
     else {
       this.ap.out = { phiCmd: apC.phiCmd, gammaCmd: apC.gammaCmd };
@@ -1637,7 +1681,7 @@ class Flight {
     if (a.onGround && Math.abs(a.phi) > 15.5 * DEG && !this.ev.events.some((e) => e.k === 'wingtip')) this.ev.events.push({ t: ac.t, k: 'wingtip' });
     if (a.h < -0.5) { this.crashed = true; }
     this.ev.update(ac, this.ap, this.pilot === 'man', !(this.opts.assist && this.opts.autoThr));
-    if (ac.t >= this.rec.next) this.rec.sample(ac, { mode: this.pilot === 'ap' ? this.ap.mode : 'MAN', horn: this.ev.stallHorn ? 1 : 0, dtr: this.pilot === 'man' && !this.opts.assist ? (ac.de - this.laws.trimDe) * RAD : 0, ...this.ev.speeds(a.hWheel) });
+    if (ac.t >= this.rec.next) this.rec.sample(ac, { mode: this.pilot === 'ap' ? this.ap.mode : 'MAN', horn: this.ev.stallHorn ? 1 : 0, dtr: this.pilot === 'man' && !this.opts.assist ? (ac.de - this.laws.trimDe) * RAD : 0, ...this.ev.speeds(a.hWheel), ...(this.run ? { lg: this.run.at.i } : null) });
     if (this.ev.done && this.finishedAt == null) this.finishedAt = ac.t;
   }
   phase() {
@@ -1646,6 +1690,7 @@ class Flight {
     if (this.ev.done) return 'DONE';
     if (this.ev.td) return 'ROLLOUT';
     if (this.pilot === 'ap') return this.ap.mode;
+    if (this.run && !this.run.final) return 'CIRCUIT';
     return a.hWheel < 10 ? 'FLARE' : 'APP';
   }
 }

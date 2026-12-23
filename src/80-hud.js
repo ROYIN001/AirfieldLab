@@ -13,6 +13,7 @@ function projectPt(cam, p, w, h) {
 }
 const dirAzEl = (az, el) => new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
 const fmt = (v, d = 0) => (Number.isFinite(v) ? v.toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: d }) : '—');
+const fmtVs = (vs) => { const v = Math.round(vs / FT * 60) || 0; return `${v >= 0 ? '+' : ''}${fmt(v)}`; };   // fpm; level flight reads +0, never +-0
 
 function drawHUD(ctx, w, h, dpr, cam, fl, guide) {
   const ac = fl.ac, a = ac.air;
@@ -34,9 +35,11 @@ function drawHUD(ctx, w, h, dpr, cam, fl, guide) {
       if (q) { ctx.textAlign = sg < 0 ? 'right' : 'left'; ctx.fillText(String(Math.abs(el)), q[0] + sg * 6 * dpr, q[1]); }
     }
   }
+  // on the legs of a circuit (plan D6) the targets of the leg stand under the boxes, and what belongs to an approach waits for final
+  const leg = fl.run && !fl.run.final;
   // −3° glide-path reference
   ctx.globalAlpha = 0.75;
-  line(projectDir(cam, dirAzEl(psi - 0.09, -FIELD.gs * DEG), w, h), projectDir(cam, dirAzEl(psi + 0.09, -FIELD.gs * DEG), w, h), true);
+  if (!leg) line(projectDir(cam, dirAzEl(psi - 0.09, -FIELD.gs * DEG), w, h), projectDir(cam, dirAzEl(psi + 0.09, -FIELD.gs * DEG), w, h), true);
   ctx.globalAlpha = 1; ctx.setLineDash([]);
   // synthetic runway outline
   const W2 = FIELD.rwyWid / 2; const c = [[0, -W2], [FIELD.rwyLen, -W2], [FIELD.rwyLen, W2], [0, W2]].map(([s, t]) => projectPt(cam, rw(s, t, 0), w, h));
@@ -65,12 +68,17 @@ function drawHUD(ctx, w, h, dpr, cam, fl, guide) {
   // Vref (VLS on an Airbus card) and the approach speed in the HUD's unit, from the flight's Approach (plan C5): the type's
   // table at the mass flown, the wind additive in the Vapp line (and, on an Airbus card, its ground speed mini)
   const ap = fl.appr;
-  ctx.textAlign = 'center'; ctx.fillText(`${ap.label} ${fmt(ap.Vref)}`, w * 0.24, h * 0.5 + 26 * dpr);
-  ctx.fillText(`${ap.kind === 'airbus' ? 'VAPP' : 'Vapp'} ${fmt(ap.cmd)}`, w * 0.24, h * 0.5 + 44 * dpr);
+  ctx.textAlign = 'center';
+  if (leg) ctx.fillText(`SPD ${fmt(ap.cmd)}`, w * 0.24, h * 0.5 + 26 * dpr);
+  else {
+    ctx.fillText(`${ap.label} ${fmt(ap.Vref)}`, w * 0.24, h * 0.5 + 26 * dpr);
+    ctx.fillText(`${ap.kind === 'airbus' ? 'VAPP' : 'Vapp'} ${fmt(ap.cmd)}`, w * 0.24, h * 0.5 + 44 * dpr);
+  }
   const trend = clamp((ias - (fl._iasPrev || ias)) * 10, -30, 30); fl._iasPrev = lerp(fl._iasPrev || ias, ias, 0.1);
   line([w * 0.24 + 44 * dpr, h * 0.5], [w * 0.24 + 44 * dpr, h * 0.5 - trend * 2 * dpr]);
   box(w * 0.76, h * 0.5, fmt(a.h / FT));
-  ctx.fillText(`${a.vs >= 0 ? '+' : ''}${fmt(a.vs / FT * 60)}`, w * 0.76, h * 0.5 + 26 * dpr);
+  ctx.fillText(fmtVs(a.vs), w * 0.76, h * 0.5 + 26 * dpr);
+  if (leg) ctx.fillText(`ALT ${fmt(Math.round(fl.run.height / FT / 10) * 10)}`, w * 0.76, h * 0.5 + 44 * dpr);
   // heading tape: magnetic, like the runway designators and the charts (MAG VAR of AD 2.2, 15-geo.js); the physics is true
   const hdg = magHeading(a.psi * RAD);
   const hy = h * 0.12, sc = 7 * dpr;
@@ -83,7 +91,7 @@ function drawHUD(ctx, w, h, dpr, cam, fl, guide) {
   line([w / 2, hy + 12 * dpr], [w / 2 - 5 * dpr, hy + 20 * dpr]); line([w / 2, hy + 12 * dpr], [w / 2 + 5 * dpr, hy + 20 * dpr]);
   ctx.fillText('HDG °M', w / 2, hy + 30 * dpr);
   // ILS deviation scales
-  if (a.s < FIELD.aim - 50) {
+  if (a.s < FIELD.aim - 50 && !leg) {
     const gx = w * 0.68, gy = h * 0.5, gd = 18 * dpr;
     for (let k = -2; k <= 2; k++) if (k) { ctx.beginPath(); ctx.arc(gx, gy + k * gd, 2.5 * dpr, 0, Math.PI * 2); ctx.stroke(); }
     const gs = clamp(-a.gsDots, -2.5, 2.5);
@@ -131,6 +139,16 @@ function drawILSWidget(ctx, x0, y0, dpr, fl, papi) {
 }
 function roundRect(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
 
+// A circuit from above as the inside of an SVG of w × h (circuitMap): extra goes on top of the path; labels: the names of the legs
+function circuitSvg(c, w, h, pad, { extra = () => '', labels = false } = {}) {
+  const m = circuitMap(c, w, h, pad), f = (v) => v.toFixed(1);
+  const name = (i, k) => { const g = c.seg[i], [x, y] = m.at(placeXY(c, xyOn(c, g, g.len / 2))), up = Math.sign(m.rwy[1] - y); return `<text x="${f(x + (i === 6 ? 16 : i === 2 ? -33 : 0))}" y="${f(i === 6 || i === 2 ? y : y + up * 10)}">${k}</text>`; };
+  return `<path class="way" d="${m.d}"/><line class="rwy" x1="${f(m.rwy[0])}" y1="${f(m.rwy[1])}" x2="${f(m.rwy[2])}" y2="${f(m.rwy[3])}"/>`
+    + (labels ? name(2, 'crosswind') + name(4, 'downwind') + name(6, 'base') + `<text x="${f((m.rwy[0] + m.rwy[2]) / 2)}" y="${f(m.rwy[1] + 12)}">${c.end.id}</text>` : '') + extra(m);
+}
+// the aircraft on it, nose along its heading
+const circuitAcXf = (c, m, ac) => { const [x, y] = m.at({ n: ac.x[0], e: ac.x[1] }); return `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${(ac.air.psi * RAD - c.E.hdg).toFixed(0)})`; };
+
 // debrief: vertical profile + centre-line track over the last 6 km
 function drawDebrief(canvas, fl) {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -142,7 +160,8 @@ function drawDebrief(canvas, fl) {
   const text = C('--muted', '#93a3b5'), grid = C('--line', 'rgba(160,190,220,.14)'), accent = C('--accent', '#e451a8'), cyan = C('--cyan', '#4fd1e8'), good = C('--good', '#57d98a');
   ctx.clearRect(0, 0, W, H);
   ctx.font = '11px "B612 Mono", ui-monospace, monospace'; ctx.textBaseline = 'middle';
-  const f = fl.rec.f; if (!f.length) return;
+  if (!fl.rec.f.length) return;
+  const f = fl.run ? fl.rec.f.filter((p) => p.lg === 8 && p.t >= fl.ev.t0) : fl.rec.f;   // in a circuit the last final
   const s0 = -5600, s1 = 1300, hMax = 330;
   const pad = { l: 40, r: 10, t: 12 }, h1 = H * 0.62, h2top = h1 + 26, h2 = H - 18;
   const X = (s) => pad.l + (s - s0) / (s1 - s0) * (W - pad.l - pad.r);

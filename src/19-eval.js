@@ -126,7 +126,7 @@ const EV_OFF = {
   carb_heat_ga: { need: 'ยังไม่มีคัน carb heat', plan: 'J1' },
   mixture: { need: 'ยังไม่มีคัน mixture', plan: 'J1 (engine model I1)' },
   gear_up: { need: 'ล้อกางอยู่ตลอด ยังไม่มีคันล้อ', plan: 'G3 (lever G5, callout J1)' },
-  ga_flaps_dump: { need: 'แฟลปอยู่ที่ตำแหน่งลงจอดตลอด ยังไม่มีคันแฟลป', plan: 'G3 (lever G5)' },
+  ga_flaps_dump: { need: 'ยังไม่มีคันแฟลป ซิมตั้งแฟลปให้เอง', plan: 'G3 (lever G5)' },
   rotate_early: { need: 'ยังไม่มีการฝึกวิ่งขึ้น', plan: 'J2 (takeoff phase; evaluation M4)' },
   vy_hold: { need: 'ยังไม่มีการฝึกวิ่งขึ้นและไต่', plan: 'J2 (takeoff phase; evaluation M4)' },
 };
@@ -142,11 +142,11 @@ function evTouchdown(S) {
   return -1;
 }
 
-// Run the rules over a series. opts: level 'ppl' | 'cpl' · gates (heights, ft) · bankBelow ft (a circuit turns final above
+// Run the rules over a series. opts: level 'ppl' | 'cpl' · gates (heights, ft) · gateTop ft (the bank, slow and fast rules count below it: a circuit turns final and slows to Vapp above
 // its 300 ft gate) · from the Evaluator, which sees every step: live (its gate records by height), ga ({ t, climb, at } or
 // null; after the touchdown: a bounce flown away; climb: known by the climb alone, at: with the autothrottle on). Findings, worst first: { id, t, h ft, value, limit, sev, pts, … }
 function evDetect(S, P, opts = {}) {
-  const T = EV_TH, level = opts.level || 'ppl', ev = [], spdHi = evLevel(level).hi, bankBelow = opts.bankBelow ?? T.gate_hi_ft;
+  const T = EV_TH, level = opts.level || 'ppl', ev = [], spdHi = evLevel(level).hi, gateTop = opts.gateTop ?? T.gate_hi_ft;
   if (!S.length) return ev;
   const has = (id) => ev.some((e) => e.id === id);
   const add = (id, x, value, limit, more) => { if (!has(id)) ev.push({ id, t: +(x.t ?? 0).toFixed(1), h: +(x.h ?? 0).toFixed(0), value: +(+value).toFixed(2), limit, sev: EV_RULES[id].sev, pts: EV_RULES[id].pts, ...more }); };
@@ -185,13 +185,13 @@ function evDetect(S, P, opts = {}) {
     else {
       cHi = x.gsd != null && x.gsd > T.dots ? cHi + dt : 0; if (cHi >= T.dots_hold_s - 1e-6) add('high_on_path', x, x.gsd, T.dots);
       cLo = x.gsd != null && x.gsd < -T.dots ? cLo + dt : 0; if (cLo >= T.dots_hold_s - 2 - 1e-6) add('low_on_path', x, x.gsd, -T.dots);
-      if (x.h < T.gate_hi_ft) {
+      if (x.h < gateTop) {
         const [lo, hi] = evBand(x, P, level);
         cFast = x.ias > hi ? cFast + dt : 0; if (cFast >= T.fast_hold_s - 1e-6) add('fast', x, x.ias - (hi - spdHi), spdHi);
         cSlow = x.ias < lo ? cSlow + dt : 0; if (cSlow >= T.slow_hold_s - 1e-6) add('slow', x, x.ias - (lo - T.spd_lo), T.spd_lo);
       }
     }
-    if (x.h < bankBelow && x.h >= 100 && x.vs <= 200 && Math.abs(x.phi) > T.bank_final_deg) add('bank_final', x, x.phi, T.bank_final_deg);
+    if (x.h < gateTop && x.h >= 100 && x.vs <= 200 && Math.abs(x.phi) > T.bank_final_deg) add('bank_final', x, x.phi, T.bank_final_deg);
     const sinkLim = x.h < T.sink_low_ft ? P.sinkLow ?? T.sink_low_fpm : T.sink_max_fpm;
     cSink = x.h < 1000 && x.h > 20 && x.vs < -sinkLim ? cSink + dt : 0; if (cSink >= 2 - 1e-6) add('sink_high', x, x.vs, sinkLim);
     cTrim = x.deTrim != null && x.h < T.trim_below_ft && Math.abs(x.deTrim) > T.trim_de_deg ? cTrim + dt : 0; if (cTrim >= T.trim_s - 1e-6) add('trim', x, x.deTrim, T.trim_de_deg);

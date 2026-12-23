@@ -181,7 +181,7 @@ test('the gates of a flight: 500 and 300 ft of wheel height on a straight-in, 1,
   assert.equal(new Flight({ wind: SCENARIOS.calm }).ev.imc, false, 'imc is off by default');
   // the page's 2 nm start is under 1,000 ft: a gate the flight never crosses is not judged (it was "passed" in the start state)
   for (const [dist, pilot] of [[3704, 'ap'], [3704, 'man'], [5500, 'ap']]) { const s = new Flight({ wind: SCENARIOS.calm, imc: true, dist, pilot }); s.tick(s.dt); s.tick(s.dt); assert.ok(s.ev.ra0 < 1000 && !Object.keys(s.ev.gates).length && !s.ev.v50, `${dist} m, ${s.ev.ra0.toFixed(0)} ft: ${Object.keys(s.ev.gates)}`); }
-  assert.match(APP, /f\.ev\.ra0 < g \? 'ไม่ได้ตรวจ'/);
+  assert.match(APP, /f\.ev\.ra0 !== null && f\.ev\.ra0 < g \? 'ไม่ได้ตรวจ'/);
 });
 test('the speed of a gate is the mean of the last 3 s: a gust of 15 kt for a quarter of a second at the crossing does not make a stable approach unstable, 15 kt all the way does', () => {
   const g500 = (gust) => { const f = new Flight({ wind: SCENARIOS.calm }); for (const [o, k] of [[f.ev, 'update'], [f.rec, 'sample']]) { const g = o[k].bind(o); o[k] = (ac, ...r) => { const v = ac.air.ias; if (gust(ac.air.hWheel / FT)) ac.air.ias += 15 * KT; g(ac, ...r); ac.air.ias = v; }; } while (!f.ev.gates.g500) f.tick(f.dt); return f.ev.gates.g500; };
@@ -235,8 +235,8 @@ test('excursion: the centre of gravity beyond the edge of the pavement (half the
 test('a circuit joins final from a base turn: 25° of bank above 300 ft is no finding, below it it is; the path and speed rules wait until the aircraft is on final', () => {
   const V = { Vapp: 95, Vref: 88, VS0: 67.5, landFlap: 1, retract: true, aim: 314 };
   const mk = (hTurn) => { const S = []; for (let i = 0, h = 700; h > 60; i++, h -= 0.9) { const turn = h > hTurn; S.push({ t: i * 0.1, h, ias: turn ? 108 : 95, vs: -540, phi: turn ? 25 : 0, theta: 0, beta: 0, crab: turn ? -60 : 0, latV: 0, s: -1000, y: 0, gsd: turn ? 2 : 0, locd: turn ? -4 : 0, flap: 1, gear: 1, thr: 0.3, gs: 95, wow: [false, false, false], brake: 0, da: 0, xw: 0, fin: !turn }); } return S; };
-  assert.deepEqual(ids(evDetect(mk(380), V, { gates: [300], bankBelow: 300 })), [], 'final joined at 380 ft: clean');
-  assert.deepEqual(ids(evDetect(mk(250), V, { gates: [300], bankBelow: 300 })).sort(), ['bank_final', 'unstable_300'], 'still turning at 300 ft');
+  assert.deepEqual(ids(evDetect(mk(380), V, { gates: [300], gateTop: 300 })), [], 'final joined at 380 ft: clean');
+  assert.deepEqual(ids(evDetect(mk(250), V, { gates: [300], gateTop: 300 })).sort(), ['bank_final', 'unstable_300'], 'still turning at 300 ft');
   assert.ok(ids(evDetect(mk(380), V, {})).includes('bank_final'), 'the same turn on a straight-in is a finding');
   // on a flight: the Evaluator marks what is on final by heading (30°) and localizer (2 dots)
   const f = new Flight({ wind: SCENARIOS.calm, circuit: true }); f.tick(f.dt); f.ac.t = 0.2; f.rec.f.push({ ...f.rec.f[0], t: 0.1, crab: -60 }, { ...f.rec.f[0], t: 0.2, locd: 3 });

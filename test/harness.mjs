@@ -14,7 +14,7 @@ return { FIELD, AC, setAircraft, acFromCard, table1, table2, toSI, UNIT_SI, pctM
   papiFromMEHT, PAPI_MEHT_ANG, PAPI_SITINGS, eyeAboveBeam, eyeAboveWheels, setPapiSiting,
   EV_TH, EV_LEVEL, EV_RULES, EV_OFF, EV_OFF_AT, EV_WHY, EV_CAPS, evWindow, evGateList, evGustAdd, evGateItems, evBand, evDetect, evScore, evText, evHead, evPraise, evEyeWheel,
   CIRCUIT_LEGS, CIRCUIT_RULES, CIRCUIT_AIP, CIRCUIT_TYPES, CIRCUIT_NONE, VTBD_CIRCUITS, turnRadius, turnBank, downwindOffset, pathSink, windLeg, circuitWind,
-  makeCircuit, circuitTarget, circuitPoints, legAt, turnCue, circuitFlap, circuitAir, circuitFor,
+  makeCircuit, circuitTarget, circuitPoints, legAt, turnCue, circuitFlap, circuitAir, circuitFor, CircuitRun, CIRCUIT_FLY, circuitMap, circuitBrief,
   parseMetar, metarCeilingFt, metarRvrFor, metarGustSigmaKt, metarRainMmh, metarRunway, metarIssuedMs };`)();
 // setAircraft also re-solves the PAPI siting in use for the new aircraft's eye and antenna (setPapiSiting), so the
 // `ils` siting exists from here on, as in the page.

@@ -265,18 +265,21 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   `placePapi`) stand together, each light 0.55 m before its housing, and no other light moves),
   `metar` (`parseMetar` and its helpers in `21-metar.js`: MET-1…MET-4 and MET-6…MET-8 of research round 4 §10.5, every
   report printed in §3.2, edge forms, a seeded fuzz, and that `tools/climo` uses the page's decoder),
-  `circuit` (plan D6a, `22-circuit.js`; research T-LO-01…11, 24, 25, 27, 29, 33 and T-LS-10 as far as they need no flight,
-  the rest in its `DEFERRED` list for D6; round 2's `lo_lib.mjs` on its 20 types beside it; the path closed, flown by a
+  `circuit` (plan D6, the generator of `22-circuit.js`; research T-LO-01…11, 24, 25, 27, 29, 33 and T-LS-10 as far as they
+  need no flight; round 2's `lo_lib.mjs` on its 20 types beside it; the path closed, flown by a
   point mass in wind, `legAt` and `turnCue` on and off it, also after an early or a late base turn; the leg-speed table
   against `params-light.json`; no target above the stall-warning angle; the clearances over the AIP obstacles, the towers
-  and the city in still air and in the four wind scenarios, pinned; about 6 s).
+  and the city in still air and in the four wind scenarios, pinned; about 6 s), `circuit_flight` (about 30 s: the flown half of
+  those rows; the robot of `test/lib/circuit_robot.mjs` flies the HUD's cue from downwind to a stop on all four ends, inside the
+  window in calm air and 10 kt, with no finding before final; go-around and second approach, gates, the Autopilot on final only,
+  brief, map and page wiring).
   Autoland score floors sit at or just under the measured values and are not lowered to get green (plan D3's new rules lowered `xl` of the trainer and three
   light types on purpose, `XL_FLOOR` in `types`; the assist robot's floor is a loose 50); touchdown points and every mode value have regression bands.
   A physics change that moves them updates the test in the same PR.
   `test/lib/fstd.mjs` holds `f9`, `trim`, `linearise`, `eig4`, `modes` (research round 1 §10.5).
   `test/lib/rcard.mjs` `researchCard(id)` makes a simulator card in memory for a round 2 type with no file in
   `data/aircraft/` (C152, P2006T, the turboprops, DA40 NG) and `test/lib/stall_recovery.mjs` `stallRecovery(M, opts)` is
-  the stall-recovery robot pilot (plan C2); both are for tests only.
+  the stall-recovery robot pilot (plan C2); both, like `circuit_robot.mjs`, are for tests only.
   The oracle flies from the state, `AC` numbers and field elevation recorded in its fixture, so tuning `AC` (the
   card) or retrimming `setApproach` does not touch it; a change to the terms of `Aircraft.deriv`, a new or renamed
   numeric `AC` field, or `AC.engines` other than one engine along body +x through the CG (the oracle checks it), needs
@@ -344,7 +347,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 | 19-eval.js | pure: the landing evaluation (plan D3): `EV_TH` (thresholds and sources), `EV_LEVEL` (PPL/CPL), `evWindow(aim, level)`, `evGateList`, `evGateItems`, `evBand`, `EV_RULES` (the 41 rules with their Thai texts), `EV_OFF` (the rules that wait for a signal, with the plan item), `EV_OFF_AT`, `evDetect`, `evScore`, `evText`, `evHead`, `evPraise` (a go-around after a failed gate), `evEyeWheel` |
 | 20-flight.js | pure: `FIELD` + active-runway frame (`setActiveRunway(id)`), `PAPI` and `papiSeen`, `Wind` (shear + Dryden), `AC` (empty until `setAircraft(card, opts)` fills it from an aircraft card; `acFromCard`, `inertiaInverse`; `AC.K_CL_offset` of the drag polar), `table1`/`table2` (clamped tables), `toSI`/`UNIT_SI` (card units), `pctMAC`/`armAtPctMAC`, `engineLoads`, `eyeAboveBeam`, `eyeAboveWheels`, `PAPI_SITINGS` + `setPapiSiting(mode)` (called by `setAircraft`, so the `ils` siting follows the type flown, airliners included), `SPD` (Vref, VLS, VS1g, V2min, VAPP by mass, configuration and wind; `AC.spd`) and `Approach` (the speeds one flight flies), `Aircraft` (6-DOF), `Autopilot`, `PilotLaws`, `Evaluator`, `Recorder`, `SCENARIOS`, `Flight` |
 | 21-metar.js | pure: METAR/SPECI decoder `parseMetar` (research round 4 §3, OD-METAR: our own decoder; TAF not read), and the helpers `metarCeilingFt`, `metarRvrFor`, `metarGustSigmaKt`, `metarRainMmh`, `metarRunway`, `metarIssuedMs`; not wired to the weather yet (lane B10) |
-| 22-circuit.js | pure: traffic circuits (plan D6a, research round 2 §09.1–§09.2; not used by the page until D6): `circuitFor(endId, typeId, opt)` for the trainer and the light types on `VTBD_CIRCUITS` (21L/03R east, 03L/21R west, both as the AIP; 800 ft, turboprop 1,000 ft (our reading, ค่าประมาณ); สถานการณ์สมมติ), `makeCircuit`, `circuitTarget` (height, KIAS, flaps, track, heading, bank), `legAt`, `turnCue`, `circuitPoints`, `windLeg`, `circuitAir` (wind and TAS of an `Aircraft`; they size the turns and the downwind offset, so draw, score and brief the one circuit made with them); base where the 3° final starts at 400 ft (`baseRule: 'gate'`); signatures in its header |
+| 22-circuit.js | pure: traffic circuits (plan D6, research round 2 §09.1–§09.2): `circuitFor(endId, typeId, opt)` for the trainer and the light types on `VTBD_CIRCUITS` (21L/03R east, 03L/21R west, both as the AIP; 800 ft, turboprop 1,000 ft (our reading, ค่าประมาณ); สถานการณ์สมมติ), `makeCircuit`, `circuitTarget` (height, KIAS, flaps, track, heading, bank), `legAt`, `turnCue`, `circuitPoints`, `windLeg`, `circuitAir` (wind and TAS of an `Aircraft`; they size the turns and the downwind offset, so draw, score and brief the one circuit made with them); base where the 3° final starts at 400 ft (`baseRule: 'gate'`); `CircuitRun` leads one flight round it; `circuitMap`, `circuitBrief`; signatures in its header |
 | 22-types.js | pure: `AIRCRAFT_TYPES` (selector order), `AIRLINER_TYPES` (plan C4, behind รุ่นทดลอง), `typeInfo` (Thai card, lede, notes from the card's `thai_fleet`; `airlinerInfo` for the airliners), `EXP_SWITCH`/`EXP_NOTES`, `massOptions`/`ratingOptions`/`ratingName`, `modelSpec` (generic model fit) |
 | 25-input.js | pure: `INPUT_CFG` (estimates from research §11), calibration and dead-zone helpers, `shapeAxis` / `shapeLever`, `keyRamp` + `KeyAxis`, `readPad` (W3C standard gamepad), `Arbiter` (last-moved source wins) + `InputAxis` (no jump on a switch), `TiltStick` (phone tilt), `PilotInput` (one frame from keys, pad, touch and tilt; `app.pin`) |
 | 30-render.js | render frame `RW` (follows the active runway through `globalThis.__onRwy`), `W3(e,n,y)`, shared uniforms `SU`, shader patching `enhance()` (fog = MOR haze, `HAZE_GLSL`), `Batch` |
@@ -354,7 +357,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 | 55-city.js | instanced city buildings (those that pass `siteBuildings`), OSM footprints, tollway / SRT viaduct / BTS (`VIADUCT` deck sizes) + stations from `stationSites`, trees from `placeTrees`, parked airliners |
 | 60-lights.js | point-sprite lights with directional colour (`LightSet`); `airfieldLights(field, data)` is the whole lighting layout as data, `alsStands(E)` the approach light stands, `taxiEdgeLights(af)` the places of the taxiway edge lights, `papiOffset(E)` and `papiPlace(pp)` where an end's PAPI housings stand, `papiLightAt(pp)` where a PAPI light stands, `buildAirfieldLights` draws the lights (its `placePapi` moves the PAPI lights) |
 | 70-aircraft.js | trainer model, control-surface and gear animation; `fit(spec)` fits it to another type (raised to the card's wheels, flap angle, fixed gear, twin nacelles), `inCockpit` |
-| 80-hud.js | conformal HUD, ILS/PAPI widget, debrief charts |
+| 80-hud.js | conformal HUD, ILS/PAPI widget, debrief charts, the circuit map (`circuitSvg`) |
 | 85-shot.js | pure: `SHOT_CREDIT` and `stampCredit(g, w, h)`, the credit drawn into the PNG snapshot (ODbL 4.3 and 4.6) |
 | 90-app.js | UI, camera presets and hotspots (Thai), input, training flow, aircraft type selector (AC is switched only by `useType`; explore always flies the trainer), stall-warning horn (Web Audio), frame loop |
 
@@ -635,8 +638,8 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   family 40 °/s and 0.06 s (both would move the pinned autolands), ATR 60 / 80 / 60 (would not).
 - Evaluator (plan D3, research round 2 task item 16 and round 3 item 8; it only watches: the trajectories are the same to the
   bit): `Evaluator(appr, { rec, level, imc, circuit, thTrim, xw })` in `20-flight.js` feeds the rules of `19-eval.js`. Gates at 500 and 300 ft
-  of wheel height (AFH [LH1]), 1,000 ft too with the Flight option `imc` (off; the weather lane sets it), only 300 ft with `circuit`
-  (plan D6: rules of the final wait until the aircraft is on it, bank counts below 300 ft): speed Vapp −5/+10 kt (CPL +5) as the mean of the last
+  of wheel height (AFH [LH1]), 1,000 ft too with the Flight option `imc` (off; the weather lane sets it), only 300 ft in a circuit
+  (below): speed Vapp −5/+10 kt (CPL +5) as the mean of the last
   3 s (estimate: a gust of a moment is not an unstable approach), plus half the reported gust on `fixed` cards (only on the top while the Autopilot or the
   autothrottle flies, as `Approach.target` adds none of it: change both together, B10/B11 and the owner's open question), sink ≤ 1,000 fpm, bank ≤ 15°, 1 dot,
   gear and flaps. Score as before (sink 40, position 25, centre line 15, speed 10, attitude 10) less the points of the findings,
@@ -650,6 +653,17 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   (estimates), so it also works with the autothrottle on, the page's default, which leaves `ga_pitch_first` and `ga_no_climb` unjudged. `ev.thr` holds the wheels, eye and white PAPI lights over the threshold and the
   wheels with the eye at MEHT. The `'stall'` event (σ (`air.stall`) > 0.25 or α > α_stall(flaps) − 4°) is not scored. `Recorder` (10 Hz) also
   keeps φ, θ, β, crab, drift, GS, wheels and horn.
+- Traffic circuits (plan D6, research round 2 task item 17): the setup's "รูปแบบการฝึก" offers วงจรฝึก 21L/03R and 03L/21R beside the
+  straight-in approach (airliners: disabled, `CIRCUIT_NONE`). `Flight({ circuit: { type, card } })` starts trimmed and crabbed abeam
+  the middle of the runway and holds one `CircuitRun` (`run`), drawn for its own wind and air, which gives the HUD, the brief, the
+  panel `#circ`, the debrief map and the Evaluator the leg, height, KIAS, flaps and next turn; the ILS and PAPI displays return on
+  final. The pilot flies: the Autopilot is refused until final, 2 dots and 30° (`canAp`). The flaps follow the legs by
+  themselves until there is a lever (G3, G5); `Approach.leg` gives the autothrottle the speed of the leg. The Evaluator reads
+  `leg`: callouts and the 300 ft gate from the turn onto base, threshold and go-around from the turn onto final, the bank, fast
+  and slow rules on final below 300 ft; after a go-around the next approach is judged by itself (`nextPass`, `passes`). Full stop only. A flight without
+  `circuit` is the same to the bit. Robot, calm, ASSIST: trainer 366 / 349 m and c172s 303 / 285 m on 21L / 03R, score 100, bank
+  ≤ 26.2°, ≤ 16 m off the path; in `xl` it lands short of the window (c172s 21L 276 m, trainer 03R 205 m). Our estimates: the cue's
+  numbers (`CIRCUIT_FLY`), the leg speeds without a POH figure. Known gap: the gate asks 1 dot where the research allows a VFR circuit the PAPI's 2.5°–3.5°.
 - Verified (`test/runways.test.mjs` and `flight`, the trainer with plan D2's card, seed 5, A8 default weather, A9 log-law
   wind), autoland on 21R/21L/03L/03R: calm 100/100/100/100 at 341.5/335.7/347.3/318.2 m; 10 kt `head` 100 on every end at
   329.3/324.0/335.8/305.4 m, though it touches down at Vref − 9.4 to − 10.2 kt, as
@@ -880,7 +894,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   resolves a card, and `scripts/lm_card.mjs` `buildAC(card)` / `applyAC(M, ac)` load it into the current sim for tests.
   The card owns `speeds.VREF_kt` / `VAPP_kt`; handling (08) and procedures (09) quote it. Task item 10 (the type
   selector, cards from `params-light.json`) is done by plan C1, item 15 (trainer_r2, points 1–5) by plan D2 and item 11 (the regression lock over all types, `test/types.test.mjs`)
-  with item 23 (the stall-recovery robot) by plan C2; item 12 (KIAS on the HUD and in the Evaluator) by plan C3, item 16 (the evaluator) by plan D3; C4
+  with item 23 (the stall-recovery robot) by plan C2; item 12 (KIAS on the HUD and in the Evaluator) by plan C3, item 16 (the evaluator) by plan D3, item 17 (the circuits) by plan D6; C4
   (airliner cards through the same reader) is done. After editing any JSON block,
   `node docs/research/02-light-aircraft/scripts/lm_merge.mjs --coverage --dry --strict` must report 0 warnings
   (`--strict` exits 1 on any warning, and on a card with round-1 per-type paths neither filled nor in `_na`); then run

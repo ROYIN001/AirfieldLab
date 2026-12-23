@@ -1,5 +1,6 @@
 // ───────────────────────── Traffic circuits: geometry, wind, timing and the VTBD circuits (pure) ─────────────────────────
-// The page does not use this module yet: plan D6 builds the scenes, the HUD and the brief on it.
+// A Flight with the option circuit: { type, card } flies one (CircuitRun, at the end); the setup, the HUD and the debrief of
+// 90-app.js draw that same circuit.
 // Research round 2 task item 17 (R2-17): docs/research/02-light-aircraft/09-procedures.md §09.1, §09.2 and §09.8, ported
 // from our own scripts/lo_lib.mjs; test/circuit.test.mjs holds the T-LO rows. Source codes as in that topic: [LO1] FAA AIM
 // 4-3-3, [LO2] FAA AC 90-66C, [LO3] [LO4] Airplane Flying Handbook ch. 8 and 9, [LO39] AIP Thailand AD 2 VTBD.
@@ -27,22 +28,27 @@
 //     c.legs[]  the five legs, a turn counted with the leg the research counts it with (crosswind and base have both
 //       their turns): { k, V, len, t s, trk, hdgTrue, hdgMag, crab, gs, h } (trk … gs: the straight part, h its mean height)
 //     c.seg[]   the nine pieces in order: { k, leg, to, turn, s, len, … }, k = 'upwind', 'to-crosswind', 'crosswind', …
+//     c.sStart  abeam the middle of the runway, where a flight starts and the AIP joins the circuit; c.sAbeam, c.sRoll
 //     c.wp[]    liftoff, crosswind_turn, downwind_join (end of the turn), abeam_threshold, base_turn, final_turn, rollout,
 //       aim: { k, s, x, y, h, n, e, trk }
 //   circuitTarget(c, s) → what the pilot should show there: { leg, turn, h, hFt, kias, flaps, flapF, trk, hdgTrue, hdgMag,
 //       crab, gs, bank, vsFpm } (flaps null = up; flapF, for AC.flaps, only with circuitAir; bank: the one that holds the
 //       turn in this wind, 0 on a straight leg)
-//   legAt(c, pos, trk, prev) → where an aircraft at pos { n, e, h } on ground track trk (° true, null if unknown) is:
+//   legAt(c, pos, trk, prev, how) → where an aircraft at pos { n, e, h } on ground track trk (° true, null if unknown) is:
 //       { i, k, leg, to, turn, s, toGo, dev, trkErr, off, near, target, dh }. dev m right of the leg's track (left −),
 //       trkErr ° right of it, dh m above the target, toGo m to the end of the piece (negative: flown past it, a late
 //       turn), off m from the path as drawn, near false when off > D/3. prev = the last result: it keeps the leg from
 //       flickering at a corner and keeps a landing roll on final; without it a roll past the aim point reads as upwind.
 //       Base is where the pilot turned, early or after a long downwind: k, toGo and the cue follow it, and the target height
-//       there is the one that meets the 3° final; dev and off still measure from the base leg as drawn.
+//       there is the one that meets the 3° final; dev and off still measure from the base leg as drawn. how { out: true }:
+//       flying away after a go-around, only upwind to the turn onto downwind; { hold: true } keeps final at any height.
 //   turnCue(c, at, gs) → the next turn for at = legAt(…): { inTurn: false, to, m, t, bank, R, hdgMag, abeam } (m and t s
 //       to its start, negative when late; hdgMag to roll out on; abeam { m, t } while the threshold is still ahead on
 //       downwind, else null); in a turn { inTurn: true, … } counts to the roll-out; null on final. gs kt, default target.
 //   circuitPoints(c, step) → points along the path for a map: { s, k, leg, x, y, h, n, e }
+//   circuitMap(c, w, h, pad) → that map as an SVG path in a box of w × h, landing direction to the right: { d, rwy, at(pos), up }
+//   circuitBrief(c) → the Thai text of the setup pane: { title, tag, rows, notes }
+//   new CircuitRun(c, ac) → where one flight is on it and what to do there (below)
 //   windLeg(trk, V, fromDeg, kt) → { crab, gs, cross, head }: crab + = nose right of the track, cross + = from the right
 //   turnRadius(V, bank) m · turnBank(gs, R, crab) ° · downwindOffset(V, bank) m · pathSink(gs, deg) fpm (+ down)
 
@@ -82,7 +88,7 @@ function makeCircuit(p) {
   const s = q.side === 'R' ? 1 : -1, hP = q.hP_ft * FT, tg = Math.tan(q.gpDeg * DEG), hR = q.rolloutFt * FT;
   const windAt = typeof q.wind === 'function' ? q.wind : () => q.wind || { fromDeg: 0, kt: 0 };
   const T = { climb: q.tas(q.V.climb, hP, 'climb'), downwind: q.tas(q.V.downwind, hP, 'downwind'), abeam: q.tas(q.V.abeam, hP, 'abeam'), base: q.tas(q.V.base, (hP + hR) / 2, 'base'), final: q.tas(q.V.final, hR / 2, 'final') };
-  const c = { s, side: q.side, end: q.end || null, E, V: q.V, T, windAt, flaps: q.flaps, flapF: q.flapF, hP, aim, tg, xLiftoff: q.xLiftoff };
+  const c = { s, side: q.side, end: q.end || null, E, V: q.V, T, windAt, flaps: q.flaps, flapF: q.flapF, hP, aim, tg, xLiftoff: q.xLiftoff, L, maxBank: q.maxBankDeg };
   // the radius of the turn that starts on quarter a: the design bank in still air, wider where the wind would ask for
   // more than maxBankDeg. need = that lower limit.
   const radius = (V, bank, a, h) => {
@@ -111,7 +117,7 @@ function makeCircuit(p) {
     x += (nx + ux) * R; y += (ny + uy) * R; at += len; a++;
   };
   line(xCw - q.xLiftoff); arc(Rc); line(c.D - Rc - Rd); arc(Rd); line(xCw + Rc - Rd + c.F + Rf - Rb); arc(Rb); line(c.D - Rb - Rf); arc(Rf); line(c.F + aim);
-  c.len = at; c.sAbeam = c.seg[4].s + c.seg[4].x; c.sRoll = c.seg[8].s;
+  c.len = at; c.sAbeam = c.seg[4].s + c.seg[4].x; c.sRoll = c.seg[8].s; c.sStart = clamp(c.sAbeam - L / 2, c.seg[4].s, c.sAbeam);
   c.g1 = (hP - c.hRoll) / (c.sRoll - c.sAbeam); c.descentDeg = Math.atan(c.g1) * RAD;
   // legs: length, the time at the leg's one speed (the research's), and the wind triangle of the straight part
   const legV = { upwind: 'climb', crosswind: 'climb', downwind: 'downwind', base: 'base', final: 'final' };
@@ -172,12 +178,12 @@ function circuitPoints(c, step = 100) {
 // for farther out (a quarter of the distance, at most 300 m) and closer in (half of it) than drawn. The piece of prev has
 // 60 m in hand. ──
 const LEG_AT = { perDeg: 5, late: 0.25, lateMax: 300, short: 0.5, keep: 60, rollH: 15 };
-function legAt(c, pos, trk = null, prev = null) {
+function legAt(c, pos, trk = null, prev = null, { out = false, hold = false } = {}) {
   const dn = pos.n - c.E.thr[0], de = pos.e - c.E.thr[1], x = dn * c.E.u[0] + de * c.E.u[1], y = dn * c.E.r[0] + de * c.E.r[1];
   const err = (g, l) => (trk == null ? 0 : wrapPi((trk - trkOn(c, g, l)) * DEG) * RAD), slow = (m) => Math.min(LEG_AT.late * m, LEG_AT.lateMax);
   let best = null;
   c.seg.forEach((g, i) => {
-    if (!(g.len > 0)) return;
+    if (!(g.len > 0) || (out && i > 3)) return;
     const [ux, uy] = quarter(c, g.a), px = x - g.x, py = y - g.y; let l = px * ux + py * uy, late = 0, early = 0;
     if (g.turn) {     // the angle about the centre, or the nearer end outside the quarter turn
       const [nx, ny] = quarter(c, g.a + 1), f = Math.atan2(l, g.R - px * nx - py * ny), d = (m) => { const [ax, ay] = xyOn(c, g, m); return Math.hypot(x - ax, y - ay); };
@@ -187,7 +193,7 @@ function legAt(c, pos, trk = null, prev = null) {
       const [ax, ay] = xyOn(c, g, l), th = (trkOn(c, g, l) - c.E.hdg) * DEG, dev = (y - ay) * Math.cos(th) - (x - ax) * Math.sin(th);
       const off = g.turn ? Math.hypot(x - ax, y - ay) : Math.hypot(dev, late, early), side = long ? (long > 0 ? slow(long) : -LEG_AT.short * long) + (g.turn ? Math.abs(y - ay) : 0) : g.turn ? off : Math.abs(dev);
       let cost = side + (i === 8 ? late : slow(late)) + early + LEG_AT.perDeg * Math.abs(err(g, l)) - (prev && prev.i === i ? LEG_AT.keep : 0);
-      if (i === 8 && prev && prev.i === 8 && pos.h != null && pos.h < LEG_AT.rollH && Math.abs(err(g, l)) < 45) cost = -Infinity;   // the landing roll
+      if (i === 8 && prev && prev.i === 8 && (hold || (pos.h != null && pos.h < LEG_AT.rollH)) && Math.abs(err(g, l)) < 45) cost = -Infinity;   // the landing roll
       if (!best || cost < best.cost) best = { cost, i, l, dev, off, long };
     };
     see(l, 0);
@@ -206,7 +212,7 @@ function turnCue(c, at, gs = at.target.gs) {
   // a piece of no length (the crosswind leg of a fast type) is skipped: the next turn starts at once
   const n = g.turn ? g : c.seg.find((o) => o.turn && o.s >= g.s), out = c.seg.find((o) => !o.turn && o.a === n.a + 1), end = out.len > 0 ? out : c.seg[c.seg.indexOf(out) + 1];
   const T = targetOn(c, end, 0), m = at.toGo;
-  const bank = Math.max(...[0, 0.25, 0.5, 0.75, 1].map((u) => targetOn(c, n, u * n.len).bank)), ab = g.k === 'downwind' ? c.sAbeam - g.s - (g.len - at.toGo) : -1;
+  const bank = n.most ??= Math.max(...[0, 0.25, 0.5, 0.75, 1].map((u) => targetOn(c, n, u * n.len).bank)), ab = g.k === 'downwind' ? c.sAbeam - g.s - (g.len - at.toGo) : -1;
   return { inTurn: g.turn, to: n.to, m, t: eta(m), bank, R: n.R, hdgMag: T.hdgMag, abeam: ab > 0 ? { m: ab, t: eta(ab) } : null };
 }
 
@@ -278,4 +284,106 @@ function circuitFor(endId, typeId, { vapp = null, ...opt } = {}) {
   const { hNote, ...cls } = CIRCUIT_CLASS[T.cls];
   const c = makeCircuit({ end, side, ...cls, V: { ...T.V, final }, roc_fpm: T.roc, flaps: T.flaps, maxBankDeg: T.maxBankDeg ?? CIRCUIT_RULES.maxBankDeg, ...opt });
   return Object.assign(c, { def, type: typeId, hNote, est: T.est });
+}
+
+// ── One flight round a circuit (plan D6). Flight makes a CircuitRun, moves it before every step and takes from it the leg,
+// the speed, the flaps and the guidance cue; the Evaluator learns the leg from it. The learner flies: the Autopilot has laws
+// for a straight-in approach only and may take over once the aircraft is on final (Flight.canAp). The flaps follow the legs
+// by themselves until there is a lever (plans G3, G5). A go-around is flown on round the circuit: at the final speed with
+// the flaps a stage up, then from gaFt on the climb setting and speed (the order of the C172S's published SOP [LO17] and of
+// AFH p. 9-11 [LO4]); once the aircraft is headed back past the runway the next approach starts (Evaluator.nextPass).
+// The cue: the direction to the point of the path lookS seconds ahead (not under lookM, nor nearer than the aircraft is off
+// the path, so it comes back at 45° at most), and the bank whose circle through the aircraft meets that point, tan φ =
+// 2·gs²·sin η / (d·g) (Park, Deyst and How, "A New Nonlinear Guidance Logic for Trajectory Tracking", AIAA 2004-4900): on a
+// turn of the path that is the turn's own bank. The numbers are ours (ค่าประมาณ); gLim: the steepest path asked for on
+// downwind and base; climbing, a knot under the speed takes slowDeg off the climb, which stays 1° or more. ──
+const CIRCUIT_FLY = { lookS: 6, lookM: 250, gLim: 6, gaFt: 300, slowDeg: 0.5 };
+const hAt = (c, s) => { const x = clamp(s, 0, c.len), g = segAt(c, x); return hOn(c, g, x - g.s); };
+class CircuitRun {
+  constructor(c) {
+    this.c = c; this.at = null; this.cue = null;
+    this.away = this.turned = this.clean = false;     // flying away after a go-around; turned back since; flaps in
+    const F = Object.values(c.flapF || {}).filter((f) => f < 0.999); this.gaFlap = Math.max(0, ...F);
+  }
+  // the aircraft trimmed in level flight on downwind; returns what Aircraft.trim says
+  place(ac) {
+    const c = this.c, T = circuitTarget(c, c.sStart), p = placeXY(c, xyOn(c, c.seg[4], c.sStart - c.seg[4].s));
+    return ac.setLeg({ n: p.n, e: p.e, h: c.hP, trk: T.trk, tas: c.T.downwind * KT, flaps: T.flapF || 0 });
+  }
+  get final() { return !!this.at && this.at.i === 8; }
+  // where the aircraft is; ev: the flight's Evaluator, which finds the go-around and judges each approach by itself
+  update(ac, ev) {
+    const c = this.c, a = ac.air, leave = () => { this.away = true; this.turned = this.clean = false; };
+    if (ev.ga && !this.away && !(ev.ga.after && a.onGround)) leave();
+    if (this.away && Math.abs(wrapPi(a.track - c.E.hdg * DEG)) > Math.PI / 2) this.turned = true;
+    // low over the runway is still that approach, at any height until its end; flown past it without a touchdown, a go-around
+    // on its wheels the heading counts: the track of a stopped aircraft points anywhere
+    const at = legAt(c, { n: ac.x[0], e: ac.x[1], h: a.h }, (a.onGround ? a.psi : a.track) * RAD, this.at, { out: this.away && !this.turned, hold: !this.away && a.s > 0 && a.s < c.L });
+    if (!this.away && at.i < 4) leave();
+    else if (this.away && this.turned && at.i >= 4) { this.away = false; ev.nextPass(ac.t); }
+    if (this.away && a.hWheel >= CIRCUIT_FLY.gaFt * FT && ac.kias() >= Math.min(c.V.climb - 10, c.V.final - 3)) this.clean = true;
+    this.at = at; this.cue = turnCue(c, at, a.gs / KT); ev.leg = at.i;
+  }
+  // the first stage of a go-around: final speed, flaps a stage up
+  get stage() { return this.away && !this.clean; }
+  get flaps() { return this.stage ? this.gaFlap : this.at.target.flapF || 0; }
+  get height() { return this.at.i < 4 ? this.c.hP : this.at.target.h; }     // to climb to, or of the path, m
+  get kias() { return this.stage ? this.c.V.final : this.at.target.kias; }
+  // the speed of the leg as Approach.leg takes it, null on final, where the flight's own approach speeds count
+  speed(ac) { return this.final ? null : { kias: this.kias, cas: iasToCas(AC.kias, ac.flaps, this.kias) }; }
+  // the guidance on the legs, in the form of Autopilot.guidance (track off the landing direction)
+  guide(ac) {
+    const { c, at } = this, Q = CIRCUIT_FLY, a = ac.air, vg = Math.max(a.gs, 15), look = Math.max(Q.lookS * vg, Q.lookM, at.off);
+    const s = Math.min(at.s + look, c.len), g = segAt(c, s), p = placeXY(c, xyOn(c, g, s - g.s)), dn = p.n - ac.x[0], de = p.e - ac.x[1];
+    const to = Math.atan2(de, dn), eTrk = wrapPi(to - a.track), most = c.maxBank * DEG, d = Math.max(Math.hypot(dn, de), 1);
+    const phiCmd = clamp(Math.atan(2 * vg * vg * Math.sin(clamp(eTrk, -Math.PI / 2, Math.PI / 2)) / (d * G0)), -most, most);
+    const gammaCmd = at.i < 4
+      ? Math.min(Math.atan(c.grad) - clamp(Q.slowDeg * DEG * (this.kias - ac.kias()), 0, Math.atan(c.grad) - DEG), Math.atan((c.hP - a.h) / look))
+      : clamp(Math.atan((at.target.h + hAt(c, s) - hAt(c, at.s) - a.h) / look), -Q.gLim * DEG, Q.gLim * DEG);
+    return { phiCmd, gammaCmd, eTrk, dTrackCmd: wrapPi(to - c.E.hdg * DEG) };
+  }
+  // the panel over the picture, in Thai: { leg, tgt: [height, speed, heading, flaps], cue, warn }; null on final
+  panel(ac) {
+    if (this.final) return null;
+    const { c, at, cue, away } = this, g = c.seg[at.i], T = at.target, side = c.side === 'L' ? 'ซ้าย' : 'ขวา', m = (x) => (x < 950 ? `${Math.max(0, Math.round(x / 50) * 50)} ม.` : `${(x / 1000).toFixed(1)} กม.`);
+    const sec = (q) => `อีก ${Math.max(0, Math.round(q.t))} วิ`, hdg = (h) => `${brgText(h)}°M`;
+    const flapName = this.stage ? this.gaFlap && Object.keys(c.flapF).find((k) => c.flapF[k] === this.gaFlap) : null;
+    const tgt = [`${Math.round(this.height / FT / 10) * 10} ft`, `${Math.round(this.kias)} KIAS`, hdg(cue.inTurn ? cue.hdgMag : T.hdgMag), `แฟลป${circuitFlapText(flapName ? c.flaps[flapName] : this.stage ? null : T.flaps)}`];
+    const leg = (away && at.i === 0 ? 'go-around ไต่ตรง ' : '') + (g.turn ? `เลี้ยว${side}เข้า ${g.to}` : `ขา ${g.leg}`);
+    if (!at.near && !(away && at.i === 0)) return { leg, tgt, cue: `ห่างเส้นวงจร ${m(at.off)} ไปทาง ${hdg(magHeading((this.guide(ac).dTrackCmd * RAD) + c.E.hdg))}`, warn: true };
+    const turn = `เลี้ยว${side}เข้า ${cue.to} เอียง ${Math.round(cue.bank)}°`;
+    if (cue.inTurn) return { leg, tgt, cue: `เอียง ${Math.round(cue.bank)}° ปีกระดับที่ ${hdg(cue.hdgMag)}`, warn: false };
+    if (cue.abeam) return { leg, tgt, cue: `${sec(cue.abeam)} ถึงข้างหัวทางวิ่ง แล้วเริ่มลด`, warn: false };
+    // the leg changes up to LEG_AT.keep late, so a turn is late only well past its point
+    return cue.m < -2 * LEG_AT.keep ? { leg, tgt, cue: `เลยจุดเลี้ยวแล้ว ${turn}`, warn: true } : { leg, tgt, cue: cue.m > 0 ? `${sec(cue)} ${turn}` : turn, warn: false };
+  }
+}
+const circuitFlapText = (name) => (name == null ? 'ขึ้น' : /^\d+$/.test(name) ? ` ${name}°` : ` ${name}`);
+
+// ── For the setup pane and the debrief ──
+// The circuit in a box of w × h, `pad` clear on every side, the landing direction to the right (a left-hand circuit lies
+// above the runway): d the SVG path from the turn onto crosswind round to the threshold, rwy [x1, y1, x2, y2] (threshold
+// first), at(pos) an { n, e } in the box, north [x, y] a unit vector to true north
+function circuitMap(c, w, h, pad = 6) {
+  const P = circuitPoints(c, 100).filter((p) => p.leg !== 'upwind' || p.x >= c.L), xs = [0, c.L, ...P.map((p) => p.x)], ys = [0, ...P.map((p) => p.y)];
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), k = Math.min((w - 2 * pad) / (x1 - x0), (h - 2 * pad) / (y1 - y0));
+  const X = (x) => w / 2 + (x - (x0 + x1) / 2) * k, Y = (y) => h / 2 + (y - (y0 + y1) / 2) * k, f = (v) => v.toFixed(1);
+  const at = (p) => { const n = p.n - c.E.thr[0], e = p.e - c.E.thr[1]; return [X(n * c.E.u[0] + e * c.E.u[1]), Y(n * c.E.r[0] + e * c.E.r[1])]; };
+  return { d: P.map((p, i) => `${i ? 'L' : 'M'}${f(X(p.x))} ${f(Y(p.y))}`).join(''), rwy: [X(0), Y(0), X(c.L), Y(0)], at, k, north: [Math.cos(c.E.hdg * DEG), -Math.sin(c.E.hdg * DEG)] };
+}
+// seconds from s0 to s1 along the path at the speeds to fly
+function circuitTime(c, s0, s1) { const n = Math.max(1, Math.ceil((s1 - s0) / 25)), d = (s1 - s0) / n; let t = 0; for (let i = 0; i < n; i++) t += d / (circuitTarget(c, s0 + (i + 0.5) * d).gs * KT); return t; }
+// What the setup pane prints: rows from the start of a flight on: { k, hdg (°M, crabbed), ft (at the start of the row), kias, flaps, t s }
+function circuitBrief(c) {
+  const cut = [['downwind', c.sStart], ['abeam', c.sAbeam], ['base', c.seg[5].s], ['final', c.sRoll]], on = { downwind: 2, abeam: 2, base: 3, final: 4 }, F = CIRCUIT_AIP.freq;
+  const rows = cut.map(([k, s], i) => ({ k, hdg: brgText(c.legs[on[k]].hdgMag), ft: Math.round(hAt(c, s) / FT / 10) * 10, kias: Math.round(c.V[k]), flaps: circuitFlapText(c.flaps?.[k]).trim(), t: circuitTime(c, s, i < 3 ? cut[i + 1][1] : c.len - c.aim) }));
+  return { title: `${c.def.name} · ทางวิ่ง ${c.end.id}`, tag: c.def.tag, rows, notes: [
+    `${c.def.tag}: ${c.def.reason} (${c.def.src})`,
+    c.hNote,
+    `เลี้ยว${c.side === 'L' ? 'ซ้าย' : 'ขวา'}ทุกโค้ง ห่างทางวิ่ง ${(c.D / 1000).toFixed(1)} กม. ปีกระดับบน final ที่ ${CIRCUIT_RULES.rolloutFt} ft · ระยะและจุดเลี้ยวเป็นค่าประมาณ คิดจากความเร็ว ลม และมุมเอียง ${CIRCUIT_RULES.bankDeg}° (เข้า final ${CIRCUIT_RULES.finalBankDeg}°)`,
+    ...(c.est ? ['ความเร็วของขาที่ไม่มีคู่มือหรือโรงเรียนเผยแพร่เป็นค่าประมาณ'] : []),
+    'เริ่มกลางขา downwind บินระดับและ trim แล้ว แฟลปเปลี่ยนตามขาให้เอง (ยังไม่มีคันแฟลป) ลงจอดจนหยุด ถ้า go-around ให้บินวนกลับมาใหม่',
+    `ความถี่ตาม AIP AD 2.18: TWR ${F.twr} · GND ${F.gnd.join('/')} · ATIS ${F.atisArr} MHz`,
+    'ของจริง วงจรที่ดอนเมืองอยู่ในเขต VT R1 บางส่วน (AIP ENR 5.1 พื้นดินถึง 3,000 ft) ต้องได้รับอนุญาตจาก กพท. หรือบินภายใต้ ATC',
+  ] };
 }
