@@ -95,6 +95,7 @@ antenna, propeller hub and wheel points; every other shape and detail is an esti
 
 | file | content | made by | licence |
 |---|---|---|---|
+| `models/da42ng.json` | the DA42 NG's 3D model: the same form as the trainer's file. Lengths and proportions were measured on the drawing and tables of the DA42 NG flight manual (Doc. 7.01.15-E, © Diamond Aircraft) and on photographs, and used as numbers only: no drawing, photo, scan or model is copied and no maker's mark is shown. The paint is drawn anew after photographs of the Royal Thai Air Force's DA42 NG: national roundel, flag, stripes and an invented number, no unit badge, no royal emblem. Unofficial: not made, checked or endorsed by the air force or the maker | a Blender 5.3 build script of the project (not kept in this repository), from the dimensions of `aircraft/da42ng.json` and those figures | MIT (`LICENSE`) |
 | `models/trainer.json` | the trainer's 3D model for the page: a glTF 2.0 binary in base64 with its textures, the parts the simulator turns as separate nodes, and the SHA-256 of the binary | a Blender 5.3 build script of the project (not kept in this repository), from the card's dimensions | MIT (`LICENSE`) |
 
 ## Other sources in the page (not files in this folder)
@@ -141,6 +142,10 @@ https://www.openstreetmap.org/copyright และผู้ที่เผยแ�
 `atr72_600.json`, `a321ceo.json`; plan C4) สร้างด้วย `tools/aircraft/build_airliners.mjs` จากบัตรวิจัยรอบที่ 3 ห้ามแก้ด้วยมือ
 ใช้สัญญาอนุญาต MIT เช่นกัน หน้าเว็บแสดงเฉพาะเมื่อเปิดสวิตช์ "รุ่นทดลอง" และติดป้ายค่าประมาณ ตัวเลขบางค่ามาจากโมเดลซิมเปิด
 (FlyByWire A32NX, FlightGear, JSBSim) และ OpenAP ตามที่งานวิจัยรอบที่ 3 อ้าง ใช้เป็นตัวเลขพร้อมที่มาเท่านั้น ไม่มีโค้ดหรือไฟล์ของโครงการเหล่านั้นใน repo
+
+โมเดลสามมิติของ DA42 NG `models/da42ng.json` เป็นงานของ repo เอง สร้างใน Blender จากขนาดในบัตร `da42ng.json` และตัวเลขที่วัดจากคู่มือการบินและภาพถ่าย ใช้สัญญาอนุญาต MIT
+ไม่มีตราผู้ผลิต ลายสีวาดขึ้นใหม่โดยดูจากภาพถ่ายเครื่อง DA42 NG ของกองทัพอากาศไทย มีเครื่องหมายวงกลม ธงชาติ และแถบสี หมายเลขเป็นเลขสมมุติ ไม่มีตราหน่วยและไม่มีตราสัญลักษณ์ราชวงศ์
+เป็นงานไม่เป็นทางการ กองทัพอากาศและผู้ผลิตไม่ได้จัดทำ ตรวจ หรือรับรอง
 
 โมเดลสามมิติของเครื่องฝึกสมมติ `models/trainer.json` เป็นงานของ repo เอง สร้างใน Blender จากขนาดในบัตร `trainer.json` ใช้สัญญาอนุญาต MIT
 ไม่ได้ใช้แบบ ภาพ หรือโมเดลของผู้ผลิตรายใด และไม่มีตราผู้ผลิต รูปทรงและรายละเอียดที่บัตรไม่ได้กำหนดเป็นค่าประมาณ
