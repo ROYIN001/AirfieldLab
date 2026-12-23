@@ -349,7 +349,7 @@ function metarRainMmh(m) {
 
 // Runway surface from the weather: wet ≤ 3 mm = RWYCC 5 (research §5.5); RA/SHRA/TSRA → RWYCC 5, RETS/RERA → wet
 // runway with no rain falling (§8.2). Standing water (RWYCC 2, more than 3 mm) needs a water-depth model and belongs
-// to the weather state (lane B10/E3), not to this decoder.
+// to the weather state (plan E3), not to this decoder.
 function metarRunway(m) {
   if (!m) return null;
   const wetPh = (w) => w.ph.includes('RA') || w.ph.includes('DZ');

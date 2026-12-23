@@ -1,7 +1,8 @@
 // Screenshots of the built page in headless Chrome with SwiftShader WebGL2.
 //   node test/shots.mjs <set> [views] [--dist <dir>] [--out <dir>] [--pin <three-pin.mjs>]
 //   sets: ci (the small set CI runs on every pull request), explore, train, layout, phone, final,
-//         vtbd [overview,terminal,...], vis (visibility by day and night), all (explore + train + phone)
+//         vtbd [overview,terminal,...], vis (visibility by day and night), wx (weather scenes, pasted METAR, the
+//         weather in the training setup, a flight in fog, phone width), all (explore + train + phone)
 // Builds the working tree into .cache/shots-dist unless --dist names a built page (for example a build of main, to
 // compare before and after). PNGs go to shots/ unless --out says otherwise. three.js is served from
 // .cache/three-<version> (test/lib/three-pin.mjs downloads it once and checks its SHA-256), so a run does not depend on
@@ -27,7 +28,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const argv = process.argv.slice(2), opt = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv.splice(i, 2)[1] : null; };
 const distArg = opt('--dist'), outArg = opt('--out'), pinArg = opt('--pin');
 const [set = 'explore', views] = argv;
-const SETS = ['ci', 'explore', 'train', 'layout', 'phone', 'final', 'vtbd', 'vis', 'all'];
+const SETS = ['ci', 'explore', 'train', 'layout', 'phone', 'final', 'vtbd', 'vis', 'wx', 'all'];
 if (!SETS.includes(set)) { console.error(`unknown set "${set}"; sets: ${SETS.join(', ')}`); process.exit(2); }
 
 const DIST = distArg ? path.resolve(distArg) : path.join(ROOT, '.cache/shots-dist');
@@ -142,6 +143,30 @@ const SHOTS = {
       await visShot(page, '1.5 กม.', 'v6-chase-1500m.png');
       await ev(page, evening); await ev(page, () => { __app.setMode('explore'); __app.setView('approach', true); });
       await visShot(page, '5 กม.', 'v7-night-approach-5km.png'); await visShot(page, '500 ม.', 'v8-night-approach-500m.png');
+    });
+  },
+  // the weather panel (plans B10, B11) through its own buttons: the scenes, a METAR printed in 04-weather.md §3.2. The clicks
+  // are made in the page: Playwright's own waits for still frames, which the software renderer may not give it in 30 s
+  async wx(b) {
+    const tap = (page, sel) => ev(page, (s) => document.querySelector(s).click(), sel), card = (page, host, id) => tap(page, `#${host} [data-scene="${id}"]`), show = (page, sel, block = 'start') => ev(page, ([s, block]) => document.querySelector(s).scrollIntoView({ block }), [sel, block]);
+    await withPage(b, { width: 1366, height: 900 }, async (page) => {
+      for (const [i, id, view] of [[1, 'cool_jan_morning_haze', 'overview'], [2, 'fog_feb_dawn', 'runway'], [3, 'ts_sep_evening', 'approach'], [4, 'hot_apr_afternoon', 'overview']]) {
+        await card(page, 'wxExplore', id); await ev(page, (v) => __app.setView(v, true), view); await show(page, '#wxExplore');
+        await frames(page, 6); await shot(page, `w${i}-${id}.png`);
+      }
+      await tap(page, '#wxExplore summary');
+      await page.fill('#wxExplore textarea', 'VTBD 010500Z VRB05G16KT 9999 FEW020 33/23 Q1007 NOSIG'); await tap(page, '#wxExplore details button');
+      await show(page, '#wxExplore textarea'); await frames(page, 6); await shot(page, 'w5-metar.png');
+      await ev(page, () => __app.setMode('train')); await card(page, 'wxTrain', 'fog_feb_dawn');
+      await show(page, '#wxTrain'); await shot(page, 'w6-train-weather.png'); await show(page, '#brief', 'end'); await shot(page, 'w7-train-brief.png');
+      // 1 km before the threshold, where the RVR of the report (400 m) still hides the runway
+      await ev(page, () => { __app.startFlight(); const f = __app.app.flight; while (f.ac.air.s < -1000 && f.ac.t < 300) f.tick(f.dt); __app.app.train.warp = 0; __app.setTrainCam('cockpit'); });
+      await frames(page, 6); await shot(page, 'w8-fog-cockpit-1km.png');
+      await ev(page, () => { const f = __app.app.flight; while (f.ac.air.s < -350 && f.ac.t < 300) f.tick(f.dt); }); await frames(page, 6); await shot(page, 'w9-fog-cockpit-350m.png');
+    });
+    await withPage(b, { width: 390, height: 844 }, async (page) => {
+      await card(page, 'wxExplore', 'ts_sep_evening'); await tap(page, '#wxExplore summary'); await frames(page, 4); await shot(page, 'w10-phone-explore.png', true);
+      await ev(page, () => __app.setMode('train')); await shot(page, 'w11-phone-train.png', true);
     });
   },
   async vtbd(b) {

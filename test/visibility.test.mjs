@@ -274,13 +274,15 @@ test('visibility choices: 500 m to 40 km, default 20 km, lights by value not by 
   assert.deepEqual([...VIS].sort((a, b) => a - b), VIS);
   // each label names its value ('500 ม.', '1.5 กม.', ...)
   assert.deepEqual(VIS_T.map((t) => { const x = t.match(/^([\d.]+) (ม\.|กม\.)$/); return x && +x[1] * (x[2] === 'กม.' ? 1000 : 1); }), VIS);
-  assert.match(app, /sky\.setWeather\(\{ cloud: CLOUD\[app\.cloudIdx\], visibility: VIS\[app\.visIdx\] \}\);/, 'the choice reaches the sky');
+  // the choice reaches the sky; a weather state in use (app.wxs, plan B10) gives its own visibility in its place (test/wxstate.test.mjs)
+  assert.match(app, /const visNow = \(\) => \(app\.wxs \? app\.wxs\.visibility_m : VIS\[app\.visIdx\]\);\s*const cloudNow = \(\) => \(app\.wxs \? wxCover\(app\.wxs\) : CLOUD\[app\.cloudIdx\]\);/);
+  assert.match(app, /sky\.setWeather\(\{ cloud: cloudNow\(\), visibility: visNow\(\) \}\);/, 'the choice reaches the sky');
   const idx = +app.match(/visIdx: (\d+),/)[1];
   assert.equal(VIS[idx], 20000, 'default');
   assert.match(html, new RegExp(`<input type="range" id="inVis" min="0" max="${VIS.length - 1}" step="1"><output id="outVis">${VIS_T[idx]}</output>`));
   // airfield lights by day at 5 statute miles or less (FAA JO 7110.65BB 3-4-5): 5 km and below, as before
   const LIM = new Function(`${lights.match(/const LIGHTS_DAY_VIS_M = [^;]+;/)[0]} return LIGHTS_DAY_VIS_M;`)();
   near(LIM, 8046.72, 1e-9, '5 SM');
-  assert.match(app, /const lightsOnF = \(\) => \(sky\.state\.night > 0\.22 \|\| VIS\[app\.visIdx\] <= LIGHTS_DAY_VIS_M \? 1 : 0\);/);
+  assert.match(app, /const lightsOnF = \(\) => \(sky\.state\.night > 0\.22 \|\| visNow\(\) <= LIGHTS_DAY_VIS_M \? 1 : 0\);/);
   assert.deepEqual(VIS.filter((v) => v <= LIM), [500, 1500, 3000, 5000]);
 });
