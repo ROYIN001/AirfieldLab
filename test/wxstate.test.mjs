@@ -7,7 +7,7 @@
 // pasted reports, edits and 3,000 seeded fuzz texts; the hand-over to the simulator (air, wind, varying wind, sky cover);
 // calm-to-15 kt autolands of the four scenes; and the page: the panel of src/86-wxui.js on a small stand-in for the DOM, and
 // the functions of src/90-app.js that use the state, cut out of the file and run on it.
-// Run: node --test test/wxstate.test.mjs (about 15 s, most of it the autolands and the 13,000 random states)
+// Run: node --test test/wxstate.test.mjs (about 12 s, most of it the autolands and about 160,000 random days)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -62,6 +62,8 @@ function checkCodes(s, what) {
 // Many random days: the codes, Td ≤ T and still saturated air in fog of every one, all the rest of every tenth (for the run time)
 const checkDays = (D, what) => D.forEach((s, i) => { checkCodes(s, what); assert.ok(s.dew_C <= s.oat_C, `${what}: Td ${s.dew_C} > T ${s.oat_C}`);
   if (s.wx.includes('FG')) assert.ok(s.wind.kt <= 5 && s.dew_C === s.oat_C, `${what}: fog with ${s.wind.kt} kt, ${s.oat_C}/${s.dew_C} °C`);
+  if (!s.wx.length) assert.ok(s.dew_C < s.oat_C && s.visibility_m >= 6000, `${what}: ${s.oat_C}/${s.dew_C} °C, ${s.visibility_m} m and no weather code`);   // saturated air or 5,000 m has a cause
+  assert.ok(s.dew_C <= 32, `${what}: Td ${s.dew_C} °C`);   // the hourly means stay under 25.5 °C; the first version drew up to 38
   if (i % 10 === 0) checkState(s, what);
 });
 
@@ -92,6 +94,7 @@ test('the climate tables are those of §9 and of vtbd-metar-climo.json, number f
 });
 test('CLM-3 the typical day picks the runway of the season: December RWY 03 (90.5 % headwind on 03), July RWY 21 (89.3 %)', () => {
   near(WX_MONTHLY.head03[11], 90.5, 0.05, 'December, headwind on 03 %'); near(100 - WX_MONTHLY.head03[6], 89.3, 0.05, 'July, headwind on 21 %');
+  assert.equal(wxText(climoState(7, 0)).find((r) => r.key === 'rwyShare').value, 'RWY 03 10.7% · RWY 21 89.3% ของรายงานที่ลมมีทิศ');
   // the page's rule (03L only above 3 kt of headwind on it) at every hour of the two months
   for (let h = 0; h < 24; h++) assert.deepEqual([12, 7].map((m) => runwayInUse(climoState(m, h * 60).wind)), ['03L', '21R'], `${h} LT`);
 });
@@ -111,6 +114,8 @@ test('random days keep the shares of the tables: low visibility, rain, thunderst
     cmp('thunderstorm', (s) => s.wx.some((c) => c.includes('TS')), WX_HOURLY.ts[mi][h]);
     cmp('calm', (s) => s.wind.kt === 0, WX_MONTHLY.calm[mi]);
     cmp('VRB', (s) => s.wind.vrb, WX_MONTHLY.vrb[mi]);
+    cmp('BR', (s) => s.wx.includes('BR'), WX_HOURLY.br[mi][h]);
+    cmp('HZ', (s) => s.wx.includes('HZ'), WX_HOURLY.hz[mi][h]);
     // headwind on 03 among the winds with a direction (the JSON's definition); the 30° sectors are spread over 10° steps: ± 4
     const dir = D.filter((s) => s.wind.kt > 0 && !s.wind.vrb), on03 = (s) => windOnRunway(s.wind.fromDeg, 1, 28.56).head > 0;
     near(100 * dir.filter(on03).length / dir.length, WX_MONTHLY.head03[mi], 4, `${at} headwind on 03 %`);
@@ -118,6 +123,34 @@ test('random days keep the shares of the tables: low visibility, rain, thunderst
     checkDays(D, at);
   }
   assert.deepEqual(climoState(9, 900, { rng: rngOf(3) }), climoState(9, 900, { rng: rngOf(3) }), 'the same generator gives the same day');
+});
+test('random days over the whole year (300 for each month and hour): BR and HZ by month, crosswind of 10 and 15 kt or more, the mean wind of every hour', (t) => {
+  const N = 300, rng = rngOf(12), sd4 = (p, n) => 4 * Math.sqrt(Math.max(p, 0.05) * (100 - p) / n); let x10 = 0, x15 = 0, worst = 0;
+  for (let mi = 0; mi < 12; mi++) {
+    const D = seq(24, (h) => seq(N, () => climoState(mi + 1, h * 60 + 15, { rng })));
+    for (const [c, tab] of [['BR', WX_HOURLY.br], ['HZ', WX_HOURLY.hz]]) near(100 * D.flat().filter((s) => s.wx.includes(c)).length / (24 * N), sum(tab[mi]) / 24, sd4(sum(tab[mi]) / 24, 24 * N), `month ${mi + 1} ${c} %`);
+    D.forEach((d, h) => { worst = Math.max(worst, Math.abs(sum(d.map((s) => s.wind.kt)) / N - WX_HOURLY.kt[mi][h])); });
+    for (const s of D.flat()) if (!s.wind.vrb) { const x = Math.abs(windOnRunway(s.wind.fromDeg, s.wind.kt, 28.56).cross); if (x >= 10) x10++; if (x >= 15) x15++; }
+    checkDays(D.flat(), `month ${mi + 1}`);
+  }
+  // the JSON's own shares of the reports, mean of the months: 1.70 and 0.095 %; a speed uniform in its class gave 3.4 and 0.55 (§2.6)
+  const year = (k) => sum(CLIMO.monthly.map((m) => m.runway[k])) / 12, pct = (n) => 100 * n / (12 * 24 * N); t.diagnostic(`crosswind ≥ 10 kt ${pct(x10).toFixed(2)} %, ≥ 15 kt ${pct(x15).toFixed(3)} %, mean wind of an hour within ${worst.toFixed(2)} kt`);
+  near(pct(x10), year('xw_mean_ge10_pct'), 0.3, 'crosswind ≥ 10 kt %'); near(pct(x15), year('xw_mean_ge15_pct'), 0.06, 'crosswind ≥ 15 kt %'); assert.ok(worst < 1.6, `mean wind of an hour ${worst} kt off the table`);   // own pins; one standard deviation of an hour's mean is about 0.2 kt
+});
+test('random rain cools the air to about its wet bulb, not to the dew point of a dry afternoon; April nights are not hot; + is heavy rain', () => {
+  // January to March 15 LT: colder on average than the month's mean daily minimum (20.5, 22.2 and 24.5 °C) in the first version
+  for (const m of [1, 2, 3]) { const rng = rngOf(m), R = seq(8000, () => climoState(m, 915, { rng })).filter((s) => s.wx.some((c) => c.includes('RA'))), T = sum(R.map((s) => s.oat_C)) / R.length;
+    assert.ok(R.length > 50 && T >= WX_NORMALS.tmin[m - 1] && T < WX_HOURLY.T[m - 1][15], `month ${m}: ${R.length} rain days, mean ${T} °C`); }
+  // the wet season keeps the 27/25 °C-like air of the rain reports of §3.2 ก
+  const rng = rngOf(9), R = seq(4000, () => climoState(9, 1215, { rng })).filter((s) => s.wx.some((c) => c.includes('RA'))), mean = (f) => sum(R.map(f)) / R.length;
+  near(mean((s) => s.oat_C), 27, 1, 'September rain T'); near(mean((s) => s.dew_C), 25, 1, 'September rain Td');
+  for (const s of R) assert.equal(s.wx.some((c) => c.startsWith('+')), s.visibility_m < 3000, `${s.wx} ${s.visibility_m} m`); assert.ok(R.some((s) => s.wx[0].startsWith('-') && s.visibility_m >= 7000));
+  // mist and fog on a hot afternoon (the first draws forced: low visibility, BR, then the fog class) cool the air too: Td was up to 38 °C
+  for (const [head, code] of [[[0, 0, 0], 'BR'], [[0, 0, 0, , , , , 0.999999], 'FG']]) for (let i = 0; i < 200; i++) {
+    const r = rngOf(i); let k = 0; const s = climoState(4, 855, { rng: () => head[k++] ?? r() }); if (code === 'BR' && s.wx.includes('FG')) continue;
+    assert.ok(s.wx.includes(code) && s.dew_C <= 30 && s.oat_C <= 32, `April 14:15 ${s.wx} ${s.oat_C}/${s.dew_C} °C`);
+  }
+  const q = rngOf(3), A = seq(5000, () => climoState(4, 195, { rng: q })); assert.ok(A.filter((s) => s.oat_C >= 32).length / 50 < 2, 'April 03 LT: 32 °C or more under 2 % (hourly mean 28.4)');
 });
 test('the typical day: hourly means at hh:15, linear in between and round midnight, wind through north, sane at every month and hour', () => {
   const s = climoState(4, 15 * 60 + 15);
@@ -199,7 +232,11 @@ test('W20: storm 30, reported gust from σu, hot afternoon 15, still night min(U
   const g = paste('VTBD 010500Z VRB05G16KT 9999 FEW020 33/23 Q1007 NOSIG', REF_SEP).state;
   assert.equal(g.turbulence.regime, 'gust'); near(metarGustSigmaKt(g), 11 / 3, 1e-9, 'σu kt'); near(Wind.lowAlt(10 / FT, g.turbulence.W20kt).su / KT, 11 / 3, 1e-9, 'σu of the W20, kt');
   assert.equal(w('VTBD 022000Z 04003KT 9999 FEW020 24/20 Q1012').W20kt, 3, '03 LT, 3 kt'); assert.equal(w('VTBD 022000Z 04008KT 9999 FEW020 24/20 Q1012').W20kt, 8, '03 LT, 8 kt');
-  assert.equal(w('VTBD 020300Z 00000KT 9999 FEW020 27/20 Q1012').W20kt, 5, '10 LT, calm: daytime max(U10, 5)'); assert.equal(w('VTBD 022330Z 11012KT 0500 FG 23/23 Q1010').W20kt, 5, 'fog');
+  assert.equal(w('VTBD 020300Z 00000KT 9999 FEW020 27/20 Q1012').W20kt, 5, '10 LT, calm: daytime max(U10, 5)'); assert.equal(w('VTBD 020300Z 11003KT 0500 FG 23/23 Q1010').W20kt, 3, '10 LT, fog in 3 kt: a still layer');
+  // the table's fog row is calm air; with 12 or 25 kt there is no still layer, and the visibility slider moves nothing
+  assert.deepEqual(w('VTBD 022330Z 11012KT 0500 FG 23/23 Q1010'), { W20kt: 12, regime: 'mechanical', thermal: { wStar: 0, zi: 0 } });
+  const windy = wxEdit(sceneState('fog_feb_dawn'), { wind: { kt: 25 } }); assert.deepEqual([500, 1500, 500].map((v) => wxEdit(windy, { visibility_m: v }).turbulence.W20kt), [25, 25, 25]);
+  assert.deepEqual(['0959', '1000'].map((z) => w(`VTBD 02${z}Z 00000KT 9999 FEW020 34/23 Q1008`).W20kt), [15, 5], 'the convective hours end at 17:00 LT');
   assert.equal(w('VTBD 020700Z 00000KT 9999 FEW020 34/23 Q1008').W20kt, 15, '14 LT, 34 °C, no ceiling'); assert.equal(w('VTBD 020700Z 00000KT 9999 BKN020 34/23 Q1008').W20kt, 5, 'under a ceiling');
   assert.equal(w('VTBD 020700Z 18005G59KT 9999 34/23 Q1008').W20kt, 45, 'severe at most');
 });
@@ -264,15 +301,20 @@ test('missing groups come from the statistics of the month and hour and are name
   const C = climoState(2, 390), { state: s, warnings } = paste('VTBD 022330Z ///08KT //// // ////// 25/22 Q////');
   checkState(s); assert.deepEqual([...s.filled].sort(), ['qnh', 'visibility', 'wind']);
   assert.deepEqual([s.wind.fromDeg, s.wind.kt, s.qnh_hPa, s.visibility_m], [C.wind.fromDeg, 8, C.qnh_hPa, C.visibility_m]);
-  assert.ok(warnings.length === 1 && ['ลม', 'QNH', 'ทัศนวิสัย'].every((w) => warnings[0].includes(w)), warnings[0]);
+  assert.ok(warnings.length === 2 && ['ลม', 'QNH', 'ทัศนวิสัย'].every((w) => warnings[0].includes(w)), warnings[0]);
+  // '//' is weather not observed, not no weather: said, and the row does not claim the opposite; a scene with none does
+  assert.equal(warnings[1], 'สถานีไม่ได้รายงานลักษณะอากาศ (//)'); assert.deepEqual([s, sceneState('hot_apr_afternoon')].map((x) => wxText(x).find((r) => r.key === 'wx').value), ['ไม่มีรหัสอากาศ', 'ไม่มีปรากฏการณ์']);
   const only = checkState(paste('VTBD 022330Z 09010KT').state);
   assert.deepEqual([...only.filled].sort(), ['clouds', 'dew', 'qnh', 'temperature', 'visibility']);
   assert.deepEqual([only.oat_C, only.dew_C, only.clouds], [C.oat_C, C.dew_C, C.clouds]);
   // no visibility: the lowest RVR, else the median of the phenomenon (vis_by_phenomenon_m), else the statistics
   const vis = (g) => paste(`VTBD 022330Z 09003KT ${g} 23/23 Q1010`).state.visibility_m;
   assert.deepEqual(['R21/0400 FG', 'FG', 'BR', '+TSRA', '-RA', 'VCFG'].map(vis), [400, WX_VIS_MEDIAN.FG, WX_VIS_MEDIAN.BR, WX_VIS_MEDIAN['+RA'], WX_VIS_MEDIAN.RA, C.visibility_m]);
+  // an RVR in its place is not a statistic, and says so; 'more than 2,000 m' gives no visibility
+  const r4 = paste('VTBD 022330Z 09003KT //// R21/0400 FG 23/23 Q1010'); assert.deepEqual(r4.state.filled, []); assert.ok(r4.warnings.includes('ไม่มีทัศนวิสัยในรายงาน ใช้ RVR แทนทัศนวิสัย'), r4.warnings.join('|'));
+  const p2 = paste('VTBD 230430Z 23010KT //// R21/P2000 28/18 Q1012'); assert.deepEqual([p2.state.visibility_m >= 10000, p2.state.imc, p2.state.filled.includes('visibility')], [true, false, true]); assert.ok(!p2.warnings.some((w) => /RVR/.test(w)));
   // a lone dew point above the month's temperature pulls the temperature up with it: never Td > T
-  const d = checkState(paste('VTBD 022330Z 09003KT 8000 ///30 Q1010').state); assert.ok(d.dew_C <= d.oat_C);
+  const d = checkState(paste('VTBD 022330Z 09003KT 8000 ///30 Q1010').state); assert.deepEqual([d.oat_C, d.dew_C], [30, 30]);
 });
 test('9999, CAVOK, P6SM and 5SM; CAVOK has no cloud; numbers outside the limits are held or replaced, and said', () => {
   const v = (t) => checkState(paste(`VTBD 020700Z ${t}`).state);
@@ -282,7 +324,10 @@ test('9999, CAVOK, P6SM and 5SM; CAVOK has no cloud; numbers outside the limits 
   assert.deepEqual([v('13006KT CAVOK 32/20 Q1010').clouds, v('13006KT CAVOK 32/20 Q1010').filled], [[], []]);
   const w = paste('VTBD 020700Z 13085G99KT 0000 90/20 Q1500'), s = checkState(w.state);
   assert.deepEqual([s.wind.kt, s.wind.gustKt, s.visibility_m], [40, 60, 50]); assert.deepEqual([...s.filled].sort(), ['clouds', 'qnh', 'temperature']);
-  assert.ok(w.warnings.some((x) => /85 kt/.test(x) && /40 kt/.test(x)), w.warnings.join('|'));
+  for (const re of [/^ลม 85 kt .* 40 kt$/, /^ลมกระโชก 99 kt .* 60 kt$/, /^ทัศนวิสัย 0 ม\. .* 50 ม\.$/]) assert.ok(w.warnings.some((x) => re.test(x)), `${re}: ${w.warnings.join('|')}`);
+  const hi = paste('VTBD 020700Z 13005KT 9000 NSC 20/25 Q1010'); assert.deepEqual([hi.state.oat_C, hi.state.dew_C], [20, 20]); assert.deepEqual(hi.warnings, ['จุดน้ำค้าง 25 °C สูงกว่าอุณหภูมิ ใช้เท่ากับอุณหภูมิ']);
+  assert.deepEqual(paste('VTBD 020700Z 13005KT P0SM NSC 32/20 Q1010').warnings, [], 'more than 0 SM is not 50 m');
+  assert.ok(paste('VTBD 020700Z 13005KT 9999 NSC 32/20 Q1010 WS ALL RWY').warnings.some((x) => /wind shear ทุกทางวิ่ง/.test(x)));
 });
 test('BR, HZ, FU carry the PM2.5 that gives the reported visibility; a clear report and fog the month\'s mean', () => {
   const s = paste('VTBD 020100Z 09003KT 4000 HZ NSC 26/20 Q1012').state; near(hazeMor(s.haze.pm25, s.haze.rh), 4000, 1e-6, 'MOR m');
@@ -294,6 +339,9 @@ test('readReport: TAF, NIL, junk and nothing each get their own Thai message, ne
   assert.equal(no('METAR VTBD 020000Z NIL='), wxError('nil'));
   for (const t of ['', '  \n ', '\u200B', null, undefined, 42, {}]) assert.equal(no(t), wxError('empty'));
   for (const t of ['สวัสดี', 'hello world', '<img src=x onerror=alert(1)>', '===', 'VTBD 020000Z', 'VTBD 020000Z ///// //// ///// Q////']) assert.equal(no(t), wxError('none'), t);
+  // a year, a telephone number, a date and an elevation read as a visibility or a temperature, but no wind and no issue time stand with them
+  for (const t of ['Bangkok weather 23 Dec 2026', 'โทร 1155', 'นัด 23/12 เวลา 1400', 'ICAO code VTBD elevation 0009 ft']) assert.equal(no(t), wxError('none'), t);
+  assert.equal(paste('VTBD 020000Z 4000 BR 24/22').state.visibility_m, 4000, 'a header with some groups missing is still a report');
   assert.equal(new Set(['empty', 'taf', 'nil', 'none'].map(wxError)).size, 4);
   for (const k of ['empty', 'taf', 'nil', 'none']) assert.match(wxError(k), /[\u0E00-\u0E7F]/);
   assert.throws(() => metarState(parseMetar('VTBD 020000Z NIL'), { refMs: REF }), /NIL/);
@@ -309,8 +357,21 @@ test('readReport: several reports, wrapped lines, headers, a TAF beside them, an
   const nil = paste(`METAR VTBD 030000Z NIL=\n${now}=`); assert.equal(nil.state.visibility_m, 500, 'a NIL report is passed over');
   const both = paste(`${now}\nTAF VTBD 022300Z 0300/0406 10005KT 6000 FEW020 BECMG 0302/0304 18008KT`); assert.deepEqual([both.count, both.state.visibility_m], [1, 500]); assert.ok(both.warnings.some((w) => /TAF/.test(w)));
   const far = paste('VTBS 022330Z 11003KT 9999 FEW020 25/22 Q1010 NOSIG'); assert.equal(far.state.station, 'VTBS'); assert.ok(far.warnings.some((w) => /VTBS/.test(w)));
+  // Don Mueang's own report is used when it stands beside another aerodrome's, also a newer one
+  const own = 'VTBD 022330Z 05006KT 6000 HZ FEW020 25/22 Q1010'; for (const t of [`VTBS 022330Z 02010KT 9999 FEW020 25/22 Q1011\n${own}`, `${own}\nVTBS 030000Z 02010KT 9999 FEW020 25/22 Q1011`]) {
+    const r = paste(t); assert.deepEqual([r.state.station, r.state.wind.kt, r.count], ['VTBD', 6, 2]); assert.deepEqual(r.warnings, ['พบ 2 ฉบับ ใช้ฉบับล่าสุดของ VTBD']); }
+  assert.equal(paste('SPECI VTBD 022330Z 11003KT 0500 FG 23/23 Q1010').state.label, 'SPECI VTBD'); assert.equal(far.state.label, 'METAR VTBS');
   const odd = paste('VTBD 022330Z 11003KT 9999 ZZTOP FEW020 25/22 Q1010 <B>X</B> NOSIG'); assert.ok(odd.warnings.some((w) => /ZZTOP/.test(w)), odd.warnings.join('|'));
   assert.equal(paste('11003KT 9999 25/22 Q1010').state.issued, null); assert.ok(paste('11003KT 9999 25/22 Q1010').warnings.some((w) => /เวลา/.test(w)), 'no issue time: said');
+});
+test('readReport: a report copied with quotes, brackets, a colon or as lines of a CSV file keeps its station, time and QNH', () => {
+  const m = 'VTBD 011400Z 23015KT 9000 -RA FEW018CB SCT040 BKN080 27/25 Q1006', plain = paste(m, REF_SEP).state;
+  for (const [t, odd] of [[`"${m}"`, 0], [`“METAR ${m}”`, 0], [`(${m}).`, 0], [`ล่าสุด:${m}`, 1], [`ล่าสุด${m}`, 1], [`<pre>${m}`, 1]]) {
+    const r = paste(t, REF_SEP); assert.deepEqual({ ...r.state, raw: '' }, { ...plain, raw: '' }, t); assert.equal(r.warnings.length, odd, `${t}: ${r.warnings.join('|')}`);
+  }
+  // the layout of the IEM archive, both reports printed in §3.2: the newer one is used, at its own time
+  const r = paste('station,valid,metar\nVTBD,2024-09-01 13:30,VTBD 011330Z 20011KT 9999 FEW020CB SCT040 30/25 Q1006 NOSIG\nVTBD,2024-09-01 14:00,' + m, REF_SEP);
+  assert.deepEqual([r.count, r.state.wind.fromDeg, r.state.wind.kt, r.state.wx, r.state.localMin, r.state.qnh_hPa], [2, 230, 15, ['-RA'], 21 * 60, 1006]);
 });
 test('readReport on 3,000 seeded random texts: never throws; every state finite, in range and flyable', () => {
   const r = rngOf(2026), pick = (a) => a[Math.floor(r() * a.length)], n = (a, b) => a + Math.floor(r() * (b - a + 1)), z = (x, k) => String(x).padStart(k, '0');
@@ -351,9 +412,28 @@ test('the rows of each source, and what is not drawn yet only when the state hol
   for (const [k, re] of [['time', /1 กันยายน 21:00 น\./], ['wind', /^230° 15 kt$/], ['cloud', /FEW 1,800 ft CB/], ['trend', /TEMPO.*21:50 น\..*4,000 ม\..*TSRA/], ['runway', /RWYCC 5.*ค่าประมาณ/], ['turb', /W20 15 kt.*ค่าประมาณ/], ['source', /METAR จริงของดอนเมือง/]]) assert.match(row(sep, k), re, k);
   assert.match(row(sceneState('fog_feb_dawn'), 'rvr'), /^21 = 400 ม\./); assert.equal(row(sceneState('fog_feb_dawn'), 'rules'), 'IMC (ทัศนวิสัยต่ำกว่า 5 กม.)'); assert.equal(row(sep, 'rules'), 'VMC');
   assert.match(row(climoState(9, 900), 'source'), /Iowa Environmental Mesonet.*WMO 1991–2020 สถานี 48456.*CC BY 4\.0/); assert.match(row(clear, 'source'), /รายงานที่วางเอง.*2 กุมภาพันธ์ 2025 14:00 น\./);
-  assert.match(no('ts_sep_evening'), /ฐานเมฆ.*เม็ดฝน.*เบรก.*TREND/); assert.ok(!/ฝน|เบรก|TREND/.test(no('hot_apr_afternoon'))); assert.equal(no('cool_jan_morning_haze'), ''); assert.equal(wxNotDrawn(clear), '');
+  assert.match(no('ts_sep_evening'), /ฐานเมฆ.*ฝนและหยาดน้ำฟ้า.*CB.*เบรก.*TREND/); assert.ok(/ฐานเมฆ/.test(no('hot_apr_afternoon')) && !/ฝน|CB|เบรก|TREND|หมอก/.test(no('hot_apr_afternoon'))); assert.equal(no('cool_jan_morning_haze'), ''); assert.equal(wxNotDrawn(clear), '');
+  // MET-7 without its TREND: the fog top; drizzle, snow, a storm nearby, showers nearby and a CB each named
+  const nd = (g) => wxNotDrawn(paste(`VTBD 020000Z 11005KT ${g} 22/22 Q1010`).state); assert.equal(nd('0150 R21/0175N FG VV001'), 'ซิมยังไม่จำลอง: ความสูงยอดหมอก (ทัศนวิสัยแนวตั้ง)');
+  assert.match(nd('5000 -DZ NSC'), /หยาดน้ำฟ้า.*เบรก/); assert.equal(nd('3000 SN NSC'), 'ซิมยังไม่จำลอง: ฝนและหยาดน้ำฟ้า'); assert.equal(nd('9999 VCSH NSC'), 'ซิมยังไม่จำลอง: ฝนและหยาดน้ำฟ้า');
+  assert.equal(nd('9999 VCTS NSC'), 'ซิมยังไม่จำลอง: เมฆ CB/TCU และฟ้าแลบ'); assert.match(nd('9999 FEW018CB'), /ฐานเมฆ.*CB\/TCU และฟ้าแลบ$/);
   assert.deepEqual([500, 4999, 5000, 40000].map(wxVisTh), ['500 ม.', '4,999 ม.', '5 กม.', '40 กม.']); assert.deepEqual([wxTimeTh(sep), wxTimeTh(climoState(9, 1260))], ['1 กันยายน 21:00 น.', 'กันยายน 21:00 น.']);
   assert.equal(wxWindTh(climoState(1, 0)), wxWind(climoState(1, 0)).label);
+  // each number to its own source: the scenes, and the storm days, which are a count of METARs, not a WMO normal (§2.2, §2.3, §2.5)
+  assert.deepEqual(['fog_feb_dawn', 'ts_sep_evening', 'hot_apr_afternoon'].map((i) => row(sceneState(i), 'source').split('§9 · ')[1]), ['METAR จริงของดอนเมือง 3 ก.พ. 2025 06:30 น.', 'METAR จริงของดอนเมือง 1 ก.ย. 2024 21:00 น.',
+    'อุณหภูมิ ค่าปกติเดือนเมษายน (WMO 1991–2020 สถานี 48456) · ฐานเมฆ มัธยฐาน METAR 2016–2025 · จุดน้ำค้าง ลม และทัศนวิสัยเป็นค่าประมาณ']);
+  assert.match(row(climoState(4, 900), 'normal'), /สูงสุด\/ต่ำสุดเฉลี่ย 35\.8\/26\.7 °C · ฝน 91\.7 มม\. · พายุฟ้าคะนอง \(TS\/VCTS, METAR 2016–2025\) 6\.7 วัน/);
+  // a METAR has no month or year: the date it is given is said to be the nearest that fits
+  assert.match(row(clear, 'source'), /ออก 2 กุมภาพันธ์ 2025 14:00 น\. \(เวลาไทย\) · รายงานบอกเพียงวันที่และเวลา เดือนและปีเป็นค่าที่ใกล้ปัจจุบันที่สุด/); assert.ok(!/เดือนและปี/.test(row(sep, 'source')));
+  // RVR of a runway, with its 'more than' and 'less than' on either value
+  assert.equal(wxText(sceneState('fog_feb_dawn')).find((r) => r.key === 'rvr').label, 'RVR ทางวิ่ง');
+  const rvr = (g) => row(paste(`VTBD 020000Z 11005KT 0800 ${g} FG 22/22 Q1010`).state, 'rvr');
+  assert.deepEqual(['R21/0600VP2000D', 'R21/M0050V0300', 'R03/P2000N', 'R21/M0050'].map(rvr), ['21 = 600–มากกว่า 2,000 ม. (กำลังแย่ลง)', '21 = ต่ำกว่า 50–300 ม.', '03 = มากกว่า 2,000 ม. (คงที่)', '21 = ต่ำกว่า 50 ม.']);
+  // VRB: where the direction comes from, and how far it wanders
+  const vrb = paste('VTBD 010500Z VRB05G16KT 9999 FEW020 33/23 Q1007 NOSIG', Date.UTC(2026, 11, 1, 6)).state; assert.equal(vrb.wind.fromDeg, climoState(12, 720).wind.fromDeg);
+  assert.equal(row(vrb, 'vrb'), `แกว่ง ±90° รอบ ${String(vrb.wind.fromDeg).padStart(3, '0')}° (ทิศเฉลี่ยของเดือนและเวลานี้ ค่าประมาณ)`); assert.equal(row(sep, 'vrb'), ''); assert.equal(row(wxEdit(vrb, { wind: { kt: 0 } }), 'vrb'), '');
+  // MIL-F-8785C: light 15, moderate 30, severe 45 kt
+  assert.deepEqual(['23015KT 9999', '23030KT 9999', '18005G59KT 9999'].map((w) => row(paste(`VTBD 021400Z ${w} NSC 28/23 Q1008`).state, 'turb').split(' ')[0]), ['เล็กน้อย', 'ปานกลาง', 'รุนแรง']);
   assert.equal(wxWindTh(paste('VTBD 020700Z 00000KT CAVOK 32/20 Q1010').state), 'ลมสงบ');
 });
 
@@ -365,6 +445,12 @@ test('wxEdit: wind, visibility and cloud each replaced alone; W20, imc and the c
   const fog = checkState(wxEdit(s, { visibility_m: 500 })); assert.deepEqual([fog.imc, fog.wind, fog.clouds], [true, s.wind, s.clouds]);
   for (const id of WX_SCENES.map((c) => c.id)) for (const v of [500, 800, 1000, 1500, 3000, 5000, 8000, 10000, 20000, 40000]) { const e = checkState(wxEdit(sceneState(id), { visibility_m: v }), `${id} ${v}`); checkCodes(e, `${id} ${v}`); assert.equal(e.visibility_m, v); }
   assert.deepEqual(wxEdit(sceneState('fog_feb_dawn'), { visibility_m: 20000 }).rvr, [], 'a new visibility drops the RVR');
+  // what the viewer sets no longer comes from the statistics; the rest still does
+  const gaps = paste('METAR VTBD 230430Z 9999 28/18').state, set = (p) => wxEdit(gaps, p).filled; assert.deepEqual(gaps.filled, ['wind', 'clouds', 'qnh']);
+  assert.deepEqual([set({ wind: { fromDeg: 200, kt: 12 } }), set({ cloud: null }), set({ visibility_m: 5000 }), wxEdit(paste('VTBD 230430Z 23010KT //// NSC 28/18 Q1010').state, { visibility_m: 5000 }).filled], [['clouds', 'qnh'], ['wind', 'qnh'], gaps.filled, []]);
+  // a hidden sky (VV) gives way to the cloud slider; freezing fog clears with the visibility, and no code stands twice
+  const vv = wxEdit(paste('VTBD 020000Z 11005KT 0150 FG VV001 22/22 Q1010').state, { cloud: null }); assert.deepEqual([vv.vv_ft, wxCover(vv)], [null, 0]);
+  assert.deepEqual([3000, 5000, 8000].map((v) => wxEdit(paste('EGLL 020000Z 11005KT 0500 FZFG M01/M01 Q1010').state, { visibility_m: v }).wx), [['BR'], ['BR'], []]); assert.deepEqual(wxEdit(paste('VTBD 020000Z 11005KT 0500 FG BR 22/22 Q1010').state, { visibility_m: 3000 }).wx, ['BR']);
   assert.deepEqual(['SCT', 'OVC', null].map((c) => checkState(wxEdit(s, { cloud: c })).clouds), [[{ amt: 'SCT', base_ft: 2000, type: null }], [{ amt: 'OVC', base_ft: 2000, type: null }], []]);
   assert.deepEqual(s, keep, 'not mutated');
 });
@@ -402,7 +488,12 @@ test('sky cover: the threshold hides 1.5/8, 3.5/8, 6/8 and 8/8 of the sky on the
 test('varying wind: the range of nnnVnnn and VRB, through north, whichever side the mean is on', () => {
   const R = (w) => wxWindRange({ wind: { fromDeg: 0, kt: 6, varFrom: null, varTo: null, vrb: false, ...w } });
   assert.deepEqual(R({ fromDeg: 50, varFrom: 360, varTo: 80 }), { mid: 50, lo: -50, hi: 30 }); assert.deepEqual(R({ fromDeg: 350, varFrom: 310, varTo: 20 }), { mid: 350, lo: -40, hi: 30 });
-  assert.deepEqual(R({ fromDeg: 200, varFrom: 310, varTo: 20 }), { mid: 345, lo: -35, hi: 35 }, 'a mean outside its own range: the middle of the range');
+  assert.equal(R({ fromDeg: 200, varFrom: 310, varTo: 20 }), null, 'a mean outside its own range: the report contradicts itself, the wind stays steady at the mean');
+  // four such reports flown: the wind holds the direction the flight was trimmed for (it jumped to the middle of the range, 95 → 57 kt in the first step of the first one)
+  for (const g of ['21015KT 300V030', '36010KT 010V350', '02008KT 060V340', '20005KT 210V290']) {
+    const s = paste(`VTBD 020700Z ${g} CAVOK 32/20 Q1010`).state, f = new Flight({ wind: wxWind(s), ...wxAir(s), seed: 5 }), v = f.ac.air.ias; wxWindVar(f, s, 5); f.tick(f.dt); f.tick(f.dt);
+    assert.equal(f.ac.wind.fromDeg, s.wind.fromDeg, g); near(f.ac.air.ias, v, 0.5, `${g}: IAS m/s`);
+  }
   assert.deepEqual(R({ fromDeg: 120, vrb: true }), { mid: 120, lo: -90, hi: 90 }); assert.equal(R({}), null); assert.equal(R({ kt: 0, vrb: true }), null, 'no wind, no direction');
 });
 test('wxWindVar: stays in 360V080 and uses it, crosses north, time constant 45 s, the same at 60 and 144 Hz, Dryden sequence unchanged', () => {
@@ -466,10 +557,11 @@ const DOC = { createElement: (t) => new El(t) }, names = Object.keys(M), vals = 
 const UI = new Function('document', ...names, `'use strict'; ${read('src/86-wxui.js')}\nreturn { WX_METAR_URL, mountWeather, wxBrief };`)(DOC, ...vals);
 function panel(clock = { month: 12, min: 870 }, open = false) {
   const host = new El(), P = { host, state: null, clock, refuse: false, sets: [] };
-  const api = { state: () => P.state, set: (s) => { P.sets.push(s); if (P.refuse) return false; P.state = s; P.ui?.refresh(); return true; }, clock: () => P.clock, runway: () => (P.state ? runwayInUse(P.state.wind) : '03L') };
+  const api = { state: () => P.state, set: (s) => { P.sets.push(s); if (P.refuse) return false; P.state = s; if (s) P.clock = { month: s.month, min: s.localMin }; P.ui?.refresh(); return true; }, clock: () => P.clock, runway: () => (P.state ? runwayInUse(P.state.wind) : '03L') };
   P.ui = UI.mountWeather(host, api, { open }); P.ui.refresh();
   P.btn = (t) => host.all((e) => e.tag === 'button' && e.textContent.includes(t))[0]; P.tag = (t) => host.all((e) => e.tag === t); P.cls = (c) => host.all((e) => e.className === c)[0];
   P.paste = (t) => { P.tag('textarea')[0].value = t; P.btn('ใช้ METAR นี้').onclick(); return { err: P.cls('err').textContent, note: P.cls('note').kids.map((k) => k.textContent) }; };
+  P.row = (label) => { const k = P.tag('dl')[0].kids, i = k.findIndex((e) => e.tag === 'dt' && e.textContent === label); return i < 0 ? null : k[i + 1].textContent; };
   P.pressed = () => P.cls('cards').kids.filter((b) => b.attrs['aria-pressed'] === 'true').map((b) => b.dataset.scene);
   return P;
 }
@@ -481,8 +573,11 @@ test('the panel: the default day and the four scenes as cards, the state in use 
     P.cls('cards').kids.find((b) => b.dataset.scene === id).onclick(); const s = sceneState(id), dd = P.tag('dd').map((e) => e.textContent), text = P.host.textContent;
     assert.deepEqual(P.state, s); assert.deepEqual(P.pressed(), [id]); assert.ok(P.cls('cards').textContent.includes(WX_MONTH_TH[s.month - 1]), `${id}: month on the cards`);
     for (const r of wxText(s)) assert.ok(r.key === 'source' ? text.includes(`แหล่งข้อมูล: ${r.value}`) : dd.includes(r.value), `${id}: ${r.key}`);
-    assert.ok(dd.includes('21R (ตามลม)')); assert.equal(P.host.lastElementChild.textContent, wxNotDrawn(s), 'outside the details, so it stays in sight when they are closed');
+    assert.equal(P.row('ทางวิ่งที่แนะนำ'), '21R'); assert.ok(!text.includes('ตามลม'), 'downwind, to a pilot'); assert.equal(P.host.lastElementChild.textContent, wxNotDrawn(s), 'outside the details, so it stays in sight when they are closed');
   }
+  // the wind of the default day is the slider's in explore, the wind card's in the training setup: the card's words hold in both
+  assert.match(P.cls('cards').kids[0].textContent, /ทัศนวิสัยและเมฆตามแถบเลื่อนในหน้าสำรวจ · ลมตามที่เลือกไว้$/);
+  P.paste('VTBD 020700Z 04010KT CAVOK 32/20 Q1010'); assert.equal(P.row('ทางวิ่งที่แนะนำ'), '03L');
   P.cls('cards').kids[0].onclick(); assert.equal(P.state, null); assert.equal(P.tag('dd').length, 0);
   const t = P.tag('button'); assert.ok(t.length === 8 && t.every((b) => b.type === 'button'), 'no submit buttons');
 });
@@ -492,6 +587,12 @@ test('the panel: statistics of the month shown at the scene clock; a picked mont
   sel.value = '12'; sel.onchange(); P.clock = { month: 9, min: 600 }; P.ui.refresh(); assert.equal(sel.value, '12', 'moving the clock keeps the pick');
   P.btn('สุ่มหนึ่งวัน').onclick(); checkState(P.state, 'random day'); assert.deepEqual([P.state.id, P.state.month], ['climo-day', 12]);
   P.clock = { month: 3, min: 600 }; P.ui.refresh(); assert.equal(sel.value, '3', 'then it follows the clock again');
+});
+test('the panel: a scene clock moved away from the time of the weather is said', () => {
+  const P = panel(), at = (c) => { P.clock = c; P.ui.refresh(); return P.row('วันและเวลา'); }; P.cls('cards').kids.find((b) => b.dataset.scene === 'fog_feb_dawn').onclick();
+  assert.equal(P.row('วันและเวลา'), '3 กุมภาพันธ์ 06:30 น.');
+  assert.equal(at({ month: 2, min: 780 }), '3 กุมภาพันธ์ 06:30 น. · ฉากอยู่ที่ 13:00 น.'); assert.equal(at({ month: 8, min: 390 }), '3 กุมภาพันธ์ 06:30 น. · ฉากอยู่ที่ สิงหาคม 06:30 น.'); assert.equal(at({ month: 2, min: 390 }), '3 กุมภาพันธ์ 06:30 น.');
+  assert.deepEqual(P.state, sceneState('fog_feb_dawn'), 'the weather is not worked again');
 });
 test('the panel: a pasted report is used and its warnings shown; junk, TAF, NIL and markup never change the weather or become markup', () => {
   const P = panel(), good = 'METAR VTBD 011400Z 23015KT 9000 -RA FEW018CB SCT040 BKN080 27/25 Q1006';
@@ -507,53 +608,83 @@ test('the panel: a pasted report is used and its warnings shown; junk, TAF, NIL 
   P.refuse = true; const was = P.state; r = P.paste(good); assert.deepEqual([r.err, r.note], ['', []]); assert.equal(P.state, was); P.refuse = false;
   // its warnings go when another weather takes its place
   P.paste(good); P.cls('cards').kids[1].onclick(); assert.equal(P.cls('note').kids.length, 0);
+  // and so does the error of a refused text, not before: the clock alone does not clear it
+  P.paste('hello'); P.ui.refresh(); assert.notEqual(P.cls('err').textContent, ''); P.cls('cards').kids[2].onclick(); assert.equal(P.cls('err').textContent, '');
 });
 test('the briefing: visibility, RVR of the runway chosen, weather and cloud before a footnote that names the source', () => {
   const brief = (s, rwy, own) => { const el = new El(), foot = new El(); foot.append(new El('small')); el.append(new El(), foot); UI.wxBrief(el, s, rwy, own); return [el.kids.slice(1, -1).map((d) => d.kids.map((k) => k.textContent)), foot.textContent]; };
   const s = paste('VTBD 022330Z 11003KT 0500 R21/0400N FG SCT003 23/23 Q1010 BECMG TL0030 1500 BR').state;
   const [cells, foot] = brief(s, '21R', true); assert.deepEqual(cells.map((c) => c[0]), ['ทัศนวิสัย', 'RVR ทาง 21R', 'อากาศ', 'เมฆ']); assert.equal(cells[0][1], '500 ม.'); assert.match(cells[1][1], /^400 ม\./); assert.match(cells[2][1], /FG/);
   assert.ok(foot.startsWith(s.label) && foot.includes('รายงานที่วางเอง') && !foot.includes('ตัวเลือกลม'));
+  // 9999 is a lower bound: what the scene draws is said to be an estimate; long words take a row of their own
+  const nine = paste('VTBD 010500Z VRB05G16KT 9999 FEW020 33/23 Q1007 NOSIG').state; assert.equal(brief(nine, '21R', true)[0][0][1], `ตั้งแต่ 10 กม. (ฉากใช้ ${wxVisTh(nine.visibility_m)} ค่าประมาณ)`);
+  // only a report's own lower bound reads so: also after its wind was edited, never when the visibility is missing or edited
+  const visOf = (x) => brief(x, '21R', true)[0][0][1]; assert.equal(visOf(wxEdit(nine, { wind: { fromDeg: 200, kt: 12 } })), visOf(nine));
+  for (const x of [paste('VTBD 230430Z 23010KT //// FEW020 28/18 Q1012').state, wxEdit(nine, { visibility_m: 20000 }), paste('KJFK 230430Z 23010KT 10SM FEW020 28/18 A2992').state]) assert.equal(visOf(x), wxVisTh(x.visibility_m));
+  const cols = (t) => { const el = new El(), foot = new El(); foot.append(new El('small')); el.append(new El(), foot); UI.wxBrief(el, paste(t).state, '21R', true); return el.kids.slice(1, 3).map((d) => d.style.gridColumn); };
+  assert.deepEqual([cols('VTBD 022330Z 11003KT 0500 R21/0400N FG 23/23 Q1010'), cols('VTBD 022330Z 11003KT 0900 0500S R21/0400N FG 23/23 Q1010')], [['span 1', 'span 2'], ['1 / -1', '1 / -1']]);
   const [c3, f3] = brief(s, '03L', false); assert.deepEqual(c3.map((c) => c[0]), ['ทัศนวิสัย', 'อากาศ', 'เมฆ'], 'no RVR reported for 03L'); assert.match(f3, /ลมมาจากตัวเลือกลม ไม่ใช่ลมของสภาพอากาศนี้$/);
 });
 test('wxWindCode, and the wording of an edited state and of a BECMG period', () => {
   assert.deepEqual(wxWindCode(sceneState('ts_sep_evening')), ['230°', '15']); assert.deepEqual(wxWindCode(paste('VTBD 010500Z VRB05G16KT 9999 FEW020 33/23 Q1007 NOSIG').state), ['VRB', '5G16']);
   const e = wxEdit(sceneState('fog_feb_dawn'), { visibility_m: 1500 }), e2 = wxEdit(e, { cloud: null }); assert.ok(e.label.endsWith(' (ปรับเอง)')); assert.equal(e2.label, e.label, 'said once'); assert.equal(e2.id, 'fog_feb_dawn');
   const tr = wxText(paste('VTBD 022330Z 11003KT 0500 R21/0400N FG SCT003 23/23 Q1010 BECMG TL0030 1500 BR').state).find((r) => r.key === 'trend').value; assert.match(tr, /ภายใน 07:30 น\./, 'BECMG TL: complete by then (ICAO Annex 3)');
+  const trend = (g) => wxText(paste(`VTBD 020700Z 13006KT 4000 BR BKN010 24/22 Q1008 ${g}`).state).find((r) => r.key === 'trend').value;
+  assert.equal(trend('BECMG NSC'), 'BECMG เปลี่ยนเป็น: ไม่มีเมฆสำคัญ (NSC)'); assert.equal(trend('BECMG TL1000 9999 NSC'), 'BECMG เปลี่ยนเป็น ภายใน 17:00 น.: ทัศนวิสัย ตั้งแต่ 10 กม. · ไม่มีเมฆสำคัญ (NSC)'); assert.equal(trend('BECMG CAVOK'), 'BECMG เปลี่ยนเป็น: CAVOK');
 });
 
 // The functions of 90-app.js that use the state, cut out between the marks below and run on stand-ins for the sky and the controls.
 const cut = (src, a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); assert.ok(i >= 0 && j > i && src.indexOf(a, i + 1) < 0, `90-app.js: "${a}" … "${b}"`); return src.slice(i, j); };
 function pageRig() {
-  const A = read('src/90-app.js'), els = {}, $ = (q) => (els[q] ??= new El()), calls = { sky: null, env: 0, rwy: [], preview: 0 };
+  const A = read('src/90-app.js'), els = {}, $ = (q) => (els[q] ??= new El()), calls = { sky: null, env: 0, rwy: [], preview: 0, view: [] };
   const parts = [cut(A, 'const TZ', 'const makeDate') + cut(A, 'const makeDate', '\n'), cut(A, 'const inUse', '\n'), cut(A, 'const VIS = ', '\n'), cut(A, 'const CLOUD = ', 'async function main'),
-    "const app = { mode: 'explore', wind: { fromDeg: 40, kt: 9 }, visIdx: 5, cloudIdx: 1, wx: { ...WX_DEFAULT }, wxs: null, demo: {}, train: { state: 'setup', scn: 'xr', rwy: '03L', dist: 5556, pilot: 'ap', assist: true, autoThr: true } }; app.date = makeDate(2026, 11, 23, 1000);",
+    "const app = { mode: 'explore', view: 'overview', wind: { fromDeg: 40, kt: 9 }, visIdx: 5, cloudIdx: 1, wx: { ...WX_DEFAULT }, wxs: null, demo: {}, train: { state: 'setup', scn: 'xr', rwy: '03L', dist: 5556, pilot: 'ap', assist: true, autoThr: true } }; app.date = makeDate(2026, 11, 23, 1000);",
     cut(A, '  // visibility (MOR, m) and cloud cover now', '  // ── camera handling ──'), cut(A, "  $('#inWdir').oninput", '  // the weather panel of each pane'),
-    cut(A, '  const scnKeys', '  // turbulence word'), 'let demoFirst = true;', cut(A, '  function newDemo()', '  function previewFlight()')];
+    cut(A, '  const scnKeys', '  function buildScnCards'), cut(A, '  function buildScnCards', '  buildScnCards();\n').replace('function buildScnCards', 'function windCards'), 'let demoFirst = true;', cut(A, '  function newDemo()', '  function previewFlight()')];
   const sky = { state: { night: 0 }, setWeather: (w) => { calls.sky = w; } }, spy = (k) => () => { calls[k] = (calls[k] ?? 0) + 1; };
-  const R = new Function('$', 'sky', 'LIGHTS_DAY_VIS_M', 'applyTime', 'buildScnCards', 'refreshSetup', 'previewFlight', 'setActiveRunway', ...names.filter((n) => n !== 'setActiveRunway'),
-    `'use strict'; ${parts.join('\n')}\nreturn { app, setWeather, applyWeather, visNow, cloudNow, lightsOnF, scnOf, windTxt, flightOpts, newTraining, newDemo, localParts, wxPanels };`)(
-    $, sky, 8046.72, spy('env'), spy('cards'), spy('setup'), spy('preview'), (r) => { calls.rwy.push(r); setActiveRunway(r); }, ...names.filter((n) => n !== 'setActiveRunway').map((n) => M[n]));
+  const R = new Function('$', 'document', 'setView', 'sky', 'LIGHTS_DAY_VIS_M', 'applyTime', 'buildScnCards', 'refreshSetup', 'previewFlight', 'setActiveRunway', ...names.filter((n) => n !== 'setActiveRunway'),
+    `'use strict'; ${parts.join('\n')}\nreturn { app, setWeather, applyWeather, visNow, cloudNow, lightsOnF, scnOf, windTxt, flightOpts, newTraining, newDemo, localParts, wxPanels, windCards };`)(
+    $, DOC, (v) => { R.app.view = v; calls.view.push(v); }, sky, 8046.72, spy('env'), spy('cards'), spy('setup'), spy('preview'), (r) => { calls.rwy.push(r); setActiveRunway(r); }, ...names.filter((n) => n !== 'setActiveRunway').map((n) => M[n]));
   R.wxPanels.push({ refresh: spy('panels') }); R.applyWeather();
   const out = () => ['#outWdir', '#outWkt', '#outVis', '#outCloud', '#roRwy'].map((q) => $(q).textContent), pos = () => ['#inWdir', '#inWkt', '#inVis', '#inCloud'].map((q) => +$(q).value);
-  return { ...R, $, calls, out, pos, slide: (q, v) => $(q).oninput({ target: { value: String(v) } }), clock: () => { const l = R.localParts(R.app.date); return [l.m + 1, l.d, l.min]; } };
+  return { ...R, $, calls, out, pos, slide: (q, v) => $(q).oninput({ target: { value: String(v) } }), cards: () => { els['#scnList'] = new El(); R.windCards(); return Object.fromEntries($('#scnList').kids.map((b) => [b.dataset.k, b.innerHTML])); }, clock: () => { const l = R.localParts(R.app.date); return [l.m + 1, l.d, l.min]; } };
 }
 test('the page: a state sets sky, lights, wind, runway, air, clock and training wind; the default day gives everything back', () => {
   const R = pageRig(), { app } = R, T = app.train; setActiveRunway('03L');
   assert.deepEqual([R.calls.sky, R.out(), R.pos(), R.lightsOnF()], [{ cloud: 0.32, visibility: 20000 }, ['040°', '9 kt', '20 กม.', 'บางส่วน', '03L · ลมตะวันออกเฉียงเหนือ'], [40, 9, 5, 1], 0]);
-  R.slide('#inWkt', 11); R.slide('#inCloud', 2); const before = JSON.stringify([app.wind, app.wx, app.visIdx, app.cloudIdx, T, R.out(), R.pos(), R.calls.sky, R.flightOpts().wind]);
+  R.slide('#inWkt', 11); R.slide('#inCloud', 2); const before = JSON.stringify([app.wind, app.wx, app.visIdx, app.cloudIdx, T, R.out(), R.pos(), R.calls.sky, R.flightOpts().wind]), date = app.date;
   const EXP = { cool_jan_morning_haze: [['060°', '3 kt', '4,000 ม.', 'ไม่มี'], [60, 3, 3, 0], 1], fog_feb_dawn: [['110°', '3 kt', '500 ม.', 'SCT'], [110, 3, 0, 1], 1], ts_sep_evening: [['230°', '15 kt', '9 กม.', 'BKN'], [230, 15, 4, 2], 0], hot_apr_afternoon: [['180°', '8 kt', '10 กม.', 'FEW'], [180, 8, 4, 1], 0] };
   for (const [id, [out, pos, lights]] of Object.entries(EXP)) {
     const s = sceneState(id); app.demo = {}; R.calls.env = 0; assert.equal(R.setWeather(s), true);
     assert.deepEqual([R.out().slice(0, 4), R.pos(), R.lightsOnF()], [out, pos, lights], id); assert.deepEqual(R.calls.sky, { cloud: wxCover(s), visibility: s.visibility_m });
     assert.deepEqual([app.wind, app.wx, T.scn, T.rwy, R.clock(), app.demo], [{ fromDeg: s.wind.fromDeg, kt: s.wind.kt }, wxAir(s), 'wx', '21R', [s.month, s.day, s.localMin], null]); assert.equal(R.calls.env, 1, 'the sun moves once');
   }
-  assert.equal(R.setWeather(null), true); assert.equal(JSON.stringify([app.wind, app.wx, app.visIdx, app.cloudIdx, T, R.out(), R.pos(), R.calls.sky, R.flightOpts().wind]), before); assert.equal(R.scnOf(T.scn), SCENARIOS.xr);
+  R.calls.env = 0; assert.equal(R.setWeather(null), true); assert.equal(app.date, date, 'the date and hour from before the first scene'); assert.equal(R.calls.env, 1); assert.equal(JSON.stringify([app.wind, app.wx, app.visIdx, app.cloudIdx, T, R.out(), R.pos(), R.calls.sky, R.flightOpts().wind]), before); assert.equal(R.scnOf(T.scn), SCENARIOS.xr);
   // a training wind or a runway chosen under the scene is the viewer's own, and stays
   R.setWeather(sceneState('fog_feb_dawn')); T.scn = 'head'; T.rwy = '03R'; R.setWeather(null); assert.deepEqual([T.scn, T.rwy], ['head', '03R']);
+  // and so is a clock moved under it (the handlers of the time and the date make a new Date)
+  R.setWeather(sceneState('fog_feb_dawn')); const moved = app.date = new Date(+app.date + 3600e3); R.calls.env = 0; R.setWeather(null); assert.equal(app.date, moved); assert.equal(R.calls.env, 0);
+});
+test('the page: under 2 km the view goes from high up or far out to the runway, and the approach view follows the runway in use', () => {
+  const R = pageRig(), { app } = R, V = (view, f) => { app.view = view; R.calls.view.length = 0; f(); return [app.view, ...R.calls.view]; }, fog = () => R.setWeather(sceneState('fog_feb_dawn'));
+  assert.deepEqual(V('overview', fog), ['runway', 'runway']); assert.deepEqual(V('approach', fog), ['runway', 'runway']); assert.deepEqual(V('terminal', fog), ['terminal'], 'a view near the ground stays');
+  assert.deepEqual(V('overview', () => R.slide('#inVis', 0)), ['overview'], 'a slider never takes the view away'); R.setWeather(null);
+  // the default day uses 03L, the scenes 21R: there and back, by a slider too; no move while the runway stays
+  assert.deepEqual(V('approach', () => R.setWeather(sceneState('ts_sep_evening'))), ['approach', 'approach']); assert.deepEqual(V('approach', () => R.setWeather(sceneState('hot_apr_afternoon'))), ['approach']);
+  assert.deepEqual(V('approach', () => R.slide('#inWdir', 40)), ['approach', 'approach']); assert.deepEqual(V('approach', () => R.setWeather(null)), ['approach']); assert.deepEqual(V('overview', () => R.setWeather(sceneState('ts_sep_evening'))), ['overview']);
+  // from the training setup the camera stays with the flight; explore opens on the view chosen here
+  app.mode = 'train'; assert.deepEqual(V('overview', fog), ['runway']);
+});
+test('the page: the wind cards: headwind or tailwind in words, and for VRB the most that can come across', () => {
+  const R = pageRig(); setActiveRunway('21R'); assert.deepEqual(Object.keys(R.cards()), ['calm', 'head', 'xr', 'xl'], 'no weather, no fifth card');
+  R.setWeather(sceneState('ts_sep_evening')); assert.match(R.cards().wx, /^<b>ลมตามสภาพอากาศ<\/b><em>230°\/15 kt<\/em><span>ลมปะทะหน้า 14 kt · ลมขวาง 5 kt · ปั่นป่วนเล็กน้อย<\/span>$/);
+  R.setWeather(sceneState('cool_jan_morning_haze')); assert.match(R.cards().wx, /<span>ลมส่งท้าย 3 kt · ลมขวาง 2 kt/);
+  R.setWeather(paste('VTBD 010500Z VRB05G16KT 9999 FEW020 33/23 Q1007 NOSIG').state); assert.match(R.cards().wx, /<em>VRB\/5G16 kt<\/em><span>ลมขวางได้ถึง 5 kt · ปั่นป่วนเล็กน้อย · ทิศแปรปรวน<\/span>$/); assert.doesNotMatch(R.cards().wx, /ลมปะทะหน้า|ลมส่งท้าย/);
+  R.setWeather(null); setActiveRunway('03L');
 });
 test('the page: a slider edits the state in use and leaves the viewer\'s own values, the clock and the training wind alone', () => {
   const R = pageRig(), { app } = R; R.setWeather(sceneState('ts_sep_evening')); const clock = R.clock(); app.train.scn = 'xl'; app.demo = {};
-  R.slide('#inVis', 3); R.slide('#inCloud', 0); assert.ok(app.demo, 'same runway: the demo flight goes on'); R.slide('#inWdir', 40);
+  R.calls.panels = 0; R.slide('#inVis', 3); assert.equal(R.calls.panels, 1, 'the panels follow an edit'); R.slide('#inCloud', 0); assert.ok(app.demo, 'same runway: the demo flight goes on'); R.slide('#inWdir', 40);
   assert.deepEqual([R.out(), R.pos(), app.demo], [['040°', '15 kt', '5 กม.', 'ไม่มี', '03L · ลมตะวันออกเฉียงเหนือ'], [40, 15, 3, 0], null]); assert.deepEqual([app.wxs.id, app.wxs.edited, app.wxs.visibility_m, app.wxs.clouds], ['ts_sep_evening', true, 5000, []]);
   assert.deepEqual([app.visIdx, app.cloudIdx, R.clock(), app.train.scn, app.train.rwy], [5, 1, clock, 'xl', '03L']);
   R.setWeather(null); assert.deepEqual(app.wind, { fromDeg: 40, kt: 9 }, 'the viewer\'s wind was never written');
@@ -561,8 +692,8 @@ test('the page: a slider edits the state in use and leaves the viewer\'s own val
 test('the page: never under a running training flight; a METAR sets its own date; a changing wind reaches both flights', () => {
   const R = pageRig(), { app } = R, T = app.train; app.mode = 'train';
   for (const st of ['fly', 'result']) { T.state = st; assert.equal(R.setWeather(sceneState('fog_feb_dawn')), false); assert.equal(app.wxs, null); }
-  T.state = 'setup'; R.calls.preview = 0; const s = paste('VTBD 010500Z VRB05G16KT 9999 FEW020 33/23 Q1007 NOSIG', Date.UTC(2026, 5, 1, 6)).state;
-  assert.equal(R.setWeather(s), true); assert.deepEqual([R.calls.preview, R.calls.rwy.at(-1), R.clock()], [1, T.rwy, [6, 1, 720]], 'the preview flight is rebuilt on the runway in use');
+  T.state = 'setup'; R.calls.preview = R.calls.cards = 0; const s = paste('VTBD 010500Z VRB05G16KT 9999 FEW020 33/23 Q1007 NOSIG', Date.UTC(2026, 5, 1, 6)).state;
+  assert.equal(R.setWeather(s), true); assert.deepEqual([R.calls.preview, R.calls.rwy.at(-1), R.clock()], [1, T.rwy, [6, 1, 720]], 'the preview flight is rebuilt on the runway in use'); assert.equal(R.calls.cards, 1, 'and the wind list gains its card');
   assert.deepEqual(R.out().slice(0, 2), ['VRB', '5G16 kt']); assert.equal(R.windTxt(R.scnOf('wx')), 'VRB/5G16'); assert.equal(R.windTxt(SCENARIOS.calm), 'สงบ'); assert.equal(R.windTxt({ rel: 0, kt: 10 }), `${String(M.windFrom({ rel: 0, kt: 10 })).padStart(3, '0')}°/10`);
   const o = R.flightOpts(); assert.deepEqual([o.wind.fromDeg, o.wind.kt, o.wind.gust, o.wind.W20, o.oatC, o.qnh, o.dewC], [s.wind.fromDeg, 5, 11, s.turbulence.W20kt, 33, 1007, 23]);
   for (const f of [R.newTraining(), R.newDemo()]) { const d0 = f.ac.wind.fromDeg; for (let i = 0; i < 240 * 20; i++) f.tick(f.dt); assert.notEqual(f.ac.wind.fromDeg, d0, 'VRB wanders'); assert.deepEqual([f.W20, f.appr.gust], [s.turbulence.W20kt, 11]); }
@@ -580,6 +711,13 @@ test('the page wiring: both hosts, no HTML from the panel, keys typed in the box
   assert.match(APP, /if \(m === 'explore' && FIELD\.rwy !== inUse\(\)\) app\.demo = null;/, 'the demo flight does not go on in the frame of the training runway');
   // letters typed in the box are not flight keys: the page's own rule for text fields
   assert.match(APP, /if \(tg && \(\/\^\(select\|textarea\)\$\/i\.test\(tg\.tagName\)[^\n]*\) return;/, '90-app.js leaves the keys of a text box alone');
-  for (const re of [/mesonet\.agron\.iastate\.edu/, /creativecommons\.org\/licenses\/by\/4\.0/]) assert.equal([...html.matchAll(/<p class="foot">.*<\/p>/g)].filter((m) => re.test(m[0])).length, 2, `credit in the footer of both panes: ${re}`);
-  const u = new URL(UI.WX_METAR_URL); assert.deepEqual([u.protocol, u.host, u.searchParams.get('ids')], ['https:', 'aviationweather.gov', 'VTBD']);
+  // the real flight takes the wandering wind too; both wind lists are built with the state's card; the panels follow the clock, 1–12
+  assert.match(APP, /function startFlight\(\) \{[^}]*app\.flight = newTraining\(\);/); assert.match(APP, /else \{ useType\(app\.train\.type\); setActiveRunway\(app\.train\.rwy\); buildScnCards\(\);/);
+  assert.match(cut(APP, '  function applyTime() {', '\n  }\n'), /refreshWx\(\);$/); assert.match(APP, /clock: \(\) => \{ const lp = localParts\(app\.date\); return \{ month: lp\.m \+ 1, min: lp\.min \}; \}, runway: \(\) => inUse\(\)/);
+  // the briefing's air is the state's, its wind the one chosen; the result names the weather
+  assert.match(APP, /const sc = scnOf\(app\.train\.scn\), wx = app\.wx,/); assert.match(APP, /\['ลมผิวพื้น', windTxt\(sc\)\]/); assert.match(APP, /\$\('#scSub'\)\.textContent = `[^`]*app\.wxs \? app\.wxs\.label/);
+  assert.match(html, /\.wx textarea::placeholder \{ color: var\(--muted\); opacity: 1; \}/, 'the example in the box is readable (the browser\'s own grey is under 4.5:1 there)');
+  // credits: METAR statistics, PM2.5 and its licence, and the WMO normals as NCEI asks (04-weather.md §2.1, §11)
+  for (const re of [/mesonet\.agron\.iastate\.edu/, /href="https:\/\/mdpi\.com\/1660-4601\/17\/19\/7298"[^>]*>Fold et al\. 2020</, /creativecommons\.org\/licenses\/by\/4\.0/, /สถานี 48456 \(<a href="https:\/\/ncei\.noaa\.gov\/archive\/accession\/0253808"[^>]*>WMO Member Nations 2023, NOAA NCEI</]) assert.equal([...html.matchAll(/<p class="foot">.*<\/p>/g)].filter((m) => re.test(m[0])).length, 2, `credit in the footer of both panes: ${re}`);
+  const u = new URL(UI.WX_METAR_URL); assert.deepEqual([u.protocol, u.host, u.pathname, u.searchParams.get('ids')], ['https:', 'aviationweather.gov', '/api/data/metar', 'VTBD']);
 });

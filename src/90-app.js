@@ -205,27 +205,34 @@ async function main() {
   // The weather state in use (plans B10 and B11): a scene, the statistics, a pasted METAR or an edit of one, from the panels of
   // 86-wxui.js. It sets the air, wind, visibility, cloud and the scene clock, recommends the runway and a training wind of its
   // own, and starts new flights; null puts back the default day with the viewer's own wind, visibility, cloud (visIdx and
-  // cloudIdx are never touched), training wind and runway. edit: a slider moved, so the clock and the training wind stay.
-  // Never under a running training flight: returns false.
+  // cloudIdx are never touched), clock (unless it was moved since), training wind and runway. edit: a slider moved, so the
+  // clock and the training wind stay. Never under a running training flight: returns false.
   const wxPanels = [], refreshWx = () => { for (const p of wxPanels) p.refresh(); };
   let wxKeep = null;
   function setWeather(state, edit = false) {
     if (app.mode === 'train' && app.train.state !== 'setup') return false;
     if (!state && !app.wxs) return true;
     const T = app.train, was = inUse(), advised = app.wxs && T.rwy === was;   // the training runway is still the one recommended
-    if (state && !app.wxs) wxKeep = { wind: app.wind, scn: T.scn, rwy: T.rwy };
+    if (state && !app.wxs) wxKeep = { wind: app.wind, scn: T.scn, rwy: T.rwy, date: app.date, set: null };
+    const back = !state && app.date === wxKeep.set;   // the clock is still the one a state set (its handlers make a new Date)
     app.wxs = state; app.wx = wxAir(state);
     app.wind = state ? { fromDeg: state.wind.fromDeg, kt: state.wind.kt } : wxKeep.wind;
     if (state && !edit) {
       T.scn = 'wx'; T.rwy = inUse();
-      app.date = state.source === 'metar' ? new Date(state.issued ?? Date.now()) : makeDate(localParts(app.date).y, state.month - 1, state.day, state.localMin);
+      app.date = wxKeep.set = state.source === 'metar' ? new Date(state.issued ?? Date.now()) : makeDate(localParts(app.date).y, state.month - 1, state.day, state.localMin);
     } else if (state) { if (advised) T.rwy = inUse(); } else {
       if (T.scn === 'wx') T.scn = wxKeep.scn;
       if (advised) T.rwy = wxKeep.rwy;
+      if (back) app.date = wxKeep.date;
     }
     applyWeather();
-    if (state && !edit) applyTime(); else refreshWx();
+    if ((state && !edit) || back) applyTime(); else refreshWx();
     if (!edit || inUse() !== was) app.demo = null;   // the next frame of explore builds one
+    // from high up or far out the field is lost in fog (an empty picture): look from the runway, as the wx screenshots do; and
+    // the approach view follows the runway in use to its other end
+    const blind = state && !edit && state.visibility_m < 2000 && ['overview', 'approach'].includes(app.view);
+    if (blind) app.view = 'runway';
+    if (app.mode === 'explore' && (blind || (app.view === 'approach' && inUse() !== was))) setView(app.view);
     if (app.mode === 'train') { setActiveRunway(T.rwy); buildScnCards(); refreshSetup(); previewFlight(); }
     return true;
   }
@@ -431,7 +438,7 @@ async function main() {
   };
   // the training winds: the four fixed scenarios and, while a weather state is in use, its own wind (key wx)
   const scnKeys = Object.keys(SCENARIOS);
-  const scnOf = (k) => (k === 'wx' ? { ...wxWind(app.wxs), code: wxWindCode(app.wxs).join('/'), vary: wxWindRange(app.wxs) !== null } : SCENARIOS[k]);
+  const scnOf = (k) => (k === 'wx' ? { ...wxWind(app.wxs), code: wxWindCode(app.wxs).join('/'), vary: wxWindRange(app.wxs) !== null, vrb: app.wxs.wind.vrb } : SCENARIOS[k]);
   const windTxt = (sc) => (!sc.kt ? 'สงบ' : sc.code ?? `${String(windFrom(sc)).padStart(3, '0')}°/${sc.kt}`);
   // turbulence word from W20 against MIL-F-8785C light 15 / moderate 30 / severe 45 kt (01-flight-physics/08-wind.md §8.1,
   // §8.17 item 3): xl's 22 kt is light, not moderate
@@ -442,7 +449,9 @@ async function main() {
       const sc = scnOf(k), from = windFrom(sc); const b = document.createElement('button'); b.type = 'button'; b.dataset.k = k;
       const xw = sc.kt * Math.sin((from - FIELD.rwyHdg) * DEG), hw = sc.kt * Math.cos((from - FIELD.rwyHdg) * DEG);
       const tw = turbWord(windW20(sc));
-      b.innerHTML = `<b>${k === 'wx' ? 'ลมตามสภาพอากาศ' : sc.label}</b><em>${windTxt(sc)}${sc.kt ? ' kt' : ''}</em><span>${sc.kt ? `${Math.round(hw) < 0 ? 'ลมส่งท้าย' : 'ลมปะทะหน้า'} ${Math.abs(Math.round(hw))} kt · ลมขวาง ${Math.abs(Math.round(xw))} kt${tw ? ' · ' + tw : ''}${sc.vary ? ' · ทิศแปรปรวน' : ''}` : tw ? `ไม่มีลม · ${tw}` : 'ไม่มีลม ไม่มีความปั่นป่วน'}</span>`;
+      // VRB: the direction wanders 90° to either side (wxWindVar), so the whole wind can come across
+      const parts = sc.vrb ? `ลมขวางได้ถึง ${Math.round(sc.kt)} kt` : `${Math.round(hw) < 0 ? 'ลมส่งท้าย' : 'ลมปะทะหน้า'} ${Math.abs(Math.round(hw))} kt · ลมขวาง ${Math.abs(Math.round(xw))} kt`;
+      b.innerHTML = `<b>${k === 'wx' ? 'ลมตามสภาพอากาศ' : sc.label}</b><em>${windTxt(sc)}${sc.kt ? ' kt' : ''}</em><span>${sc.kt ? `${parts}${tw ? ' · ' + tw : ''}${sc.vary ? ' · ทิศแปรปรวน' : ''}` : tw ? `ไม่มีลม · ${tw}` : 'ไม่มีลม ไม่มีความปั่นป่วน'}</span>`;
       b.onclick = () => { app.train.scn = k; refreshSetup(); previewFlight(); };
       $('#scnList').appendChild(b);
     }

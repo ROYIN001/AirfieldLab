@@ -20,7 +20,7 @@ function mountWeather(host, api, { open = false } = {}) {
     const b = btn('', '', () => api.set(s)), mon = s && !s.label.includes(WX_MONTH_TH[s.month - 1]) ? WX_MONTH_TH[s.month - 1] + ' · ' : '';
     b.dataset.scene = s ? s.id : '';
     b.append(wxEl('b', '', s ? s.label : 'วันทั่วไป'), wxEl('em', '', s ? wxClock(s.localMin) : 'ค่าเริ่มต้น'),
-      wxEl('span', '', s ? `${mon}ลม ${wxWindTh(s)} · ทัศนวิสัย ${wxVisTh(s.visibility_m)}` : 'ลม ทัศนวิสัย และเมฆตามแถบเลื่อนในหน้าสำรวจ'));
+      wxEl('span', '', s ? `${mon}ลม ${wxWindTh(s)} · ทัศนวิสัย ${wxVisTh(s.visibility_m)}` : 'ทัศนวิสัยและเมฆตามแถบเลื่อนในหน้าสำรวจ · ลมตามที่เลือกไว้'));
     cards.append(b);
   }
 
@@ -36,7 +36,7 @@ function mountWeather(host, api, { open = false } = {}) {
 
   // a report of the viewer's own
   const paste = wxEl('details'), box = wxEl('textarea'), err = wxEl('p', 'err'), note = wxEl('div', 'note'), use = wxEl('div', 'row'), link = wxEl('a', '', 'เปิดรายงานล่าสุดของดอนเมือง');
-  let mine = null;   // the state made from this box, while it is in use: its warnings go when another takes its place
+  let mine = null, last = null;   // the state made from this box, while it is in use, and the state shown: the box's warnings and error go when another takes its place
   box.rows = 3; box.maxLength = 20000; box.spellcheck = false; box.placeholder = 'METAR VTBD 011400Z 23015KT 9000 -RA FEW018CB SCT040 BKN080 27/25 Q1006';
   for (const [k, v] of [['aria-label', 'ข้อความ METAR หรือ SPECI'], ['autocapitalize', 'characters'], ['autocomplete', 'off'], ['autocorrect', 'off']]) box.setAttribute(k, v);
   err.setAttribute('role', 'alert'); note.setAttribute('role', 'status');
@@ -63,10 +63,16 @@ function mountWeather(host, api, { open = false } = {}) {
     if (picked === null) month.value = String(c.month);
     time.textContent = `เวลา ${wxClock(c.min)}`;
     if (mine && s !== mine) { mine = null; note.replaceChildren(); }
+    if (s !== last) { last = s; err.textContent = ''; }
     title.textContent = `อากาศที่ใช้อยู่: ${s ? s.label : 'วันทั่วไป'}`;
     raw.textContent = s && s.raw ? s.raw.slice(0, 400) + (s.raw.length > 400 ? ' …' : '') : '';
     const rows = s ? wxText(s) : [], src = rows.find((r) => r.key === 'source');
-    if (s) rows.splice(2, 0, { key: 'rwy', label: 'ทางวิ่งที่ใช้', value: `${api.runway()} (ตามลม)` });
+    if (s) {
+      // the scene clock may have been moved since: the weather stays that of its own time
+      const at = rows.find((r) => r.key === 'time'), moved = c.month !== s.month;
+      if (moved || c.min !== s.localMin) at.value += ` · ฉากอยู่ที่ ${moved ? WX_MONTH_TH[c.month - 1] + ' ' : ''}${wxClock(c.min)}`;
+      rows.splice(rows.findIndex((r) => r.key === 'vis'), 0, { key: 'rwy', label: 'ทางวิ่งที่แนะนำ', value: api.runway() });
+    }
     list.replaceChildren(...rows.filter((r) => r !== src).flatMap((r) => [wxEl('dt', '', r.label), wxEl('dd', '', r.value)]));
     undrawn.textContent = s ? wxNotDrawn(s) : '';
     foot.textContent = s ? `แหล่งข้อมูล: ${src.value}`
@@ -79,9 +85,10 @@ function mountWeather(host, api, { open = false } = {}) {
 // its footnote, which names the state's source in place of the default day's. ownWind: the wind is the state's own.
 function wxBrief(el, s, rwyId, ownWind) {
   const val = (k) => wxText(s).find((r) => r.key === k).value, foot = el.lastElementChild, rvr = metarRvrFor(s, rwyId);
+  const vis = val('vis'), pair = rvr && vis.length < 12;   // a long text ('ตั้งแต่ 10 กม. (…)', a directional minimum) takes the whole row
   const cell = (k, v, col) => { const d = wxEl('div', 't'); d.style.gridColumn = col; d.append(wxEl('small', '', k), wxEl('b', '', v)); foot.before(d); };
-  cell('ทัศนวิสัย', wxVisTh(s.visibility_m), rvr ? 'span 1' : '1 / -1');
-  if (rvr) cell(`RVR ทาง ${rwyId}`, wxRvrTh(rvr).replace(/^\S+ (= )?/, ''), 'span 2');   // without the end the report names
+  cell('ทัศนวิสัย', vis, pair ? 'span 1' : '1 / -1');
+  if (rvr) cell(`RVR ทาง ${rwyId}`, wxRvrTh(rvr).replace(/^\S+ (= )?/, ''), pair ? 'span 2' : '1 / -1');   // without the end the report names
   cell('อากาศ', val('wx'), '1 / -1');
   cell('เมฆ', val('cloud'), '1 / -1');
   foot.firstElementChild.textContent = `${s.label} · ${val('source')}${ownWind ? '' : ' · ลมมาจากตัวเลือกลม ไม่ใช่ลมของสภาพอากาศนี้'}`;
