@@ -5,7 +5,8 @@
 // round 5 §1 and 5D). The ARP keeps the 14 MAY 2026 value 135451.74N 1003620.49E (elevation 2.65 m) because AMDT 11/26
 // rounds it to 135452N 1003620E (3 m). test/aip.test.mjs checks RWY_DATA against test/fixtures/aip_vtbd_current.json.
 // Due 21 JAN 2027 (AMDT 01/27, not in force yet): new surveyed threshold coordinates, elevations and slopes, in
-// test/fixtures/aip_vtbd_2027-01-21.json; the switch moves RWY_DATA to that edition.
+// test/fixtures/aip_vtbd_2027-01-21.json, whose `switch` lists what moves with RWY_DATA (03R/21L then measures 8.6 m
+// more than its declared length).
 
 const dms = (d, m, s) => d + m / 60 + s / 3600;
 // `pub` is the ARP as this cycle publishes it (AD 2.2, rounded to whole seconds, 3 m): for reference only, the origin
@@ -16,6 +17,8 @@ const ARP = { lat: dms(13, 54, 51.74), lon: dms(100, 36, 20.49), elev: 2.65, pub
 // it stands (WMM2025 at the ARP: -0.724° in 2025.0, research 05-airport-city/5a-aip.md T-A20).
 const MAGVAR = { deg: -43 / 60, year: 2025, annual: 2 / 60, text: '0°43′W' };
 const magHeading = (trueDeg) => wrap360(trueDeg - MAGVAR.deg);
+// a bearing as pilots write it: three digits, 000 for north, `dec` decimals
+const brgText = (deg, dec = 0) => { const k = 10 ** dec; return (Math.round(wrap360(deg) * k) % (360 * k) / k).toFixed(dec).padStart(dec ? 4 + dec : 3, '0'); };
 const GEO = (() => {
   const a = 6378137, f = 1 / 298.257223563, e2 = f * (2 - f), p = ARP.lat * DEG, s2 = Math.sin(p) ** 2;
   return { M: a * (1 - e2) / Math.pow(1 - e2 * s2, 1.5), N: a / Math.sqrt(1 - e2 * s2), cosp: Math.cos(p) };
@@ -52,6 +55,7 @@ function papiFromMEHT(ft, w, ang = PAPI_GEOM.ang[2]) {
 // rounded) and 1.9 m (21L): 2.0 of 03L and 21R was 0.5 and 0.7 m high. Physics stays on the flat ground (FIELD.elev).
 // `declared` TORA/TODA/ASDA/LDA in metres (AD 2.13). `gp` and `dme` are the antenna coordinates of AD 2.19 (the DME of
 // 21R and 21L stands with the glide path, that of 03L with the localizer).
+const THR_ELEV_SRC = 'AIP รอบ 14 พ.ค. 2026';   // the issue the page names beside thrElev
 const RWY_DATA = [
   {
     id: '03L/21R', w: 60, cl: true, conc: [217, 122],

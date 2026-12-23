@@ -23,10 +23,12 @@ const HELP = `เฝ้ารอบ AIRAC ของ AIP Thailand (AD 2 VTBD) แ
 ใช้: node tools/watch/watch.mjs <aip|due|register|all> [ตัวเลือก]
   aip       อ่านดัชนี eAIP (https://aip.caat.or.th/) เทียบ AD 2 VTBD ของแต่ละฉบับที่ใหม่กว่าฉบับของ repo
             (${FIXTURE} meta.airac_effective) กับฉบับก่อนหน้าทีละหัวข้อ (หัวข้อที่เปลี่ยนต้องอยู่ใน
-            meta.next_issues ของฉบับนั้นเอง) ตรวจค่าทุกค่าใน fixture กับข้อความของแต่ละฉบับ อ่านรายการแก้ไข (AMDT)
+            meta.next_issues ของฉบับนั้นเอง) ตรวจค่าทุกค่าใน fixture กับข้อความของแต่ละฉบับ (ฉบับที่ next_issues มีช่อง
+            fixture และฉบับหลังจากนั้น ใช้ค่าที่ซ้อนแล้ว; exit 1 ตั้งแต่วันมีผลจนกว่าจะสลับ) อ่านรายการแก้ไข (AMDT)
             และรายการ SUP/AIC ของฉบับที่มีผลอยู่และฉบับใหม่สุด แล้วเทียบกับ ${REVIEWED}
   due       ไม่ใช้เครือข่าย: วัน AIRAC ถัดไป, meta.recheck_before เหลือกี่วัน (exit 1 ตั้งแต่ 42 วันก่อนวันนั้น
-            ซึ่งเป็นวันที่ฉบับนั้นเผยแพร่) และกำหนดของทะเบียนอากาศยาน
+            ซึ่งเป็นวันที่ฉบับนั้นเผยแพร่), วันสลับไปฉบับที่บันทึกว่าเปลี่ยน VTBD (exit 1 ตั้งแต่วันมีผล)
+            และกำหนดของทะเบียนอากาศยาน
   register  ส่งต่อให้ tools/watch/register.mjs (เช่น --pdf <ไฟล์> หรือ --text <ไฟล์>)
   all       aip แล้วตามด้วยกำหนดของทะเบียน (หรือ register เต็มเมื่อมี --pdf/--text) exit = ค่าที่แย่ที่สุด
 
@@ -224,10 +226,11 @@ export async function runAip(o, ctx) {
       E.cover = { effective: x.cover.effective, amdt: x.cover.amdt, items: x.cover.items.map((i) => `${i.kind.toUpperCase()} ${i.id}${i.nolink ? ' (no link)' : ''}`) };
       if (x.cover.effective && x.cover.effective !== x.effective) infos.push(`ปกของฉบับ ${D(x.effective)} ระบุวันมีผล ${D(x.cover.effective)}`);
     }
-    if (!x.ad2) { E.verdict = 'unknown'; if (!isRepo) carry.push(...recordedSections(rec)); continue; }
+    // before the early exit: an edition whose page cannot be read still hands its recorded values on to the later ones
     if (!isRepo && rec?.fixture) {
       try { factsFx = L.mergeFixture(factsFx, readOverlay(rec).changes); } catch (e) { failures.push(`อ่าน fixture ของฉบับ ${D(x.effective)} ไม่ได้: ${e.message}`); }
     }
+    if (!x.ad2) { E.verdict = 'unknown'; if (!isRepo) carry.push(...recordedSections(rec)); continue; }
     const facts = L.checkFacts(factsFx, x.ad2);
     if (isRepo) coverage = L.factCoverage(fx, facts);
     const failed = facts.filter((f) => f.status === 'fail');

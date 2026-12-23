@@ -340,11 +340,19 @@ test('CLI aip and due: a recorded change not yet in force is checked against its
   r = aip(makeFrom('switch-due'), d);
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /มีผลแล้ว: ย้าย RWY_DATA/);
-  // a page that prints another value than the overlay fails on that fact
-  const P = printed(d), fx = clone(P.fx); fx.ends['21R'].thr_elev_m = 9.9;
-  r = aip(makeFrom('switch-wrong', { ad2: { [d]: Y.ad2Html(fx, { effective: d, extra: P.extra, layout2027: true }) } }), before);
+  // a page that prints other values than the overlay fails on those facts, the TDZ elevation and the THR geoid included
+  const P = printed(d), fx = clone(P.fx); fx.ends['21R'].thr_elev_m = 9.9; fx.ends['03L'].tdz_elev_m = 8.8; fx.ends['21L'].thr_geoid_m = -7.7;
+  dir = makeFrom('switch-wrong', { ad2: { [d]: Y.ad2Html(fx, { effective: d, extra: P.extra, layout2027: true }) } }); r = aip(dir, before);
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /THR 21R elevation/);
+  assert.deepEqual(report(dir, before).editions.find((x) => x.effective === d).facts.failed.map((f) => f.id).sort(), ['THR 03L TDZ elevation', 'THR 21L geoid undulation', 'THR 21R elevation']);
+  // its AD 2 page cannot be read: 2, and the edition after it is still checked against the recorded values
+  const later = L.airacAfter(d);
+  dir = makeFrom('switch-unread', { extra: [later], ad2: { [d]: '<html><body>Synthetic error page</body></html>' } }); r = aip(dir, before);
+  assert.equal(r.code, 2, r.out);
+  const after = report(dir, before).editions.find((x) => x.effective === later);
+  assert.deepEqual(after.facts.failed, []);
+  assert.ok(after.sections.changed.length && after.sections.changed.every((c) => c.recorded), 'the changed sections are carried on as well');
   r = run(['due'], before);
   assert.match(r.out, /จะมีผลในอีก 1 วัน/);
   r = run(['due'], d);

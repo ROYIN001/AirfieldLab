@@ -11,6 +11,13 @@
   ],
   "note": "Overlay on aip_vtbd_current.json: only the values that differ or are new in the issue of 21 JAN 2027, numbers only, © CAAT. AD 2.19 changes text only (ILS unavailable while its runway is closed) and AD 2.24 new chart files: no value of the fixture. Not in force until 21 JAN 2027: RWY_DATA stays on AIRAC 29 OCT 2026.",
   "read": "2026-12-23 (tools/watch)",
+  "switch": [
+   "Declared distances do not change, but by the new coordinates 03R/21L is 3508.6 m long (declared 3500) and THR 21L to THR 03R 3158.6 m (LDA 3150): T-A01 to T-A04 (±3 m) cannot hold. The owner chooses first whether the runway is drawn from the coordinates or at its declared length.",
+   "Move: the thresholds, thrElev and header comments of src/15-geo.js, the current fixture (merge changes, airac_effective, amdt, published, drop this next_issues record), the footer, src/15-geo.js and CLAUDE.md cycle texts (T-K05). WDI_POS follows by itself.",
+   "thrElev: drop thr_elev_m_20260514 of 03L, 21R and 21L; 03R is still rounded (1 m, 5 ft), so its 1.49 m of 14 MAY 2026 stays; THR_ELEV_SRC must then name both issues.",
+   "Values to measure again: test/aip T-A14/T-A15 (21L GP 315.0 m in, AIP text 320), T-A18, T-A24, T-I01, T-I04 (21R 1.35 m from FIELD.elev, limit 1.2), T-B04; test/geo runway lengths; test/siting tree counts, both qualities. The autoland, PAPI and light tests hold as they are (tried 2026-12-23).",
+   "Then delete this file, its two tests in test/aip and give the overlay test of test/watch a made-up overlay."
+  ],
   "changes": {
    "ref_temp_c": 33.2,
    "geoid_undulation_m": -31,

@@ -1,5 +1,6 @@
 // AIP Thailand AD 2 VTBD against the simulator (research round 5 §1, tests T-A01…T-A19, T-A21, T-A22, T-A24, T-A25;
-// plan item A3; T-A20, T-A23, T-I01, T-I04, T-B04, T-B05 and the 21 JAN 2027 issue, plan item D4). test/fixtures/aip_vtbd_current.json holds the values published in the cycle it names (meta, AIRAC
+// plan item A3; T-A20, T-A23, T-I01, T-I04, T-B04, T-B05 and the 21 JAN 2027 issue, plan item D4).
+// test/fixtures/aip_vtbd_current.json holds the values published in the cycle it names (meta, AIRAC
 // 29 OCT 2026, numbers only, © CAAT): this file checks that RWY_DATA in src/15-geo.js, the geometry derived from it and
 // the AIP facts quoted in the Thai UI text still match it. A new AIRAC cycle updates the fixture first; a value that
 // changed then fails here, and test/licenses.test.mjs (T-K05) asks for the new cycle in the footer and comments.
@@ -7,7 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { M } from './harness.mjs';
-const { RWY_END, RUNWAYS, llToNE, FT, DEG, setActiveRunway, gpHeight, ARP, MAGVAR, magHeading, WDI, WDI_POS } = M;
+const { RWY_END, RUNWAYS, llToNE, FT, DEG, setActiveRunway, gpHeight, ARP, MAGVAR, magHeading, brgText, THR_ELEV_SRC, WDI, WDI_POS } = M;
 const NM = 1852;   // m, international nautical mile (ICAO Annex 5)
 
 const AIP = JSON.parse(fs.readFileSync(new URL('./fixtures/aip_vtbd_current.json', import.meta.url), 'utf8')).aip_vtbd_current;
@@ -204,12 +205,14 @@ test('T-A25 ATZ radius 5 NM = 9,260 m around the published ARP', () => {
 
 // ── plan item D4: the AIP values RWY_DATA now carries (research round 5 §1, §2; 05-airport-city/5a-aip.md) ──
 const read = (p) => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
+// the elevation RWY_DATA holds: the 14 MAY 2026 decimals where the fixture still has them (the issue in force rounds them)
+const thrElevOf = (id) => AIP.ends[id].thr_elev_m_20260514 ?? AIP.ends[id].thr_elev_m;
 
 test('T-A05 T-A22 RWY_DATA declared distances and threshold elevations (the surveyed values of 14 MAY 2026)', () => {
   for (const id of ENDS) {
     const E = RWY_END[id], A = AIP.ends[id];
     assert.deepEqual(E.declared, { tora: A.declared.tora, toda: A.declared.toda, asda: A.declared.asda, lda: A.declared.lda }, `${id} declared distances`);
-    assert.equal(E.thrElev, A.thr_elev_m_20260514, `${id} threshold elevation`);
+    assert.equal(E.thrElev, thrElevOf(id), `${id} threshold elevation`);
     assert.ok(near(E.declared.lda, E.lda, 3), `${id} LDA ${E.declared.lda} against the geometry ${fx(E.lda)} m`);
   }
 });
@@ -244,10 +247,11 @@ test('T-A14 T-A15 the glide-path masts stand at the AIP GP coordinates (within 2
 });
 
 test('T-A20 MAGVAR: 0°43′W (2025) as AD 2.2, within 0.05° of WMM2025 at the ARP; magnetic = true + variation west', () => {
-  assert.equal(MAGVAR.year, 2025);
+  const pub = /^(\d+) (\d+) ([EW]) \((\d{4})\)$/.exec(AIP.magvar.pub_text);
+  assert.equal(MAGVAR.year, Number(pub[4]));
   assert.ok(near(MAGVAR.deg, AIP.magvar.pub_deg, 1e-4), `${MAGVAR.deg} vs ${AIP.magvar.pub_deg}`);
   assert.ok(near(MAGVAR.annual, AIP.magvar.annual_change_deg_per_yr, 1e-3), 'annual change');
-  assert.equal(MAGVAR.text, '0°43′W');
+  assert.equal(MAGVAR.text, `${pub[1]}°${pub[2]}′${pub[3]}`);
   assert.ok(Math.abs(AIP.magvar.wmm2025_deg['2025.0'] - MAGVAR.deg) <= 0.05);
   // variation west: the magnetic bearing is the larger one
   assert.ok(near(magHeading(100), 100 + 43 / 60, 1e-9));
@@ -266,9 +270,41 @@ test('the training HUD and strip read the magnetic heading (°M), the wind stays
   assert.match(app, /\$\('#iHdg'\)\.textContent = [^\n]*magHeading\(a\.psi \* RAD\)/);
   assert.match(tpl, /title="[^"]*แม่เหล็ก[^"]*"><small>HDG °M<\/small><b id="iHdg">/);
   assert.match(tpl, /<small>ลม °T<\/small>/);
-  assert.match(app, /magHeading\(FIELD\.rwyHdg\)/, 'the brief gives the runway course magnetic');
-  assert.match(app, /declared/, 'the brief gives the declared distances');
-  assert.match(app, /thrElev/, 'the brief gives the threshold elevation');
+  // the brief: magnetic runway course, threshold elevation with the issue it comes from, declared distances
+  const brief = /\$\('#brief'\)\.innerHTML = (\[\[.*\])\n/.exec(app)?.[1] ?? '', cells = /const rwyCells = (\[[\s\S]*?\]\]);\n/.exec(app)?.[1] ?? '';
+  assert.match(brief, /, \.\.\.rwyCells\]$/, 'the brief shows the runway cells');
+  assert.match(brief, /°T\/\$\{sc\.kt\}/, 'the brief marks the wind as true');
+  const D = { tora: 1, toda: 2, asda: 3, lda: 4 }, shown = new Function('FIELD', 'E', 'D', 'FT', 'fmt', 'magHeading', 'brgText', 'THR_ELEV_SRC', `return ${cells};`)(
+    { rwy: '03R', rwyHdg: 28.744 }, { thrElev: 1.49 }, D, FT, (x) => String(Math.round(x)), magHeading, brgText, THR_ELEV_SRC).map(([k, v]) => `${k}: ${v}`);
+  assert.deepEqual(shown, ['ทางวิ่ง (course): 03R · 029°M', `ความสูงหัวทางวิ่ง (${THR_ELEV_SRC}): 1.5 ม. (5 ft) · ฉากใช้พื้นราบ`,
+    'ระยะประกาศ (declared distances) ตาม AIP: TORA 1 · TODA 2 · ASDA 3 · LDA 4 ม.']);
+  // every other wind direction on the page is marked true as well: the scenario cards and the slider of the explore pane
+  assert.match(app, /<em>\$\{sc\.kt \? `\$\{String\(from\)\.padStart\(3, '0'\)\}°T\/\$\{sc\.kt\} kt`/);
+  assert.match(app, /\$\('#outWdir'\)\.textContent = `[^`]*°T`/);
+  assert.match(tpl, /<output id="outWdir">\d{3}°T</);
+  assert.deepEqual([0, 0.4, 29.43, 359.6, -90].map((d) => brgText(d)), ['000', '000', '029', '000', '270']);
+  assert.deepEqual([0, 28.715, 359.96].map((d) => brgText(d, 1)), ['000.0', '028.7', '000.0']);
+});
+
+// a hotspot card as the page shows it: the template literals of its line evaluated with the page's own data
+const spotText = (id) => {
+  const line = read('../src/90-app.js').split('\n').find((l) => l.startsWith(`  { id: '${id}',`)) ?? '', m = /, t: (`[^`]*`), f: (\[.*\]) \},$/.exec(line);
+  assert.ok(m, `the ${id} card builds its text from the data`);
+  return new Function('RWY_END', 'MAGVAR', 'magHeading', 'brgText', 'THR_ELEV_SRC', 'WDI', `return [${m[1]}, ...${m[2]}].join(' | ');`)(RWY_END, MAGVAR, magHeading, brgText, THR_ELEV_SRC, WDI);
+};
+
+test('the D4 facts in the Thai UI text follow the data: bearings, MAG VAR, threshold elevation, wind cones', () => {
+  const rwy = spotText('rwyL'), thr = spotText('thr'), sock = spotText('sock');
+  assert.ok(rwy.includes(`ทิศจริง ${brgText(RWY_END['03L'].hdg, 1)}° และ ${brgText(RWY_END['21R'].hdg, 1)}° (คำนวณ`), rwy);
+  assert.ok(rwy.includes('ทิศจริง 028.7° และ 208.7°') && rwy.includes('ทิศแม่เหล็ก 029.4° และ 209.4° (MAG VAR 0°43′W ตาม AIP ปี 2025)'), rwy);
+  assert.ok(thr.includes('เลข 21 ที่มาจากทิศแม่เหล็กราว 209°'), thr);
+  assert.ok(thr.includes(`ความสูงหัวทางวิ่งนี้คือ ${thrElevOf('21R').toFixed(1)} ม. เหนือระดับน้ำทะเล (${THR_ELEV_SRC})`), thr);
+  if (AIP.ends['21R'].thr_elev_m_20260514 !== undefined) assert.equal(THR_ELEV_SRC, 'AIP รอบ 14 พ.ค. 2026', 'the page names the issue the elevations come from');
+  assert.ok(sock.includes('ห่างหัวทางวิ่ง 21R 375 ม. และห่างแนวกลาง 179 ม.') && sock.includes('ซ้ายของหัวทางวิ่ง 21L ห่างแนวกลาง 158 ม.') && sock.endsWith('| 375 ม. จาก THR 21R | กางเต็ม ≈ 15 kt'), sock);
+  // the page script types no variation of its own, and the tooltip of the strip quotes MAGVAR
+  assert.doesNotMatch(read('../src/90-app.js').replace(/\/\/ .*$/gm, ''), /MAG VAR \d|\d°\d+′[EW]/);
+  const tip = `ทิศจริง ${MAGVAR.deg < 0 ? '+' : '−'} ${Math.abs(MAGVAR.deg).toFixed(1)}° (MAG VAR ${MAGVAR.text}, AIP ${MAGVAR.year})`;
+  assert.deepEqual(read('../src/template.html').match(/ทิศจริง [+−] [^"]*/g), [tip]);
 });
 
 test('T-A23 AD 2.10 obstacle coordinates of this cycle are within 1.6 m of those of 14 MAY 2026', () => {
@@ -342,11 +378,17 @@ test('21 JAN 2027: how far the thresholds, runway lengths, bearings and elevatio
   const now = geo(AIP.ends), next = geo(NEXT.changes.ends);
   const move = Object.fromEntries(ENDS.map((id) => [id, +Math.hypot(next.p[id][0] - now.p[id][0], next.p[id][1] - now.p[id][1]).toFixed(2)]));
   const dLen = ['03L', '03R'].map((r) => +(next[r].len - now[r].len).toFixed(2)), dBrg = ['03L', '03R'].map((r) => +(next[r].brg - now[r].brg).toFixed(4));
-  const dElev = ENDS.map((id) => +(NEXT.changes.ends[id].thr_elev_m - AIP.ends[id].thr_elev_m_20260514).toFixed(2));
+  const dElev = ENDS.map((id) => +(NEXT.changes.ends[id].thr_elev_m - thrElevOf(id)).toFixed(2));
   assert.deepEqual(move, MOVE, 'threshold movements, m');
   assert.deepEqual(dLen, DLEN, 'change of runway length (03L/21R, 03R/21L), m');
   assert.deepEqual(dBrg, DBRG, 'change of true bearing, deg');
   assert.deepEqual(dElev, [-0.5, -0.7, -0.49, -0.02], 'threshold elevation against the values in RWY_DATA, m (ends 03L, 21R, 03R, 21L)');
+  // Against the declared distances, which that issue does not change: 03R/21L comes out 8.6 m longer than its declared
+  // 3,500 m (and THR 21L to THR 03R than the LDA of 3,150 m), outside the ±3 m of T-A01…T-A04 (today +0.5 m)
+  assert.ok(ENDS.every((id) => NEXT.changes.ends[id].declared === undefined));
+  const over = (g) => [['03L', '03L', '21R'], ['03R', '03R', '21L']].map(([k, a, b]) => +(g[k].len + AIP.ends[a].disp_m + AIP.ends[b].disp_m - AIP.ends[a].declared.tora).toFixed(1));
+  assert.deepEqual([over(now), over(next)], [[1.5, 0.5], [1.4, 8.6]], 'pavement by the coordinates less the declared TORA (03L/21R, 03R/21L), m');
+  assert.equal(+(next['03R'].len - AIP.ends['21L'].declared.lda).toFixed(1), 8.6, '21L landing distance less the declared LDA, m');
 });
 
 // The AIP facts quoted in the Thai UI text. Each quote is resolved to its runway end, ident or service and compared with

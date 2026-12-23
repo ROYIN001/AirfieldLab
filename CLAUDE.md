@@ -185,8 +185,8 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   sub-frame key latch, the standard gamepad and source arbitration, research T-I-01…T-I-06, T-I-09…T-I-12 and T-C-14,
   phone tilt geometry and `TiltStick`, and that `src/90-app.js` reads the gamepad and the tilt through it), `aip` (`RWY_DATA`, the derived
   geometry and the AIP facts in the Thai UI text against `test/fixtures/aip_vtbd_current.json`, research round 5
-  T-A01…T-A25; plan D4: T-I01, T-I04, T-B04, T-B05, the GP masts, magnetic heading, and how far the 21 JAN 2027 overlay
-  moves the thresholds), `licenses` (footer credits and links, the cited AIRAC cycle, forbidden
+  T-A01…T-A25; plan D4: T-I01, T-I04, T-B04, T-B05, the GP masts, magnetic heading, the brief and hotspot texts built
+  from the data, and how far the 21 JAN 2027 overlay moves the thresholds), `licenses` (footer credits and links, the cited AIRAC cycle, forbidden
   sources and file types, `source`/`license` of data files, `data/LICENSE-DATA.md`, README and the MIT `LICENSE`, and
   no GPL/LGPL text or JSBSim model outside the owner's allowlist: research round 5 §11 T-K01…T-K05 and §12 P3-9, round 1
   §12 T-S-11, policy in `test/fixtures/license_policy.json`), `oracle` (our model against JSBSim 1.3.3 flying the same
@@ -311,9 +311,11 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   artifact `shots-pr-<n>` (`before/`, `after/`); a push to main that changes the pin refreshes the three.js cache for
   all PRs. SwiftShader draws on the CPU: compare the images by eye, never time them.
 - Watch (plan A10, network, not in CI; `tools/watch/README.md`): `node tools/watch/watch.mjs aip` compares AD 2 VTBD of
-  every eAIP edition newer than the fixture's with the one before it, checks every fixture value in each, and lists the
+  every eAIP edition newer than the fixture's with the one before it, checks every fixture value in each (from an
+  issue recorded with an overlay `fixture` in `meta.next_issues` on, the overlaid values), and lists the
   SUPs and AICs not yet in `tools/watch/reviewed.json`; `due` (offline) gives the next AIRAC dates, the recheck date
-  (it warns from the day that package is published, 42 days ahead) and the register's; `register --pdf <file>` reads a
+  (it warns from the day that package is published, 42 days ahead) and the register's; `aip` and `due` exit 1 from the date such an
+  issue takes effect until the repo is moved to it; `register --pdf <file>` reads a
   CAAT aircraft register (the site blocks scripts, so the owner downloads it) and compares it with the committed rows.
   Exit 0 nothing to do, 1 action needed, 2 could not decide. Reports and cached pages go to `.cache/watch/` (AIP text,
   never committed).
@@ -323,7 +325,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 |---|---|
 | 00-head.js | three.js imports (OrbitControls, BufferGeometryUtils) |
 | 10-atmo.js | pure: constants (KT, FT, NM, DEG, RAD, G0), USSA-1976 `atmosphere(h, isaDev, qnh, dewC, hDew)`, humid air (`satVap`, `relHumidity`, `dewPoint`, `fieldPressure`, `airDensity`, `densityAltitudeFt(ρ)`, `pressureAltitudeFt`; old rule `densityAltitudeDryFt`), NOAA sun position, sky radiance, MOR visibility (`morBeta`, `hazeDepth`, `hazeDepthUp`, `skyHazeBeta`, `sunHazeT`) |
-| 15-geo.js | pure: ARP, local projection `llToNE`/`neToLL`, `PAPI_GEOM`, `papiFromMEHT` and `PAPI_MEHT_ANG`, `RWY_DATA` from AIP (with `thrElev`, `declared`, LOC/GP/DME), derived `RUNWAYS` and `RWY_END[id]` (`gpST`: the GP mast), `ARP.pub`, `MAGVAR`/`magHeading`, wind cones `WDI`/`WDI_POS` |
+| 15-geo.js | pure: ARP, local projection `llToNE`/`neToLL`, `PAPI_GEOM`, `papiFromMEHT` and `PAPI_MEHT_ANG`, `RWY_DATA` from AIP (with `thrElev`, `declared`, LOC/GP/DME), derived `RUNWAYS` and `RWY_END[id]` (`gpST`: the GP mast), `ARP.pub`, `MAGVAR`/`magHeading`, `brgText`, wind cones `WDI`/`WDI_POS` |
 | 17-siting.js | pure: where something tall may stand: obstacle limitation surfaces `olsHeight(e, n)`, approach light lanes `alsLaneOf`, `ALS` (length and spacing per system), `RWY_PAD`, `TWY_W`, `SiteIndex` (clearances from buildings, decks, aprons, taxiways, water; the land-use class under a point), `STATIONS` and `stationSites(af)`, `mappedSite`, `placeTrees`, `siteBuildings` (`buildingProblem`, `groundShare`); also `rwyST`, `rwyEN`, `onAnyRunway`, `pointInPoly`, `nearestOnLine`, `lineLength`, `pointAlong` |
 | 18-keys.js | pure: `DEFAULT_KEYMAP` (physical key codes), `TOGGLE_ACTIONS`, `resolveKey`, `keymapProblems`, `isToggleEdge`, `KeyState` (held keys + keydown/keyup decisions + `frame()` with sub-frame taps; `app.keys`) |
 | 20-flight.js | pure: `FIELD` + active-runway frame (`setActiveRunway(id)`), `PAPI` and `papiSeen`, `Wind` (shear + Dryden), `AC` (empty until `setAircraft(card, opts)` fills it from an aircraft card; `acFromCard`, `inertiaInverse`; `AC.K_CL_offset` of the drag polar), `table1`/`table2` (clamped tables), `toSI`/`UNIT_SI` (card units), `pctMAC`/`armAtPctMAC`, `engineLoads`, `eyeAboveBeam`, `PAPI_SITINGS` + `setPapiSiting(mode)` (called by `setAircraft`, so the `ils` siting follows the type flown, airliners included), `SPD` (Vref, VLS, VS1g, V2min, VAPP by mass, configuration and wind; `AC.spd`) and `Approach` (the speeds one flight flies), `Aircraft` (6-DOF), `Autopilot`, `PilotLaws`, `Evaluator`, `Recorder`, `SCENARIOS`, `Flight` |
@@ -931,7 +933,9 @@ Suggested order, each with a Node test before tuning by feel in the browser:
   `tools/watch`). **Due 21 JAN 2027** (AMDT 01/27, published, not yet in force): surveyed threshold coordinates (03R
   moves 8.9 m, the others ≤ 1.5 m), threshold and TDZ elevations, geoid undulation and slopes; move `RWY_DATA`, the
   current fixture and the cycle texts to it from `test/fixtures/aip_vtbd_2027-01-21.json` on that date (`watch.mjs due`
-  says when). Check again before AIRAC 18 FEB 2027 with `node tools/watch/watch.mjs aip`, and record each SUP and AIC read in `tools/watch/reviewed.json`.
+  says when; its `switch` lists the steps and the tests that move). By those coordinates 03R/21L is 3,508.6 m long against
+  the declared 3,500 m, so the owner first chooses which of the two is drawn. Check again before AIRAC 18 FEB 2027 with
+  `node tools/watch/watch.mjs aip`, and record each SUP and AIC read in `tools/watch/reviewed.json`.
   `test/fixtures/aip_vtbd_current.json` holds the published values (numbers only, © CAAT): `test/aip.test.mjs` checks
   `RWY_DATA` against it, and `test/licenses.test.mjs` (T-K05) checks that the footer, the source comment of
   `src/15-geo.js` and this line cite its cycle. For a new cycle, update the fixture first.
