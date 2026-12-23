@@ -22,8 +22,9 @@ function drawHUD(ctx, w, h, dpr, cam, fl, guide) {
   ctx.shadowColor = 'rgba(80,255,120,0.55)'; ctx.shadowBlur = 4 * dpr;
   const fs = Math.round(13 * dpr);
   ctx.font = `${fs}px "B612 Mono", ui-monospace, monospace`; ctx.textBaseline = 'middle';
-  const psi = a.psi;
-  // horizon and pitch ladder (conformal)
+  const psi = a.psi, hy = h * 0.12;
+  // horizon and pitch ladder (conformal), kept out of the heading tape and its caption
+  ctx.save(); ctx.beginPath(); ctx.rect(0, hy + 40 * dpr, w, h); ctx.clip();
   const line = (p, q, dash) => { if (!p || !q) return; ctx.setLineDash(dash ? [6 * dpr, 5 * dpr] : []); ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); };
   line(projectDir(cam, dirAzEl(psi - 0.6, 0), w, h), projectDir(cam, dirAzEl(psi + 0.6, 0), w, h));
   for (let el = -15; el <= 20; el += 5) {
@@ -35,6 +36,7 @@ function drawHUD(ctx, w, h, dpr, cam, fl, guide) {
       if (q) { ctx.textAlign = sg < 0 ? 'right' : 'left'; ctx.fillText(String(Math.abs(el)), q[0] + sg * 6 * dpr, q[1]); }
     }
   }
+  ctx.restore();
   // on the legs of a circuit (plan D6) the targets of the leg stand under the boxes, and what belongs to an approach waits for final
   const leg = fl.run && !fl.run.final;
   // −3° glide-path reference
@@ -61,28 +63,24 @@ function drawHUD(ctx, w, h, dpr, cam, fl, guide) {
       if (a.hWheel / FT < 500 && a.hWheel > 0) { ctx.textAlign = 'center'; ctx.fillText(`R ${fmt(a.hWheel / FT)}`, p[0], p[1] + 30 * dpr); }
     }
   }
-  // speed and altitude boxes
-  const box = (x, y, txt, align) => { ctx.strokeRect(x - 38 * dpr, y - 12 * dpr, 76 * dpr, 24 * dpr); ctx.textAlign = 'center'; ctx.fillText(txt, x, y); };
+  // speed and altitude boxes with the lines under them, on a dark plate: the horizon and a pale sky do not run through the figures
+  const box = (x, y, txt, under) => {
+    ctx.textAlign = 'center'; const w2 = Math.max(38 * dpr, ...under.map((t) => ctx.measureText(t).width / 2 + 4 * dpr));
+    ctx.save(); ctx.shadowBlur = 0; ctx.fillStyle = 'rgba(4,12,8,0.62)'; ctx.fillRect(x - w2, y - 12 * dpr, 2 * w2, (under.length ? 30 + 18 * under.length : 24) * dpr); ctx.restore();
+    ctx.strokeRect(x - 38 * dpr, y - 12 * dpr, 76 * dpr, 24 * dpr); ctx.fillText(txt, x, y); under.forEach((t, i) => ctx.fillText(t, x, y + (26 + 18 * i) * dpr));
+  };
   const ias = fl.ac.kias();   // KIAS from the card's IAS–CAS table (plan C3); the trainer has none, KIAS = KCAS
-  box(w * 0.24, h * 0.5, fmt(ias));
   // Vref (VLS on an Airbus card) and the approach speed in the HUD's unit, from the flight's Approach (plan C5): the type's
   // table at the mass flown, the wind additive in the Vapp line (and, on an Airbus card, its ground speed mini); the part of a
   // gust to keep to the threshold with the throttle in hand stands beside Vref
   const ap = fl.appr;
-  ctx.textAlign = 'center';
-  if (leg) ctx.fillText(`SPD ${fmt(ap.cmd)}`, w * 0.24, h * 0.5 + 26 * dpr);
-  else {
-    ctx.fillText(`${ap.label} ${fmt(ap.Vref)}${ap.Keep >= 0.5 ? '+' + fmt(ap.Keep) : ''}`, w * 0.24, h * 0.5 + 26 * dpr);
-    ctx.fillText(`${ap.kind === 'airbus' ? 'VAPP' : 'Vapp'} ${fmt(ap.cmd)}`, w * 0.24, h * 0.5 + 44 * dpr);
-  }
+  box(w * 0.24, h * 0.5, fmt(ias), leg ? [`SPD ${fmt(ap.cmd)}`] : [`${ap.label} ${fmt(ap.Vref)}${ap.Keep >= 0.5 ? '+' + fmt(ap.Keep) : ''}`, `${ap.kind === 'airbus' ? 'VAPP' : 'Vapp'} ${fmt(ap.cmd)}`]);
   const trend = clamp((ias - (fl._iasPrev || ias)) * 10, -30, 30); fl._iasPrev = lerp(fl._iasPrev || ias, ias, 0.1);
   line([w * 0.24 + 44 * dpr, h * 0.5], [w * 0.24 + 44 * dpr, h * 0.5 - trend * 2 * dpr]);
-  box(w * 0.76, h * 0.5, fmt(a.h / FT));
-  ctx.fillText(fmtVs(a.vs), w * 0.76, h * 0.5 + 26 * dpr);
-  if (leg) ctx.fillText(`ALT ${fmt(Math.round(fl.run.height / FT / 10) * 10)}`, w * 0.76, h * 0.5 + 44 * dpr);
+  box(w * 0.76, h * 0.5, fmt(a.h / FT), [fmtVs(a.vs), ...(leg ? [`ALT ${fmt(Math.round(fl.run.height / FT / 10) * 10)}`] : [])]);
   // heading tape: magnetic, like the runway designators and the charts (MAG VAR of AD 2.2, 15-geo.js); the physics is true
   const hdg = magHeading(a.psi * RAD);
-  const hy = h * 0.12, sc = 7 * dpr;
+  const sc = 7 * dpr;
   ctx.textAlign = 'center';
   for (let d = Math.floor(hdg / 5) * 5 - 25; d <= hdg + 25; d += 5) {
     const x = w / 2 + (d - hdg) * sc;

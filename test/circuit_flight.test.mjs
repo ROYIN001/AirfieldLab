@@ -248,6 +248,20 @@ test('the map of a circuit: landing direction to the right, every point inside t
   }
 });
 
+// The climb turn after a go-around, flown to the cue: rolling in and levelling off at the circuit height take part of the
+// margin of the steady turn (at 25° of bank the two DA40s had the horn for 5 to 7 s here, on speed).
+test('flown to the cue of the HUD, no turn onto crosswind after a go-around sets off the stall horn: every light type, with and without the autothrottle', (t) => {
+  const seen = [];
+  for (const id of TYPES) for (const [end, how] of [['21L', {}], ['03R', { assist: false, autoThr: false }]]) {
+    let turn = 0, horn = 0, bank = 0; const { f } = fly(id, end, how, { goAt: 150, until: (f) => f.run.away && f.run.at.i > 2, hook: (f) => {
+      if (f.run.away && f.run.at.i === 1) { turn += f.dt; bank = Math.max(bank, Math.abs(f.ac.air.phi) * RAD); if (f.ev.stallHorn) horn += f.dt; }
+    } });
+    assert.ok(f.run.at.i === 3 && turn > 5, `${id} ${end}: ${turn} s of the turn`); assert.equal(horn, 0, `${id} ${end}: horn ${horn.toFixed(1)} s`);
+    if (id.startsWith('da40')) assert.ok(bank < 22, `${id} ${end}: bank ${bank}`); seen.push(`${id} ${end} ${bank.toFixed(0)}°`);
+  }
+  t.diagnostic(seen.join(', '));
+});
+
 // The wind of a weather state (plans B10, B11): VRB and 180V270 wander (wxWindVar) round a circuit drawn for the mean direction,
 // a gust is in the turbulence and in the speed band. Path, legs and cue as in a steady wind; the landings of this robot in
 // 15 kt with W20 of 15 to 21 kt are its own affair. Our own bounds, about 1.5 times what the two types and two ends need.
@@ -305,7 +319,7 @@ test('the page: scene cards with the ends that fit, airliners refused in Thai, o
   // a crash on a leg: no score (Evaluator.score), so no landing figures, no deductions and no touchdown on the chart
   assert.match(app, /showFindings\(f, sc \? sc\.findings : ev\.findings\(\), !!sc\)/); assert.match(app, /x\.ded && scored/); assert.match(hud, /fl\.ev\.td\.leg >= 7 \? fl\.ev\.td : null/);
   // a phone held upright, cockpit view: the panel and the strip stand under the heading tape
-  assert.match(app, /viewport\.dataset\.cam = id;/); assert.match(html, /\.viewport\.manual\[data-cam="cockpit"\] :is\(\.instr, \.circ\) \{ top: calc\(12% \+ 38px\); \}/); assert.match(hud, /const hy = h \* 0\.12/);
+  assert.match(app, /viewport\.dataset\.cam = id;/); assert.match(html, /\.viewport\.manual\[data-cam="cockpit"\] :is\(\.instr, \.circ\) \{ top: calc\(12% \+ 38px\); \}/); assert.match(hud, /hy = h \* 0\.12/);
   assert.match(hud, /const leg = fl\.run && !fl\.run\.final/); assert.match(hud, /a\.s < FIELD\.aim - 50 && !leg/);
   assert.deepEqual(Object.keys(SCENARIOS), ['calm', 'head', 'xr', 'xl']); assert.deepEqual(Object.keys(SCENARIOS.xl), ['label', 'rel', 'kt', 'W20']);
   assert.doesNotMatch(read('src/22-circuit.js'), /does not use this module yet/);

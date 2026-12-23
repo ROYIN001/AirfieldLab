@@ -1,5 +1,6 @@
 // The app's starting trim, a parked aircraft, and the autopilot landing in every wind scenario (seed 5).
-// Floors sit just under the values measured on 2026-11-19 so an unintended change fails (research round 1,
+// Floors sit at or just under the values measured with plan D2's card and plan D3's Evaluator (FLOOR and REF below),
+// so an unintended change fails (research round 1,
 // docs/research/01-flight-physics/10-validation.md §10.7: acceptance limits plus a narrow regression band).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -74,7 +75,7 @@ for (const [key, sc] of Object.entries(SCENARIOS)) {
     while (f.ac.t < 260 && !f.ev.done && !f.crashed) { f.tick(f.dt); const a = f.ac.air; if (a.h > 20) maxLoc = Math.max(maxLoc, Math.abs(a.locDots)); }
     const td = f.ev.td, s = f.ev.score();
     assert.ok(!f.crashed && td && td.onRunway, `crashed ${f.crashed}, touchdown ${td ? td.s.toFixed(0) + ' m' : 'none'}`);
-    assert.ok(f.ev.done && f.ev.stopS <= FIELD.rwyLen, `stopped ${f.ev.stopS != null ? f.ev.stopS.toFixed(0) + ' m' : 'no'}`);
+    assert.ok(f.ev.done && f.ev.stopS != null && f.ev.stopS <= FIELD.rwyLen, `stopped ${f.ev.stopS != null ? f.ev.stopS.toFixed(0) + ' m' : 'no'}`);
     assert.deepEqual(f.ev.events.map((e) => e.k), []);
     assert.deepEqual(Object.keys(f.ev.gates).sort(), ['g300', 'g500']);
     assert.ok(Object.values(f.ev.gates).every((g) => g.ok), `gates ${JSON.stringify(f.ev.gates)}`);

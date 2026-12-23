@@ -497,11 +497,11 @@ test('page wiring: cards load with the scene data, AC is switched only by useTyp
   // type's speeds at the mass flown and in the wind; a card with no approach rule gives speedsKias() unchanged, test/speeds.test.mjs)
   assert.match(APP, /\['SPD ' \+ fmt\(V\.cmd\), 'c'\]/);
   assert.match(APP, /'A\/THR SPD ' \+ fmt\(V\.cmd\)/);
-  assert.match(APP, /const V = new Approach\(\{ wind: sc, atOn: !man \|\| app\.train\.autoThr \}\);\s*const vb = new Evaluator\(V, [^\n]*\n[^\n]*\n\s*\$\('#brief'\)/);
+  assert.match(APP, /const V = Approach\.brief\(\{ wind: sc, atOn: !man \|\| app\.train\.autoThr \}\);[^\n]*\n\s*const vb = new Evaluator\(V, [^\n]*\n[^\n]*\n\s*\$\('#brief'\)/);
   assert.match(APP, /ias = fl\.ac\.kias\(\), V = fl\.appr/);
   assert.match(HUD, /const ias = fl\.ac\.kias\(\);/);
-  assert.match(HUD, /const ap = fl\.appr;\s*ctx\.textAlign = 'center';\s*if \(leg\) [^\n]*\s*else \{\s*ctx\.fillText\(`\$\{ap\.label\} \$\{fmt\(ap\.Vref\)\}\$\{[^`]*`/);
-  assert.match(HUD, /ctx\.fillText\(`\$\{ap\.kind === 'airbus' \? 'VAPP' : 'Vapp'\} \$\{fmt\(ap\.cmd\)\}`/);
+  assert.match(HUD, /const ap = fl\.appr;\s*box\([^\n]*fmt\(ias\), leg \? \[[^\n]*\] : \[`\$\{ap\.label\} \$\{fmt\(ap\.Vref\)\}\$\{[^`]*`/);
+  assert.match(HUD, /, `\$\{ap\.kind === 'airbus' \? 'VAPP' : 'Vapp'\} \$\{fmt\(ap\.cmd\)\}`/);
   for (const [f, t] of [['src/90-app.js', APP], ['src/80-hud.js', HUD]]) assert.doesNotMatch(t, /a\.ias \/ KT|AC\.V(?:ref|app|s0)\b/, `${f} reads the CAS or the card's CAS speeds for display`);
   for (const [f, t] of [['src/90-app.js', APP], ['src/80-hud.js', HUD]]) assert.doesNotMatch(t, /\$\{AC\.V(?:ref|app|s0)\}|' \+ AC\.V(?:ref|app|s0)\b/, `${f} shows a speed without fmt`);
   // the result names the type; the cockpit view hides a fitted type's model; shots.mjs can pick a type

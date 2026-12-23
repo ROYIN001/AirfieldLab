@@ -335,12 +335,14 @@ test('no target sets off the stall warning: the angle of attack at its speed, fl
     for (const g of c.seg) if (g.len > 0) for (const u of [0.02, 0.5, 0.98]) {
       const T = M.circuitTarget(c, g.s + u * g.len), tas = tasAt(c, g.s + u * g.len), m = warnMargin(ac, T, tas, T.flapF);
       assert.ok(m > 0.25, `${what} ${g.k}: ${m.toFixed(2)}° under the warning at ${T.bank.toFixed(0)}° of bank`); if (!(least[id]?.m <= m)) least[id] = { m, k: g.k };
-      // the DA40s at the same 62 KIAS with flaps up: the warning sounds in the turn onto crosswind (why the climb has flaps T/O)
-      if (id.startsWith('da40') && g.k === 'to-crosswind') up[id] = Math.min(up[id] ?? 9, warnMargin(ac, T, M.iasToCas(AC.kias, 0, T.kias) * Math.sqrt(1.225 / ac.atm(T.h).rho), 0));
+      // the DA40s at the same 62 KIAS with flaps up: the warning sounds in a 25° turn onto crosswind (why the climb has flaps T/O)
+      if (id.startsWith('da40') && g.k === 'to-crosswind') up[id] = Math.min(up[id] ?? 9, warnMargin(ac, { ...T, bank: 25 }, M.iasToCas(AC.kias, 0, T.kias) * Math.sqrt(1.225 / ac.atm(T.h).rho), 0));
     }
   }
   t.diagnostic('least margin: ' + Object.entries(least).map(([id, x]) => `${id} ${x.m.toFixed(2)}° (${x.k})`).join(', ') + '; flaps up: ' + Object.entries(up).map(([id, m]) => `${id} ${m.toFixed(2)}°`).join(', '));
   assert.ok(up.da40d < 0 && up.da40_180 < 0, JSON.stringify(up));
+  // their climb turn is drawn at 20°, and in no wind asks for more (flown after a go-around in circuit_flight.test.mjs)
+  for (const [c, what, , id] of all(Object.keys(M.SCENARIOS))) { const g = c.seg[1], b = Math.max(...[0, 0.25, 0.5, 0.75, 1].map((u) => M.circuitTarget(c, g.s + u * g.len - (u === 1 ? 1e-6 : 0)).bank)); if (id.startsWith('da40')) assert.ok(b <= 20.05 && c.climbBank === 20 && c.maxBank === 25, `${what}: ${b}°`); else assert.equal(c.climbBank, c.maxBank); }
 });
 
 test('legAt: on the path it names the piece, its deviation and the height error; 150 m aside it stays on the leg', () => {

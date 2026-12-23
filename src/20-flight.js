@@ -64,6 +64,9 @@ function ilsAt(n, e, h) {
   return { s, t, gsDev: gsAng - FIELD.gs, gsDots: (gsAng - FIELD.gs) / FIELD.gsDot, locAng, locDots: locAng / FIELD.locDot };
 }
 
+// The eye's distance from the PAPI, m: farther than the visibility the lights cannot be seen.
+function papiDist(n, e, h) { const [s, t] = rwyLocal(n, e); return Math.hypot(PAPI.s - s, PAPI.units[0].t - t, h - PAPI.h); }
+
 // Fraction of white for each PAPI unit as seen from the pilot's eye (n, e, height), left→right as the pilot sees
 // them: outer (2°30′) … inner (3°30′). The colour edge (±0.025°) matches the light shader in 60-lights.js.
 function papiSeen(n, e, h) {
@@ -348,6 +351,8 @@ class Approach {
     if (wind && this.kind !== 'fixed') this.hwTower = snapZero(wind.kt * Math.cos((windFrom(wind) - FIELD.rwyHdg) * DEG));
     this.setAt(atOn);
   }
+  // for the brief, before a flight: with the ground speed mini an Airbus card will carry at the height h (ft) in this wind
+  static brief(o, h = EV_TH.gate_hi_ft) { const V = new Approach(o); if (o.wind) V.update({ air: { h: h * FT }, wind: new Wind({ fromDeg: windFrom(o.wind), kt: o.wind.kt, W20: 0 }) }, 0); return V; }
   alongRwy(w) { const crs = FIELD.rwyHdg * DEG; return snapZero(-(w[0] * Math.cos(crs) + w[1] * Math.sin(crs)) / KT); }
   // autothrottle on or off (Boeing's additive and the gust of a fixed card depend on it); recomputes the speeds, a no-op when unchanged
   setAt(atOn) {
@@ -1384,15 +1389,23 @@ class Evaluator {
     this.lastRa = Infinity; this.stallWarn = false; this.gaTry = null; this.gaLow = null; this.thrPrev = 0; this.sinkT = -Infinity; this.cross = null; this.ra0 = null;
     this.stallHorn = false; this.hornOnT = 0;   // stall warning, every step (horn + HUD); stallWarn latches the debrief stall event
     this.leg = this.legPrev = 8; this.passes = []; this.t0 = 0;
+    this.now = 0; this.lo = null; this.loOff = 0; this.loT = -Infinity;     // the lower end of the speed band after a hand-over (speeds)
   }
   nextPass(t) {
     this.passes.push({ ga: this.ga, gates: this.gates, td: this.td, t0: this.t0, t1: t });
     this.gates = {}; this.callouts = []; this.v50 = this.thr = this.td = this.ga = this.gaTry = this.gaLow = this.cross = null; this.maxT = 0; this.stallWarn = false; this.t0 = t;
   }
-  // the speeds the flight should fly at wheel height h (m), HUD scale: [vlo, vhi] of a sample (19-eval.js)
+  // the speeds the flight should fly at wheel height h (m), HUD scale: [vlo, vhi] of a sample (19-eval.js). Whoever takes the
+  // throttle in hand in a gust is asked for half of it more than the autothrottle flew: vlo comes up to it over EV_TH.hand_s
   speeds(h) {
     const V = this.appr || speedsKias(), v = V.Vapp + (V.extra || 0), add = V.kind === 'fixed' && V.atOn ? evGustAdd(V.gust || 0) : 0;
-    return { vlo: lerp(V.Vref + (V.Keep || 0), v, smoothstep(15, 61, h)), vhi: v + add };
+    return { vlo: this.loRaw(h) - this.loOff * clamp(1 - (this.now - this.loT) / EV_TH.hand_s, 0, 1), vhi: v + add };
+  }
+  loRaw(h) { const V = this.appr || speedsKias(); return lerp(V.Vref + (V.Keep || 0), V.Vapp + (V.extra || 0), smoothstep(15, 61, h)); }
+  handOver(ac) {
+    const at = this.appr ? this.appr.atOn : null, h = ac.air.hWheel ?? ac.air.h ?? Infinity, raw = this.loRaw(h); this.now = ac.t;
+    if (this.lo && this.lo.at !== at) { this.loOff = Math.max(0, raw - this.lo.raw); this.loT = ac.t; }
+    this.lo = { at, raw };
   }
   get gsMax() { return this.circuit ? EV_TH.papi_deg / FIELD.gsDot : EV_TH.dots; }   // off the glide path at a gate, dots
   speedBand(h) { return evBand(this.speeds(h), {}, this.level); }   // the band the speed must be in there, kt
@@ -1411,6 +1424,7 @@ class Evaluator {
   }
   // man: a pilot flies; own: with the throttle in hand too (no autothrottle), so full power is a decision to go around
   update(ac, ap, man = false, own = man) {
+    this.handOver(ac);
     const a = ac.air, ra = a.hWheel / FT, on = a.wow[0] || a.wow[1] || a.wow[2], down = (h) => this.lastRa < Infinity && this.lastRa >= h && ra < h;
     if (this.ra0 === null) this.ra0 = ra;   // where the flight started: a gate above it is never crossed, so it is not judged
     const { leg } = this, late = leg > 4 && this.legPrev < 5, last = leg > 6; this.legPrev = leg;
@@ -1440,7 +1454,7 @@ class Evaluator {
     }
     if (this.td && a.onGround) this.maxT = Math.max(this.maxT, Math.abs(a.t));
     if (this.td && !this.done && a.gs < 0.6 && a.onGround) { this.stopS = a.s; this.done = true; }
-    if (this.td && !this.done && Math.abs(a.t) > FIELD.rwyWid / 2 + 8 && a.onGround) { this.events.push({ t: ac.t, k: 'excursion' }); this.done = true; this.stopS = a.s; }
+    if (this.td && !this.done && Math.abs(a.t) > FIELD.rwyWid / 2 + 8 && a.onGround) { this.events.push({ t: ac.t, k: 'excursion', s: a.s, gs: a.gs / KT }); this.done = true; }
   }
   // Over the threshold (research round 3 task item 8, R3-8): the lower main wheel's height as the main wheels cross it, the
   // eye's as the eye does, the PAPI lights that eye sees white, and the wheels' height had the eye crossed at the MEHT of the
@@ -1455,6 +1469,14 @@ class Evaluator {
     if (c.wheel === undefined || c.eye === undefined) return;
     const meht = RWY_END[FIELD.rwy].meht, h1 = eyeAboveWheels(AC, this.thTrim * RAD, FIELD.gs);
     this.thr = { t: ac.t, wheel: c.wheel, eye: c.eye, whites: c.whites, meht, h1, wheelAtMeht: meht - h1, need: evEyeWheel(h1) };
+  }
+  // Why the eye saw fewer than 2 white over the threshold (null: it saw 2 or more): how far under the glide path the aircraft
+  // came in the last 5 s before it, dots, and meht when it stayed within half a dot (both est, as the live hint) of an ILS
+  // whose PAPI stands where the MEHT of the AIP has it: then it is the place of the PAPI, else the PAPI was right
+  papiWhy() {
+    const T = this.thr; if (!T || T.whites >= 2 || !this.rec) return null;
+    const under = Math.max(0, ...this.rec.f.filter((f) => f.t >= T.t - 5 && f.t <= T.t).map((f) => -f.gsd));
+    return { under, low: under > 0.5, meht: under <= 0.5 && FIELD.appr === 'ILS' && FIELD.papiSiting !== 'ils' };
   }
   // A go-around flown by a pilot. With the throttle in hand: it goes through 0.9 below 1,000 ft on the way down (research:
   // under 200 fpm of climb; or descending within the last 5 s, est, since a pilot may pull before the throttle gets there),
@@ -1503,7 +1525,7 @@ class Evaluator {
   }
   // the findings of the 41 rules, worst first ([] without a Recorder)
   findings(S, p = this) {
-    const F = evDetect(S || this.series(p), this.profile(), { level: this.level, live: p.gates, ga: p.ga, join: this.circuit, gateTop: this.circuit ? EV_TH.gate_lo_ft : EV_TH.gate_hi_ft });
+    const F = evDetect(S || this.series(p), this.profile(), { level: this.level, live: p.gates, ga: p.ga, join: this.circuit, gateTop: this.circuit ? EV_TH.gate_lo_ft : EV_TH.gate_hi_ft, gsMax: this.gsMax, degDot: this.circuit ? FIELD.gsDot : 0 });
     // flown into the ground on a leg of a circuit: no flare, landing or roll to judge, only how hard it hit
     return p.td && p.td.leg < 7 ? F.filter((e) => /hard_landing$/.test(e.id) || !['flare', 'landing', 'rollout'].includes(EV_RULES[e.id].phase)) : F;
   }
@@ -1628,6 +1650,15 @@ class Flight {
   xwNow() { const W = this.ac.wind; return W.kt * Math.sin((W.fromDeg - FIELD.rwyHdg) * DEG); }
   // the guidance the HUD shows: round the circuit to final, then the Autopilot's own
   guide() { return this.run && !this.run.final ? this.run.guide(this.ac) : this.ap.guidance(); }
+  // a pilot pulled up on final and climbs away above the glide path: known as a go-around only 100 ft later (Evaluator.goAround),
+  // but below the 500 ft gate, 1 dot high and 30 ft over the lowest point (est) nobody is regaining the path any more
+  get leaving() {
+    const a = this.ac.air, E = this.ev, L = E.gaLow; if (this.pilot !== 'man' || a.onGround || (this.run && !this.run.final)) return false;
+    return !!E.ga || (!!L && a.vs > 0 && a.hWheel < EV_TH.gate_hi_ft * FT && a.hWheel / FT >= L.h + 30 && a.gsDots > EV_TH.dots);
+  }
+  // the guidance as the HUD draws it: it does not call for the descent any more once the pilot is leaving, but for a shallow
+  // climb (at most 3°, est) that lets the speed come back while the power comes up; what the aircraft flies does not change
+  cue(g = this.guide()) { return this.leaving ? { ...g, gammaCmd: clamp(this.ac.air.gamma, 0, 3 * DEG) } : g; }
   // the Autopilot has laws for a straight-in approach only: in a circuit it takes over once the aircraft is on final, within
   // 2 dots of the centre line, its track within 30° of the runway's (est; the heading may need more in a strong crosswind)
   canAp() { const a = this.ac.air; return !this.run || (this.run.final && Math.abs(a.locDots) <= 2 && Math.abs(wrapPi((a.onGround ? a.psi : a.track) - FIELD.rwyHdg * DEG)) <= 30 * DEG); }
@@ -1693,8 +1724,9 @@ class Flight {
     }
     ac.step(dt);
     const a = ac.air;
-    if (a.onGround && (a.vs / FT * 60 < -900 || Math.abs(a.phi) > 40 * DEG || a.theta < -12 * DEG)) { this.crashed = true; this.ev.events.push({ t: ac.t, k: 'crash' }); }
-    if (a.onGround && Math.abs(a.phi) > 15.5 * DEG && !this.ev.events.some((e) => e.k === 'wingtip')) this.ev.events.push({ t: ac.t, k: 'wingtip' });
+    const why = !a.onGround ? null : a.vs / FT * 60 < -900 ? 'sink' : Math.abs(a.phi) > 40 * DEG ? 'bank' : a.theta < -12 * DEG ? 'nose' : null;
+    if (why) { this.crashed = true; this.ev.events.push({ t: ac.t, k: 'crash', why, vsFpm: a.vs / FT * 60, bank: a.phi * RAD, pitch: a.theta * RAD }); }
+    if (a.onGround && Math.abs(a.phi) > 15.5 * DEG && !this.ev.events.some((e) => e.k === 'wingtip' && e.t >= this.ev.t0)) this.ev.events.push({ t: ac.t, k: 'wingtip' });
     if (a.h < -0.5) { this.crashed = true; }
     this.ev.update(ac, this.ap, this.pilot === 'man', !(this.opts.assist && this.opts.autoThr));
     if (ac.t >= this.rec.next) this.rec.sample(ac, { mode: this.pilot === 'ap' ? this.ap.mode : 'MAN', horn: this.ev.stallHorn ? 1 : 0, dtr: this.pilot === 'man' && !this.opts.assist ? (ac.de - this.laws.trimDe) * RAD : 0, ...this.ev.speeds(a.hWheel), ...(this.pilot === 'man' && this.opts.assist && Math.abs(this.input.rud) < 0.05 ? { ar: 1 } : null), ...(this.run ? { lg: this.run.at.i } : null), ...(this.windVaries ? { xw: this.xwNow() } : null) });

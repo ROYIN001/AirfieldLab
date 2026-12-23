@@ -778,6 +778,8 @@ test('the page: a circuit in a weather state: the end that lands with the wind, 
     type('trainer'); R.setWeather(gale); assert.equal(T.rwy, '21L'); type('da40d'); R.fitRunway(); assert.deepEqual([T.rwy, R.circuitDef()], ['21L', null]); R.slide('#inWdir', 30); assert.equal(T.rwy, '03L');
     // the wind cards are built again when a circuit comes back: the keyboard stays on its card
     let on = null; DOC.activeElement = { closest: (q) => q === '#scnList', dataset: { k: 'head' } }; El.prototype.focus = function () { on = this.dataset.k; }; R.cards(); assert.equal(on, 'head'); on = null; DOC.activeElement = { closest: () => null }; R.cards(); assert.equal(on, null); delete DOC.activeElement; delete El.prototype.focus;
+    // the danger of that wind is said straight in as well, with no circuit picked; the reason stands on one card only
+    T.scene = 'straight'; S = scenes(); assert.match(S.txt, /^ลมแรงขนาดนี้ร่อนตรงก็เสี่ยงสำหรับแบบนี้/); assert.equal($('#sceneTxt').className, 'hint alert'); assert.equal($('#sceneList').kids[2].lastChild.textContent, 'บินไม่ได้ตอนนี้ ด้วยเหตุผลเดียวกัน'); T.scene = 'east';
     type('a320ceo'); S = scenes(); assert.deepEqual([S.why, S.txt, S.off], [M.CIRCUIT_NONE, null, [false, true, true]]);
     // the default day again: the runway and the wind from before, and the circuit on the ends it has
     type('trainer'); R.fitRunway(); R.setWeather(null); assert.deepEqual([T.scene, T.rwy, T.scn, R.flightOpts().imc], ['east', '21L', 'xr', false]);

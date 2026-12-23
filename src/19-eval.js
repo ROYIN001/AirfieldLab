@@ -21,7 +21,7 @@ const EV_TH = {
   sink_max_fpm: 1000,                          // AFH p.9-6 and p.9-30
   sink_low_fpm: 800, sink_low_ft: 300,         // est, light aircraft only (P.sinkLow: a 3° path at 140 kt is already 740 fpm)
   bank_final_deg: 15,                          // AFH p.9-6
-  dots: 1, papi_deg: 0.5,                      // ILS within 1 dot; in a VFR circuit the PAPI's 2.5°–3.5° (09-procedures.md §09.3.2)
+  dots: 1, gp_deg: 3, papi_deg: 0.5,                   // ILS within 1 dot; in a VFR circuit the PAPI's 2.5°–3.5° (09-procedures.md §09.3.2)
   dots_hold_s: 5, slow_hold_s: 3, fast_hold_s: 5,              // est: how long before it counts
   stall_margin_kt: 5,                          // 14 CFR 23.207
   skid_beta_deg: 5, skid_bank_deg: 10, skid_below_ft: 1000,    // est
@@ -46,6 +46,7 @@ const EV_TH = {
   ga_climb_ft: 100, ga_off_dots: 2,            // ours, est: a climb this far above the lowest point and the path is a go-around at any power
   rot_early_kt: 5, rot_pitch_deg: 3, vy_lo: -5, vy_hi: 10, vy_from_ft: 200, vy_to_ft: 700,  // ACS PA.IV.A; est
   gear_ft: 500,
+  hand_s: 15,                                  // ours, est: time to reach the higher speed of a gust after taking the throttle (0.5 kt/s for 7.5 kt)
 };
 // The standard the trainee chooses: speed above Vapp and touchdown beyond the aim point
 const EV_LEVEL = { ppl: { name: 'PPL', hi: EV_TH.spd_hi_ppl, longFt: EV_TH.long_ppl_ft }, cpl: { name: 'CPL', hi: EV_TH.spd_hi_cpl, longFt: EV_TH.long_cpl_ft } };
@@ -86,14 +87,17 @@ function evGateItems(x, P, { level = 'ppl', gsMax = EV_TH.dots } = {}) {
 // ── The 41 rules: phase, severity, points and ids as the research; th what happened, seen(e) the number behind it, fix what
 //    to do next time (Thai, our own wording; the texts of lh_eval.mjs cut in two) ──
 const evN = (v, d = 0) => { const x = Number(v).toFixed(d); return x.replace(/^-0(\.0+)?$/, '0').replace(/^-/, '−').replace(/\B(?=(\d{3})+(?!\d))/g, d ? '' : ','); };
+const evKt = (v) => evN(v, Math.abs(v - Math.round(v)) < 0.05 ? 0 : 1);   // a decimal only where there is one
+// off the glide path: in dots, or in degrees where the band is the PAPI's (a circuit)
+const evPath = (e, side) => (e.deg ? `${side}แนวร่อน ${evN(EV_TH.gp_deg + Math.sign(e.value) * EV_TH.papi_deg, 1)}°` : `${side}แนวร่อนเกิน 1 จุด`);
 const EV_RULES = {
   unstable_500: { phase: 'final', sev: 'major', pts: 10, th: (e) => `ยังไม่เสถียรที่ ${(e.gates || [{ ft: e.gate || 500 }]).map((g) => evN(g.ft)).join(' และ ')} ft`, seen: (e) => `ผิดเกณฑ์: ${(e.gates || [e]).map((g, i, a) => (a.length > 1 ? `${evN(g.ft)} ft ` : '') + g.why.map((k) => EV_WHY[k]).join(' ')).join(' · ')}`, fix: 'ตั้งความเร็ว อัตราร่อน แนวร่อน และแฟลปให้ครบก่อนถึงความสูงนี้' },
   unstable_300: { phase: 'final', sev: 'major', pts: 10, th: 'ยังไม่เสถียรที่ 300 ft', seen: (e) => `ผิดเกณฑ์: ${e.why.map((k) => EV_WHY[k]).join(' ')}`, fix: (e) => (e.ga ? `ตั้งความเร็ว อัตราร่อน แนวร่อน และแฟลปให้ครบก่อนถึง ${evN(e.top || 500)} ft` : 'ต่ำกว่า 300 ft แล้วยังไม่เสถียร ให้ go-around ทันที') },
   continued_unstable: { phase: 'landing', sev: 'critical', pts: 30, th: 'ลงจอดต่อทั้งที่ยังไม่เสถียรที่ 300 ft', fix: 'ให้ go-around: เพิ่มกำลังเต็ม แล้วยกหัวเป็นท่าไต่' },
-  high_on_path: { phase: 'final', sev: 'minor', pts: 3, th: 'สูงกว่าแนวร่อนเกิน 1 จุด', seen: (e) => `สูง ${evN(e.value, 1)} จุด`, fix: 'ลดกำลังเล็กน้อยแล้วรักษาความเร็ว อย่ากดหัวลงแรง' },
-  low_on_path: { phase: 'final', sev: 'major', pts: 6, th: 'ต่ำกว่าแนวร่อนเกิน 1 จุด', seen: (e) => `ต่ำ ${evN(-e.value, 1)} จุด`, fix: 'เพิ่มกำลังพร้อมยกหัวเล็กน้อย ให้กลับเข้าแนวก่อนร่อนต่อ' },
-  fast: { phase: 'final', sev: 'minor', pts: 3, th: 'ร่อนเร็วเกินเกณฑ์', seen: (e) => `เร็วกว่า Vapp ${evN(e.value)} kt`, fix: 'ลดกำลังให้ความเร็วนิ่งก่อนถึง 500 ft ถ้าข้ามหัวทางวิ่งเร็วไปจะลอยเลยจุดแตะ' },
-  slow: { phase: 'final', sev: 'major', pts: 8, th: 'ร่อนช้าเกินเกณฑ์', seen: (e) => `ช้ากว่าที่ควร ${evN(-e.value)} kt`, fix: 'เพิ่มกำลังทันทีที่ความเร็วเริ่มต่ำกว่าเป้า' },
+  high_on_path: { phase: 'final', sev: 'minor', pts: 3, th: (e) => evPath(e, 'สูงกว่า'), seen: (e) => (e.deg ? `สูงสุดที่แนว ${evN(e.deg, 1)}°` : `สูง ${evN(e.value, 1)} จุด`), fix: 'ลดกำลังเล็กน้อยแล้วรักษาความเร็ว อย่ากดหัวลงแรง' },
+  low_on_path: { phase: 'final', sev: 'major', pts: 6, th: (e) => evPath(e, 'ต่ำกว่า'), seen: (e) => (e.deg ? `ต่ำสุดที่แนว ${evN(e.deg, 1)}°` : `ต่ำ ${evN(-e.value, 1)} จุด`), fix: 'เพิ่มกำลังพร้อมยกหัวเล็กน้อย ให้กลับเข้าแนวก่อนร่อนต่อ' },
+  fast: { phase: 'final', sev: 'minor', pts: 3, th: 'ร่อนเร็วเกินเกณฑ์', seen: (e) => `${evN(e.ias, 1)} kt (ขีดบน ${evKt(e.band)})`, fix: (e) => `ลดกำลังให้ความเร็วนิ่งก่อนถึง ${evN(e.top || 500)} ft ถ้าข้ามหัวทางวิ่งเร็วไปจะลอยเลยจุดแตะ` },
+  slow: { phase: 'final', sev: 'major', pts: 8, th: 'ร่อนช้าเกินเกณฑ์', seen: (e) => `${evN(e.ias, 1)} kt (ขีดล่าง ${evKt(e.band)})`, fix: 'เพิ่มกำลังทันทีที่ความเร็วเริ่มต่ำกว่าเป้า' },
   near_stall: { phase: 'any', sev: 'critical', pts: 30, th: 'ความเร็วใกล้ stall ขณะอยู่ต่ำ', seen: (e) => `${evN(e.value, 1)} kt (ไม่ควรต่ำกว่า ${evN(e.limit)})`, fix: 'ลดมุมปะทะ เพิ่มกำลังเต็ม แล้วจึงไต่' },
   sink_high: { phase: 'final', sev: 'major', pts: 8, th: 'อัตราจมสูงเกินไป', seen: (e) => `${evN(-e.value)} fpm (เกณฑ์ ${evN(e.limit)})`, fix: 'เพิ่มกำลังและยกหัวเล็กน้อย ลดอัตราจมก่อนเข้าใกล้พื้น' },
   bank_final: { phase: 'final', sev: 'minor', pts: 3, th: 'เอียงเกิน 15° บน final', seen: (e) => `เอียง ${evN(Math.abs(e.value))}°`, fix: 'ปรับแนวกลางให้เสร็จตั้งแต่ไกล แล้วแก้ด้วยมุมเอียงน้อย ๆ' },
@@ -114,7 +118,7 @@ const EV_RULES = {
   short_landing: { phase: 'landing', sev: 'critical', pts: 0, th: 'แตะพื้นก่อนหัวทางวิ่ง', seen: (e) => `ขาดไป ${evN(-e.value)} ม.`, fix: 'ถ้าต่ำกว่าแนวร่อนให้เพิ่มกำลังทันที หรือ go-around' },
   long_landing: { phase: 'landing', sev: 'major', pts: 0, th: 'แตะพื้นเลยช่วงที่กำหนด', seen: (e) => `${evN(e.value)} ม. (ไม่ควรเกิน ${evN(e.limit)})`, fix: 'ถ้าลอยเลยช่วงแตะพื้นให้ go-around' },
   dir_control: { phase: 'rollout', sev: 'major', pts: 10, th: 'เบี่ยงทิศทางมากขณะวิ่ง', seen: (e) => (e.what === 'crab' ? `หัวเบี่ยง ${evN(Math.abs(e.value))}°` : `${e.what === 'back' ? 'ตัดกลับเข้าเส้นกลาง' : 'เลื่อนออกข้าง'} ${evN(Math.abs(e.value), 1)} ม./วิ`), fix: 'ใช้ rudder แก้ทันทีแต่ทีละน้อย และมองไปปลายทางวิ่ง' },
-  excursion: { phase: 'rollout', sev: 'critical', pts: 0, th: 'ออกนอกทางวิ่ง', fix: 'คุมเส้นกลางด้วย rudder ตั้งแต่ล้อแตะจนหยุด' },
+  excursion: { phase: 'rollout', sev: 'critical', pts: 0, th: (e) => (e.td ? 'แตะพื้นนอกขอบทางวิ่ง' : 'ออกนอกทางวิ่ง'), seen: (e) => (e.td ? `ห่างเส้นกลาง ${evN(Math.abs(e.value))} ม. (ขอบทางวิ่ง ${evKt(e.limit)} ม.)` : ''), fix: (e) => (e.td ? 'ถ้าเครื่องไม่อยู่เหนือทางวิ่งก่อน flare ให้ go-around อย่าฝืนลง' : 'คุมเส้นกลางด้วย rudder ตั้งแต่ล้อแตะจนหยุด') },
   aileron_rollout: { phase: 'rollout', sev: 'minor', pts: 2, th: 'ขณะวิ่งในลมขวางไม่ได้บิดคันไปทางลม', fix: 'หลังแตะพื้นให้บิดคันไปทางที่ลมมา และบิดเพิ่มเมื่อช้าลง' },
   brake_fast: { phase: 'rollout', sev: 'minor', pts: 2, th: 'เบรกแรงขณะยังเร็ว', seen: (e) => `ที่ ${evN(e.value)} kt`, fix: 'ให้ล้อหน้าแตะและความเร็วลดก่อนจึงเบรกแรง' },
   carb_heat: { phase: 'downwind', sev: 'minor', pts: 3, th: 'ลดกำลังโดยไม่เปิด carb heat', fix: 'เปิด carb heat ก่อนลดกำลัง' },
@@ -154,13 +158,23 @@ function evTouchdown(S) {
 }
 
 // Run the rules over a series. opts: level 'ppl' | 'cpl' · gates (heights, ft) · gateTop ft (the bank, slow and fast rules count below it: a circuit turns final and slows to Vapp above
-// its 300 ft gate) · from the Evaluator, which sees every step: live (its gate records by height), ga ({ t, climb, at } or
-// null; after the touchdown: a bounce flown away; climb: known by the climb alone, at: with the autothrottle on). Findings, worst first: { id, t, h ft, value, limit, sev, pts, … }
+// its 300 ft gate) · gsMax how far off the glide path counts, dots (as at the gates), and degDot the degrees of a dot, for a text in degrees · from the Evaluator, which sees every step: live (its gate records by height), ga ({ t, climb, at } or
+// null; after the touchdown: a bounce flown away; climb: known by the climb alone, at: with the autothrottle on). Findings, worst first: { id, t, h ft, value, limit, sev, pts, … },
+// t and h of the first sample that tripped the rule, value the furthest it then went while it lasted (`held`)
 function evDetect(S, P, opts = {}) {
-  const T = EV_TH, level = opts.level || 'ppl', ev = [], spdHi = evLevel(level).hi, gateTop = opts.gateTop ?? T.gate_hi_ft;
+  const T = EV_TH, level = opts.level || 'ppl', ev = [], spdHi = evLevel(level).hi, gateTop = opts.gateTop ?? T.gate_hi_ft, gsMax = opts.gsMax ?? T.dots;
   if (!S.length) return ev;
   const has = (id) => ev.some((e) => e.id === id);
   const add = (id, x, value, limit, more) => { if (!has(id)) ev.push({ id, t: +(x.t ?? 0).toFixed(1), h: +(x.h ?? 0).toFixed(0), value: +(+value).toFixed(2), limit, sev: EV_RULES[id].sev, pts: EV_RULES[id].pts, ...more }); };
+  // a rule that holds on sample after sample: i its number. The points and the moment are those of the first
+  const going = {};
+  const held = (i, id, x, value, limit, more = {}, far = Math.abs(value)) => {
+    const G = going[id], e = G && ev.find((o) => o.id === id);
+    if (!e) { add(id, x, value, limit, more); going[id] = { i, far }; } else if (G.i === i - 1) {     // else another time: the first is told
+      G.i = i; if (far > G.far && e.what === more.what) { G.far = far; Object.assign(e, { value: +(+value).toFixed(2), limit, ...more }); }
+    }
+  };
+  const path = (x) => (opts.degDot ? { deg: T.gp_deg + x.gsd * opts.degDot } : {});
   const step = (i) => (S.length < 2 ? 0.1 : i ? S[i].t - S[i - 1].t : S[1].t - S[0].t);
   const airborne = (x) => !(x.wow && (x.wow[0] || x.wow[1] || x.wow[2]));
   const iTD = evTouchdown(S), td = iTD >= 0 ? S[iTD] : null;
@@ -197,28 +211,28 @@ function evDetect(S, P, opts = {}) {
     const x = S[i], dt = step(i);
     if (x.h > 1000 || x.h < 100 || x.vs > 200 || x.fin === false) { cHi = cLo = cFast = cSlow = 0; if (x.fin === false) met = !opts.join; }
     else {
-      met ||= !(x.gsd < -T.dots);
-      cHi = x.gsd != null && x.gsd > T.dots ? cHi + dt : 0; if (cHi >= T.dots_hold_s - 1e-6) add('high_on_path', x, x.gsd, T.dots);
-      cLo = x.gsd != null && x.gsd < -T.dots && (met || x.vs < -200) ? cLo + dt : 0; if (cLo >= T.dots_hold_s - 2 - 1e-6) add('low_on_path', x, x.gsd, -T.dots);
+      met ||= !(x.gsd < -gsMax);
+      cHi = x.gsd != null && x.gsd > gsMax ? cHi + dt : 0; if (cHi >= T.dots_hold_s - 1e-6) held(i, 'high_on_path', x, x.gsd, gsMax, path(x));
+      cLo = x.gsd != null && x.gsd < -gsMax && (met || x.vs < -200) ? cLo + dt : 0; if (cLo >= T.dots_hold_s - 2 - 1e-6) held(i, 'low_on_path', x, x.gsd, -gsMax, path(x));
       if (x.h < gateTop) {
         const [lo, hi] = evBand(x, P, level);
-        cFast = x.ias > hi ? cFast + dt : 0; if (cFast >= T.fast_hold_s - 1e-6) add('fast', x, x.ias - (hi - spdHi), spdHi);
-        cSlow = x.ias < lo ? cSlow + dt : 0; if (cSlow >= T.slow_hold_s - 1e-6) add('slow', x, x.ias - (lo - T.spd_lo), T.spd_lo);
+        cFast = x.ias > hi ? cFast + dt : 0; if (cFast >= T.fast_hold_s - 1e-6) held(i, 'fast', x, x.ias - (hi - spdHi), spdHi, { ias: x.ias, band: hi, top: gateTop });
+        cSlow = x.ias < lo ? cSlow + dt : 0; if (cSlow >= T.slow_hold_s - 1e-6) held(i, 'slow', x, x.ias - (lo - T.spd_lo), T.spd_lo, { ias: x.ias, band: lo });
       }
     }
-    if (x.h < gateTop && x.h >= 100 && x.vs <= 200 && Math.abs(x.phi) > T.bank_final_deg) add('bank_final', x, x.phi, T.bank_final_deg);
+    if (x.h < gateTop && x.h >= 100 && x.vs <= 200 && Math.abs(x.phi) > T.bank_final_deg) held(i, 'bank_final', x, x.phi, T.bank_final_deg);
     const sinkLim = x.h < T.sink_low_ft ? P.sinkLow ?? T.sink_low_fpm : T.sink_max_fpm;
-    cSink = x.h < 1000 && x.h > 20 && x.vs < -sinkLim ? cSink + dt : 0; if (cSink >= 2 - 1e-6) add('sink_high', x, x.vs, sinkLim);
-    cTrim = x.deTrim != null && x.h < T.trim_below_ft && Math.abs(x.deTrim) > T.trim_de_deg ? cTrim + dt : 0; if (cTrim >= T.trim_s - 1e-6) add('trim', x, x.deTrim, T.trim_de_deg);
-    if (!x.ar && x.h < T.skid_below_ft && Math.abs(x.beta) > T.skid_beta_deg && Math.abs(x.phi) > T.skid_bank_deg) add('skid_turn', x, x.beta, T.skid_beta_deg);
+    cSink = x.h < 1000 && x.h > 20 && x.vs < -sinkLim ? cSink + dt : 0; if (cSink >= 2 - 1e-6) held(i, 'sink_high', x, x.vs, sinkLim);
+    cTrim = x.deTrim != null && x.h < T.trim_below_ft && Math.abs(x.deTrim) > T.trim_de_deg ? cTrim + dt : 0; if (cTrim >= T.trim_s - 1e-6) held(i, 'trim', x, x.deTrim, T.trim_de_deg);
+    if (!x.ar && x.h < T.skid_below_ft && Math.abs(x.beta) > T.skid_beta_deg && Math.abs(x.phi) > T.skid_bank_deg) held(i, 'skid_turn', x, x.beta, T.skid_beta_deg);
     cCarb = P.carb && x.carbHeat === false && x.thr < T.carb_thr && x.h < 1500 ? cCarb + dt : 0; if (cCarb >= T.carb_s - 1e-6) add('carb_heat', x, x.thr, T.carb_thr);
     if (x.mixture != null && x.mixture < T.mixture_rich && x.h < T.mixture_ft && x.h > 50) add('mixture', x, x.mixture, T.mixture_rich);
   }
   // stall margin, anywhere in the air
-  for (const x of S) {
+  for (const [i, x] of S.entries()) {
     if (!airborne(x)) continue;
     if (x.stallWarn && x.h > 20) add('stall_warning', x, x.ias, 20);   // the horn in the flare is normal
-    if (x.h > 10 && x.ias < P.VS0 + T.stall_margin_kt) add('near_stall', x, x.ias, P.VS0 + T.stall_margin_kt);
+    if (x.h > 10 && x.ias < P.VS0 + T.stall_margin_kt) held(i, 'near_stall', x, x.ias, P.VS0 + T.stall_margin_kt, {}, -x.ias);
   }
   if (td) {
     // flare: the last 40 ft before the touchdown
@@ -228,7 +242,7 @@ function evDetect(S, P, opts = {}) {
     for (let i = iF; i < iTD; i++) {
       const x = S[i], dt = step(i);
       cLev = x.h > T.flare_high_ft && Math.abs(x.vs) < 100 ? cLev + dt : 0; if (cLev >= T.flare_hold_s - 1e-6) add('high_flare', x, x.h, T.flare_high_ft);
-      if (x.h < 20) { minH = Math.min(minH, x.h); if (x.h - minH >= T.balloon_ft) add('balloon', x, x.h - minH, T.balloon_ft); }
+      if (x.h < 20) { minH = Math.min(minH, x.h); if (x.h - minH >= T.balloon_ft) held(i, 'balloon', x, x.h - minH, T.balloon_ft); }
       below3 = x.h < T.float_ft ? below3 + dt : 0; if (below3 >= T.float_s - 1e-6) add('float', x, below3, T.float_s);
       if (i && S[i - 1].h >= T.late_flare_ft && x.h < T.late_flare_ft && x.vs < T.late_flare_frac * vsApp && -td.vs > T.late_flare_td && !has('high_flare')) add('late_flare', x, x.vs, T.late_flare_frac * vsApp);
     }
@@ -239,6 +253,7 @@ function evDetect(S, P, opts = {}) {
     if (crab || Math.abs(td.latV) > T.drift_td_ms) add('side_load', td, crab ? td.crab : td.latV, crab ? T.crab_td_deg : T.drift_td_ms, { what: crab ? 'crab' : 'drift' });
     if (Math.abs(td.y) > T.cl_minor_m) add('off_centre', td, td.y, T.cl_minor_m);
     if (td.s < 0) add('short_landing', td, td.s, 0);
+    if (td.halfWidth != null && Math.abs(td.y) > td.halfWidth) add('excursion', td, td.y, td.halfWidth, { td: true });
     if (td.s > long) add('long_landing', td, td.s, long);
     // bounces
     let nB = 0, air = 0, peak = 0, firstNose = nose(td);
@@ -256,7 +271,7 @@ function evDetect(S, P, opts = {}) {
       const x = S[i]; if (x.t < td.t + 0.5 - 1e-6) continue;
       if (airborne(x)) { cAil = 0; continue; }
       const hd = Math.abs(x.crab) > T.dir_hdg_deg, out = Math.abs(x.y) > T.dir_off_m && x.latV * x.y > 0, lat = out ? T.dir_latv_ms : T.dir_back_ms;   // out: leaving the centre line
-      if (x.gs > T.dir_min_gs && (hd || Math.abs(x.latV) > lat)) add('dir_control', x, hd ? x.crab : x.latV, hd ? T.dir_hdg_deg : lat, { what: hd ? 'crab' : out ? 'drift' : 'back' });
+      if (x.gs > T.dir_min_gs && (hd || Math.abs(x.latV) > lat)) held(i, 'dir_control', x, hd ? x.crab : x.latV, hd ? T.dir_hdg_deg : lat, { what: hd ? 'crab' : out ? 'drift' : 'back' });
       if (x.halfWidth != null && Math.abs(x.y) > x.halfWidth) add('excursion', x, x.y, x.halfWidth);
       cAil = x.gs > T.ail_rollout_gs && Math.abs(x.xw || 0) > T.ail_xw_kt && x.da != null && Math.sign(x.da) !== Math.sign(x.xw) ? cAil + step(i) : 0; if (cAil >= 2 - 1e-6) add('aileron_rollout', x, x.da, 0);
       if (x.brake > 0.5 && (x.ias > T.brake_hi_frac * P.Vapp || !x.wow[0])) add('brake_fast', x, x.ias, T.brake_hi_frac * P.Vapp);
@@ -322,11 +337,15 @@ function evScore(S, P, ev, opts = {}) {
 
 // For the page: the texts of a finding with the points it costs, and which few to show first. A finding that only repeats a worse one waits in the rest.
 const evText = (e) => { const r = EV_RULES[e.id]; return { title: typeof r.th === 'function' ? r.th(e) : r.th, seen: r.seen ? r.seen(e) : '', fix: typeof r.fix === 'function' ? r.fix(e) : r.fix, ded: EV_IN_ATT.includes(e.id) ? 0 : r.pts }; };
+// The points of a row of the debrief, with a decimal where there is one: whole numbers alone could miss the total by a point
+const evPts = (p) => evN(Math.max(0, p), Number.isInteger(+(+p).toFixed(1)) ? 0 : 1);
+// Why the simulator called it a crash (Flight.tick: over 900 fpm, 40° of bank or 12° nose down on the ground), in Thai
+const evCrash = (e) => ({ sink: `กระแทกพื้นแรงเกินไป ${evN(-e.vsFpm)} fpm`, bank: `เครื่องพลิกบนพื้น เอียง ${evN(Math.abs(e.bank))}°`, nose: `หัวเครื่องทิ่มพื้น ก้ม ${evN(-e.pitch)}°` }[e.why] || 'กระแทกพื้น');
 // The research (§08.7.2) wants a go-around after a failed gate praised: '' unless one was flown, before any touchdown and not late
 const evPraise = (ga, gates, ev) => (ga && !ga.after && Object.values(gates).some((g) => !g.ok) && !ev.some((e) => e.id === 'ga_late') ? 'แนวร่อนยังไม่เสถียรแล้วเลือก go-around คือการตัดสินใจที่ถูกต้อง' : '');
 const EV_COVERS = { continued_unstable: ['unstable_300', 'unstable_500'], unstable_300: ['unstable_500'], near_stall: ['stall_warning', 'slow'], bounce_big: ['bounce'], porpoise: ['bounce', 'bounce_big'], very_hard_landing: ['late_flare'], excursion: ['dir_control'] };
 function evHead(ev, n = 3) {
-  const covered = new Set(ev.flatMap((e) => EV_COVERS[e.id] || [])), head = ev.filter((e) => !covered.has(e.id)).slice(0, n);
+  const covered = new Set(ev.flatMap((e) => (e.td ? ['off_centre'] : EV_COVERS[e.id] || []))), head = ev.filter((e) => !covered.has(e.id)).slice(0, n);
   return { head, rest: ev.filter((e) => !head.includes(e)) };
 }
 // ICAO Annex 14 Vol I Table 5-2 (PAPI and APAPI): wheel clearance over the threshold, m, wanted and minimum, by the height

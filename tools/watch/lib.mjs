@@ -675,8 +675,7 @@ export function buildFacts(fx) {
   return F;
 }
 
-// Run the facts on one edition's sections. Result per fact: status pass | fail | derived, and why when not pass.
-// a fixture with the changes of a later issue laid over it (test/fixtures/aip_vtbd_2027-01-21.json): objects merge
+// A fixture with the changes of a later issue laid over it (test/fixtures/aip_vtbd_2027-01-21.json): objects merge
 // key by key, anything else (arrays too) is replaced
 export function mergeFixture(base, changes) {
   if (!changes || typeof changes !== 'object' || Array.isArray(changes)) return changes === undefined ? base : changes;
@@ -685,6 +684,7 @@ export function mergeFixture(base, changes) {
   return out;
 }
 
+// Run the facts on one edition's sections. Result per fact: status pass | fail | derived, and why when not pass.
 export function checkFacts(fx, ad2) {
   const cache = {};
   const S = (k) => (cache[k] ??= { lines: ad2.sections[k] ?? [], text: (ad2.sections[k] ?? []).join('\n') });

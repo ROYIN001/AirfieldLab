@@ -23,10 +23,12 @@
 //   circuitRefused(typeId, { imc, air }) → why the type flies no circuit in a weather (Thai, for the scene cards), or null: an
 //       airliner; IMC; a wind that asks for more than maxCrabDeg of crab somewhere round it. air: its circuitAir
 //   makeCircuit(p) → a circuit c. p: end (an RWY_END entry) or L and aim (m), side 'L'|'R', hP_ft, V { climb, downwind,
-//       abeam, base, final } KIAS, roc_fpm; optional CIRCUIT_RULES, xLiftoff, D, wind, tas(kias, h, key), flaps, flapF.
+//       abeam, base, final } KIAS, roc_fpm; optional CIRCUIT_RULES, climbBankDeg (less bank up to the turn
+//       onto downwind), xLiftoff, D, wind, tas(kias, h, key), flaps, flapF.
 //       wind: null, { fromDeg, kt } or a function of the height (m) that returns one (circuitWind(Wind) makes it).
 //     c.side, c.D (downwind offset m), c.widened, c.F (roll-out to threshold m), c.hP, c.hRoll (m), c.len, c.timeS,
 //       c.descentDeg, c.baseAngleDeg, c.finalOK, c.R and c.bank (radius m and still-air bank of the turn onto each leg)
+//       c.maxBank and c.climbBank (the most bank asked for; the second up to the turn onto downwind)
 //     c.legs[]  the five legs, a turn counted with the leg the research counts it with (crosswind and base have both
 //       their turns): { k, V, len, t s, trk, hdgTrue, hdgMag, crab, gs, h } (trk … gs: the straight part, h its mean height)
 //     c.seg[]   the nine pieces in order: { k, leg, to, turn, s, len, … }, k = 'upwind', 'to-crosswind', 'crosswind', …
@@ -95,7 +97,7 @@ function legAir({ V, hP_ft, rolloutFt, tas, windAt }) {
 const C4 = [1, 0, -1, 0];
 const quarter = (c, a) => [C4[a & 3], c.s * C4[(a + 3) & 3]];
 function makeCircuit(p) {
-  const q = { ...CIRCUIT_RULES, xLiftoff: 400, wind: null, tas: (kias) => kias, flaps: null, flapF: null, ...p };
+  const q = { ...CIRCUIT_RULES, climbBankDeg: Infinity, xLiftoff: 400, wind: null, tas: (kias) => kias, flaps: null, flapF: null, ...p };
   const E = q.end || { thr: [0, 0], u: [1, 0], r: [0, 1], hdg: 0 }, L = q.L ?? E.lda, aim = q.aim ?? E.aim;
   for (const k of ['climb', 'downwind', 'abeam', 'base', 'final']) if (!(q.V && q.V[k] > 0)) throw new RangeError(`circuit: V.${k} ${q.V && q.V[k]}`);
   if (!(L > 0 && aim >= 0 && q.hP_ft > 0 && q.roc_fpm > 0 && (q.side === 'L' || q.side === 'R'))) throw new RangeError(`circuit: L ${L}, aim ${aim}, hP_ft ${q.hP_ft}, roc_fpm ${q.roc_fpm}, side ${q.side}`);
@@ -103,15 +105,15 @@ function makeCircuit(p) {
   const windAt = typeof q.wind === 'function' ? q.wind : () => q.wind || { fromDeg: 0, kt: 0 };
   const { T, crab } = legAir({ ...q, windAt });
   if (crab > q.maxCrabDeg) throw new RangeError(`circuit: the wind (${windAt(hP).kt.toFixed(0)} kt at ${q.hP_ft} ft) asks for ${crab.toFixed(0)}° of crab, over ${q.maxCrabDeg}°`);
-  const c = { s, side: q.side, end: q.end || null, E, V: q.V, T, windAt, flaps: q.flaps, flapF: q.flapF, hP, aim, tg, xLiftoff: q.xLiftoff, L, maxBank: q.maxBankDeg };
+  const c = { s, side: q.side, end: q.end || null, E, V: q.V, T, windAt, flaps: q.flaps, flapF: q.flapF, hP, aim, tg, xLiftoff: q.xLiftoff, L, maxBank: q.maxBankDeg, climbBank: Math.min(q.maxBankDeg, q.climbBankDeg) };
   // the radius of the turn that starts on quarter a: the design bank in still air, wider where the wind would ask for
   // more than maxBankDeg. need = that lower limit.
-  const radius = (V, bank, a, h) => {
+  const radius = (V, bank, a, h, most = q.maxBankDeg) => {
     const w = windAt(h); let need = 0;
-    for (let i = 0; i <= 9; i++) { const l = windLeg(E.hdg + s * (a * 90 + i * 10), V, w.fromDeg, w.kt); need = Math.max(need, turnRadius(l.gs, q.maxBankDeg) / Math.cos(l.crab * DEG)); }
+    for (let i = 0; i <= 9; i++) { const l = windLeg(E.hdg + s * (a * 90 + i * 10), V, w.fromDeg, w.kt); need = Math.max(need, turnRadius(l.gs, most) / Math.cos(l.crab * DEG)); }
     return { need, R: Math.max(turnRadius(V, bank), need) };
   };
-  const cw = radius(T.climb, q.bankDeg, 0, hP), dw = radius(T.downwind, q.bankDeg, 1, hP), bs = radius(T.abeam, q.bankDeg, 2, hP), fn = radius(T.base, q.finalBankDeg, 3, (hP + hR) / 2);
+  const cw = radius(T.climb, Math.min(q.bankDeg, q.climbBankDeg), 0, hP, c.climbBank), dw = radius(T.downwind, q.bankDeg, 1, hP), bs = radius(T.abeam, q.bankDeg, 2, hP), fn = radius(T.base, q.finalBankDeg, 3, (hP + hR) / 2);
   const Rb = bs.R, Rf = fn.R, D0 = q.D ?? downwindOffset(T.downwind, q.bankDeg);
   c.D = Math.max(D0, Rb + Rf + q.minBase, cw.need + dw.need); c.widened = c.D > D0;
   // two turns that need more room than D are flown tighter, up to maxBankDeg (fast types: no straight crosswind leg)
@@ -167,6 +169,8 @@ function legWind(c, g, l, h, V) {
 // the speed to fly on each piece, a key of V: a turn is flown at the speed its radius was drawn for, downwind changes to
 // the abeam speed (and flaps) at the threshold
 const PIECE_V = ['climb', 'climb', 'climb', 'downwind', 'downwind', 'abeam', 'base', 'base', 'final'];
+// the most bank asked for on piece i: a type may want less in its climb, up to the turn onto downwind
+const bankLimit = (c, i) => (i < 3 ? c.climbBank : c.maxBank);
 const speedKey = (c, g, l) => (g.k === 'downwind' && g.s + l >= c.sAbeam ? 'abeam' : PIECE_V[c.seg.indexOf(g)]);
 function targetOn(c, g, l) {
   const key = speedKey(c, g, l), h = hOn(c, g, l), V = c.T[key], w = legWind(c, g, clamp(l, 0, g.len), h, V), d = 1;
@@ -275,16 +279,18 @@ const CIRCUIT_IMC = 'อากาศตอนนี้เป็น IMC วงจ
 // the card's Vapp. cls picks the height and the lift-off point. est: the legs with no school or manual figure are
 // estimates (ค่าประมาณ, §09.1.5); the c172s ones come from two published school SOPs [LO17][LO18] and the POH [LC1].
 // test/circuit.test.mjs holds the table to params-light.json. The trainer's TO is flap position 0.5 (no such detent). The
-// 62 KIAS of the two DA40s is their climb speed with flaps T/O (the note of speeds.VY_kt): with flaps up the crosswind turn
-// would set off the stall warning, and at T/O it comes at about 28° of bank, so their turns keep to 25° in any wind.
+// 62 KIAS of the two DA40s is their climb speed with flaps T/O (the note of speeds.VY_kt): with flaps up a steady
+// crosswind turn of 25° would set off the stall warning. At T/O a steady turn has it from 28° (da40_180) or 29° of bank (da40d), but rolling in and
+// levelling off at the circuit height take the rest: at 25°, on speed, it sounded for 5 to 7 s after a go-around. So their
+// climb and the turn onto crosswind keep to 20° (climbBankDeg, ค่าประมาณ) and the other turns to 25° in any wind.
 const CIRCUIT_TYPES = {
   trainer: { cls: 'turboprop', V: { climb: 136, downwind: 140, abeam: 120, base: 110 }, roc: 4000, flaps: { abeam: 'TO', base: 'LDG', final: 'LDG' }, est: true },
   c172s: { cls: 'piston', V: { climb: 74, downwind: 90, abeam: 85, base: 75 }, roc: 730, flaps: { abeam: '10', base: '20', final: '30' }, est: false },
   c172r: { cls: 'piston', V: { climb: 79, downwind: 90, abeam: 80, base: 70 }, roc: 720, flaps: { abeam: '10', base: '20', final: '30' }, est: true },
   da42ng: { cls: 'piston', V: { climb: 90, downwind: 110, abeam: 100, base: 95 }, roc: 1180, flaps: { abeam: 'APP', base: 'APP', final: 'LDG' }, est: true },
   da42_tae125: { cls: 'piston', V: { climb: 77, downwind: 105, abeam: 95, base: 90 }, roc: 1100, flaps: { abeam: 'APP', base: 'APP', final: 'LDG' }, est: true },
-  da40d: { cls: 'piston', V: { climb: 62, downwind: 90, abeam: 78, base: 76 }, roc: 550, flaps: { climb: 'T/O', abeam: 'T/O', base: 'T/O', final: 'LDG' }, maxBankDeg: 25, est: true },
-  da40_180: { cls: 'piston', V: { climb: 62, downwind: 95, abeam: 80, base: 75 }, roc: 780, flaps: { climb: 'T/O', abeam: 'T/O', base: 'T/O', final: 'LDG' }, maxBankDeg: 25, est: true },
+  da40d: { cls: 'piston', V: { climb: 62, downwind: 90, abeam: 78, base: 76 }, roc: 550, flaps: { climb: 'T/O', abeam: 'T/O', base: 'T/O', final: 'LDG' }, maxBankDeg: 25, climbBankDeg: 20, est: true },
+  da40_180: { cls: 'piston', V: { climb: 62, downwind: 95, abeam: 80, base: 75 }, roc: 780, flaps: { climb: 'T/O', abeam: 'T/O', base: 'T/O', final: 'LDG' }, maxBankDeg: 25, climbBankDeg: 20, est: true },
 };
 // The height flown by class, from the AIP; hNote says so in Thai. xLiftoff m (ค่าประมาณ)
 const CIRCUIT_CLASS = {
@@ -318,7 +324,7 @@ function circuitFor(endId, typeId, { vapp = null, add = 0, ...opt } = {}) {
   // another type's card in AC: base is flown 5 to 15 kt over the final speed of its own type (§09.1.5)
   if (vapp == null && !(final < T.V.base && final > T.V.base - 20)) throw new RangeError(`circuit: Vapp ${final} kt of the card in AC does not fit ${typeId} (base ${T.V.base} kt)`);
   const { hNote, ...cls } = CIRCUIT_CLASS[T.cls];
-  const c = makeCircuit({ end, side, ...cls, V: { ...T.V, final: final + add }, roc_fpm: T.roc, flaps: T.flaps, maxBankDeg: T.maxBankDeg ?? CIRCUIT_RULES.maxBankDeg, ...opt });
+  const c = makeCircuit({ end, side, ...cls, V: { ...T.V, final: final + add }, roc_fpm: T.roc, flaps: T.flaps, maxBankDeg: T.maxBankDeg ?? CIRCUIT_RULES.maxBankDeg, climbBankDeg: T.climbBankDeg ?? Infinity, ...opt });
   return Object.assign(c, { def, type: typeId, hNote, est: T.est });
 }
 
@@ -381,7 +387,7 @@ class CircuitRun {
     const { c, at } = this, Q = CIRCUIT_FLY, a = ac.air, vg = Math.max(a.gs, 15), ahead = Math.max(Q.lookS * vg, Q.lookM), look = Math.max(ahead, at.off);
     const s = Math.min(at.s + look, c.len), g = segAt(c, s), [x, y] = xyOn(c, g, s - g.s), late = at.dx && at.i % 4 === 0 ? (a.t - c.seg[at.i].y) * Math.abs(at.dx / at.toGo) : 0;
     const p = placeXY(c, this.low ? [a.s + look, 0] : [x + at.dx, y + late]), dn = p.n - ac.x[0], de = p.e - ac.x[1];
-    const to = Math.atan2(de, dn), eTrk = wrapPi(to - a.track), most = c.maxBank * DEG, d = clamp(Math.hypot(dn, de), 1, Q.dMax * ahead);
+    const to = Math.atan2(de, dn), eTrk = wrapPi(to - a.track), most = bankLimit(c, at.i) * DEG, d = clamp(Math.hypot(dn, de), 1, Q.dMax * ahead);
     const phiCmd = clamp(Math.atan(2 * vg * vg * Math.sin(clamp(eTrk, -Math.PI / 2, Math.PI / 2)) / (d * G0)), -most, most);
     const climb = Math.atan(c.grad), up = climb - clamp(Q.slowDeg * DEG * (this.kias - ac.kias()), 0, climb - DEG);
     const h = at.i < 4 ? c.hP : Math.min(Math.max(0, hAt(c, at.s + ahead) - at.dx * c.tg), at.dx < 0 ? this.height : Infinity);
@@ -429,7 +435,7 @@ function circuitBrief(c) {
   return { title: `${c.def.name} · ทางวิ่ง ${c.end.id}`, tag: c.def.tag, rows, notes: [
     `${c.def.tag}: ${c.def.reason} (${c.def.src})`,
     c.hNote,
-    `เลี้ยว${c.side === 'L' ? 'ซ้าย' : 'ขวา'}ทุกโค้ง ห่างทางวิ่ง ${(c.D / 1000).toFixed(1)} กม. ปีกระดับบน final ที่ ${CIRCUIT_RULES.rolloutFt} ft · ระยะและจุดเลี้ยวเป็นค่าประมาณ คิดจากความเร็ว ลม และมุมเอียง ${CIRCUIT_RULES.bankDeg}° (เข้า final ${CIRCUIT_RULES.finalBankDeg}°)`,
+    `เลี้ยว${c.side === 'L' ? 'ซ้าย' : 'ขวา'}ทุกโค้ง ห่างทางวิ่ง ${(c.D / 1000).toFixed(1)} กม. ปีกระดับบน final ที่ ${CIRCUIT_RULES.rolloutFt} ft · ระยะและจุดเลี้ยวเป็นค่าประมาณ คิดจากความเร็ว ลม และมุมเอียง ${CIRCUIT_RULES.bankDeg}° (เข้า ${c.climbBank === CIRCUIT_RULES.finalBankDeg ? 'crosswind และ ' : ''}final ${CIRCUIT_RULES.finalBankDeg}°)`,
     ...(c.est ? ['ความเร็วของขาที่ไม่มีคู่มือหรือโรงเรียนเผยแพร่เป็นค่าประมาณ'] : []),
     'เริ่มกลางขา downwind บินระดับและ trim แล้ว แฟลปเปลี่ยนตามขาให้เอง (ยังไม่มีคันแฟลป) ลงจอดจนหยุด ถ้า go-around ให้บินวนกลับมาใหม่',
     `ความถี่ตาม AIP AD 2.18: TWR ${F.twr} · GND ${F.gnd.join('/')} · ATIS ${F.atisArr} MHz`,
