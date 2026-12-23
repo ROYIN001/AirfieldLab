@@ -4,16 +4,21 @@
 // from our own scripts/lo_lib.mjs; test/circuit.test.mjs holds the T-LO rows. Source codes as in that topic: [LO1] FAA AIM
 // 4-3-3, [LO2] FAA AC 90-66C, [LO3] [LO4] Airplane Flying Handbook ch. 8 and 9, [LO39] AIP Thailand AD 2 VTBD.
 //
-// The circuit is a rectangle with rounded corners, a line over the ground that does not move with the wind: upwind,
-// crosswind, downwind, base, final and the four 90° turns between them. Runway frame: x m along the landing direction from
-// the landing threshold, y m to the right of it, h m above the runway. Placed on a runway end it also has n, e (NED m from
-// the ARP). s = m along the path from lift-off. Speeds in kt (V as the pilot reads them, KIAS), angles in degrees, tracks
-// and headings true unless the name says Mag.
+// The circuit is a rectangle with rounded corners, a line over the ground: upwind, crosswind, downwind, base, final and the
+// four 90° turns between them. The line stays where it is during a flight, but its turns and offset are drawn for the
+// flight's wind and TAS: the trainer's downwind stands 1,931 m out in still air at TAS = KIAS, 2,101 m with the air of the
+// calm scenario and 2,689 m in the 15 kt crosswind on 21R. So draw, score and brief one and the same circuit, made with the
+// flight's circuitAir. Runway frame: x m along the landing direction from the landing threshold, y m to the right of it, h m
+// above the runway. Placed on a runway end it also has n, e (NED m from the ARP). s = m along the path from lift-off. Speeds
+// in kt (V as the pilot reads them, KIAS), angles in degrees, tracks and headings true unless the name says Mag.
 //
 //   circuitFor(endId, typeId, opt) → a circuit of VTBD_CIRCUITS for a type of CIRCUIT_TYPES, or null (an airliner: show
-//       CIRCUIT_NONE). The type's card must be the one in AC: the final speed is speedsKias().Vapp, or opt.vapp (a
-//       flight's appr.Vapp). opt also takes any parameter of makeCircuit; { ...circuitAir(ac, card, typeId) } gives the
-//       wind by height and the TAS of an Aircraft, without it the air is still and TAS = KIAS (the research's tables).
+//       CIRCUIT_NONE). The type's card must be the one in AC: the final speed is speedsKias().Vapp, and one that does not
+//       fit the type's base speed throws a RangeError (explore keeps the trainer in AC); opt.vapp (a flight's appr.Vapp)
+//       replaces it. opt also takes any parameter of makeCircuit; { ...circuitAir(ac, card, typeId) } gives the wind by
+//       height and the TAS of an Aircraft, without it the air is still and TAS = KIAS (the research's tables). The circuit
+//       also has def (its row of VTBD_CIRCUITS), type, hNote (Thai, where its height comes from) and est (leg speeds
+//       ค่าประมาณ): the brief prints def.tag, def.reason and hNote.
 //   makeCircuit(p) → a circuit c. p: end (an RWY_END entry) or L and aim (m), side 'L'|'R', hP_ft, V { climb, downwind,
 //       abeam, base, final } KIAS, roc_fpm; optional CIRCUIT_RULES, xLiftoff, D, wind, tas(kias, h, key), flaps, flapF.
 //       wind: null, { fromDeg, kt } or a function of the height (m) that returns one (circuitWind(Wind) makes it).
@@ -25,12 +30,15 @@
 //     c.wp[]    liftoff, crosswind_turn, downwind_join (end of the turn), abeam_threshold, base_turn, final_turn, rollout,
 //       aim: { k, s, x, y, h, n, e, trk }
 //   circuitTarget(c, s) → what the pilot should show there: { leg, turn, h, hFt, kias, flaps, flapF, trk, hdgTrue, hdgMag,
-//       crab, gs, bank, vsFpm } (bank: the one that holds the turn in this wind, 0 on a straight leg)
+//       crab, gs, bank, vsFpm } (flaps null = up; flapF, for AC.flaps, only with circuitAir; bank: the one that holds the
+//       turn in this wind, 0 on a straight leg)
 //   legAt(c, pos, trk, prev) → where an aircraft at pos { n, e, h } on ground track trk (° true, null if unknown) is:
 //       { i, k, leg, to, turn, s, toGo, dev, trkErr, off, near, target, dh }. dev m right of the leg's track (left −),
 //       trkErr ° right of it, dh m above the target, toGo m to the end of the piece (negative: flown past it, a late
-//       turn), off m from the path, near false when off > D/3. prev = the last result: it keeps the leg from flickering
-//       at a corner and keeps a landing roll on final; without it a roll past the aim point reads as upwind.
+//       turn), off m from the path as drawn, near false when off > D/3. prev = the last result: it keeps the leg from
+//       flickering at a corner and keeps a landing roll on final; without it a roll past the aim point reads as upwind.
+//       Base is where the pilot turned, early or after a long downwind: k, toGo and the cue follow it, and the target height
+//       there is the one that meets the 3° final; dev and off still measure from the base leg as drawn.
 //   turnCue(c, at, gs) → the next turn for at = legAt(…): { inTurn: false, to, m, t, bank, R, hdgMag, abeam } (m and t s
 //       to its start, negative when late; hdgMag to roll out on; abeam { m, t } while the threshold is still ahead on
 //       downwind, else null); in a turn { inTurn: true, … } counts to the roll-out; null on final. gs kt, default target.
@@ -109,7 +117,7 @@ function makeCircuit(p) {
   const legV = { upwind: 'climb', crosswind: 'climb', downwind: 'downwind', base: 'base', final: 'final' };
   c.legs = CIRCUIT_LEGS.map((k, j) => {
     const mine = c.seg.filter((g) => g.leg === k), g = c.seg[2 * j], h = (hOn(c, g, 0) + hOn(c, g, g.len)) / 2, V = T[legV[k]], w = legWind(c, g, 0, h, V);
-    const time = (g) => { const n = g.turn ? 18 : 1; let t = 0; for (let i = 0; i < n; i++) { const l = (i + 0.5) / n * g.len; t += g.len / n / (legWind(c, g, l, hOn(c, g, l), V).gs * KT); } return t; };
+    const time = (g) => { const n = 18; let t = 0; for (let i = 0; i < n; i++) { const l = (i + 0.5) / n * g.len; t += g.len / n / (legWind(c, g, l, hOn(c, g, l), V).gs * KT); } return t; };
     return { k, V: q.V[legV[k]], len: mine.reduce((m, g) => m + g.len, 0), t: mine.reduce((m, g) => m + time(g), 0), h, ...w };
   });
   c.timeS = c.legs.reduce((t, l) => t + l.t, 0);
@@ -158,13 +166,15 @@ function circuitPoints(c, step = 100) {
 }
 
 // ── Where an aircraft is. Each piece is scored by the distance to it plus 5 m per degree between the tracks (ours): half a
-// turn weighs 900 m, less than any downwind offset here, so an orbit on downwind stays on downwind. Flying on past the end
-// of a leg costs a quarter of the distance (a late turn is still that leg) and before the roll-out point nothing at all
-// (a long final). The piece of prev has 60 m in hand. ──
-const LEG_AT = { perDeg: 5, late: 0.25, keep: 60, rollH: 15 };
+// turn weighs 900 m, less than any downwind offset here, so an orbit away from the field stays on downwind. Flying on past
+// the end of a leg costs a quarter of the distance, at most 300 m (a late turn is still that leg), and before the roll-out
+// point nothing at all (a long final). Base is where the pilot turns: the base leg and the turns at its ends are also looked
+// for farther out (a quarter of the distance, at most 300 m) and closer in (half of it) than drawn. The piece of prev has
+// 60 m in hand. ──
+const LEG_AT = { perDeg: 5, late: 0.25, lateMax: 300, short: 0.5, keep: 60, rollH: 15 };
 function legAt(c, pos, trk = null, prev = null) {
   const dn = pos.n - c.E.thr[0], de = pos.e - c.E.thr[1], x = dn * c.E.u[0] + de * c.E.u[1], y = dn * c.E.r[0] + de * c.E.r[1];
-  const err = (g, l) => (trk == null ? 0 : wrapPi((trk - trkOn(c, g, l)) * DEG) * RAD);
+  const err = (g, l) => (trk == null ? 0 : wrapPi((trk - trkOn(c, g, l)) * DEG) * RAD), slow = (m) => Math.min(LEG_AT.late * m, LEG_AT.lateMax);
   let best = null;
   c.seg.forEach((g, i) => {
     if (!(g.len > 0)) return;
@@ -173,14 +183,21 @@ function legAt(c, pos, trk = null, prev = null) {
       const [nx, ny] = quarter(c, g.a + 1), f = Math.atan2(l, g.R - px * nx - py * ny), d = (m) => { const [ax, ay] = xyOn(c, g, m); return Math.hypot(x - ax, y - ay); };
       l = f >= 0 && f <= Math.PI / 2 ? f * g.R : d(0) < d(g.len) ? 0 : g.len;
     } else { late = Math.max(0, l - g.len); early = i === 8 ? 0 : Math.max(0, -l); }
-    const [ax, ay] = xyOn(c, g, l), th = (trkOn(c, g, l) - c.E.hdg) * DEG, dev = (y - ay) * Math.cos(th) - (x - ax) * Math.sin(th);
-    const off = g.turn ? Math.hypot(x - ax, y - ay) : Math.hypot(dev, late, early);
-    let cost = g.turn ? off : Math.abs(dev) + (i === 8 ? 1 : LEG_AT.late) * late + early;
-    cost += LEG_AT.perDeg * Math.abs(err(g, l)) - (prev && prev.i === i ? LEG_AT.keep : 0);
-    if (i === 8 && prev && prev.i === 8 && pos.h != null && pos.h < LEG_AT.rollH && Math.abs(err(g, l)) < 45) cost = -Infinity;   // the landing roll
-    if (!best || cost < best.cost) best = { cost, i, l, dev, off };
+    const see = (l, long) => {     // the aircraft at l on the piece, taken `long` m farther out than drawn (closer in −)
+      const [ax, ay] = xyOn(c, g, l), th = (trkOn(c, g, l) - c.E.hdg) * DEG, dev = (y - ay) * Math.cos(th) - (x - ax) * Math.sin(th);
+      const off = g.turn ? Math.hypot(x - ax, y - ay) : Math.hypot(dev, late, early), side = long ? (long > 0 ? slow(long) : -LEG_AT.short * long) + (g.turn ? Math.abs(y - ay) : 0) : g.turn ? off : Math.abs(dev);
+      let cost = side + (i === 8 ? late : slow(late)) + early + LEG_AT.perDeg * Math.abs(err(g, l)) - (prev && prev.i === i ? LEG_AT.keep : 0);
+      if (i === 8 && prev && prev.i === 8 && pos.h != null && pos.h < LEG_AT.rollH && Math.abs(err(g, l)) < 45) cost = -Infinity;   // the landing roll
+      if (!best || cost < best.cost) best = { cost, i, l, dev, off, long };
+    };
+    see(l, 0);
+    if (g.leg === 'base') {     // the same distance from the centre line on the piece as drawn
+      const f = clamp((g.a === 2 ? c.D : Math.abs(g.y)) / g.R - c.s * y / g.R, 0, 1), m = g.turn ? (g.a === 2 ? Math.acos(1 - f) : Math.asin(f)) * g.R : l, long = xyOn(c, g, m)[0] - x;
+      see(m, long);
+    }
   });
   const g = c.seg[best.i], { l } = best, target = targetOn(c, g, l);
+  if (best.long) { target.h = clamp(target.h + best.long * c.tg, 0, c.hP); target.hFt = target.h / FT; }     // where the 3° final starts higher, or lower
   return { i: best.i, k: g.k, leg: g.leg, to: g.to, turn: g.turn, s: g.s + clamp(l, 0, g.len), toGo: g.len - l, dev: best.dev, trkErr: err(g, clamp(l, 0, g.len)), off: best.off, near: best.off <= c.D / 3, target, dh: pos.h == null ? null : pos.h - target.h };
 }
 function turnCue(c, at, gs = at.target.gs) {
@@ -197,39 +214,49 @@ function turnCue(c, at, gs = at.target.gs) {
 // What the AIP says (© CAAT, numbers only; AD 2.17, 2.18, 2.20 item 4 and 2.22 item 8.6.2 note): the same text in the
 // issues of 14 MAY, 9 JUL, 29 OCT, 26 NOV and 24 DEC 2026 and 21 JAN 2027 (read 2026-12-23). The circuit of 03R/21L lies
 // east of the runway, joined at 45° in the middle of downwind; heightsFt are its joining heights and the Traffic Patterns
-// heights by class. ENR 5.1 (24 DEC 2026): the southern part of the field and of every circuit lies under VT R1 (Bangkok
-// city, ground to 3,000 ft, open to aircraft under ATC, as these are); the west circuits pass 3.1 NM outside VT R81.
-// Measured for the seven types on four ends, off the runway line, over what stands within 600 m of the path: the 61 m
-// mast of AD 2.10 by 183 m, its 50 m building under the turn onto final 21R by 90 m, mapped buildings by 99 m and the
-// tallest of the generated city by 79 m; the towers stand at least 611 m from every path and the terminal hall 540 m
-// (building, tower and terminal heights are the project's estimates, ค่าประมาณ).
+// heights by class of the 8.6.2 note. The figure "Illustration of Traffic Pattern" under that note draws both circuits, that
+// of 03L/21R west of the runway, also joined at 45° in the middle of downwind (looked at in the issues of 29 OCT 2026 to
+// 21 JAN 2027; the research, §09.2.1, read only the text and says the AIP has no circuit for 03L/21R).
+// ENR 5.1 (24 DEC 2026): the southern part of the field and of every circuit lies under VT R1 (Bangkok city, ground to
+// 3,000 ft, open to aircraft under ATC, as these are); the west circuits pass 3.1 NM outside VT R81 in still air and 2.65 NM
+// in the wind scenarios of the page.
+// Measured for the seven types on four ends, in still air and in the four wind scenarios, off the runway line, over what
+// stands within 600 m of the path: the 61 m mast of AD 2.10 by 183 m, its 70 m mast by 131 m (only under the trainer's
+// circuit of 03L, wider in the air of a flight), its 50 m building under the turn onto final 21R by 89 m, mapped buildings
+// by 99 m and the tallest of the generated city by 79 m; the towers stand at least 611 m from every path and the terminal
+// hall 540 m (building, tower and terminal heights are the project's estimates, ค่าประมาณ).
 const CIRCUIT_AIP = {
   joinDeg: 45, heightsFt: { jet: 1500, conventional: 1000, light: 800, helicopter: 500 },
   atz: { radiusNM: 5, topFt: 2000, cls: 'C' }, freq: { twr: 118.1, gnd: [121.9, 122.5], del: 127.7, atisArr: 126.4, atisDep: 118.55 },
 };
-// The heights flown: light aircraft 800 ft; a turboprop trainer read as the AIP's "conventional" 1,000 ft is our reading
-// (ค่าประมาณ). Every circuit is made up: no source shows a civil school flying circuits here (02-thai-schools.md §02.4.2).
+// Every circuit is made up: no source shows a civil school flying circuits here (02-thai-schools.md §02.4.2).
 const VTBD_CIRCUITS = [
   { id: 'east', ends: ['21L', '03R'], side: 'E', name: 'วงจรฝึก 21L/03R', tag: 'สถานการณ์สมมติ', src: 'AIP Thailand AD 2 VTBD, AD 2.20 ข้อ 4.2 และ AD 2.22 ข้อ 8.6.2',
-    reason: 'AIP ให้วงจรของ 03R/21L อยู่ทางตะวันออกของทางวิ่ง เครื่องเล็กบินที่ 800 ft แต่ไม่พบหลักฐานว่าโรงเรียนการบินใช้ดอนเมืองฝึกวงจร' },
-  { id: 'west', ends: ['03L', '21R'], side: 'W', name: 'วงจรฝึก 03L/21R', tag: 'สถานการณ์สมมติ', src: 'AIP Thailand AD 2 VTBD, AD 2.20 ข้อ 4.2 และ AD 2.22 ข้อ 8.6.2',
-    reason: 'AIP ไม่ได้กำหนดด้านของวงจรสำหรับ 03L/21R ซิมวางไว้ทางตะวันตกเพื่อไม่ให้ทับวงจรของ 03R/21L ความสูงตามชนิดเครื่องใน AIP' },
+    reason: 'AIP ให้วงจรของ 03R/21L อยู่ทางตะวันออกของทางวิ่ง แต่ไม่พบหลักฐานว่าโรงเรียนการบินใช้ดอนเมืองฝึกวงจร' },
+  { id: 'west', ends: ['03L', '21R'], side: 'W', name: 'วงจรฝึก 03L/21R', tag: 'สถานการณ์สมมติ', src: 'AIP Thailand AD 2 VTBD, AD 2.22 ข้อ 8.6.2 (ภาพ Traffic Pattern)',
+    reason: 'ภาพ Traffic Pattern ใน AIP วาดวงจรของ 03L/21R ไว้ทางตะวันตกของทางวิ่ง แต่ไม่พบหลักฐานว่าโรงเรียนการบินใช้ดอนเมืองฝึกวงจร' },
 ];
 const CIRCUIT_NONE = 'วงจรฝึกมีเฉพาะเครื่องฝึกและเครื่องเล็ก แบบนี้ให้ฝึกจากแนวร่อนตรง';
 // Leg speeds (KIAS), rate of climb (fpm) and flap detents of §09.1.3, for what the cards do not hold: the final speed is
 // the card's Vapp. cls picks the height and the lift-off point. est: the legs with no school or manual figure are
 // estimates (ค่าประมาณ, §09.1.5); the c172s ones come from two published school SOPs [LO17][LO18] and the POH [LC1].
-// test/circuit.test.mjs holds the table to params-light.json. The trainer's TO is flap position 0.5 (no such detent).
+// test/circuit.test.mjs holds the table to params-light.json. The trainer's TO is flap position 0.5 (no such detent). The
+// 62 KIAS of the two DA40s is their climb speed with flaps T/O (the note of speeds.VY_kt): with flaps up the crosswind turn
+// would set off the stall warning, and at T/O it comes at about 28° of bank, so their turns keep to 25° in any wind.
 const CIRCUIT_TYPES = {
   trainer: { cls: 'turboprop', V: { climb: 136, downwind: 140, abeam: 120, base: 110 }, roc: 4000, flaps: { abeam: 'TO', base: 'LDG', final: 'LDG' }, est: true },
   c172s: { cls: 'piston', V: { climb: 74, downwind: 90, abeam: 85, base: 75 }, roc: 730, flaps: { abeam: '10', base: '20', final: '30' }, est: false },
   c172r: { cls: 'piston', V: { climb: 79, downwind: 90, abeam: 80, base: 70 }, roc: 720, flaps: { abeam: '10', base: '20', final: '30' }, est: true },
   da42ng: { cls: 'piston', V: { climb: 90, downwind: 110, abeam: 100, base: 95 }, roc: 1180, flaps: { abeam: 'APP', base: 'APP', final: 'LDG' }, est: true },
   da42_tae125: { cls: 'piston', V: { climb: 77, downwind: 105, abeam: 95, base: 90 }, roc: 1100, flaps: { abeam: 'APP', base: 'APP', final: 'LDG' }, est: true },
-  da40d: { cls: 'piston', V: { climb: 62, downwind: 90, abeam: 78, base: 76 }, roc: 550, flaps: { abeam: 'T/O', base: 'T/O', final: 'LDG' }, est: true },
-  da40_180: { cls: 'piston', V: { climb: 62, downwind: 95, abeam: 80, base: 75 }, roc: 780, flaps: { abeam: 'T/O', base: 'T/O', final: 'LDG' }, est: true },
+  da40d: { cls: 'piston', V: { climb: 62, downwind: 90, abeam: 78, base: 76 }, roc: 550, flaps: { climb: 'T/O', abeam: 'T/O', base: 'T/O', final: 'LDG' }, maxBankDeg: 25, est: true },
+  da40_180: { cls: 'piston', V: { climb: 62, downwind: 95, abeam: 80, base: 75 }, roc: 780, flaps: { climb: 'T/O', abeam: 'T/O', base: 'T/O', final: 'LDG' }, maxBankDeg: 25, est: true },
 };
-const CIRCUIT_CLASS = { piston: { hP_ft: CIRCUIT_AIP.heightsFt.light, xLiftoff: 400 }, turboprop: { hP_ft: CIRCUIT_AIP.heightsFt.conventional, xLiftoff: 700 } };   // xLiftoff ค่าประมาณ
+// The height flown by class, from the AIP; hNote says so in Thai. xLiftoff m (ค่าประมาณ)
+const CIRCUIT_CLASS = {
+  piston: { hP_ft: CIRCUIT_AIP.heightsFt.light, xLiftoff: 400, hNote: 'ความสูงวงจร 800 ft ตามที่ AIP กำหนดสำหรับเครื่องเล็ก (light aircraft)' },
+  turboprop: { hP_ft: CIRCUIT_AIP.heightsFt.conventional, xLiftoff: 700, hNote: 'ความสูงวงจร 1,000 ft (ค่าประมาณ: ซิมจัดเครื่องฝึกเทอร์โบพร็อปเป็น conventional aircraft ของ AIP)' },
+};
 // AC.flaps of a detent of the card: its lift increment over the landing detent's, as acFromCard places the KIAS rows
 function circuitFlap(card, name) {
   const D = card.aero.flaps.detents.v, full = D.reduce((a, d) => (d.flap_deg > a.flap_deg ? d : a)), d = D.find((o) => String(o.name) === String(name));
@@ -238,15 +265,17 @@ function circuitFlap(card, name) {
 // The air an Aircraft flies in, for circuitFor: the mean wind by height, and TAS from KIAS through the card's IAS–CAS
 // table at the leg's flaps and the density at the height (CAS taken as EAS, as air.ias)
 function circuitAir(ac, card, typeId) {
-  const T = CIRCUIT_TYPES[typeId], flapF = {};
+  const T = CIRCUIT_TYPES[typeId], flapF = { climb: 0, downwind: 0, abeam: 0, base: 0, final: 0 };
   for (const [k, d] of Object.entries(T ? T.flaps : {})) flapF[k] = circuitFlap(card, d);
-  return { wind: circuitWind(ac.wind), flapF, tas: (kias, h, key) => iasToCas(AC.kias, flapF[key] ?? 0, kias) * Math.sqrt(RHO0 / ac.atm(h).rho) };
+  return { wind: circuitWind(ac.wind), flapF, tas: (kias, h, key) => iasToCas(AC.kias, flapF[key], kias) * Math.sqrt(RHO0 / ac.atm(h).rho) };
 }
-function circuitFor(endId, typeId, { vapp = speedsKias().Vapp, ...opt } = {}) {
+function circuitFor(endId, typeId, { vapp = null, ...opt } = {}) {
   const def = VTBD_CIRCUITS.find((d) => d.ends.includes(endId)), T = Object.hasOwn(CIRCUIT_TYPES, typeId) ? CIRCUIT_TYPES[typeId] : null;
   if (!def || !T) return null;
-  const end = RWY_END[endId], side = (end.r[1] > 0) === (def.side === 'E') ? 'R' : 'L';
-  const c = makeCircuit({ end, side, ...CIRCUIT_CLASS[T.cls], V: { ...T.V, final: vapp }, roc_fpm: T.roc, flaps: T.flaps, ...opt });
-  c.def = def; c.type = typeId; c.est = T.est;
-  return c;
+  const end = RWY_END[endId], side = (end.r[1] > 0) === (def.side === 'E') ? 'R' : 'L', final = vapp ?? speedsKias().Vapp;
+  // another type's card in AC: base is flown 5 to 15 kt over the final speed of its own type (§09.1.5)
+  if (vapp == null && !(final < T.V.base && final > T.V.base - 20)) throw new RangeError(`circuit: Vapp ${final} kt of the card in AC does not fit ${typeId} (base ${T.V.base} kt)`);
+  const { hNote, ...cls } = CIRCUIT_CLASS[T.cls];
+  const c = makeCircuit({ end, side, ...cls, V: { ...T.V, final }, roc_fpm: T.roc, flaps: T.flaps, maxBankDeg: T.maxBankDeg ?? CIRCUIT_RULES.maxBankDeg, ...opt });
+  return Object.assign(c, { def, type: typeId, hNote, est: T.est });
 }

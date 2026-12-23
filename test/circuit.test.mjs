@@ -20,6 +20,14 @@ const wrap180 = (a) => ((a % 360) + 540) % 360 - 180;
 const TYPES = Object.keys(M.CIRCUIT_TYPES);
 // a circuit of one of our types with its own card loaded (the final speed comes from AC)
 const circ = (end, id, opt = {}) => { M.setAircraft(card(id)); return M.circuitFor(end, id, opt); };
+// the air of a flight in the default weather, and every one of our circuits in still air (TAS = KIAS) and in the air of the
+// page's four wind scenarios, which set the wind relative to the runway
+const plane = (id, w) => { M.setAircraft(card(id)); const a = new M.Aircraft(); a.isaDev = 31 - 15; a.qnh = 1009.3; a.dewC = 22.8; a.wind = new M.Wind({ fromDeg: w.fromDeg, kt: w.kt, seed: 5 }); return a; };
+const airOf = (id, w) => M.circuitAir(plane(id, w), card(id), id);
+const scenWind = (end, k) => ({ fromDeg: Math.round(wrap360(RWY_END[end].hdg + M.SCENARIOS[k].rel)), kt: M.SCENARIOS[k].kt });
+function* all(airs = [null, ...Object.keys(M.SCENARIOS)]) {
+  for (const end of ENDS) for (const id of TYPES) for (const k of airs) { const w = k && scenWind(end, k); yield [w ? circ(end, id, airOf(id, w)) : circ(end, id), `${end} ${id} ${k || 'still'}`, w, id]; }
+}
 // one of the research's 20 types (lo_lib.mjs TYPES), with its own speeds, on the side the research puts it
 const ofResearch = (end, id, opt = {}) => {
   const T = LO.TYPES[id], fast = T.features.turboprop;
@@ -37,7 +45,7 @@ const DEFERRED = {
   'T-LO-11': 'the downwind leg flown with the crab of windLeg, trimmed in level flight',
   'T-LO-24': 'the time from abeam to the threshold flown by the robot pilot',
   'T-LO-33': 'the frequencies and AIP items as the brief prints them',
-  'T-LS-10': 'the setup pane and the brief print สถานการณ์สมมติ with its reason; airliners show CIRCUIT_NONE',
+  'T-LS-10': 'the setup pane and the brief print สถานการณ์สมมติ with its reason and the height note; airliners show CIRCUIT_NONE; the GA parking apron of the row stands in the AIP, and no scene uses it',
 };
 // the ids of the plan's D6 row; the last test checks that each has a title here
 const D6_IDS = [...Array.from({ length: 11 }, (_, i) => `T-LO-${String(i + 1).padStart(2, '0')}`), 'T-LO-24', 'T-LO-25', 'T-LO-27', 'T-LO-29', 'T-LO-33', 'T-LS-10'];
@@ -84,7 +92,8 @@ test('T-LO-06 the 45° rule of thumb rolls out at 211 ft on a 3° final, under t
 test('T-LO-07 every circuit stays in the ATZ: 5 NM round the ARP, under 2,000 ft (AD 2.17)', (t) => {
   let far = 0, high = 0;
   const look = (c, what) => { for (const p of M.circuitPoints(c)) { const r = Math.hypot(p.n, p.e) / NM; far = Math.max(far, r); high = Math.max(high, p.h / FT); assert.ok(r <= M.CIRCUIT_AIP.atz.radiusNM && p.h / FT <= M.CIRCUIT_AIP.atz.topFt, `${what} ${r} NM ${p.h / FT} ft`); } };
-  for (const end of ENDS) { for (const id of Object.keys(LO.TYPES)) look(ofResearch(end, id), `${end} ${id}`); for (const id of TYPES) look(circ(end, id), `${end} ${id}`); }
+  for (const end of ENDS) { for (const id of Object.keys(LO.TYPES)) look(ofResearch(end, id), `${end} ${id}`); }
+  for (const [c, what] of all()) look(c, what);
   t.diagnostic(`farthest ${far.toFixed(2)} NM (research 2.85 at its waypoints), highest ${high.toFixed(0)} ft`);
   near(high, 1000, 1e-6, 'highest');
 });
@@ -139,7 +148,7 @@ test('T-LO-25 the C152 downwind of 21L runs 1,536 m east of the 03L/21R centre l
   }
 });
 
-test('T-LO-27 from abeam to the aim point the height only comes down, 27 types on 4 runways', () => {
+test('T-LO-27 from abeam to the aim point the height only comes down, on 4 runways, for the research\'s 20 types and our 7', () => {
   const look = (c, what) => {
     const P = M.circuitPoints(c, 50), from = wp(c, 'abeam_threshold').s;
     let last = Infinity;
@@ -148,7 +157,8 @@ test('T-LO-27 from abeam to the aim point the height only comes down, 27 types o
     const W = c.wp.map((w) => w.h), i = c.wp.findIndex((w) => w.k === 'abeam_threshold');
     for (let j = i + 1; j < W.length; j++) assert.ok(W[j] <= W[j - 1] + 1e-9, `${what} ${c.wp[j].k}`);
   };
-  for (const end of ENDS) { for (const id of Object.keys(LO.TYPES)) look(ofResearch(end, id), `${end} ${id}`); for (const id of TYPES) look(circ(end, id), `${end} ${id}`); }
+  for (const end of ENDS) { for (const id of Object.keys(LO.TYPES)) look(ofResearch(end, id), `${end} ${id}`); }
+  for (const [c, what] of all()) look(c, what);
 });
 
 test('T-LO-29 the trainer needs a downwind 1,931 m out so that base keeps 200 m straight', () => {
@@ -158,6 +168,10 @@ test('T-LO-29 the trainer needs a downwind 1,931 m out so that base keeps 200 m 
   // two 90° turns at 25° need 2,205 m between upwind and downwind, more than D: they are flown tighter, not left open
   assert.ok(R(136, 25) + R(140, 25) > c.D); near(c.seg.find((g) => g.k === 'crosswind').len, 0, 1e-6, 'no straight crosswind');
   near(c.bank.crosswind, Math.atan(Math.tan(25 * DEG) * (R(136, 25) + R(140, 25)) / c.D) / DEG, 1e-6, 'bank'); assert.ok(c.bank.crosswind < 30, `${c.bank.crosswind}`);
+  // our own pins: in the air of a flight the turns are drawn for its TAS and wind, and the downwind moves out with them
+  const D = (end, k) => circ(end, 'trainer', airOf('trainer', scenWind(end, k))), calm = D('21R', 'calm'), xl = D('21R', 'xl');
+  near(calm.D, R(calm.T.abeam, 25) + R(calm.T.base, 20) + 200, 1e-6, 'calm, by hand from the TAS'); near(calm.D, 2101, 5, 'calm scenario');
+  near(xl.D, 2689, 5, '15 kt from the left on 21R'); near(xl.D, xl.R.crosswind + xl.R.downwind, 1e-6, 'two turns of 30° at most'); near(circ('21R', 'c172s', airOf('c172s', scenWind('21R', 'xl'))).D, 1361, 3, 'the C172S by its TAS alone');
 });
 
 test('T-LO-33 the AIP facts a circuit scene quotes are the same in the three editions the research read and in the fixture', () => {
@@ -189,7 +203,11 @@ test('T-LS-10 the VTBD circuits follow AD 2.17, 2.20 and 2.22: side, heights, 45
       assert.ok((d.side === 'E' ? away : -away) > 1000, `${end} ${p.k} ${away}`);
     }
   }
-  assert.match(M.VTBD_CIRCUITS[0].reason, /ตะวันออก/); assert.match(M.VTBD_CIRCUITS[1].reason, /ไม่(ได้)?กำหนด/);
+  // both sides are the AIP's: 03R/21L by the text of AD 2.20 4.2, 03L/21R by the figure of the AD 2.22 8.6.2 note
+  assert.match(M.VTBD_CIRCUITS[0].reason, /AIP .*ตะวันออก.*ไม่พบหลักฐาน/); assert.match(M.VTBD_CIRCUITS[1].reason, /ภาพ Traffic Pattern .*AIP .*ตะวันตก.*ไม่พบหลักฐาน/); assert.match(M.VTBD_CIRCUITS[1].src, /AD 2\.22 ข้อ 8\.6\.2/);
+  // where the height comes from, in Thai: the turboprop's is our reading of the AIP's classes
+  for (const id of TYPES) { const c = circ('03L', id), n = Math.round(c.hP / FT).toLocaleString('en-US'); assert.ok(c.hNote.includes(`${n} ft`) && /AIP/.test(c.hNote), `${id}: ${c.hNote}`); assert.equal(/ค่าประมาณ/.test(c.hNote), id === 'trainer', id); near(wp(c, 'liftoff').x, id === 'trainer' ? 700 : 400, 1e-9, `${id} lift-off point`); }
+  assert.equal(fs.readFileSync(new URL('../docs/research/02-light-aircraft/scripts/out/ls_aip_check.txt', import.meta.url), 'utf8').match(/^PASS 2026-\S+ AD 2\.20 item 2 GA parking$/gm).length, 3, 'the GA parking apron in the three issues');
   // no circuit for the airliners, and a Thai line that says why
   for (const id of ['a320ceo', 'b737_800', 'atr72_600', 'nope']) assert.equal(M.circuitFor('21L', id), null);
   assert.match(M.CIRCUIT_NONE, /[฀-๿]/);
@@ -211,12 +229,6 @@ test('the module gives the research generator\'s circuits on 20 types × 4 runwa
   }
   assert.deepEqual([...tight].sort(), ['pc7mk2', 'pc9m', 't6a', 't6c', 'trainer_r2']);
 });
-
-// every one of our circuits, still air and in wind with the air of the default weather
-const airOf = (id, spec) => { M.setAircraft(card(id)); const a = new M.Aircraft(); a.isaDev = 31 - 15; a.qnh = 1009.3; a.dewC = 22.8; a.wind = new M.Wind({ fromDeg: spec.fromDeg, kt: spec.kt, seed: 5 }); return M.circuitAir(a, card(id), id); };
-function* all(winds = [null, { fromDeg: 119, kt: 10 }, { fromDeg: 299, kt: 15 }, { fromDeg: 29, kt: 15 }]) {
-  for (const end of ENDS) for (const id of TYPES) for (const w of winds) yield [w ? circ(end, id, airOf(id, w)) : circ(end, id), `${end} ${id} ${w ? `${w.fromDeg}/${w.kt}` : 'still'}`, w];
-}
 
 test('the path is one line: nine pieces that meet in place and direction, on either side of any end, ending on the aim point', () => {
   const made = ['L', 'R'].flatMap((side) => ENDS.map((end) => [M.makeCircuit({ end: RWY_END[end], side, hP_ft: 800, V: { climb: 74, downwind: 90, abeam: 85, base: 75, final: 65 }, roc_fpm: 730 }), `${end} ${side}`]));
@@ -248,20 +260,25 @@ test('a point flown at the target heading and TAS stays on the path in wind, arr
       const T = M.circuitTarget(c, s), sm = s + T.gs * KT * dt / 2, m = M.circuitTarget(c, sm), V = tasAt(c, sm), W = c.windAt(m.h), hd = m.hdgTrue * DEG, wd = W.fromDeg * DEG;
       n += (V * Math.cos(hd) - W.kt * Math.cos(wd)) * KT * dt; e += (V * Math.sin(hd) - W.kt * Math.sin(wd)) * KT * dt; s += m.gs * KT * dt;
       const P = M.circuitTarget(c, s), at = M.legAt(c, { n, e, h: P.h }, P.trk);
-      worst = Math.max(worst, at.off); assert.ok(at.off < 6, `${what} at ${s.toFixed(0)} m (${at.k}): ${at.off.toFixed(1)} m off`);
+      worst = Math.max(worst, at.off); assert.ok(at.off < 0.5, `${what} at ${s.toFixed(0)} m (${at.k}): ${at.off.toFixed(1)} m off`);
     }
     // the bank of a turn: tan φ = V·ψ̇ / g with the heading target's own rate; legs flown at the research's one speed per
-    // leg give c.timeS, here with the abeam speed from the threshold
+    // leg give c.timeS (worked again below), here with the abeam speed from the threshold
     for (const g of c.seg) if (g.turn) for (let u = 0.02; u < 1; u += 0.08) {
       const at = g.s + u * g.len, A = M.circuitTarget(c, at - 0.5), B = M.circuitTarget(c, at + 0.5), T = M.circuitTarget(c, at);
       const by = Math.atan(tasAt(c, at) * KT * Math.abs(wrap180(B.hdgTrue - A.hdgTrue)) * DEG * T.gs * KT / G0) * RAD;
-      wb = Math.max(wb, Math.abs(by - T.bank)); top = Math.max(top, T.bank); assert.ok(T.bank <= 30.5, `${what} ${g.k}: ${T.bank}° of bank`);
+      wb = Math.max(wb, Math.abs(by - T.bank)); top = Math.max(top, T.bank); assert.ok(T.bank <= 30.1, `${what} ${g.k}: ${T.bank}° of bank`);
+      // the cue announces the largest bank of the turn, not that of its start
+      if (u < 0.05) { const q = M.turnCue(c, M.legAt(c, { ...posAt(c, g.s), h: 200 }, M.circuitTarget(c, g.s).trk)), max = Math.max(...Array.from({ length: 21 }, (_, i) => M.circuitTarget(c, g.s + i / 20 * (g.len - 0.01)).bank)); near(q.bank, max, 0.1, `${what} ${g.k} bank of the cue`); }
     }
+    // the time of each leg, turns included, by the wind triangle at 200 points of a piece
+    const V1 = { upwind: 'climb', crosswind: 'climb', downwind: 'downwind', base: 'base', final: 'final' };
+    for (const l of c.legs) { let t1 = 0; for (const g of c.seg) if (g.leg === l.k) for (let i = 0; i < 200; i++) { const T = M.circuitTarget(c, g.s + (i + 0.5) / 200 * g.len), W = c.windAt(T.h); t1 += g.len / 200 / (M.windLeg(T.trk, c.T[V1[l.k]], W.fromDeg, W.kt).gs * KT); } near(l.t / t1, 1, 0.003, `${what} ${l.k} time`); }
     let time = 0; for (const l of c.legs) { const G = c.seg.filter((g) => g.leg === l.k); for (const g of G) for (let i = 0; i < 40; i++) { const T = M.circuitTarget(c, g.s + (i + 0.5) / 40 * g.len); time += g.len / 40 / (T.gs * KT); } }
     late = Math.max(late, Math.abs(time - c.timeS) / c.timeS);
   }
   t.diagnostic(`largest distance from the path ${worst.toFixed(2)} m, bank difference ${wb.toFixed(2)}°, bank ${top.toFixed(1)}°, time at the target speeds against timeS ${(late * 100).toFixed(1)} %`);
-  assert.ok(wb < 0.6 && late < 0.05, `bank ${wb}, time ${late}`);
+  assert.ok(wb < 0.2 && late < 0.03, `bank ${wb}, time ${late}`);
 });
 
 test('legs: heading true and magnetic, ground speed and time in wind; the wind at 800 ft, not at 10 m', () => {
@@ -274,6 +291,10 @@ test('legs: heading true and magnetic, ground speed and time in wind; the wind a
   // TAS: 90 KIAS clean through the card's table and the density at 800 ft
   const a = new M.Aircraft(); a.isaDev = 16; a.qnh = 1009.3; a.dewC = 22.8;
   near(V, M.iasToCas(AC.kias, 0, 90) * Math.sqrt(1.225 / a.atm(800 * FT).rho), 1e-9, 'TAS'); assert.ok(V > 90);
+  // base on flaps 20 and final on 30: their own rows of the table, at the mean heights; the flap position goes to the target
+  const f20 = M.circuitFlap(card('c172s'), '20'), tas = (kias, f, h) => M.iasToCas(AC.kias, f, kias) * Math.sqrt(1.225 / a.atm(h * FT).rho);
+  near(c.T.base, tas(75, f20, 600), 1e-9, 'TAS on base'); near(c.T.final, tas(65, 1, 200), 1e-9, 'TAS on final'); assert.ok(Math.abs(tas(75, f20, 600) - tas(75, 0, 600)) > 0.1, 'the flaps count');
+  assert.deepEqual(['liftoff', 'abeam_threshold', 'final_turn', 'rollout'].map((k) => M.circuitTarget(c, wp(c, k).s + 1).flapF), [0, M.circuitFlap(card('c172s'), '10'), f20, 1]); assert.equal(M.circuitTarget(circ('03L', 'c172s'), 10).flapF, null, 'no flap position without circuitAir');
   // head and tail wind: the ground speeds of the two long legs differ by twice the wind
   const h = circ('21R', 'c172s', { wind: { fromDeg: RWY_END['21R'].hdg, kt: 10 } });
   near(leg(h, 'downwind').gs - 90, 10, 1e-9, 'tail wind on downwind'); near(65 - leg(h, 'final').gs, 10, 1e-9, 'head wind on final');
@@ -282,8 +303,10 @@ test('legs: heading true and magnetic, ground speed and time in wind; the wind a
 
 test('targets: height, speed and flaps by leg, from the card and the research table', () => {
   for (const id of TYPES) {
-    const c = circ('21L', id), R = val(loadType(id === 'trainer' ? 'trainer_r2' : id), 'procedures.pattern'), T = M.CIRCUIT_TYPES[id], K = M.speedsKias();
-    const { flapsAt, power, ...V } = R; assert.deepEqual(c.V, V, `${id} speeds as params-light.json (procedures.pattern)`); assert.deepEqual(T.flaps, flapsAt, `${id} flaps`); assert.equal(T.roc, LO.TYPES[id === 'trainer' ? 'trainer_r2' : id].roc_fpm, `${id} rate of climb`); assert.equal(T.est, LO.TYPES[id === 'trainer' ? 'trainer_r2' : id].est, `${id} est`);
+    const c = circ('21L', id), RT = loadType(id === 'trainer' ? 'trainer_r2' : id), R = val(RT, 'procedures.pattern'), T = M.CIRCUIT_TYPES[id], K = M.speedsKias();
+    const { flapsAt, power, ...V } = R, { climb, ...flaps } = T.flaps; assert.deepEqual(c.V, V, `${id} speeds as params-light.json (procedures.pattern)`); assert.deepEqual(flaps, flapsAt, `${id} flaps`);
+    // the climb speed goes with the flaps its source gives it for (the DA40s: T/O), else flaps up
+    assert.equal(climb, /^ความเร็วไต่หลังวิ่งขึ้น แฟลป T\/O/.test(RT.speeds.VY_kt.note) ? 'T/O' : undefined, `${id} climb flaps`); assert.equal(T.roc, LO.TYPES[id === 'trainer' ? 'trainer_r2' : id].roc_fpm, `${id} rate of climb`); assert.equal(T.est, LO.TYPES[id === 'trainer' ? 'trainer_r2' : id].est, `${id} est`);
     assert.equal(c.V.final, K.Vapp, `${id} final speed is the card's Vapp`); assert.ok(!('final' in T.V), 'and no copy of it in the module');
     assert.ok(c.V.downwind >= c.V.abeam && c.V.abeam >= c.V.base && c.V.base >= c.V.final, id);
     // within the flap speeds of the card, and at the fractions of AC.flaps
@@ -299,8 +322,31 @@ test('targets: height, speed and flaps by leg, from the card and the research ta
   near(at('base').vsFpm, -242, 1, 'sink on base (§09.2.2: 242 fpm)'); near(at('downwind', 0.1).vsFpm, 0, 1e-9, 'level before abeam'); assert.ok(at('upwind', 0.1).vsFpm > 700);
   // a flight's own approach speed (Approach) replaces the card's
   assert.equal(circ('21L', 'c172s', { vapp: 70 }).V.final, 70);
+  // another type's card in AC throws instead of giving its final speed, wherever that is more than 2 kt off
+  const own = Object.fromEntries(TYPES.map((id) => [id, circ('21L', id).V.final]));
+  for (const inAC of TYPES) { M.setAircraft(card(inAC)); for (const id of TYPES) if (Math.abs(own[inAC] - own[id]) > 2) assert.throws(() => M.circuitFor('21L', id), RangeError, `${id} with ${inAC} in AC`); else assert.equal(M.circuitFor('21L', id).V.final, own[inAC]); }
+  assert.equal(M.circuitFor('21L', 'c172s', { vapp: own.c172s }).V.final, own.c172s, 'a given speed is taken as it is');
+  // final at least a quarter of a mile: 400 ft on 3° is 2,326 m from the aim point
+  const far = (aim) => M.makeCircuit({ L: 3000, aim, side: 'L', hP_ft: 800, V: c.V, roc_fpm: 700 }); assert.deepEqual([far(1900).finalOK, far(1950).finalOK], [true, false]);
   assert.throws(() => M.makeCircuit({ end: RWY_END['21L'], side: 'L', hP_ft: 800, V: { climb: 74 }, roc_fpm: 700 }), RangeError);
   assert.throws(() => M.makeCircuit({ end: RWY_END['21L'], side: 'X', hP_ft: 800, V: c.V, roc_fpm: 700 }), RangeError);
+});
+
+test('no target sets off the stall warning: the angle of attack at its speed, flaps and bank, in still air and in every scenario', (t) => {
+  // α of n = 1/cos φ g at V = α of 1 g at V/√n (Aircraft.trim, along the climb or descent of the target)
+  const margin = (ac, T, tas, f) => { ac.flaps = ac.cmd.flaps = f; const r = ac.trim({ h: T.h, n: 0, e: 0, tas: tas * KT * Math.sqrt(Math.cos(T.bank * DEG)), gammaA: Math.asin(T.vsFpm * FT / 60 / (tas * KT)), chi: 0 }); assert.ok(r.ok, r.why); return (M.aWarnAt(f) - r.alpha) * RAD; };
+  const least = {}, up = {};
+  for (const [c, what, w, id] of all(Object.keys(M.SCENARIOS))) {
+    const ac = plane(id, { fromDeg: 0, kt: 0 });
+    for (const g of c.seg) if (g.len > 0) for (const u of [0.02, 0.5, 0.98]) {
+      const T = M.circuitTarget(c, g.s + u * g.len), tas = tasAt(c, g.s + u * g.len), m = margin(ac, T, tas, T.flapF);
+      assert.ok(m > 0.25, `${what} ${g.k}: ${m.toFixed(2)}° under the warning at ${T.bank.toFixed(0)}° of bank`); if (!(least[id]?.m <= m)) least[id] = { m, k: g.k };
+      // the DA40s at the same 62 KIAS with flaps up: the warning sounds in the turn onto crosswind (why the climb has flaps T/O)
+      if (id.startsWith('da40') && g.k === 'to-crosswind') up[id] = Math.min(up[id] ?? 9, margin(ac, T, M.iasToCas(AC.kias, 0, T.kias) * Math.sqrt(1.225 / ac.atm(T.h).rho), 0));
+    }
+  }
+  t.diagnostic('least margin: ' + Object.entries(least).map(([id, x]) => `${id} ${x.m.toFixed(2)}° (${x.k})`).join(', ') + '; flaps up: ' + Object.entries(up).map(([id, m]) => `${id} ${m.toFixed(2)}°`).join(', '));
+  assert.ok(up.da40d < 0 && up.da40_180 < 0, JSON.stringify(up));
 });
 
 test('legAt: on the path it names the piece, its deviation and the height error; 150 m aside it stays on the leg', () => {
@@ -341,6 +387,28 @@ test('legAt off the path: late turns, a long final, an overshoot, an orbit, the 
   }
 });
 
+test('legAt on a base leg turned early or late (EXTEND DOWNWIND): downwind, base, final, the cue onto final until its turn, the height that meets the 3° path', (t) => {
+  let most = 0;
+  for (const end of ENDS) for (const id of ['c172s', 'da42ng', 'trainer']) for (const late of [-800, -400, 0, 600, 1200, 2000, 4000]) {
+    const c = circ(end, id), E = RWY_END[end], s = c.side === 'R' ? 1 : -1, V = c.V.base * KT, R = M.turnRadius(c.V.base, 20), xT = wp(c, 'base_turn').x - late, what = `${end} ${id} ${late} m late`;
+    // a point flown at 20° of bank: downwind on its line, base, final; a = degrees turned from the landing direction
+    let x = 500, y = c.D, a = 180, prev = null, lastH = null; const legs = [];
+    while (a < 360 || x < -500) {
+      const st = x > xT && a === 180 ? 'downwind' : a < 270 ? 'turn 1' : a === 270 && y > R ? 'base' : a < 360 ? 'turn 2' : 'final', dt = 0.5;
+      if (st.startsWith('turn')) a = Math.min(st === 'turn 1' ? 270 : 360, a + V * dt / R * RAD);
+      x += V * dt * Math.cos(a * DEG); y += V * dt * Math.sin(a * DEG);
+      const at = M.legAt(c, { n: E.thr[0] + x * E.u[0] + s * y * E.r[0], e: E.thr[1] + x * E.u[1] + s * y * E.r[1], h: 200 }, E.hdg + s * a, prev), cue = M.turnCue(c, at); prev = at;
+      if (legs.at(-1) !== at.leg) legs.push(at.leg);
+      if (st === 'downwind') assert.equal(at.k, 'downwind', what);
+      if (st === 'base') { assert.equal(at.leg, 'base', `${what}, ${y.toFixed(0)} m off the centre line`); assert.equal(at.target.kias, at.k === 'to-base' ? c.V.abeam : c.V.base); assert.ok(cue && (at.k === 'to-base' || cue.to === 'final'), what); if (at.k === 'base') near(at.toGo, y - c.R.final, 1e-6, `${what} to the turn onto final`); }
+      if (at.leg === 'base') lastH = at.target.h; else if (lastH !== null) { near(at.target.h, lastH, 25, `${what}: the target height does not jump on final`); lastH = null; }
+      if (at.leg === 'final') most = Math.max(most, 360 - a);
+    }
+    assert.deepEqual(legs, ['downwind', 'base', 'final'], what);
+  }
+  t.diagnostic(`final is named at most ${most.toFixed(0)}° before the roll-out`); assert.ok(most < 60, `${most}`);
+});
+
 test('turnCue: distance and time to the next turn, what to roll out on, and the threshold still ahead on downwind', () => {
   const c = circ('21L', 'c172s'), see = (s) => { const T = M.circuitTarget(c, s); return M.turnCue(c, M.legAt(c, { ...posAt(c, s), h: T.h }, T.trk)); };
   const sA = wp(c, 'abeam_threshold').s, sB = wp(c, 'base_turn').s;
@@ -358,7 +426,7 @@ test('turnCue: distance and time to the next turn, what to roll out on, and the 
 function posAt(c, s) { const P = M.circuitPoints(c, 5), i = P.findIndex((p) => p.s >= s - 1e-9), a = P[Math.max(0, i - 1)], b = P[i], u = b.s > a.s ? (s - a.s) / (b.s - a.s) : 0; return { n: a.n + (b.n - a.n) * u, e: a.e + (b.e - a.e) * u }; }
 
 // ───────────────────────── what stands under it, and the airspace ─────────────────────────
-test('the circuits clear the AIP obstacles, the towers, the terminal and the city by at least 78 m, and stay out of VT R81', (t) => {
+test('in still air and in every scenario the circuits clear the AIP obstacles, the towers, the terminal and the city by at least 78 m, and stay out of VT R81', (t) => {
   const af = json('data/vtbd_af.json'), src = ['10-atmo.js', '15-geo.js', '17-siting.js', '48-data.js'].map((f) => fs.readFileSync(new URL('../src/' + f, import.meta.url), 'utf8')).join('\n');
   const city = new Function(`"use strict";${src}\nreturn decodeBuildings;`)()(new Uint8Array(Buffer.from(json('data/city.json').bld, 'base64')).buffer);
   const outline = (list, k, dflt) => list.flatMap((b) => b.o.map(([e, n]) => ({ k, e, n, h: b.z ?? dflt })));
@@ -367,30 +435,38 @@ test('the circuits clear the AIP obstacles, the towers, the terminal and the cit
   const things = [...M.OBSTACLES.map((o) => ({ k: o.id, e: o.e, n: o.n, h: o.hgt })), { k: 'tower S', e: -893, n: -355, h: 59 }, { k: 'tower N', e: -254, n: 929, h: 43 },
     ...outline(af.hall, 'terminal hall', 25), ...outline(af.pier, 'pier', 20), ...outline(af.bld, 'building', 20), ...outline(af.cbld, 'building', 20), ...city.map((b) => ({ k: 'city', e: b.e, n: b.n, h: b.h }))];
   assert.ok(things.every((o) => Number.isFinite(o.e) && Number.isFinite(o.n) && o.h > 0) && city.length > 50000);
-  const best = {}, lowest = {};
-  for (const [c, what] of all([null])) {
-    const P = M.circuitPoints(c, 60), off = P.filter((p) => !(p.leg === 'upwind' || p.k === 'final'));   // off the runway line: 400 ft or more
-    const cell = new Map(); for (const p of off) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const q = `${Math.floor(p.e / 600) + i},${Math.floor(p.n / 600) + j}`; if (!cell.has(q)) cell.set(q, []); cell.get(q).push(p); }
-    for (const o of things) {
-      if (o.k !== 'city' && o.k !== 'building') { const d = Math.min(...P.map((p) => Math.hypot(p.n - o.n, p.e - o.e))); if (!(best[o.k]?.d < d)) best[o.k] = { d, what }; }
-      for (const p of cell.get(`${Math.floor(o.e / 600)},${Math.floor(o.n / 600)}`) || []) if (Math.hypot(p.n - o.n, p.e - o.e) < 600) { const m = p.h - o.h; if (!(lowest[o.k]?.m <= m)) lowest[o.k] = { m, what, at: p.k }; }
+  // by 600 m cell and kind, the tallest first: a path point looks only at what could lower the smallest margin so far
+  const cells = new Map(), tall = things.filter((o) => o.k !== 'city' && o.k !== 'building'), at = (e, n) => Math.floor(e / 600) * 4096 + Math.floor(n / 600);
+  for (const o of [...things].sort((a, b) => b.h - a.h)) { const q = at(o.e, o.n); if (!cells.has(q)) cells.set(q, new Map()); const K = cells.get(q); if (!K.has(o.k)) K.set(o.k, []); K.get(o.k).push(o); }
+  let best, lowest;
+  const sweep = (airs) => {
+    best = {}; lowest = {};
+    for (const [c, what] of all(airs)) for (const p of M.circuitPoints(c, 60)) {
+      for (const o of tall) { const d = Math.hypot(p.n - o.n, p.e - o.e); if (!(best[o.k]?.d <= d)) best[o.k] = { d, what }; }
+      if (p.leg === 'upwind' || p.k === 'final') continue;     // off the runway line: 400 ft or more
+      assert.ok(p.h >= 400 * FT - 1e-6, `${what}: 400 ft or more until the roll-out`);
+      for (const de of [-600, 0, 600]) for (const dn of [-600, 0, 600]) for (const [k, list] of cells.get(at(p.e + de, p.n + dn)) || []) for (const o of list) {
+        const m = p.h - o.h; if (lowest[k]?.m <= m) break;
+        if (Math.hypot(p.n - o.n, p.e - o.e) < 600) { lowest[k] = { m, what, at: p.k }; break; }
+      }
     }
-    assert.ok(Math.min(...off.map((p) => p.h)) >= 400 * FT - 1e-6, `${what}: 400 ft or more until the roll-out`);
-  }
-  t.diagnostic('nearest: ' + Object.entries(best).map(([k, b]) => `${k} ${b.d.toFixed(0)} m (${b.what})`).join(', '));
-  t.diagnostic('height over what stands within 600 m: ' + Object.entries(lowest).map(([k, b]) => `${k} ${b.m.toFixed(0)} m (${b.what} ${b.at})`).join(', '));
-  assert.ok(Object.values(lowest).every((b) => b.m >= 78), JSON.stringify(lowest));
-  // two of the five AIP obstacles stand within 600 m of a path: the 61 m mast by the east downwind (800 ft up), the 50 m
-  // building under the turn onto the final of 21R
-  assert.deepEqual(M.OBSTACLES.map((o) => o.id).filter((k) => lowest[k]), ['mast61', 'bld50']);
-  near(lowest.mast61.m, 800 * FT - 61, 1e-6, 'over the mast'); near(lowest.bld50.m, 90, 1.5, 'over the building'); near(lowest.city.m, 79, 1.5, 'over the city'); near(lowest.building.m, 99, 1.5, 'over a mapped building');
-  for (const [k, d] of [['tower S', 611], ['tower N', 668], ['terminal hall', 540]]) near(best[k].d, d, 5, `${k}: distance of the nearest path`);
+    t.diagnostic(`${airs[0] ? 'scenarios' : 'still air'}, nearest: ` + Object.entries(best).map(([k, b]) => `${k} ${b.d.toFixed(0)} m (${b.what})`).join(', '));
+    t.diagnostic('height over what stands within 600 m: ' + Object.entries(lowest).map(([k, b]) => `${k} ${b.m.toFixed(0)} m (${b.what} ${b.at})`).join(', '));
+    assert.ok(Object.values(lowest).every((b) => b.m >= 78), JSON.stringify(lowest));
+    near(lowest.mast61.m, 800 * FT - 61, 1e-6, 'over the mast'); near(lowest.bld50.m, 90, 1.5, 'over the building'); near(lowest.city.m, 79, 1.5, 'over the city'); near(lowest.building.m, 99, 1.5, 'over a mapped building');
+    for (const [k, d] of [['tower S', 611], ['tower N', 668], ['terminal hall', 540]]) near(best[k].d, d, 5, `${k}: distance of the nearest path`);
+  };
+  // AIP obstacles within 600 m of a path, in still air: the 61 m mast by the east downwind (800 ft up) and the 50 m building
+  // under the turn onto the final of 21R; in the air of a flight the trainer's wider circuit of 03L also comes near the 70 m mast
+  const by = () => M.OBSTACLES.map((o) => o.id).filter((k) => lowest[k]);
+  sweep([null]); assert.deepEqual(by().sort(), ['bld50', 'mast61']); near(best.mast70.d, 641, 5, 'the 70 m mast in still air');
+  sweep(Object.keys(M.SCENARIOS)); assert.deepEqual(by().sort(), ['bld50', 'mast61', 'mast70']); near(best.mast70.d, 205, 5, 'in the wind'); near(lowest.mast70.m, 131, 1.5, 'over it');
   // ENR 5.1 (AIP Thailand, 24 DEC 2026): VT R81, 1 NM round 135648.31N 1003126.90E; VT R1, 10 NM round 134554N 1003218E,
   // GND to 3,000 ft, open to aircraft under ATC
   const dms = (d, m, x) => d + m / 60 + x / 3600, to = (la, lo) => { const [n, e] = M.llToNE(la, lo); return (p) => Math.hypot(p.n - n, p.e - e) / NM; };
-  const r81 = to(dms(13, 56, 48.31), dms(100, 31, 26.9)), r1 = to(dms(13, 45, 54), dms(100, 32, 18)), out = { E: Infinity, W: Infinity };
-  for (const [c, what] of all([null])) { const P = M.circuitPoints(c, 60); out[c.def.side] = Math.min(out[c.def.side], ...P.map((p) => r81(p) - 1)); assert.ok(P.some((p) => r1(p) < 10), `${what} enters VT R1`); }
-  near(out.W, 3.06, 0.05, 'west circuits outside VT R81 (NM)'); near(out.E, 4.32, 0.05, 'east circuits outside VT R81 (NM)');
+  const r81 = to(dms(13, 56, 48.31), dms(100, 31, 26.9)), r1 = to(dms(13, 45, 54), dms(100, 32, 18)), out = { E: Infinity, W: Infinity, wind: Infinity };
+  for (const [c, what, w] of all()) { const P = M.circuitPoints(c, 60), k = w ? 'wind' : c.def.side; out[k] = Math.min(out[k], ...P.map((p) => r81(p) - 1)); assert.ok(P.some((p) => r1(p) < 10), `${what} enters VT R1`); }
+  near(out.W, 3.06, 0.05, 'west circuits outside VT R81 (NM)'); near(out.E, 4.32, 0.05, 'east circuits outside VT R81 (NM)'); near(out.wind, 2.65, 0.05, 'the nearest in the scenarios (NM)');
 });
 
 test('every id of plan D6 has a row here, and what is left for a flight, the HUD or the Evaluator is named', () => {

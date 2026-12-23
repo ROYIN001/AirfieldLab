@@ -138,7 +138,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   7 ± 0.25 kt above the 1-g stall at every detent and below α_CLmax − 2°, and the trim at Vapp 5,500 m out; T-LS-03,
   T-LS-11 (ก)(ข)(ค), T-LM-13; `typeInfo` and `modelSpec` of `src/22-types.js` (the Thai card, lede and notes of each
   type, the model fit); `loadCards` with a stub fetch (Thai errors, never rejects); the owner's rule that no military
-  user is named, not even generically (cards, `22-types.js`, the selector lines of `90-app.js`); the page wiring by
+  user is named, not even generically (cards, `22-types.js`, `22-circuit.js`, the selector lines of `90-app.js`); the page wiring by
   regex), `r3cards` (plan C4, research R3-1, R3-C5, R3-C6, R3-2, R3-39; about 7 s: the seven airliner cards in the
   generator's order; T-B-25 (lb → kg), T-B-22 (%MAC of a balance arm, OD-LEMAC on the 737), OD-LEMAC on both A321s
   (FAA TCDS A28NM, low confidence); T-B-14, T-L-24, T-H-17 (inertia at the research's masses); OD-RATINGS (default
@@ -264,8 +264,9 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   report printed in §3.2, edge forms, a seeded fuzz, and that `tools/climo` uses the page's decoder),
   `circuit` (plan D6a, `22-circuit.js`; research T-LO-01…11, 24, 25, 27, 29, 33 and T-LS-10 as far as they need no flight,
   the rest in its `DEFERRED` list for D6; round 2's `lo_lib.mjs` on its 20 types beside it; the path closed, flown by a
-  point mass in wind, `legAt` and `turnCue` on and off it; the leg-speed table against `params-light.json`; the clearances
-  over the AIP obstacles, the towers and the city, pinned; about 4 s).
+  point mass in wind, `legAt` and `turnCue` on and off it, also after an early or a late base turn; the leg-speed table
+  against `params-light.json`; no target above the stall-warning angle; the clearances over the AIP obstacles, the towers
+  and the city in still air and in the four wind scenarios, pinned; about 6 s).
   Autoland score floors sit at or just under the measured values and are never lowered (the assist robot's floor is a loose
   50); touchdown points and every mode value have regression bands.
   A physics change that moves them updates the test in the same PR.
@@ -338,7 +339,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 | 18-keys.js | pure: `DEFAULT_KEYMAP` (physical key codes), `TOGGLE_ACTIONS`, `resolveKey`, `keymapProblems`, `isToggleEdge`, `KeyState` (held keys + keydown/keyup decisions + `frame()` with sub-frame taps; `app.keys`) |
 | 20-flight.js | pure: `FIELD` + active-runway frame (`setActiveRunway(id)`), `PAPI` and `papiSeen`, `Wind` (shear + Dryden), `AC` (empty until `setAircraft(card, opts)` fills it from an aircraft card; `acFromCard`, `inertiaInverse`; `AC.K_CL_offset` of the drag polar), `table1`/`table2` (clamped tables), `toSI`/`UNIT_SI` (card units), `pctMAC`/`armAtPctMAC`, `engineLoads`, `eyeAboveBeam`, `PAPI_SITINGS` + `setPapiSiting(mode)` (called by `setAircraft`, so the `ils` siting follows the type flown, airliners included), `SPD` (Vref, VLS, VS1g, V2min, VAPP by mass, configuration and wind; `AC.spd`) and `Approach` (the speeds one flight flies), `Aircraft` (6-DOF), `Autopilot`, `PilotLaws`, `Evaluator`, `Recorder`, `SCENARIOS`, `Flight` |
 | 21-metar.js | pure: METAR/SPECI decoder `parseMetar` (research round 4 §3, OD-METAR: our own decoder; TAF not read), and the helpers `metarCeilingFt`, `metarRvrFor`, `metarGustSigmaKt`, `metarRainMmh`, `metarRunway`, `metarIssuedMs`; not wired to the weather yet (lane B10) |
-| 22-circuit.js | pure: traffic circuits (plan D6a, research round 2 §09.1–§09.2; not used by the page until D6): `circuitFor(endId, typeId, opt)` for the trainer and the light types on `VTBD_CIRCUITS` (21L/03R east, 03L/21R west, 800 ft, turboprop 1,000 ft, สถานการณ์สมมติ), `makeCircuit`, `circuitTarget` (height, KIAS, flaps, track, heading, bank), `legAt`, `turnCue`, `circuitPoints`, `windLeg`, `circuitAir` (wind and TAS of an `Aircraft`); base where the 3° final starts at 400 ft (`baseRule: 'gate'`); signatures in its header |
+| 22-circuit.js | pure: traffic circuits (plan D6a, research round 2 §09.1–§09.2; not used by the page until D6): `circuitFor(endId, typeId, opt)` for the trainer and the light types on `VTBD_CIRCUITS` (21L/03R east, 03L/21R west, both as the AIP; 800 ft, turboprop 1,000 ft (our reading, ค่าประมาณ); สถานการณ์สมมติ), `makeCircuit`, `circuitTarget` (height, KIAS, flaps, track, heading, bank), `legAt`, `turnCue`, `circuitPoints`, `windLeg`, `circuitAir` (wind and TAS of an `Aircraft`; they size the turns and the downwind offset, so draw, score and brief the one circuit made with them); base where the 3° final starts at 400 ft (`baseRule: 'gate'`); signatures in its header |
 | 22-types.js | pure: `AIRCRAFT_TYPES` (selector order), `AIRLINER_TYPES` (plan C4, behind รุ่นทดลอง), `typeInfo` (Thai card, lede, notes from the card's `thai_fleet`; `airlinerInfo` for the airliners), `EXP_SWITCH`/`EXP_NOTES`, `massOptions`/`ratingOptions`/`ratingName`, `modelSpec` (generic model fit) |
 | 25-input.js | pure: `INPUT_CFG` (estimates from research §11), calibration and dead-zone helpers, `shapeAxis` / `shapeLever`, `keyRamp` + `KeyAxis`, `readPad` (W3C standard gamepad), `Arbiter` (last-moved source wins) + `InputAxis` (no jump on a switch), `TiltStick` (phone tilt), `PilotInput` (one frame from keys, pad, touch and tilt; `app.pin`) |
 | 30-render.js | render frame `RW` (follows the active runway through `globalThis.__onRwy`), `W3(e,n,y)`, shared uniforms `SU`, shader patching `enhance()` (fog = MOR haze, `HAZE_GLSL`), `Batch` |
