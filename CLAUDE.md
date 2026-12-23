@@ -269,19 +269,19 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   need no flight; round 2's `lo_lib.mjs` on its 20 types beside it; the path closed, flown by a
   point mass in wind, `legAt` and `turnCue` on and off it, also after an early or a late base turn; the leg-speed table
   against `params-light.json`; no target above the stall-warning angle; the clearances over the AIP obstacles, the towers
-  and the city in still air and in the four wind scenarios, pinned; about 6 s), `circuit_flight` (about 30 s: the flown half of
+  and the city in still air and in the four wind scenarios, pinned; the whole wind and air of a weather state finite and flyable, or
+  refused; about 10 s), `circuit_flight` (about 35 s: the flown half of
   those rows; the robot of `test/lib/circuit_robot.mjs` flies the HUD's cue from downwind to a stop on all four ends, inside the
-  window in calm air and 10 kt, with no finding before final; go-around and second approach, gates, the Autopilot on final only,
+  window in calm air and 10 kt, with no finding before final, and stays on the line in the wind of a varying or gusting METAR; go-around and second approach, gates, the Autopilot on final only,
   brief, map and page wiring),
-  `wxstate` (plans B10 and B11, `19-weather.js` and `86-wxui.js`; 56 tests, about 12 s; research round 4 ATM-11, CLM-3,
+  `wxstate` (plans B10 and B11, `19-weather.js` and `86-wxui.js`; 60 tests, about 17 s; research round 4 ATM-11, CLM-3,
   CLM-4, WND-1…WND-3, WND-10, VIS-4…VIS-7, CLD-1, MET-1…MET-4, MET-7, MET-8: the climate tables equal to
   `vtbd-metar-climo.json` and to the JSON block of 04-weather.md §9, the scenes to its `presets`; the typical day; random
-  days against the shares of the tables; every METAR printed in §3.2 with nothing filled; missing groups, limits, junk,
-  TAF, NIL, several reports, and 3,000 seeded texts through `readReport` (never throws, every state finite and in range);
+  days against the tables; every METAR printed in §3.2; missing groups, limits, junk and 3,000 seeded texts through `readReport`;
   W20 per regime; `wxEdit`; the four fixed winds bit for bit as before with no state; `WX_COVER` measured on the page's
-  noise texture; `wxWindVar`; the autoland of the four scenes (seed 5 pinned, seeds 1–3 a floor); the Thai text; the
-  panel on a small stand-in for the DOM; the functions of `90-app.js` that use the state, cut out of the file between
-  text marks and run (move the marks when that code moves); the footer credits of the statistics).
+  noise texture; `wxWindVar`; the autoland of the four scenes (seed 5 pinned, seeds 1–3 a floor); the gust, the IMC gate and the
+  crosswind of a varying wind in a flight; the Thai text; the panel on a small stand-in for the DOM; the functions of `90-app.js` that
+  use the state, circuits included, cut out of the file between text marks and run (move the marks when that code moves); the footer credits).
   Autoland score floors sit at or just under the measured values and are not lowered to get green (plan D3's new rules lowered `xl` of the trainer and three
   light types on purpose, `XL_FLOOR` in `types`; the assist robot's floor is a loose 50); touchdown points and every mode value have regression bands.
   A physics change that moves them updates the test in the same PR.
@@ -359,7 +359,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 | 19-weather.js | pure: climate tables of VTBD (`WX_NORMALS`, `WX_TS`, `WX_PM25`, `WX_HOURLY`, `WX_MONTHLY`), `windOnRunway`, `runwayInUse`, haze from PM2.5 and humidity (`hazeMor`, `hazePm25`), the weather state from `sceneState(id)` (`WX_SCENES`), `climoState(month, min, { rng })`, `metarState`, `readReport(text)` (the paste box) and `wxEdit`; to the simulator `wxAir`, `wxWind`, `wxW20`, `wxWindVar`, `wxCover`; Thai text `wxText`, `wxNotDrawn`. It stands before 20-flight.js and 21-metar.js, so only its functions use their names, nothing at the top level |
 | 20-flight.js | pure: `FIELD` + active-runway frame (`setActiveRunway(id)`), `PAPI` and `papiSeen`, `Wind` (shear + Dryden), `AC` (empty until `setAircraft(card, opts)` fills it from an aircraft card; `acFromCard`, `inertiaInverse`; `AC.K_CL_offset` of the drag polar), `table1`/`table2` (clamped tables), `toSI`/`UNIT_SI` (card units), `pctMAC`/`armAtPctMAC`, `engineLoads`, `eyeAboveBeam`, `eyeAboveWheels`, `PAPI_SITINGS` + `setPapiSiting(mode)` (called by `setAircraft`, so the `ils` siting follows the type flown, airliners included), `SPD` (Vref, VLS, VS1g, V2min, VAPP by mass, configuration and wind; `AC.spd`) and `Approach` (the speeds one flight flies), `Aircraft` (6-DOF), `Autopilot`, `PilotLaws`, `Evaluator`, `Recorder`, `SCENARIOS`, `Flight` |
 | 21-metar.js | pure: METAR/SPECI decoder `parseMetar` (research round 4 §3, OD-METAR: our own decoder; TAF not read), and the helpers `metarCeilingFt`, `metarRvrFor`, `metarGustSigmaKt`, `metarRainMmh`, `metarRunway`, `metarIssuedMs`; `19-weather.js` makes the weather state from its result |
-| 22-circuit.js | pure: traffic circuits (plan D6, research round 2 §09.1–§09.2): `circuitFor(endId, typeId, opt)` for the trainer and the light types on `VTBD_CIRCUITS` (21L/03R east, 03L/21R west, both as the AIP; 800 ft, turboprop 1,000 ft (our reading, ค่าประมาณ); สถานการณ์สมมติ), `makeCircuit`, `circuitTarget` (height, KIAS, flaps, track, heading, bank), `legAt`, `turnCue`, `circuitPoints`, `windLeg`, `circuitAir` (wind and TAS of an `Aircraft`; they size the turns and the downwind offset, so draw, score and brief the one circuit made with them); base where the 3° final starts at 400 ft (`baseRule: 'gate'`); `CircuitRun` leads one flight round it; `circuitMap`, `circuitBrief`; signatures in its header |
+| 22-circuit.js | pure: traffic circuits (plan D6, research round 2 §09.1–§09.2): `circuitFor(endId, typeId, opt)` for the trainer and the light types on `VTBD_CIRCUITS` (21L/03R east, 03L/21R west, both as the AIP; 800 ft, turboprop 1,000 ft (our reading, ค่าประมาณ); สถานการณ์สมมติ), `makeCircuit`, `circuitTarget` (height, KIAS, flaps, track, heading, bank), `legAt`, `turnCue`, `circuitPoints`, `windLeg`, `circuitAir` (wind and TAS of an `Aircraft`; they size the turns and the downwind offset, so draw, score and brief the one circuit made with them); base where the 3° final starts at 400 ft (`baseRule: 'gate'`); `CircuitRun` leads one flight round it; `circuitMap`, `circuitBrief`; `circuitRefused` (why none can be flown, in Thai); signatures in its header |
 | 22-types.js | pure: `AIRCRAFT_TYPES` (selector order), `AIRLINER_TYPES` (plan C4, behind รุ่นทดลอง), `typeInfo` (Thai card, lede, notes from the card's `thai_fleet`; `airlinerInfo` for the airliners), `EXP_SWITCH`/`EXP_NOTES`, `massOptions`/`ratingOptions`/`ratingName`, `modelSpec` (generic model fit) |
 | 25-input.js | pure: `INPUT_CFG` (estimates from research §11), calibration and dead-zone helpers, `shapeAxis` / `shapeLever`, `keyRamp` + `KeyAxis`, `readPad` (W3C standard gamepad), `Arbiter` (last-moved source wins) + `InputAxis` (no jump on a switch), `TiltStick` (phone tilt), `PilotInput` (one frame from keys, pad, touch and tilt; `app.pin`) |
 | 30-render.js | render frame `RW` (follows the active runway through `globalThis.__onRwy`), `W3(e,n,y)`, shared uniforms `SU`, shader patching `enhance()` (fog = MOR haze, `HAZE_GLSL`), `Batch` |
@@ -612,8 +612,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 - Wind (plan A9, research round 4 §6.3–6.4 and §13 item 3, round 1 `08-wind.md` §8.7): mean wind by the neutral log
   law U(h) = U10·ln(h/z0)/ln(10/z0) from the 10 m wind, h = CG height clipped to z0…300 m (0 below z0, constant above
   300 m), z0 0.05 m (round 1 default, ค่าประมาณ; `WIND_PROFILE`; `z0: null` = default, outside 0…10 m throws a RangeError);
-  `law: 'power'` keeps the old 1/7 rule for tests. `GUST_FACTOR_3S` (3 s / 10 min, §6.4, WND-7) is still unused:
-  the gust of a METAR goes to W20 through `metarGustSigmaKt`.
+  `law: 'power'` keeps the old 1/7 rule for tests. `GUST_FACTOR_3S` (§6.4, WND-7) is unused.
   Against 1/7 it is weaker below 10 m (0.776 against 0.844 × U10 at 10 ft) and stronger above (1.080 against 1.062 at
   50 ft). Turbulence: MIL-F-8785C Dryden, first-order (exact form is plan F1), intensity `W20` (kt) set apart from the
   mean wind (`Wind.lowAlt(hft, W20)`, h clipped to 10…1000 ft, σw = 0.1·W20), so calm air can be turbulent:
@@ -624,8 +623,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   with `law: 'power'` the seed-5 autolands match the pre-A9 code to about 1e-12 and score the same): calm 0 (no
   turbulence), head 5.59, xr 7.45, xl 22.36 kt (all light; the cards now say ปั่นป่วนเล็กน้อย for xl too). Kept by
   choice: §6.4's daytime light-wind estimate max(U10, 5) would give head and xr 10 kt (owner
-  to choose). The W20 per regime of plan B10 belongs to the weather state only and travels inside its wind (`wxWind`), so
-  `flightOpts()` in 90-app.js forwards none from `app.wx`. The HUD wind (`mean(max(h, 1))`) reads 0.62 × U10 when parked.
+  to choose). A weather state's own W20 travels inside its wind (`wxWind`). The HUD wind (`mean(max(h, 1))`) reads 0.62 × U10 when parked.
 - Autopilot: LOC/GS tracking, flare, decrab, rollout, braking. In APP a speed-bleed feed-forward (glide-path fix,
   2026-12-01, `test/gpsag.test.mjs`) adds to the pitch bias `thBias` the change of the lift coefficient the weight needs,
   CL_W = 2W/(ρV²S), over the trimmed lift slope CLα − CLδe·Cmα/Cmδe, with V a TAS that follows the inertial speed's
@@ -653,10 +651,10 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   family 40 °/s and 0.06 s (both would move the pinned autolands), ATR 60 / 80 / 60 (would not).
 - Evaluator (plan D3, research round 2 task item 16 and round 3 item 8; it only watches: the trajectories are the same to the
   bit): `Evaluator(appr, { rec, level, imc, circuit, thTrim, xw })` in `20-flight.js` feeds the rules of `19-eval.js`. Gates at 500 and 300 ft
-  of wheel height (AFH [LH1]), 1,000 ft too with the Flight option `imc` (off; the weather lane sets it), only 300 ft in a circuit
+  of wheel height (AFH [LH1]), 1,000 ft too with the Flight option `imc` (an IMC weather state), only 300 ft in a circuit
   (below): speed Vapp −5/+10 kt (CPL +5) as the mean of the last
   3 s (estimate: a gust of a moment is not an unstable approach), plus half the reported gust on `fixed` cards (only on the top while the Autopilot or the
-  autothrottle flies, as `Approach.target` adds none of it: change both together, B10/B11 and the owner's open question), sink ≤ 1,000 fpm, bank ≤ 15°, 1 dot,
+  autothrottle flies, as `Approach.target` adds none of it: change both together, the owner's open question), sink ≤ 1,000 fpm, bank ≤ 15°, 1 dot,
   gear and flaps. Score as before (sink 40, position 25, centre line 15, speed 10, attitude 10) less the points of the findings,
   at most 40 after a critical one and 35 after a crash; position is full from 30 m (estimate) before the GP origin `FIELD.aim` to 400 ft
   (PPL) or 200 ft (CPL) beyond it (FAA ACS): 21R 284–436 / 284–375 m, 03R 261–413 m; speed is judged at 50 ft, Vref −5 to Vapp +10
@@ -669,8 +667,8 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   wheels with the eye at MEHT. The `'stall'` event (σ (`air.stall`) > 0.25 or α > α_stall(flaps) − 4°) is not scored. `Recorder` (10 Hz) also
   keeps φ, θ, β, crab, drift, GS, wheels and horn.
 - Traffic circuits (plan D6, research round 2 task item 17): the setup's "รูปแบบการฝึก" offers วงจรฝึก 21L/03R and 03L/21R beside the
-  straight-in approach (airliners: disabled, `CIRCUIT_NONE`). `Flight({ circuit: { type, card } })` starts trimmed and crabbed abeam
-  the middle of the runway and holds one `CircuitRun` (`run`), drawn for its own wind and air, which gives the HUD, the brief, the
+  straight-in approach (`circuitRefused`: disabled for airliners, `CIRCUIT_NONE`, and in a weather state below). `Flight({ circuit: { type, card } })` starts trimmed and crabbed abeam
+  the middle of the runway and holds one `CircuitRun` (`run`), drawn for its own air and mean wind, which gives the HUD, the brief, the
   panel `#circ`, the debrief map and the Evaluator the leg, height, KIAS, flaps and next turn; the ILS and PAPI displays return on
   final. The pilot flies: the Autopilot is refused until final, 2 dots and 30° (`canAp`). The flaps follow the legs by
   themselves until there is a lever (G3, G5); `Approach.leg` gives the autothrottle the speed of the leg. The Evaluator reads
@@ -730,22 +728,26 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   WeatherState (§8.1; plain data, never mutated) or null, the default day (`WX_DEFAULT`, the viewer's sliders and
   winds), which flies as before. A state is a scene, the statistics of a month and time (`climoState`: the typical day,
   or one random day), a pasted METAR, or a slider's edit of one. `setWeather(state)` is the only switch.
-- Scenes (`WX_SCENES`, the presets of §9; 21R in all four). Autoland of the trainer, seed 5, then seeds 1–40 (5,500 m,
-  2026-12-23; no crash, touchdowns 282–368 m, a near-stall event in two September flights):
-  - `cool_jan_morning_haze`: 15 Jan 07:00, 060°/3 kt, 4,000 m BR, W20 3 kt. 100 at 345.3 m; 100.
-  - `fog_feb_dawn`: METAR of 3 Feb 2025 06:30 LT, 110°/3 kt, 500 m FG, RVR 400 m, W20 3 kt. 100 at 346.3 m; 100.
-  - `ts_sep_evening`: METAR of 1 Sep 2024 21:00 LT, 230°/15 kt, 9 km -RA, CB, W20 15 kt. 88 at 337.4 m; 78–100, median 93.
-  - `hot_apr_afternoon`: 15 Apr 15:00, 180°/8 kt, 10 km, 35.8 °C, DA 2,902 ft, W20 15 kt. 94 at 325.2 m; 86–100, median 96.
+- Scenes (`WX_SCENES`, the presets of §9; 21R in all four). Autoland of the trainer, seed 5, then seeds 1–40 (5,500 m; no
+  crash, no near-stall event, touchdowns 288–365 m):
+  - `cool_jan_morning_haze`: 15 Jan 07:00, 060°/3 kt, 4,000 m BR (IMC), W20 3 kt. 100 at 339.3 m; 100.
+  - `fog_feb_dawn`: METAR of 3 Feb 2025 06:30 LT, 110°/3 kt, 500 m FG, RVR 400 m (IMC), W20 3 kt. 100 at 341.5 m; 99–100.
+  - `ts_sep_evening`: METAR of 1 Sep 2024 21:00 LT, 230°/15 kt, 9 km -RA, CB, W20 15 kt. 93 at 341.3 m; 89–100, median 97.
+  - `hot_apr_afternoon`: 15 Apr 15:00, 180°/8 kt, 10 km, 35.8 °C, DA 2,902 ft, W20 15 kt. 97 at 321.9 m; 85–100, median 99.
 - It sets the air of every flight and the briefing (`wxAir`), the wind (`wxWind`: direction, mean, W20, gust above the
   mean), the visibility and cloud cover (`WX_COVER`), the airfield lights, the scene clock, the runway in use
   (`runwayInUse`, the old rule) and a fifth training wind "ลมตามสภาพอากาศ" (key `wx`, chosen at once; read a wind by
   `scnOf(key)`, not `SCENARIOS[key]`). The four fixed winds then fly in the state's air. A VRB or nnnVnnn direction
-  wanders (`wxWindVar`): once per physics step, 45 s time constant, own generator, so the turbulence draws do not change.
+  wanders (`wxWindVar`): once per physics step, 45 s time constant, own generator, so the turbulence draws do not change; each
+  recorded sample keeps its crosswind (`windVaries`), and a circuit keeps the headings and banks of the mean direction.
+- IMC (`imc`: under 5 km, or a ceiling under 1,500 ft; ICAO Annex 2 §4.2, AIP ENR 1.2) adds the 1,000 ft gate to every training
+  flight, with the fixed winds too (not judged from the 2 nm start, which is lower), and no circuit is flown (`CIRCUIT_IMC`). Nor is one in a
+  wind that asks for over 60° of crab (`maxCrabDeg`, an estimate): in the default air only the DA40s, above 36 kt. The setup then flies
+  straight in and says why; the choice returns with the weather. A circuit takes the end that lands the way of the runway in use.
 - W20 (`wxW20`, §6.4; the largest that applies, at most 45 kt): TS or VCTS 30; a reported gust through σu = (G − U) / 3;
   hot afternoon 15 (11–17 LT, 32 °C or more, no ceiling or rain), also in calm air; at most 5 kt of wind in fog or at
   19–08 LT, the wind itself; else max(U10, 5).
 - A random day keeps the hourly shares of low visibility, BR, HZ, rain and storms and the month's wind rose; no gusts.
-  Over a year of draws 1.80 % have 10 kt or more of crosswind and 0.115 % 15 kt or more (statistics 1.70 and 0.095 %).
 - Paste box (`readReport`): METAR or SPECI with a wind, or with an issue time and a visibility or temperature; TAF, NIL
   and other text get a Thai error. Of several reports the newest is used, VTBD's own first; another aerodrome's is flown
   at Don Mueang with a warning. Missing groups come from the statistics and are named (`filled`), except the clouds of a fog report (none); 9999 and CAVOK take the
@@ -756,8 +758,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   `cloudIdx`; "วันทั่วไป" gives back the viewer's wind, visibility, cloud, training wind, runway and clock (the last three
   unless changed since). A new state under 2,000 m moves the overview and approach views to the runway view.
 - Stored and said in Thai (`wxNotDrawn`), not simulated: cloud bases and CB (plan P7), rain (P8), braking by RWYCC (E3),
-  TREND, fog top. Always 0 or null: thermal (H4), microburst (H1). H6 replaces `runwayInUse`. `imc` (under 5 km, or a
-  ceiling under 1,500 ft) is only shown: nothing scores a flight by it yet.
+  TREND, fog top. Always 0 or null: thermal (H4), microburst (H1). H6 replaces `runwayInUse`.
 - Estimates: W20, the haze constants, the limits above, the 45 s, ± 90° for VRB, the spreads and wet-bulb rule of a random
   day, and most values of the two scenes with no METAR. Sources, credited in both footers: IEM METARs 2016–2025, WMO
   normals 1991–2020 (station 48456), PM2.5 of Fold et al. 2020 (CC BY 4.0).

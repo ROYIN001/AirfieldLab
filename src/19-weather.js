@@ -271,8 +271,8 @@ function wxW20(s) {
 // The state from its measured parts (§8.1), with everything that follows from them: rain rate, haze, runway, turbulence
 // and imc. pm25 null = the PM2.5 that matches the visibility under BR, HZ or FU (§8.2), else the month's mean.
 // imc: ground visibility under 5 km or ceiling under 1,500 ft, the limits under which no VFR flight may land in a control
-// zone without a clearance (ICAO Annex 2 §4.2; AIP Thailand ENR 1.2 §2, AIRAC 29 OCT 2026). Only exposed: nothing
-// here judges a flight by it.
+// zone without a clearance (ICAO Annex 2 §4.2; AIP Thailand ENR 1.2 §2, AIRAC 29 OCT 2026). A training flight in such a
+// state is judged at 1,000 ft too (Flight option imc) and no circuit is flown in it (circuitRefused, 22-circuit.js).
 function wxMake(p, pm25 = null) {
   const rh = Math.min(100, relHumidity(p.oat_C, p.dew_C)), now = { wx: p.wx.map(wxGroup).filter(Boolean), recent: p.recent.map((c) => metarWxGroup('RE' + c, METAR_RX.recent)).filter(Boolean) };
   const s = {
@@ -525,7 +525,8 @@ function wxWindRange({ wind: w }) {
 // fromDeg once per physics step (Aircraft.step calls wind.update once), so the frame rate does not matter, and draws from
 // its own generator, so the Dryden sequence is unchanged. The flight starts on the mean direction, for which it was
 // trimmed. The Approach needs nothing: hwTower is the reported wind, and its ground speed mini reads the wind that moves.
-// Returns true when the wind varies.
+// A circuit keeps the line, headings and banks of the mean direction (circuitWind), and the debrief judges the ailerons on the
+// roll by the crosswind of the moment (flight.windVaries). Returns true when the wind varies.
 const WX_VAR_TAU = 45;
 function wxWindVar(flight, state, seed = 1) {
   const R = wxWindRange(state), W = flight.ac.wind, step = W.update;
@@ -538,7 +539,7 @@ function wxWindVar(flight, state, seed = 1) {
     this.fromDeg = wrap360(R.mid + x);
     step.call(this, dt, ...a);
   };
-  return true;
+  return flight.windVaries = true;
 }
 
 // Sky cover for sky.setWeather({ cloud }): the threshold uCloud.x of cloudDensity (30-render.js) that hides 1.5/8, 3.5/8,

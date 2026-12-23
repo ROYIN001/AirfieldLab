@@ -326,17 +326,17 @@ test('targets: height, speed and flaps by leg, from the card and the research ta
   assert.throws(() => M.makeCircuit({ end: RWY_END['21L'], side: 'X', hP_ft: 800, V: c.V, roc_fpm: 700 }), RangeError);
 });
 
+// α of n = 1/cos φ g at V = α of 1 g at V/√n (Aircraft.trim, along the climb or descent of the target)
+const warnMargin = (ac, T, tas, f) => { ac.flaps = ac.cmd.flaps = f; const r = ac.trim({ h: T.h, n: 0, e: 0, tas: tas * KT * Math.sqrt(Math.cos(T.bank * DEG)), gammaA: Math.asin(T.vsFpm * FT / 60 / (tas * KT)), chi: 0 }); assert.ok(r.ok, r.why); return (M.aWarnAt(f) - r.alpha) * RAD; };
 test('no target sets off the stall warning: the angle of attack at its speed, flaps and bank, in still air and in every scenario', (t) => {
-  // α of n = 1/cos φ g at V = α of 1 g at V/√n (Aircraft.trim, along the climb or descent of the target)
-  const margin = (ac, T, tas, f) => { ac.flaps = ac.cmd.flaps = f; const r = ac.trim({ h: T.h, n: 0, e: 0, tas: tas * KT * Math.sqrt(Math.cos(T.bank * DEG)), gammaA: Math.asin(T.vsFpm * FT / 60 / (tas * KT)), chi: 0 }); assert.ok(r.ok, r.why); return (M.aWarnAt(f) - r.alpha) * RAD; };
   const least = {}, up = {};
   for (const [c, what, w, id] of all(Object.keys(M.SCENARIOS))) {
     const ac = plane(id, { fromDeg: 0, kt: 0 });
     for (const g of c.seg) if (g.len > 0) for (const u of [0.02, 0.5, 0.98]) {
-      const T = M.circuitTarget(c, g.s + u * g.len), tas = tasAt(c, g.s + u * g.len), m = margin(ac, T, tas, T.flapF);
+      const T = M.circuitTarget(c, g.s + u * g.len), tas = tasAt(c, g.s + u * g.len), m = warnMargin(ac, T, tas, T.flapF);
       assert.ok(m > 0.25, `${what} ${g.k}: ${m.toFixed(2)}° under the warning at ${T.bank.toFixed(0)}° of bank`); if (!(least[id]?.m <= m)) least[id] = { m, k: g.k };
       // the DA40s at the same 62 KIAS with flaps up: the warning sounds in the turn onto crosswind (why the climb has flaps T/O)
-      if (id.startsWith('da40') && g.k === 'to-crosswind') up[id] = Math.min(up[id] ?? 9, margin(ac, T, M.iasToCas(AC.kias, 0, T.kias) * Math.sqrt(1.225 / ac.atm(T.h).rho), 0));
+      if (id.startsWith('da40') && g.k === 'to-crosswind') up[id] = Math.min(up[id] ?? 9, warnMargin(ac, T, M.iasToCas(AC.kias, 0, T.kias) * Math.sqrt(1.225 / ac.atm(T.h).rho), 0));
     }
   }
   t.diagnostic('least margin: ' + Object.entries(least).map(([id, x]) => `${id} ${x.m.toFixed(2)}° (${x.k})`).join(', ') + '; flaps up: ' + Object.entries(up).map(([id, m]) => `${id} ${m.toFixed(2)}°`).join(', '));
@@ -461,6 +461,38 @@ test('in still air and in every scenario the circuits clear the AIP obstacles, t
   const r81 = to(dms(13, 56, 48.31), dms(100, 31, 26.9)), r1 = to(dms(13, 45, 54), dms(100, 32, 18)), out = { E: Infinity, W: Infinity, wind: Infinity };
   for (const [c, what, w] of all()) { const P = M.circuitPoints(c, 60), k = w ? 'wind' : c.def.side; out[k] = Math.min(out[k], ...P.map((p) => r81(p) - 1)); assert.ok(P.some((p) => r1(p) < 10), `${what} enters VT R1`); }
   near(out.W, 3.06, 0.05, 'west circuits outside VT R81 (NM)'); near(out.E, 4.32, 0.05, 'east circuits outside VT R81 (NM)'); near(out.wind, 2.65, 0.05, 'the nearest in the scenarios (NM)');
+});
+
+// The weather state (plans B10, B11) gives a wind of up to 40 kt from any side, whatever the runway, in air from −60 to 60 °C
+test('over the whole wind and air of a weather state a circuit is finite, within its bank, forward on every leg, in the ATZ and clear of VT R81, or refused in Thai', (t) => {
+  const AIRS = { day: { oatC: 31, qnh: 1009.3, dewC: 22.8 }, hot: { oatC: 60, qnh: 870, dewC: 30 }, cold: { oatC: -60, qnh: 1085, dewC: -70 } }, dms = (d, m, x) => d + m / 60 + x / 3600, [rn, re] = M.llToNE(dms(13, 56, 48.31), dms(100, 31, 26.9));
+  const refused = {}, w = { gs: Infinity, crab: 0, far: 0, r81: Infinity }; let n = 0;
+  for (const id of TYPES) for (const [k, air] of Object.entries(AIRS)) for (const kt of [20, 30, 40]) for (const end of ENDS) for (let fromDeg = 10; fromDeg < 370; fromDeg += 45) {
+    const a = plane(id, { fromDeg, kt }); a.isaDev = air.oatC - 15; a.qnh = air.qnh; a.dewC = air.dewC;
+    const A = M.circuitAir(a, card(id), id), why = M.circuitRefused(id, { air: A }), what = `${id} ${end} ${fromDeg}/${kt} ${k}`;
+    if (why !== null) { assert.match(why, /^ลมแรงเกินไปสำหรับวงจรของแบบนี้: ราว \d+ kt .* \(ค่าประมาณ\)$/, what); assert.throws(() => M.circuitFor(end, id, A), RangeError, what); (refused[`${k} ${kt} kt`] ??= new Set()).add(id); continue; }
+    const c = M.circuitFor(end, id, A); n++; assert.ok([c.D, c.len, c.timeS, ...c.legs.flatMap((l) => [l.t, l.gs, l.hdgMag])].every((x) => Number.isFinite(x) && x > 0) && c.seg.every((g) => g.len >= 0), what); assert.doesNotMatch(JSON.stringify(M.circuitBrief(c)), /NaN|Infinity|null|undefined/, what);
+    for (const p of M.circuitPoints(c, 150)) {
+      const T = M.circuitTarget(c, p.s); assert.ok(Object.values(T).every((x) => typeof x !== 'number' || Number.isFinite(x)), what); assert.ok(T.bank <= c.maxBank + 0.05 && T.gs > 5 && Math.abs(T.crab) <= 60, `${what} ${p.k}: bank ${T.bank}, GS ${T.gs}, crab ${T.crab}`);
+      w.gs = Math.min(w.gs, T.gs); w.crab = Math.max(w.crab, Math.abs(T.crab)); w.far = Math.max(w.far, Math.hypot(p.n, p.e) / NM); w.r81 = Math.min(w.r81, Math.hypot(p.n - rn, p.e - re) / NM - 1);
+    }
+  }
+  t.diagnostic(`${n} circuits: least ground speed ${w.gs.toFixed(1)} kt, most crab ${w.crab.toFixed(1)}°, farthest ${w.far.toFixed(2)} NM, VT R81 ${w.r81.toFixed(2)} NM away; refused: ${Object.entries(refused).map(([k, s]) => `${k}: ${[...s].join(' ')}`).join('; ')}`);
+  assert.ok(w.far <= 5 && w.r81 >= 1); assert.deepEqual([...refused['day 40 kt']], ['da40d', 'da40_180'], 'in the air of the default day only the DA40s, at 40 kt'); assert.equal(refused['day 30 kt'], undefined);
+  // the limit by hand: the DA40's climb at 62 KIAS against the log-law wind at 800 ft, sin 60°
+  const da = plane('da40d', { fromDeg: 0, kt: 1 }), A = M.circuitAir(da, card('da40d'), 'da40d'), h = 800 * FT, most = A.tas(62, h, 'climb') * Math.sin(60 * DEG) / (Math.log(h / 0.05) / Math.log(10 / 0.05)); near(most, 36.3, 0.3, 'surface wind, kt');
+  for (const d of [-0.1, 0.1]) assert.equal(M.circuitRefused('da40d', { air: M.circuitAir(plane('da40d', { fromDeg: 77, kt: most + d }), card('da40d'), 'da40d') }) === null, d < 0);
+  // no wind takes a turn over maxBankDeg, so the warning is as far as at that bank: every type, turn, speed and flap setting
+  for (const id of TYPES) { const c = circ('21L', id, airOf(id, { fromDeg: 0, kt: 0 })), ac = plane(id, { fromDeg: 0, kt: 0 });
+    for (const g of c.seg) if (g.turn) for (const u of [0.02, 0.98]) { const T = M.circuitTarget(c, g.s + u * g.len), m = warnMargin(ac, { ...T, bank: c.maxBank }, tasAt(c, g.s + u * g.len), T.flapF); assert.ok(m > 0.25, `${id} ${g.k} at ${c.maxBank}°: ${m}° under the warning`); } }
+  // an airliner, IMC and a wind, in that order; without a weather only the type counts
+  assert.deepEqual([M.circuitRefused('a320ceo', { imc: true }), M.circuitRefused('c172s', { imc: true }), M.circuitRefused('c172s')], [M.CIRCUIT_NONE, M.CIRCUIT_IMC, null]);
+  assert.match(M.CIRCUIT_IMC, /5 กม\./); assert.match(M.CIRCUIT_IMC, /1,500 ft/); assert.match(M.CIRCUIT_IMC, /ICAO Annex 2 ข้อ 4\.2 · AIP ENR 1\.2/);
+});
+
+test('a wind that wanders (VRB, 180V270) leaves the circuit drawn for the mean direction: path, headings, banks and the cue', () => {
+  const a = plane('c172s', { fromDeg: 230, kt: 15 }), c = circ('21L', 'c172s', M.circuitAir(a, card('c172s'), 'c172s')), look = () => JSON.stringify([c.sStart, c.sAbeam + 50, c.seg[5].s + 100, c.seg[7].s + 50].map((s) => { const T = M.circuitTarget(c, s), p = M.circuitPoints(c, 20).find((q) => q.s >= s); const at = M.legAt(c, p, T.trk); return [T, at, M.turnCue(c, at)]; }));
+  const before = look(); a.wind.fromDeg = 320; assert.equal(look(), before); assert.notDeepEqual(M.circuitFor('21L', 'c172s', M.circuitAir(a, card('c172s'), 'c172s')).legs, c.legs, 'a new circuit takes the new direction');
 });
 
 test('every id of plan D6 has a row here, and the ones that need a flight or the page one in circuit_flight.test.mjs too', () => {

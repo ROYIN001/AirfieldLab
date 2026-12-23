@@ -226,7 +226,8 @@ async function main() {
   function setWeather(state, edit = false) {
     if (app.mode === 'train' && app.train.state !== 'setup') return false;
     if (!state && !app.wxs) return true;
-    const T = app.train, was = inUse(), advised = app.wxs && T.rwy === was;   // the training runway is still the one recommended
+    const T = app.train, was = inUse(), sameWay = app.wxs && !app.wxs.imc && circuitPick() && T.rwy.slice(0, 2) === was.slice(0, 2);
+    const advised = app.wxs && (T.rwy === was || sameWay);   // the training runway is still the one recommended, or the circuit's end that lands the same way
     if (state && !app.wxs) wxKeep = { wind: app.wind, scn: T.scn, rwy: T.rwy, date: app.date, set: null };
     const back = !state && app.date === wxKeep.set;   // the clock is still the one a state set (its handlers make a new Date)
     app.wxs = state; app.wx = wxAir(state);
@@ -421,12 +422,18 @@ async function main() {
     el.hidden = !info.notes.length && !info.links.length;
   }
   // The scene (plan D6): a straight-in approach or one of the circuits of 22-circuit.js, which the trainer and the light types
-  // have; an airliner flies straight in whatever was chosen before. The choice stays when the type changes.
-  const circuitDef = () => (CIRCUIT_TYPES[app.train.type] && VTBD_CIRCUITS.find((d) => d.id === app.train.scene)) || null;
-  // the runway end in use, moved to one the circuit has
+  // have; an airliner flies straight in whatever was chosen before, and so does every type in a weather state a circuit cannot
+  // be flown in (circuitWhy: IMC, or too much wind). The choice stays when the type or the weather changes.
+  const circuitPick = () => (CIRCUIT_TYPES[app.train.type] && VTBD_CIRCUITS.find((d) => d.id === app.train.scene)) || null;
+  function circuitWhy() {
+    const id = app.train.type; if (!app.wxs || app.wxs.imc) return circuitRefused(id, { imc: !!app.wxs });
+    return circuitRefused(id, { air: circuitAir(new Flight({ wind: scnOf(app.train.scn), ...app.wx }).ac, TYPES[id].card, id) });
+  }
+  const circuitDef = () => (circuitWhy() ? null : circuitPick());
+  // the runway end in use, moved to one the circuit has: in a weather state the one that lands the same way
   function fitRunway() {
-    const c = circuitDef(); if (c && !c.ends.includes(app.train.rwy)) app.train.rwy = c.ends[0];
-    setActiveRunway(app.train.rwy); buildScnCards();
+    const T = app.train, c = circuitDef(); if (c && !c.ends.includes(T.rwy)) T.rwy = (app.wxs && c.ends.find((e) => e.slice(0, 2) === T.rwy.slice(0, 2))) || c.ends[0];
+    setActiveRunway(T.rwy); buildScnCards();
   }
   for (const d of [{ id: 'straight', name: 'ร่อนตรง (straight-in)' }, ...VTBD_CIRCUITS]) {
     const b = document.createElement('button'); b.type = 'button'; b.dataset.s = d.id;
@@ -435,15 +442,15 @@ async function main() {
     $('#sceneList').appendChild(b);
   }
   function writeScenes(circ) {
-    const T = CIRCUIT_TYPES[app.train.type];
+    const T = CIRCUIT_TYPES[app.train.type], why = circuitWhy(), held = why && circuitPick();
     for (const b of $('#sceneList').children) {
       const d = VTBD_CIRCUITS.find((x) => x.id === b.dataset.s);
-      b.setAttribute('aria-pressed', String(b.dataset.s === (circ ? circ.id : 'straight'))); b.disabled = !!d && !T;
-      b.lastChild.textContent = !d ? 'เริ่มบน final ในแนวร่อน 3°' : T ? `ฝั่งตะวัน${d.side === 'E' ? 'ออก' : 'ตก'}ของสนาม · เริ่มกลาง downwind ที่ ${fmt(CIRCUIT_CLASS[T.cls].hP_ft)} ft` : CIRCUIT_NONE;
+      b.setAttribute('aria-pressed', String(b.dataset.s === (circ ? circ.id : 'straight'))); b.disabled = !!d && !!why;
+      b.lastChild.textContent = !d ? 'เริ่มบน final ในแนวร่อน 3°' : why || `ฝั่งตะวัน${d.side === 'E' ? 'ออก' : 'ตก'}ของสนาม · เริ่มกลาง downwind ที่ ${fmt(CIRCUIT_CLASS[T.cls].hP_ft)} ft`;
     }
     for (const b of $('#rwyList').children) b.disabled = !!circ && !circ.ends.includes(b.dataset.r);
-    $('#sceneTxt').textContent = circ ? 'บิน downwind → base → final แล้วลงจอดเอง แผงมุมขวาบนบอกขา ความสูง ความเร็ว หัว และจุดเลี้ยวถัดไป' : '';
-    $('#sceneTxt').hidden = !circ; $('#distBlk').hidden = !!circ; $('#pilotTxt').hidden = !circ;
+    $('#sceneTxt').textContent = circ ? 'บิน downwind → base → final แล้วลงจอดเอง แผงมุมขวาบนบอกขา ความสูง ความเร็ว หัว และจุดเลี้ยวถัดไป' : held ? `เลือก${held.name} ไว้ แต่บินวงจรในอากาศนี้ไม่ได้ เที่ยวนี้จึงร่อนตรงแทน วงจรจะกลับมาเองเมื่ออากาศเปลี่ยน` : '';
+    $('#sceneTxt').hidden = !circ && !held; $('#distBlk').hidden = !!circ; $('#pilotTxt').hidden = !circ;
   }
   // the brief of the circuit the flight will fly: drawn for the same wind and air
   function writeCircBrief(circ) {
@@ -451,7 +458,7 @@ async function main() {
     const c = new Flight(flightOpts()).run.c, B = circuitBrief(c), LEG = { abeam: 'ข้างหัวทางวิ่ง' };
     el.innerHTML = `<h2>${B.title}</h2><svg class="cmap" viewBox="0 0 330 150" role="img" aria-label="แผนที่วงจร ขาร่อนลงไปทางขวา">${circuitSvg(c, 330, 150, 18, { labels: true })}</svg>`
       + `<table class="legs"><tr><th>ช่วง</th><th>หัว °M</th><th>ft</th><th>KIAS</th><th>แฟลป</th><th>เวลา</th></tr>${B.rows.map((r) => `<tr><td>${LEG[r.k] || r.k}</td><td>${r.hdg}</td><td>${fmt(r.ft)}</td><td>${r.kias}</td><td>${r.flaps}</td><td>${Math.floor(r.t / 60)}:${String(Math.round(r.t) % 60).padStart(2, '0')}</td></tr>`).join('')}</table>`
-      + `<p class="hint">ค่าตอนเริ่มช่วง หัวรวมมุมแก้ลมแล้ว</p><ul>${B.notes.map((n) => `<li>${n}</li>`).join('')}</ul>`;
+      + `<p class="hint">ค่าตอนเริ่มช่วง หัวรวมมุมแก้ลมแล้ว${scnOf(app.train.scn).vary ? ' ตามทิศลมเฉลี่ย ทิศลมจริงแกว่งไปมา ให้บินตามวงกลมบน HUD' : ''}</p><ul>${B.notes.map((n) => `<li>${n}</li>`).join('')}</ul>`;
   }
   const RWY_INFO = {
     '21R': ['ILS CAT II · IBKK 109.3', '3,700 × 60 ม. · ไฟกึ่งกลางและ TDZ'],
@@ -499,7 +506,7 @@ async function main() {
       // VRB: the direction wanders 90° to either side (wxWindVar), so the whole wind can come across
       const parts = sc.vrb ? `ลมขวางได้ถึง ${Math.round(sc.kt)} kt` : `${Math.round(hw) < 0 ? 'ลมส่งท้าย' : 'ลมปะทะหน้า'} ${Math.abs(Math.round(hw))} kt · ลมขวาง ${Math.abs(Math.round(xw))} kt`;
       b.innerHTML = `<b>${k === 'wx' ? 'ลมตามสภาพอากาศ' : sc.label}</b><em>${windTxt(sc)}${sc.kt ? ' kt' : ''}</em><span>${sc.kt ? `${parts}${tw ? ' · ' + tw : ''}${sc.vary ? ' · ทิศแปรปรวน' : ''}` : tw ? `ไม่มีลม · ${tw}` : 'ไม่มีลม ไม่มีความปั่นป่วน'}</span>`;
-      b.onclick = () => { app.train.scn = k; refreshSetup(); previewFlight(); };
+      b.onclick = () => { app.train.scn = k; const c = circuitDef(); if (c && !c.ends.includes(app.train.rwy)) fitRunway(); refreshSetup(); previewFlight(); };   // a circuit may come back with a weaker wind
       $('#scnList').appendChild(b);
     }
   }
@@ -547,7 +554,7 @@ async function main() {
       ['ระยะประกาศ (declared distances) ตาม AIP', `TORA ${fmt(D.tora)} · TODA ${fmt(D.toda)} · ASDA ${fmt(D.asda)} · LDA ${fmt(D.lda)} ม.`, 3]];
     // Vref (VLS on an Airbus card) and Vapp as the HUD shows them (plan C3: KIAS from the card's table; plan C5: the speeds the
     // flight will fly at this mass and in this wind, 'fixed' cards the card's own figures); whole knots
-    const V = new Approach({ wind: sc, atOn: app.train.pilot === 'ap' || app.train.autoThr });
+    const V = new Approach({ wind: sc, atOn: !man || app.train.autoThr });
     const vb = new Evaluator(V, { level: app.train.level }).speedBand(300);   // at the gates, before the speed comes down to Vref
     rwyCells.unshift([`ช่วงแตะพื้นเต็มคะแนน (${L.name})`, `${fmt(W.from)}–${fmt(W.to)} ม. จากหัวทางวิ่ง`, 2], ['ความเร็วที่จุดตรวจ', `${fmt(vb[0])}–${fmt(vb[1])} ${spdUnit()}`]);
     $('#brief').innerHTML = [['แบบ', info.name, 2], ['มวล (ค่าประมาณ)', `${fmt(AC.m)} kg`], [V.label, `${fmt(V.Vref)} ${spdUnit()}`], [V.kind === 'airbus' ? 'VAPP' : 'Vapp', `${fmt(V.Vapp)} ${spdUnit()}`], ['แนวร่อน', `${FIELD.gs.toFixed(1)}°`], ['ลมผิวพื้น (ทิศจริง)', windTxt(sc)], ['อุณหภูมิ', `${fmt(wx.oatC)}°C`], ['จุดน้ำค้าง', wx.dewC == null ? '—' : `${fmt(wx.dewC)}°C`], ['QNH', `${Math.floor(qnh)} hPa`], ['ความชื้นสัมพัทธ์', wx.dewC == null ? '—' : `${fmt(relHumidity(wx.oatC, wx.dewC))}%`], ['ความสูงความหนาแน่น', `${fmt(Math.round(da / 100) * 100)} ft`], ...rwyCells]
@@ -566,7 +573,7 @@ async function main() {
     if (app.wxs) wxWindVar(f, app.wxs, seed);
     demoFirst = false; return f;
   }
-  function flightOpts() { const sc = scnOf(app.train.scn), circ = circuitDef(); return { wind: sc, circuit: circ ? { type: app.train.type, card: TYPES[app.train.type].card } : false, dist: app.train.dist, pilot: app.train.pilot, assist: app.train.assist, autoThr: app.train.autoThr, seed: 7 + Math.floor(Math.random() * 1000), oatC: app.wx.oatC, qnh: app.wx.qnh, dewC: app.wx.dewC, dh: app.train.pilot === 'man' ? 12 : 0, dtl: app.train.pilot === 'man' ? 40 : 0 }; }
+  function flightOpts() { const sc = scnOf(app.train.scn), circ = circuitDef(); return { wind: sc, imc: !!(app.wxs && app.wxs.imc), circuit: circ ? { type: app.train.type, card: TYPES[app.train.type].card } : false, dist: app.train.dist, pilot: app.train.pilot, assist: app.train.assist, autoThr: app.train.autoThr, seed: 7 + Math.floor(Math.random() * 1000), oatC: app.wx.oatC, qnh: app.wx.qnh, dewC: app.wx.dewC, dh: app.train.pilot === 'man' ? 12 : 0, dtl: app.train.pilot === 'man' ? 40 : 0 }; }
   function newTraining() { const o = flightOpts(), f = new Flight({ ...o, level: app.train.level }); if (app.train.scn === 'wx') wxWindVar(f, app.wxs, o.seed); return f; }   // a VRB or nnnVnnn wind wanders
   function previewFlight() { setActiveRunway(app.train.rwy); app.flight = newTraining(); app.train.state = 'setup'; chase.init = false; }
   function startFlight() {

@@ -497,7 +497,7 @@ test('page wiring: cards load with the scene data, AC is switched only by useTyp
   // type's speeds at the mass flown and in the wind; a card with no approach rule gives speedsKias() unchanged, test/speeds.test.mjs)
   assert.match(APP, /\['SPD ' \+ fmt\(V\.cmd\), 'c'\]/);
   assert.match(APP, /'A\/THR SPD ' \+ fmt\(V\.cmd\)/);
-  assert.match(APP, /const V = new Approach\(\{ wind: sc, atOn: app\.train\.pilot === 'ap' \|\| app\.train\.autoThr \}\);\s*const vb = new Evaluator\(V, [^\n]*\n[^\n]*\n\s*\$\('#brief'\)/);
+  assert.match(APP, /const V = new Approach\(\{ wind: sc, atOn: !man \|\| app\.train\.autoThr \}\);\s*const vb = new Evaluator\(V, [^\n]*\n[^\n]*\n\s*\$\('#brief'\)/);
   assert.match(APP, /ias = fl\.ac\.kias\(\), V = fl\.appr/);
   assert.match(HUD, /const ias = fl\.ac\.kias\(\);/);
   assert.match(HUD, /const ap = fl\.appr;\s*ctx\.textAlign = 'center';\s*if \(leg\) [^\n]*\s*else \{\s*ctx\.fillText\(`\$\{ap\.label\} \$\{fmt\(ap\.Vref\)\}`/);

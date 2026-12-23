@@ -221,13 +221,32 @@ test('the map of a circuit: landing direction to the right, every point inside t
   }
 });
 
+// The wind of a weather state (plans B10, B11): VRB and 180V270 wander (wxWindVar) round a circuit drawn for the mean direction,
+// a gust is in the turbulence and in the speed band. Path, legs and cue as in a steady wind; the landings of this robot in
+// 15 kt with W20 of 15 to 21 kt are its own affair. Our own bounds, about 1.5 times what the two types and two ends need.
+test('in the wind of a pasted METAR, varying, VRB or gusting, the robot stays on the line: legs in order, one bank asked for in each turn, no late cue, the 300 ft gate stable', (t) => {
+  const REF = Date.UTC(2026, 5, 1, 6), byGust = (d) => d / 3 * (0.177 + 0.000823 * 32.81) ** 0.4 / 0.1, W = { 'VRB05G16KT': byGust(11), '23015KT 180V270': 15, '20015G27KT 160V240': byGust(12), '23015KT': 15 }, worst = { off: 0, dh: 0, bank: 0 };
+  for (const [wind, W20] of Object.entries(W)) for (const [id, end] of [['c172s', '21L'], ['trainer', '21R']]) {
+    const s = M.readReport(`VTBD 010500Z ${wind} 9999 FEW020 31/23 Q1007`, REF).state, f = start(id, end, { wind: M.wxWind(s), ...M.wxAir(s) }), what = `${id} ${end} ${wind}`, c = f.run.c, legs = [], banks = new Map(), late = [], dirs = new Set();
+    near(f.W20, W20, 0.01, `${what} W20 (σu = (G − U)/3, MIL-F-8785C at 10 m)`); assert.equal(M.wxWindVar(f, s, 5), / |VRB/.test(wind), what); const hdg = JSON.stringify(c.legs);
+    const { max } = flyCircuit(M, f, { hook: () => {
+      const { at, cue } = f.run; if (legs.at(-1) !== at.i) legs.push(at.i); dirs.add(Math.round(f.ac.wind.fromDeg)); if (f.run.final) return;
+      if (!banks.has(cue.to)) banks.set(cue.to, cue.bank); assert.equal(cue.bank, banks.get(cue.to), `${what}: one bank for the turn onto ${cue.to}`); if (f.run.panel(f.ac).warn) late.push(f.ac.t);
+    } });
+    assert.deepEqual(legs, [4, 5, 6, 7, 8], what); assert.deepEqual(late, [], `${what}: no warning on the panel`); assert.ok(f.ev.td && f.ev.td.onRunway && !f.crashed, what); assert.equal(f.ev.gates.g300.ok, true, `${what}: ${JSON.stringify(f.ev.gates.g300.items)}`);
+    assert.equal(JSON.stringify(c.legs), hdg); assert.equal(dirs.size > 20, wind !== '23015KT', `${what}: ${dirs.size} directions`);
+    assert.ok(max.off < 30 && max.dh < 35 * FT && max.bank < c.maxBank + 4, `${what}: ${JSON.stringify(max)}`); for (const k in worst) worst[k] = Math.max(worst[k], max[k]);
+  }
+  t.diagnostic(`off the line at most ${worst.off.toFixed(0)} m, ${(worst.dh / FT).toFixed(0)} ft from the height, bank ${worst.bank.toFixed(0)}°`);
+});
+
 test('the page: scene cards with the ends that fit, airliners refused in Thai, one options object, the panel until final, the Autopilot button, the debrief', () => {
   const app = read('src/90-app.js'), hud = read('src/80-hud.js'), html = read('src/template.html');
   for (const id of ['sceneList', 'sceneTxt', 'circBrief', 'circ', 'circLeg', 'circMap', 'circTgt', 'circCue', 'trackBlk', 'track', 'passes']) assert.match(html, new RegExp(`id="${id}"`), id);
-  assert.match(app, /VTBD_CIRCUITS/); assert.match(app, /CIRCUIT_NONE/); assert.match(app, /circuitBrief\(/); assert.match(app, /circuitMap\(/);
+  assert.match(app, /VTBD_CIRCUITS/); assert.match(app, /circuitRefused\(/); assert.match(app, /circuitBrief\(/); assert.match(app, /circuitMap\(/);
   assert.match(app, /circuit: circ \? \{ type: app\.train\.type, card: TYPES\[app\.train\.type\]\.card \} : false/);
   assert.equal([...app.matchAll(/SCENARIOS\[/g)].length, 1, 'a fixed wind is read in scnOf only, which gives the wind of the weather state too');
-  assert.match(app, /const scnOf = \(k\) => \(k === 'wx' \? \{ \.\.\.wxWind\(app\.wxs\), .*\} : SCENARIOS\[k\]\);/); assert.match(app, /function flightOpts\(\) \{ const sc = scnOf\(app\.train\.scn\), circ = circuitDef\(\); return \{ wind: sc, circuit: circ \?/);
+  assert.match(app, /const scnOf = \(k\) => \(k === 'wx' \? \{ \.\.\.wxWind\(app\.wxs\), .*\} : SCENARIOS\[k\]\);/); assert.match(app, /function flightOpts\(\) \{ const sc = scnOf\(app\.train\.scn\), circ = circuitDef\(\); return \{ wind: sc, imc: !!\(app\.wxs && app\.wxs\.imc\), circuit: circ \?/);
   assert.match(app, /if \(!toMan && !app\.flight\.canAp\(\)\)/); assert.match(app, /fl\.guide\(\)/); assert.doesNotMatch(app, /fl\.ap\.guidance\(\)/);
   assert.match(app, /a\.gsDots < -1\.6 && a\.s < 0 && !leg/);
   assert.match(hud, /const leg = fl\.run && !fl\.run\.final/); assert.match(hud, /a\.s < FIELD\.aim - 50 && !leg/);

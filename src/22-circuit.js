@@ -20,6 +20,8 @@
 //       height and the TAS of an Aircraft, without it the air is still and TAS = KIAS (the research's tables). The circuit
 //       also has def (its row of VTBD_CIRCUITS), type, hNote (Thai, where its height comes from) and est (leg speeds
 //       ค่าประมาณ): the brief prints def.tag, def.reason and hNote.
+//   circuitRefused(typeId, { imc, air }) → why the type flies no circuit in a weather (Thai, for the scene cards), or null: an
+//       airliner; IMC; a wind that asks for more than maxCrabDeg of crab somewhere round it. air: its circuitAir
 //   makeCircuit(p) → a circuit c. p: end (an RWY_END entry) or L and aim (m), side 'L'|'R', hP_ft, V { climb, downwind,
 //       abeam, base, final } KIAS, roc_fpm; optional CIRCUIT_RULES, xLiftoff, D, wind, tas(kias, h, key), flaps, flapF.
 //       wind: null, { fromDeg, kt } or a function of the height (m) that returns one (circuitWind(Wind) makes it).
@@ -58,9 +60,10 @@ const CIRCUIT_LEGS = ['upwind', 'crosswind', 'downwind', 'base', 'final'];
 // circuit height [LO1][LO2], descent from abeam the threshold [LO1][LO3], final 3° [LO4] (every PAPI of VTBD) and at least
 // ¼ mile [LO1]. Estimates (ค่าประมาณ): 25° in the circuit and 20° onto final ("medium bank" [LO3]), the 400 ft roll-out
 // (the 300 ft gate + 100 ft), 200 m of straight base, lift-off 400 m, and maxBankDeg: in wind a turn is made wider until
-// the ground path needs no more than 30°. baseRule 'gate' puts base where the 3° final starts at rolloutFt; '45' is the
+// the ground path needs no more than 30°, and maxCrabDeg: over it a turn in the wind needs more than twice the radius and the
+// ground speed of a leg goes towards nothing, so no circuit is drawn. baseRule 'gate' puts base where the 3° final starts at rolloutFt; '45' is the
 // handbook's rule of thumb, which on a 3° final rolls out under the 300 ft gate (T-LO-06).
-const CIRCUIT_RULES = { bankDeg: 25, finalBankDeg: 20, maxBankDeg: 30, gpDeg: 3, rolloutFt: 400, baseRule: 'gate', turnWithinFt: 300, minFinal: 0.25 * STATUTE_MILE, minBase: 200 };
+const CIRCUIT_RULES = { bankDeg: 25, finalBankDeg: 20, maxBankDeg: 30, maxCrabDeg: 60, gpDeg: 3, rolloutFt: 400, baseRule: 'gate', turnWithinFt: 300, minFinal: 0.25 * STATUTE_MILE, minBase: 200 };
 
 const turnRadius = (V, bank) => (V * KT) ** 2 / (G0 * Math.tan(bank * DEG));
 // The bank that holds a ground arc of radius R at ground speed gs: V·dψ/dt with the crab changing along the arc is
@@ -74,8 +77,17 @@ function windLeg(trk, V, fromDeg, kt) {
   const crab = Math.asin(clamp(cross / V, -1, 1)) * RAD;
   return { crab, gs: V * Math.cos(crab * DEG) - head, cross, head };
 }
-// the mean wind of a Wind (20-flight.js) by height: 10 kt at 10 m is 16 kt at 800 ft by the log law
-const circuitWind = (W) => (h) => ({ fromDeg: W.fromDeg, kt: W.speedAt(h) / KT });
+// the mean wind of a Wind (20-flight.js) by height: 10 kt at 10 m is 16 kt at 800 ft by the log law. The direction is read
+// here, once: a wind that wanders (wxWindVar) leaves the circuit, its headings and its banks those of the mean direction, as
+// the brief prints them, and the cue of the HUD (CircuitRun.guide), which works from the ground track, makes up the difference
+const circuitWind = (W) => { const { fromDeg } = W; return (h) => ({ fromDeg, kt: W.speedAt(h) / KT }); };
+// The TAS of the legs (kt, each at its mean height) and the most crab (°) the wind can ask for on any of them: its whole
+// speed across the track, which the four turns see to within a few degrees from wherever it blows
+function legAir({ V, hP_ft, rolloutFt, tas, windAt }) {
+  const hP = hP_ft * FT, hR = rolloutFt * FT, H = { climb: hP, downwind: hP, abeam: hP, base: (hP + hR) / 2, final: hR / 2 }, T = {};
+  let crab = 0; for (const k in H) { T[k] = tas(V[k], H[k], k); crab = Math.max(crab, Math.asin(Math.min(1, windAt(H[k]).kt / T[k])) * RAD); }
+  return { T, crab };
+}
 
 // ── The path. A quarter turn a gives the direction (cos, s·sin) in (x, y); s = +1 for a right-hand circuit. ──
 const C4 = [1, 0, -1, 0];
@@ -87,7 +99,8 @@ function makeCircuit(p) {
   if (!(L > 0 && aim >= 0 && q.hP_ft > 0 && q.roc_fpm > 0 && (q.side === 'L' || q.side === 'R'))) throw new RangeError(`circuit: L ${L}, aim ${aim}, hP_ft ${q.hP_ft}, roc_fpm ${q.roc_fpm}, side ${q.side}`);
   const s = q.side === 'R' ? 1 : -1, hP = q.hP_ft * FT, tg = Math.tan(q.gpDeg * DEG), hR = q.rolloutFt * FT;
   const windAt = typeof q.wind === 'function' ? q.wind : () => q.wind || { fromDeg: 0, kt: 0 };
-  const T = { climb: q.tas(q.V.climb, hP, 'climb'), downwind: q.tas(q.V.downwind, hP, 'downwind'), abeam: q.tas(q.V.abeam, hP, 'abeam'), base: q.tas(q.V.base, (hP + hR) / 2, 'base'), final: q.tas(q.V.final, hR / 2, 'final') };
+  const { T, crab } = legAir({ ...q, windAt });
+  if (crab > q.maxCrabDeg) throw new RangeError(`circuit: the wind (${windAt(hP).kt.toFixed(0)} kt at ${q.hP_ft} ft) asks for ${crab.toFixed(0)}° of crab, over ${q.maxCrabDeg}°`);
   const c = { s, side: q.side, end: q.end || null, E, V: q.V, T, windAt, flaps: q.flaps, flapF: q.flapF, hP, aim, tg, xLiftoff: q.xLiftoff, L, maxBank: q.maxBankDeg };
   // the radius of the turn that starts on quarter a: the design bank in still air, wider where the wind would ask for
   // more than maxBankDeg. need = that lower limit.
@@ -230,7 +243,9 @@ function turnCue(c, at, gs = at.target.gs) {
 // stands within 600 m of the path: the 61 m mast of AD 2.10 by 183 m, its 70 m mast by 131 m (only under the trainer's
 // circuit of 03L, wider in the air of a flight), its 50 m building under the turn onto final 21R by 89 m, mapped buildings
 // by 99 m and the tallest of the generated city by 79 m; the towers stand at least 611 m from every path and the terminal
-// hall 540 m (building, tower and terminal heights are the project's estimates, ค่าประมาณ).
+// hall 540 m (building, tower and terminal heights are the project's estimates, ค่าประมาณ). In the wind of a weather state,
+// up to 40 kt from any side, the circuits grow (the trainer's downwind to 4.1 km in the default air) and still clear all of
+// it by 79 m or more and VT R81 by 1.4 NM.
 const CIRCUIT_AIP = {
   joinDeg: 45, heightsFt: { jet: 1500, conventional: 1000, light: 800, helicopter: 500 },
   atz: { radiusNM: 5, topFt: 2000, cls: 'C' }, freq: { twr: 118.1, gnd: [121.9, 122.5], del: 127.7, atisArr: 126.4, atisDep: 118.55 },
@@ -243,6 +258,8 @@ const VTBD_CIRCUITS = [
     reason: 'ภาพ Traffic Pattern ใน AIP วาดวงจรของ 03L/21R ไว้ทางตะวันตกของทางวิ่ง แต่ไม่พบหลักฐานว่าโรงเรียนการบินใช้ดอนเมืองฝึกวงจร' },
 ];
 const CIRCUIT_NONE = 'วงจรฝึกมีเฉพาะเครื่องฝึกและเครื่องเล็ก แบบนี้ให้ฝึกจากแนวร่อนตรง';
+// the limits of WeatherState.imc (wxMake, 19-weather.js): no VFR flight in the control zone under them without a clearance
+const CIRCUIT_IMC = 'อากาศตอนนี้เป็น IMC วงจรบินแบบ VFR ต้องมีทัศนวิสัย 5 กม. และเพดานเมฆ 1,500 ft ขึ้นไป (ICAO Annex 2 ข้อ 4.2 · AIP ENR 1.2)';
 // Leg speeds (KIAS), rate of climb (fpm) and flap detents of §09.1.3, for what the cards do not hold: the final speed is
 // the card's Vapp. cls picks the height and the lift-off point. est: the legs with no school or manual figure are
 // estimates (ค่าประมาณ, §09.1.5); the c172s ones come from two published school SOPs [LO17][LO18] and the POH [LC1].
@@ -275,8 +292,16 @@ function circuitAir(ac, card, typeId) {
   for (const [k, d] of Object.entries(T ? T.flaps : {})) flapF[k] = circuitFlap(card, d);
   return { wind: circuitWind(ac.wind), flapF, tas: (kias, h, key) => iasToCas(AC.kias, flapF[key], kias) * Math.sqrt(RHO0 / ac.atm(h).rho) };
 }
+const circuitType = (id) => (Object.hasOwn(CIRCUIT_TYPES, id) ? CIRCUIT_TYPES[id] : null);
+function circuitRefused(typeId, { imc = false, air = null } = {}) {
+  const T = circuitType(typeId);
+  if (!T || imc) return T ? CIRCUIT_IMC : CIRCUIT_NONE;
+  const { hP_ft } = CIRCUIT_CLASS[T.cls], Q = CIRCUIT_RULES;
+  if (!air || legAir({ V: { ...T.V, final: speedsKias().Vapp }, hP_ft, rolloutFt: Q.rolloutFt, tas: air.tas, windAt: air.wind }).crab <= Q.maxCrabDeg) return null;
+  return `ลมแรงเกินไปสำหรับวงจรของแบบนี้: ราว ${Math.round(air.wind(hP_ft * FT).kt)} kt ที่ความสูงวงจร ต้องหันหัวแก้ลมเกิน ${Q.maxCrabDeg}° (ค่าประมาณ)`;
+}
 function circuitFor(endId, typeId, { vapp = null, ...opt } = {}) {
-  const def = VTBD_CIRCUITS.find((d) => d.ends.includes(endId)), T = Object.hasOwn(CIRCUIT_TYPES, typeId) ? CIRCUIT_TYPES[typeId] : null;
+  const def = VTBD_CIRCUITS.find((d) => d.ends.includes(endId)), T = circuitType(typeId);
   if (!def || !T) return null;
   const end = RWY_END[endId], side = (end.r[1] > 0) === (def.side === 'E') ? 'R' : 'L', final = vapp ?? speedsKias().Vapp;
   // another type's card in AC: base is flown 5 to 15 kt over the final speed of its own type (§09.1.5)

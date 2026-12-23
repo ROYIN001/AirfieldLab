@@ -19,7 +19,7 @@ const FIELD = {
   appr: 'ILS', ident: 'IBKK',
   papiSiting: 'aip', // where the PAPI of every runway end stands: one of PAPI_SITINGS (setPapiSiting, below setAircraft)
 };
-// Default weather of a Flight when nothing else sets it (B10 WeatherState will): VTBD METAR statistics 2016–2025 from
+// Default weather of a Flight when no weather state (19-weather.js, wxAir) or option sets it: VTBD METAR statistics 2016–2025 from
 // the Iowa Environmental Mesonet METAR archive (https://mesonet.agron.iastate.edu, summary numbers only, 04-weather.md
 // §2.1 and §11), in docs/research/data/vtbd-metar-climo.json (04-weather.md §13 item 15; owner's decision
 // OD-WX-DEFAULTS in the development plan). OAT 31 °C is the earlier code default (04-weather.md §5.6). ค่าประมาณ:
@@ -101,7 +101,8 @@ const W20_PER_KT_LEGACY = Math.pow(0.61, 1 / 7);
 // the W20 a wind spec stands for: its own W20 (0 included; null or absent = none given), else the old coupling
 const windW20 = ({ W20 = null, turb = 0, kt = 0 } = {}) => W20 ?? (turb || 0) * (kt || 0) * W20_PER_KT_LEGACY;
 // 3 s gust over the 10 min mean at 10 m by exposure (04-weather.md §6.4 and §9 wind.gustFactor_3s_10min, Harper, Kepert &
-// Ginger AMS 2008 draft, later WMO/TD-1555; conf. medium, a draft; WND-7). Nothing reads it yet: for B10/B11's METAR gusts.
+// Ginger AMS 2008 draft, later WMO/TD-1555; conf. medium, a draft; WND-7). The flights do not read it: a METAR
+// gives its own gust, which sets W20 through metarGustSigmaKt (wxW20, 19-weather.js).
 const GUST_FACTOR_3S = { inLand: 1.66, offLand: 1.52, offSea: 1.38, atSea: 1.23 };
 class Wind {
   constructor({ fromDeg = 0, kt = 0, W20 = null, turb = 0, seed = 7, z0 = null, law = 'log' } = {}) {
@@ -327,7 +328,8 @@ const SPD = {
 
 // The approach speeds of one flight: what the HUD shows, what the Autopilot and the autothrottle fly and what the
 // Evaluator judges the approach and the touchdown by. Built from AC.spd at the mass flown and the wind of the flight
-// (`wind` is its wind spec, as Flight takes it; `gust` the reported gust increment, kt, which no scenario gives yet).
+// (`wind` is its wind spec, as Flight takes it; `gust` the reported gust increment, kt: of a weather state with a gust,
+// 19-weather.js; the four fixed scenarios give none).
 // Vref and Vapp are in the unit of the HUD (KIAS from the card's table, else KCAS, as speedsKias), vref and vapp in kt CAS.
 // `keep` is the gust allowance kept to touchdown (Boeing), `extra` the ground speed mini part of the target (Airbus),
 // updated every tick. For a 'fixed' card every number is AC's own, so the trainer and the light types fly and score
@@ -1370,7 +1372,7 @@ const aWarnAt = (f) => (AC.aWarn + AC.aWarnFlap * f) * DEG;
 class Evaluator {
   // appr: the flight's Approach (none = the card's own figures, speedsKias). opts: rec, the flight's Recorder (no findings
   // without it); level 'ppl' | 'cpl'; imc; circuit, a flight that joins final from a base turn; thTrim (rad), the pitch of
-  // the trimmed approach; xw, the crosswind of the reported wind, kt, + from the right
+  // the trimmed approach; xw, the crosswind of the reported wind, kt, + from the right (a sample with its own xw keeps that)
   constructor(appr = null, { rec = null, level = 'ppl', imc = false, circuit = false, thTrim = 0, xw = 0 } = {}) {
     this.appr = appr; this.rec = rec; this.level = Object.hasOwn(EV_LEVEL, level) ? level : 'ppl'; this.imc = !!imc; this.circuit = !!circuit; this.thTrim = thTrim; this.xw = xw;
     this.gateFt = evGateList(imc ? 'imc' : circuit ? 'vfr_circuit' : 'vmc_straight_in');
@@ -1483,7 +1485,7 @@ class Evaluator {
     if (!this.rec) return [];
     const td = p.td, t1 = p.t1 ?? Infinity, W = FIELD.rwyWid / 2, S = this.rec.f.filter((f) => f.t >= p.t0 && f.t < t1).map((f) => ({
       t: f.t, h: f.hw / FT, ias: f.ias, vs: f.vs, phi: f.phi, theta: f.theta, beta: f.beta, crab: f.crab, latV: f.drift, s: f.s, y: f.tl, gsd: f.gsd, locd: f.locd,
-      flap: f.fl, gear: f.gr, thr: f.thr, gs: f.gs, wow: [!!(f.wow & 1), !!(f.wow & 2), !!(f.wow & 4)], brake: f.brake, da: f.da, xw: this.xw, stallWarn: !!f.horn, deTrim: f.dtr, halfWidth: W,
+      flap: f.fl, gear: f.gr, thr: f.thr, gs: f.gs, wow: [!!(f.wow & 1), !!(f.wow & 2), !!(f.wow & 4)], brake: f.brake, da: f.da, xw: f.xw ?? this.xw, stallWarn: !!f.horn, deTrim: f.dtr, halfWidth: W,
       fin: !this.circuit || (!(f.lg < 2) && Math.abs(f.crab) <= 30 && Math.abs(f.locd) <= 2), vlo: f.vlo, vhi: f.vhi,
     }));
     if (td && S.length) {
@@ -1519,7 +1521,7 @@ const qNlerp = (a, ia, b, ib, u, out) => {
 // ── Recorder for replay, the debrief charts and the findings (10 Hz) ──
 // Angles in degrees: phi bank, theta pitch, beta sideslip, crab the heading less the runway's; drift m/s across the runway
 // (+ right), gs kt, wow a sum of bits (1 nose, 2 left, 4 right). Flight adds horn (0 or 1), dtr (elevator off its trimmed
-// rest in DIRECT, deg), in a circuit lg (the piece of the path, Evaluator.leg) and vlo, vhi (Evaluator.speeds at that moment, kt: who has the throttle may change in the flight).
+// rest in DIRECT, deg), in a circuit lg (the piece of the path, Evaluator.leg), in a wind that varies xw (the crosswind then, kt) and vlo, vhi (Evaluator.speeds at that moment, kt: who has the throttle may change in the flight).
 class Recorder {
   constructor() { this.f = []; this.next = 0; }
   sample(ac, extra = {}) {
@@ -1554,8 +1556,9 @@ class Recorder {
 // matches the old ft/s path to rounding (≤ 1 ulp, the product is formed in another order), and with law 'power' the
 // seed-5 autolands match the pre-A9 code to about 1e-12 with the same scores. Kept by choice, not because the research
 // is silent: §6.4's daytime light-wind row (§9 byRegime_W20_kt_ESTIMATE.dayLightWind max(U10, 5), ค่าประมาณ) would give
-// head and xr 10 kt; they stay at 5.59 and 7.45 kt so the scores stay comparable, and per-regime W20 waits for B10's
-// weather (owner to choose). A Flight's own W20 option overrides it (null or absent = the scenario's).
+// head and xr 10 kt; they stay at 5.59 and 7.45 kt so the scores stay comparable (owner to choose); W20 by
+// regime comes with a weather state (wxW20, 19-weather.js). A Flight's own W20 option overrides it (null or absent = the
+// scenario's).
 const SCENARIOS = {
   calm: { label: 'ลมสงบ', rel: 0, kt: 0, W20: 0 },
   head: { label: 'ลมสวน 10 kt', rel: 0, kt: 10, W20: 0.6 * 10 * W20_PER_KT_LEGACY },
@@ -1565,8 +1568,10 @@ const SCENARIOS = {
 const windFrom = (sc) => (sc.fromDeg != null ? sc.fromDeg : Math.round(wrap360(FIELD.rwyHdg + sc.rel)));
 
 class Flight {
-  // gust (plan C5): the reported gust increment, kt, for the wind additive of the 737 (SPD.boeing; no scenario gives one,
-  // so 0); windCap: the cap of that additive in kt (null = the card's, Vref + 20; SPD.capOption(AC.spd) is the 15 kt of
+  // gust (plan C5): the reported gust increment, kt, for the wind additive of the 737 (SPD.boeing), the wind
+  // factor of the ATR and the Evaluator's speed band (evGustAdd); by default the wind's own, from a weather state (the
+  // scenarios have none). It moves speeds only: the turbulence of a gust is in W20 already (wxW20, 19-weather.js).
+  // windCap: the cap of that additive in kt (null = the card's, Vref + 20; SPD.capOption(AC.spd) is the 15 kt of
   // OD-WIND-ADDITIVE, unconfirmed)
   // level, imc (plan D3): the standard and the gates of the Evaluator; they change nothing in the flight
   // circuit (plan D6): { type, card }, the card in AC and its id in CIRCUIT_TYPES: the flight starts trimmed on the downwind
@@ -1598,7 +1603,8 @@ class Flight {
     this.ap = new Autopilot(this.ac, trim, this.appr);
     this.laws = new PilotLaws(this.ac, trim, this.appr);
     this.rec = new Recorder();
-    this.ev = new Evaluator(this.appr, { rec: this.rec, level, imc, circuit, thTrim, xw: wind.kt * Math.sin((windFrom(wind) - FIELD.rwyHdg) * DEG) });
+    this.ev = new Evaluator(this.appr, { rec: this.rec, level, imc, circuit, thTrim, xw: this.xwNow() });
+    this.windVaries = false;   // wxWindVar (19-weather.js): the direction wanders, so each sample records its own crosswind
     this.pilot = pilot; this.opts = { assist, autoThr };
     if (this.run) this.fly();
     this.input = { x: 0, y: 0, rud: 0, thr: trim.thr, brake: 0, trim: 0 };
@@ -1611,6 +1617,8 @@ class Flight {
     const { run, ac } = this;
     run.update(ac, this.ev); this.appr.leg = this.pilot === 'man' ? run.speed(ac) : null; ac.cmd.flaps = run.flaps;
   }
+  // the crosswind of the reported (10 m) wind from the direction it has now, kt, + from the right
+  xwNow() { const W = this.ac.wind; return W.kt * Math.sin((W.fromDeg - FIELD.rwyHdg) * DEG); }
   // the guidance the HUD shows: round the circuit to final, then the Autopilot's own
   guide() { return this.run && !this.run.final ? this.run.guide(this.ac) : this.ap.guidance(); }
   // the Autopilot has laws for a straight-in approach only: in a circuit it takes over once the aircraft is on final, within
@@ -1681,7 +1689,7 @@ class Flight {
     if (a.onGround && Math.abs(a.phi) > 15.5 * DEG && !this.ev.events.some((e) => e.k === 'wingtip')) this.ev.events.push({ t: ac.t, k: 'wingtip' });
     if (a.h < -0.5) { this.crashed = true; }
     this.ev.update(ac, this.ap, this.pilot === 'man', !(this.opts.assist && this.opts.autoThr));
-    if (ac.t >= this.rec.next) this.rec.sample(ac, { mode: this.pilot === 'ap' ? this.ap.mode : 'MAN', horn: this.ev.stallHorn ? 1 : 0, dtr: this.pilot === 'man' && !this.opts.assist ? (ac.de - this.laws.trimDe) * RAD : 0, ...this.ev.speeds(a.hWheel), ...(this.run ? { lg: this.run.at.i } : null) });
+    if (ac.t >= this.rec.next) this.rec.sample(ac, { mode: this.pilot === 'ap' ? this.ap.mode : 'MAN', horn: this.ev.stallHorn ? 1 : 0, dtr: this.pilot === 'man' && !this.opts.assist ? (ac.de - this.laws.trimDe) * RAD : 0, ...this.ev.speeds(a.hWheel), ...(this.run ? { lg: this.run.at.i } : null), ...(this.windVaries ? { xw: this.xwNow() } : null) });
     if (this.ev.done && this.finishedAt == null) this.finishedAt = ac.t;
   }
   phase() {
