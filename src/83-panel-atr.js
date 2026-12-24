@@ -113,7 +113,7 @@
     pkStill(g, mem, 'vcp', 0, 768, W, H - 768, (q) => {
       pkLine(q, 0, 2, W, 2, VCP, 3); const f = CIRCUIT_AIP.freq, row = (x, y, a, b, c, col) => { pkBox(q, x, y, 366, 62, '#0c1420', VCP, 2); txt(q, a, x + 12, y + 20, 18, VCP, 'l'); txt(q, c, x + 12, y + 45, 19, PK.white, 'l'); txt(q, b, x + 352, y + 32, 38, col, 'r'); };
       row(12, 18, 'VHF1', fHz(f.twr), 'TOWER', PK.green); row(390, 18, 'VHF2', fHz(f.atisArr), 'ATIS', PK.green);
-      row(12, 92, 'NAV1', ils ? `${N.freq}0` : 'RNP', ils ? N.ident : 'FMS', src); row(390, 92, 'NAV2', (+DVOR.freq).toFixed(2), DVOR.ident, PK.green);
+      row(12, 92, 'NAV1', ils ? `${N.freq}0` : (+DVOR.freq).toFixed(2), ils ? N.ident : DVOR.ident, PK.green); row(390, 92, 'NAV2', (+DVOR.freq).toFixed(2), DVOR.ident, PK.green);
     }, `${N.id}`);
     txt(g, 'UTC', 18, 968, 22, VCP, 'l'); txt(g, `${pkPad(S.time.utc, 2)}:${pkPad(S.time.m, 2)}:${pkPad(Math.floor(S.time.s), 2)}`, 74, 967, 31, PK.green, 'l'); txt(g, 'ET', 292, 968, 22, VCP, 'l'); txt(g, `${pkPad(Math.floor(S.time.el / 60), 2)}:${pkPad(Math.floor(S.time.el % 60), 2)}`, 332, 967, 31, PK.green, 'l');
     txt(g, `VOR2 ${DVOR.ident}`, 540, 953, 22, PK.green, 'l'); txt(g, `R${pkHdg(N.vor.radial)}  ${N.vor.dme.toFixed(1)} NM`, 540, 983, 24, PK.green, 'l');
