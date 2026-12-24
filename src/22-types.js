@@ -26,29 +26,29 @@ const TYPE_TEXT = {
 // tools/aircraft/build_airliners.mjs, in its order: by the number of each type based at Don Mueang (03-airliners.md).
 // The explore mode always flies the trainer.
 const AIRLINER_TYPES = ['a320ceo', 'b737_800', 'a320neo', 'a330_300', 'a321neo', 'atr72_600', 'a321ceo'];
-// ap: what the trainer's Autopilot does with the type (measured, test/r3cards.test.mjs AIRLINER_AUTOLAND; phase M of the plan, the AFCS and the flare law per type, tunes it)
-const AP_CALM = 'ออโต้ไพลอตของเครื่องฝึกพาแบบนี้กระแทกพื้นแรงเกินไปแม้ลมสงบ ทุกทางวิ่ง ให้บินเอง';
-const AP_CALM_SOME = 'ออโต้ไพลอตของเครื่องฝึกพาแบบนี้กระแทกพื้นแรงเกินไปแม้ลมสงบ ในบางทางวิ่ง และในลมบางแบบ ให้บินเอง';
-const AP_WIND = 'ออโต้ไพลอตของเครื่องฝึกพาแบบนี้กระแทกพื้นแรงเกินไปในลมบางแบบ';
-// the same in a few words beside the start button, while the Autopilot is the pilot chosen
-const AP_SHORT = { [AP_CALM]: 'ออโต้ไพลอตพาเครื่องแบบนี้ลงจอดไม่ได้แม้ลมสงบ ให้เลือก “บินเอง”', [AP_CALM_SOME]: 'ออโต้ไพลอตพาเครื่องแบบนี้ลงจอดไม่ได้ในบางทางวิ่ง ให้เลือก “บินเอง”', [AP_WIND]: 'ออโต้ไพลอตอาจพาเครื่องกระแทกพื้นเมื่อลมขวางแรง' };
+// ap: a line about the type's Autopilot, kept in sight. Every type lands with its own laws (plans M1, M2, M5; afcs.laws;
+// test/r3cards.test.mjs AIRLINER_AUTOLAND), so only the ATR has one.
 const AIRLINER_TEXT = {
   a320ceo: { name: 'Airbus A320ceo', desc: 'Airbus A320ceo เจ็ตลำตัวแคบสองเครื่องยนต์ (CFM56-5B)' },
-  b737_800: { name: 'Boeing 737-800', desc: 'Boeing 737-800 เจ็ตลำตัวแคบสองเครื่องยนต์ (CFM56-7B)', note: 'flat rating ของ CFM56-7B 30 °C ทุก rating (ซิมยังไม่ลดแรงขับตามอุณหภูมิอากาศ)', ap: AP_CALM },
-  a320neo: { name: 'Airbus A320neo', desc: 'Airbus A320neo เจ็ตลำตัวแคบสองเครื่องยนต์ (LEAP-1A)', ap: AP_WIND },
-  a330_300: { name: 'Airbus A330-300', desc: 'Airbus A330-300 เจ็ตลำตัวกว้างสองเครื่องยนต์ (Trent 772B)', note: 'การเอียงและปัดหัวของ A330 เป็นค่าประมาณ ระยะ aileron และ rudder ยังไม่พบในแหล่งสาธารณะ', ap: 'ออโต้ไพลอตของเครื่องฝึกพาแบบนี้ stall ระหว่างร่อน ทุกทางวิ่งและทุกลม ให้บินเอง' },
-  a321neo: { name: 'Airbus A321neo', desc: 'Airbus A321neo เจ็ตลำตัวแคบสองเครื่องยนต์ (LEAP-1A)', note: 'LEMAC ของ A321 จาก FAA TCDS A28NM ความเชื่อมั่นต่ำ', ap: AP_CALM_SOME },
-  atr72_600: { name: 'ATR 72-600', desc: 'ATR 72-600 เทอร์โบพร็อปสองเครื่องยนต์ ปีกสูง', note: 'ซิมยังไม่จำลองใบพัดสองข้าง แรงบิด และ governor ของ ATR', ap: AP_WIND },
-  a321ceo: { name: 'Airbus A321ceo', desc: 'Airbus A321ceo เจ็ตลำตัวแคบสองเครื่องยนต์ (CFM56-5B)', note: 'LEMAC ของ A321 จาก FAA TCDS A28NM ความเชื่อมั่นต่ำ', ap: AP_CALM },
+  b737_800: { name: 'Boeing 737-800', desc: 'Boeing 737-800 เจ็ตลำตัวแคบสองเครื่องยนต์ (CFM56-7B)', note: 'flat rating ของ CFM56-7B 30 °C ทุก rating (ซิมยังไม่ลดแรงขับตามอุณหภูมิอากาศ)' },
+  a320neo: { name: 'Airbus A320neo', desc: 'Airbus A320neo เจ็ตลำตัวแคบสองเครื่องยนต์ (LEAP-1A)' },
+  a330_300: { name: 'Airbus A330-300', desc: 'Airbus A330-300 เจ็ตลำตัวกว้างสองเครื่องยนต์ (Trent 772B)', note: 'การเอียงและปัดหัวของ A330 เป็นค่าประมาณ ระยะ aileron และ rudder ยังไม่พบในแหล่งสาธารณะ' },
+  a321neo: { name: 'Airbus A321neo', desc: 'Airbus A321neo เจ็ตลำตัวแคบสองเครื่องยนต์ (LEAP-1A)', note: 'LEMAC ของ A321 จาก FAA TCDS A28NM ความเชื่อมั่นต่ำ' },
+  atr72_600: { name: 'ATR 72-600', desc: 'ATR 72-600 เทอร์โบพร็อปสองเครื่องยนต์ ปีกสูง', note: 'ซิมยังไม่จำลองใบพัดสองข้าง แรงบิด และ governor ของ ATR', ap: 'ATR 72-600 จริงไม่มีระบบลงจอดอัตโนมัติ (autoland) และไม่มี autothrottle การที่ออโต้ไพลอตของซิมพาแบบนี้ลงจอดจึงเป็นการสาธิตเท่านั้น' },
+  a321ceo: { name: 'Airbus A321ceo', desc: 'Airbus A321ceo เจ็ตลำตัวแคบสองเครื่องยนต์ (CFM56-5B)', note: 'LEMAC ของ A321 จาก FAA TCDS A28NM ความเชื่อมั่นต่ำ' },
 };
 for (const [id, t] of Object.entries(AIRLINER_TEXT)) TYPE_TEXT[id] = { ...t, exp: true };
 const EXP_SWITCH = 'รุ่นทดลอง';
 const EXP_NOTES = [
-  'รุ่นทดลอง: ตัวเลขทุกตัวเป็นค่าประมาณ ซิมยังไม่มีแบบจำลองเครื่องยนต์และระบบบังคับเฉพาะของแบบนี้ จึงคำนวณแบบเดียวกับเครื่องฝึก',
+  'รุ่นทดลอง: ตัวเลขทุกตัวเป็นค่าประมาณ ซิมยังไม่มีแบบจำลองเครื่องยนต์และระบบบังคับเฉพาะของแบบนี้ จึงใช้สมการการบินชุดเดียวกับเครื่องฝึก',
   'สายการบินไม่เผยแพร่มวลและ rating เครื่องยนต์ที่ใช้จริง ค่าด้านบนเป็นค่าตั้งต้น เปลี่ยนได้ (ขาล้อยังคิดที่มวลตั้งต้นเสมอ)',
   'แฟลปตำแหน่งกลางเป็นค่าประมาณ เที่ยวบินเริ่มที่แฟลปลงจอด',
-  'ออโต้ไพลอตและระบบช่วยบังคับยังตั้งไว้สำหรับเครื่องฝึก กับเครื่องบินโดยสารจึงอาจแตะพื้นแรงหรือคุมยาก',
+  'ออโต้ไพลอตลงจอดเครื่องบินโดยสารได้เอง ด้วยกฎการควบคุมที่คำนวณจากค่าของแต่ละแบบในซิม (ค่าประมาณ ไม่ใช่ของผู้ผลิต) ส่วนระบบช่วยบังคับปรับตามแบบเฉพาะการก้มเงยและการเอียง คันเร่งอัตโนมัติและหางเสือยังตั้งไว้สำหรับเครื่องฝึก',
+  'ground spoiler (ATR ไม่มี) กางเองเมื่อล้อหลักแตะพื้นและคันเร่งอยู่ที่ idle',
+  'ลมแรงหรืออากาศปั่นป่วนอาจทำให้แตะพื้นแรงหรือเด้งได้ และอาจได้ยินเสียงเตือน stall หรือถูกแจ้งว่าร่อนช้าเกินเกณฑ์ ถ้าให้ออโต้ไพลอตรับช่วงต่อตอนใกล้พื้นมาก เครื่องอาจกระแทกพื้นหรือแตะพื้นก่อนถึงทางวิ่ง ซิมยังไม่มี go-around อัตโนมัติ',
 ];
+// every airliner: the Evaluator still marks the touchdown's place and speed by the light aircraft's rules (until plan M3)
+const AIRLINER_TD_NOTE = 'คะแนนจุดแตะพื้นและความเร็วตอนแตะพื้นยังใช้เกณฑ์ของเครื่องบินเล็กไปก่อน จึงอาจถูกแจ้งว่าแตะพื้นเลยช่วงที่กำหนดหรือเร็วไป แม้ออโต้ไพลอตลงจอดตามปกติในลมสงบ';
 const TRAINER_LEDE = 'เครื่องฝึกเทอร์โบพร็อปสองที่นั่ง (แบบสมมติ) เริ่มบนแนวร่อน 3° กางล้อและแฟลปลงจอดแล้ว';
 const TRAINER_NOTES = [
   'เครื่องฝึกเทอร์โบพร็อปสองที่นั่งแบบสมมติของ AirfieldLab ไม่ใช่เครื่องบินของผู้ผลิตจริง ค่าทุกตัวเป็นค่าประมาณ',
@@ -63,16 +63,16 @@ const thaiDate = (iso) => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(String(iso)
 // the landing detent: the entry of aero.flaps.detents with the largest flap_deg (as acFromCard reads it)
 const landingDetent = (card) => card.aero.flaps.detents.v.reduce((a, d) => (d.flap_deg > a.flap_deg ? d : a));
 
-// The Thai text of a type: { name, em, span, lede, notes, links: [{ text, href }], real }. card is the parsed
-// data/aircraft/<id>.json and ac what acFromCard made of it; without them (a card that failed to load) only the name.
-// em and the brief show Vref and Vapp in KIAS as the HUD does (plan C3: ac.kias, the card's own figures or its kt CAS read
-// back through speeds.ias_cas), rounded for display; note 4 says what the HUD reads and what the sim flies. They are not
-// all manual figures: the da42ng ones come from a school's deck, the C172 Vapp is the middle of the POH range.
 // ' (172R 5 ลำ, 172M/172N/172P 5 ลำ)': the count of a card holds sister variants (u.variants)
 function mixed(T, users, n) {
   const v = users.flatMap((u) => u.variants || []), k = v.reduce((s, x) => s + x.n, 0);
   return k ? ` (${T.model} ${n - k} ลำ, ${[...new Set(v.map((x) => x.variant))].sort().join('/')} ${k} ลำ)` : '';
 }
+// The Thai text of a type: { name, em, span, lede, notes, links: [{ text, href }], real }. card is the parsed
+// data/aircraft/<id>.json and ac what acFromCard made of it; without them (a card that failed to load) only the name.
+// em and the brief show Vref and Vapp in KIAS as the HUD does (plan C3: ac.kias, the card's own figures or its kt CAS read
+// back through speeds.ias_cas), rounded for display; note 4 says what the HUD reads and what the sim flies. They are not
+// all manual figures: the da42ng ones come from a school's deck, the C172 Vapp is the middle of the POH range.
 function typeInfo(id, card, ac) {
   const T = TYPE_TEXT[id] || { name: String(id) }, real = id !== 'trainer';
   const out = { name: T.name, em: '', span: '', lede: '', notes: [], links: [], real, exp: !!T.exp };
@@ -115,8 +115,8 @@ function airlinerInfo(id, T, card, ac, out) {
   out.em = `${bus ? 'VLS' : 'Vref'} ${Math.round(ac.Vref)} · ${bus ? 'VAPP' : 'Vapp'} ${Math.round(ac.Vapp)} KCAS`;
   out.span = `${EXP_SWITCH} · ค่าประมาณ · มวล ${Math.round(ac.m).toLocaleString('en-US')} kg`;
   out.lede = `${T.desc} (${EXP_SWITCH}) เริ่มบนแนวร่อน 3° กางล้อและแฟลปลงจอด (${flap}) แล้ว`;
-  if (T.ap) { out.notes.push(out.warn = T.ap); out.warnShort = AP_SHORT[T.ap] || 'ออโต้ไพลอตพาเครื่อง stall ก่อนถึงทางวิ่ง ให้เลือก “บินเอง”'; }
-  out.notes.push(...EXP_NOTES);
+  if (T.ap) out.notes.push(out.warn = T.ap);     // warn: first of the notes, and kept in sight beside the folded ones
+  out.notes.push(...EXP_NOTES, AIRLINER_TD_NOTE);
   out.notes.push(`HUD แสดงความเร็วเป็น KCAS${bus ? ' · VLS ที่แฟลปเต็มคือ Vref ของ Airbus' : ''}`);
   if (T.note) out.notes.push(T.note);
   out.notes.push(`ตัวเลขทุกตัวพร้อมที่มาอยู่ใน aircraft/${id}.json`, MODEL_NOTE);

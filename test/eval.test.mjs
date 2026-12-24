@@ -573,7 +573,7 @@ test('the PAPI is not to be seen farther than the visibility: the distance from 
 // ── 6. no false alarm (seed 5; seeds 5–34 on 21R were measured in a scratch script) ──
 // Every finding the Autopilot raises in the 15 kt gusty crosswind, pinned, each held to the flight itself step by step (not
 // to the Recorder the rules read). The causes are the Autopilot's own: it flies Vref with no gust additive (stall_warning,
-// near_stall; an owner question), and its flare and rollout laws are the trainer's (the rest; plans E5 and M2).
+// near_stall; an owner question), and its flare and rollout laws are the trainer's (the rest; plan E5).
 const RW = ['21R', '21L', '03L', '03R'];
 // The trainer rolls back to the centre line at 3.3 to 4.3 m/s (0.2 to 0.3 g sideways) and stops there: a hard swerve, pinned as one.
 const XL = {
@@ -658,7 +658,7 @@ test('live and debrief: the gate rows follow the flight\'s own gates and speed b
 test('debrief: the findings (three first, the rest folded), the speed at 50 ft and the touchdown against Vref, the wheels, eye and PAPI over the threshold, and the line that the PAPI may read low at the end of an ILS', () => {
   for (const id of ['scStd', 'finds', 'findBlk', 'findH', 'thrBlk', 'thrRows', 'thrNote', 'papiLow']) assert.match(HTML, new RegExp(`id="${id}"`), id);
   assert.ok(APP.includes("$('#papiLow').hidden = !($('#papiLow').textContent = evPapiTh(f.ev.papiWhy()));"));
-  assert.match(APP, /ความเร็วที่ 50 ft \/ ตอนแตะพื้น/); assert.match(APP, /แตะพื้นเร็วไป เต็มคะแนนต้องไม่เกิน/); assert.match(APP, /เกณฑ์บางข้อเป็นค่าประมาณของโปรแกรม/); assert.match(APP, /ไม่ใช่เกณฑ์ของนักบิน/);
+  assert.match(APP, /ความเร็วที่ 50 ft \/ ตอนแตะพื้น/); assert.ok(APP.includes("d1 = fmt(td.ias) === fmt(S.tdMax) ? 1 : 0, slowTd = td.ias > S.tdMax ? `แตะพื้นเร็วไป${d1 ? ` (${td.ias.toFixed(1)})` : ''} เต็มคะแนนต้องไม่เกิน ${S.tdMax.toFixed(d1)}`"), 'one decimal when both speeds round to the same number'); assert.match(APP, /เกณฑ์บางข้อเป็นค่าประมาณของโปรแกรม/); assert.match(APP, /ไม่ใช่เกณฑ์ของนักบิน/);
   assert.match(APP, /f\._everMan && f\.opts\.assist && f\.opts\.autoThr \? Object\.entries\(EV_OFF_AT\)/); assert.ok(Object.entries(EV_OFF_AT).every(([k, v]) => EV_RULES[k].phase === 'go_around' && /[ก-๙]/.test(v)));
   assert.match(APP, /evHead\(/); assert.match(APP, /evText\(/); assert.match(APP, /EV_OFF/); assert.match(APP, /ev\.v50/); assert.match(APP, /Vref/);
 });
@@ -667,7 +667,7 @@ test('a deviation in dots is words: the side, never a sign or -0.0', () => {
 });
 test('the live rows of 90-app.js name the side the aircraft is on, and say when the flaps are not set', () => {
   const src = APP.slice(APP.indexOf('  function gateRows('), APP.indexOf('  // The findings of the 41 rules'));
-  const gateRows = new Function('FT', 'FIELD', 'EV_TH', 'EV_WHY', 'evDev', 'RAD', 'fmt', 'fmtVs', 'spdUnit', `${src}\nreturn gateRows;`)(FT, FIELD, EV_TH, EV_WHY, evDev, 1 / DEG, String, String, () => 'KIAS');
+  const gateRows = new Function('AC', 'FT', 'FIELD', 'EV_TH', 'EV_WHY', 'evDev', 'RAD', 'fmt', 'fmtVs', 'spdUnit', `${src}\nreturn gateRows;`)(M.AC, FT, FIELD, EV_TH, EV_WHY, evDev, 1 / DEG, String, String, () => 'KIAS');
   const row = (right, up, flaps, name) => {   // the aircraft moved right of the centre line and above the path, m
     const f = new Flight({ wind: SCENARIOS.calm }), ac = f.ac, E = RWY_END[FIELD.rwy], el = {};
     ac.x[0] += E.r[0] * right; ac.x[1] += E.r[1] * right; ac.x[2] -= up; ac.flaps = flaps; ac.updateAir(); gateRows(el, f, true);
@@ -676,6 +676,9 @@ test('the live rows of 90-app.js name the side the aircraft is on, and say when 
   assert.match(row(60, 0, 1, 'LOC'), /^ok ขวา 0\.\d จุด$/); assert.match(row(-300, 0, 1, 'LOC'), /^bad ซ้าย \d\.\d จุด$/); assert.equal(row(0, 0, 1, 'LOC'), 'ok ตรงแนว');
   assert.match(row(0, 20, 1, 'G/S'), /^ok สูง 0\.\d จุด$/); assert.match(row(0, -80, 1, 'G/S'), /^bad ต่ำ \d\.\d จุด$/);
   assert.deepEqual([row(0, 0, 1, 'แฟลป'), row(0, 0, 0, 'แฟลป')], ['ok ครบ', 'bad ยังไม่ครบ']);
+  // wheels at 10 m far before the aim point: low on the path for the trainer, the flare of the 737, which says nothing about the path
+  const at10 = () => row(0, 10 - new Flight({ wind: SCENARIOS.calm }).ac.air.hWheel, 1, 'G/S');
+  assert.match(at10(), /^bad ต่ำ /); withType('b737_800', () => assert.equal(at10().trim(), '—'));
 });
 test('the HUD reads on any background: a dark casing under each line and figure, no glow', () => {
   const { hudStroke, hudText } = new Function('THREE', `${HUD}\nreturn { hudStroke, hudText };`)({ Vector3: class {} });

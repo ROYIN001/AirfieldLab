@@ -154,8 +154,9 @@ class Wind {
 //    aStallFlap·f (deg; effective CLmax ≈ 3° below it), the stall warning (aWarn + aWarnFlap·f deg, released aWarnHyst
 //    deg below it after aWarnMinOn s; research T-A-07 and plan A5), P, eta, T0, idle, control travel deUp, deDn, daMax,
 //    drMax (rad), gear (3 struts), Vref, Vapp, Vs0 (kt), the body points eye and gsAnt (FRD, m from the CG), engines
-//    [{ pos, dir }] (FRD) and Iinv, and, not enumerable, kias, spd, act (the actuators' rates and lags) and thrClose
-//    (the flare's throttle closing time). acFromCard says which card path each comes from.
+//    [{ pos, dir }] (FRD) and Iinv, and, not enumerable, kias, spd, act (the actuators' rates and lags), thrClose
+//    (the flare's throttle closing time), afcs (the per-type Autopilot laws) and spoil (the ground spoilers), the last two
+//    null without them. acFromCard says which card path each comes from.
 const AC = {};
 
 // Tables in the manner of JSBSim's FGTable: linear between the points, clamped at the ends, never extrapolated
@@ -383,16 +384,13 @@ class Approach {
   }
   // the speed commanded at wheel height h (m), kt CAS: the approach speed (with the ground speed mini) far out, Vref plus
   // the gust allowance at the threshold: the whole additive is bled off between 61 and 15 m (200 to 49 ft) of wheel height,
-  // the trainer's rule for its POH speeds (Vref at 50 ft), applied unchanged to every kind. Known gap on the rule cards
-  // (review of plans C3–C7): that is before the flare (the Autopilot flares at 4.5–9 m), so the airliners cross 50 ft at
-  // Vref (Boeing; VLS on an Airbus, VmHB30 on the ATR) where the research keeps Vref + 5 at least until the flare starts
-  // (Boeing FCTM [K9][K67], the steady part bled off in the flare [K28]; 10-fctm-technique.md) and the Airbus target is
-  // VAPP + the ground speed mini. Holding VAPP to the flare alone was tried and makes things worse while the trainer's flare
-  // loses only about 2 kt where the research expects 5 to 8: in the calm 21R autoland at the cards' default
-  // masses the 737 then touches down at Vref + 3.5 kt and the A320ceo at 132.1 kt, outside the touchdown speeds of T-K-07
-  // (Vref − 5 to + 2) and T-K-08 (125 to 131 kt), which they meet today (Vref − 2.0, 126.4 kt; before
-  // the glide-path fix of 2026-12-01 Vref − 1.5, 126.9 kt; the hold was tried before that fix, not since).
-  // The hold and the flare's thrust retard belong together: plan M2 (flare law per type) and M5 (A/THR).
+  // the trainer's rule for its POH speeds (Vref at 50 ft), applied unchanged to every kind. That is before the flare, where
+  // the research keeps Vref + 5 at least until the flare starts (Boeing FCTM [K9][K67], the steady part bled off in the flare
+  // [K28]; 10-fctm-technique.md) and an Airbus VAPP + the ground speed mini. So the Autopilot of a type with its own laws
+  // (AC.afcs, plans M2 and M5) holds target(Infinity) down to its retard height, and in calm air at the cards' default masses
+  // the 737 touches down at Vref + 0.2 kt and the A320ceo at 128.0 kt, inside T-K-07 (Vref − 5 to + 2) and T-K-08 (125 to
+  // 131 kt). Only the ATR's wind factor takes the bleed there too, down to Vref + 5 (Autopilot.thrust). Known gap: ASSIST's
+  // autothrottle still flies the bleed on every type (and closes from 6 m).
   target(hWheel) { return this.leg ? this.leg.cas : lerp(this.vref + this.keep, this.vapp + this.extra, smoothstep(15, 61, hWheel)); }
   // the approach speed commanded now, in the HUD's unit (the FMA's SPD)
   get cmd() { return this.leg ? this.leg.kias : this.Vapp + this.extra; }
@@ -425,7 +423,8 @@ function inertiaInverse({ Ixx, Iyy, Izz, Ixz }) {
 // aWarnHyst, aWarnMinOn), aero.derivatives.*, propulsion.legacy (P, eta, T0, idle),
 // controls.surfaces.<elevator|aileron|rudder>.travel_deg (deUp = up, deDn = down, daMax = ½(up + down),
 // drMax = min(left, right), deg → rad), controls.actuators (rate limit and lag per surface, see plan D1 below),
-// afcs.autoland.retard (optional, see plan D2 below), gear.legacy (3 struts), speeds.VS0_kt/VREF_kt/VAPP_kt (kt CAS, see below),
+// afcs.autoland.retard (optional, see plan D2 below), afcs.laws, controls.ground_spoilers and with them
+// aero.spoilers.ground_dCL/dCD (optional, see plans M1 and M2 below), gear.legacy (3 struts), speeds.VS0_kt/VREF_kt/VAPP_kt (kt CAS, see below),
 // airframe.geometry.eye_pos_FRD and gsAntenna_pos_FRD, and propulsion.layout (each engine's pos and axis, the axis made
 // a unit vector dir). A path runs through the card's branches to a leaf (an object with v) and on into its value:
 // 'aero.legacy.CL0' is CL0 in the v of the leaf aero.legacy. A missing or non-numeric value throws an Error that names
@@ -627,6 +626,41 @@ function acFromCard(card, opts = {}) {
   const closeS = get('afcs.autoland.retard.close_s', false) === undefined ? 2.5 : num('afcs.autoland.retard.close_s');
   if (!(closeS > 0)) throw fail('afcs.autoland.retard.close_s', `must be above 0 (${closeS})`);
   Object.defineProperty(ac, 'thrClose', { value: closeS, writable: true, enumerable: false, configurable: true });
+  // Plan M1/M2/M5: AC.afcs, the numbers of the per-type Autopilot laws (Autopilot.updateType) from afcs.laws.*; null
+  // without them, and the Autopilot and ASSIST fly the trainer's laws as before. Angles in rad, everything else in SI.
+  // A card with any leaf of them needs them all: one missing throws with its path.
+  let afcs = null;
+  if (isObj(card.afcs) && isObj(card.afcs.laws) && Object.keys(card.afcs.laws).length && !isNA('afcs.laws')) {
+    const pos = (p) => { const x = num('afcs.laws.' + p); if (!(x > 0)) throw fail('afcs.laws.' + p, `must be above 0 (${x})`); return x; };
+    const has = (p) => get('afcs.laws.' + p, false) !== undefined, poles = (p) => ({ w: pos(p + '.omega'), z: pos(p + '.zeta') });
+    const rule = has('flare.t_go'), hF = rule ? null : pos('flare.h_flare');
+    afcs = {
+      pitch: { r: pos('pitch.omega_ratio'), z: pos('pitch.zeta'), i: pos('pitch.integral_ratio') },
+      path: { n: pos('path.omega_ratio'), ta: pos('path.trim_lag_ratio'), aMax: pos('path.hddot_max'), aFl: pos('path.hddot_flare'), dv: pos('path.hdot_corr') },
+      flare: { tGo: rule ? pos('flare.t_go') : 0, hMin: rule ? pos('flare.h_min') : hF, hMax: rule ? pos('flare.h_max') : hF,
+        hB: has('flare.h_B') ? pos('flare.h_B') : 0, sink: has('flare.h_B') ? 0 : pos('flare.sink_TD'), thMax: pos('flare.theta_max_deg') * DEG },
+      retard: { h: pos('retard.h') },
+      athr: { ...poles('athr_speed'), tv: pos('athr_speed.tau_air') },
+      align: { h0: pos('align.h_align'), h1: pos('align.h_full') },
+      lat: { phiFl: pos('lateral.phi_flare_deg') * DEG, hFl: pos('lateral.h_flare_bank'), tBeta: pos('lateral.tau_beta') },
+      roll: poles('roll'), yaw: poles('yaw'),
+      ground: { ty: pos('rollout.T_y'), psiMax: pos('rollout.psi_max_deg') * DEG, q: pos('rollout.q_derot_dps') * DEG, tDerot: pos('rollout.T_derot') },
+      lim: { al: pos('limits.alpha_margin_deg') * DEG, nose: pos('limits.nose_margin_deg') * DEG, hNose: pos('limits.h_nose') },
+      hand: { app: pos('handback.tau'), flare: pos('handback.tau_flare') },
+    };
+    if (afcs.align.h1 >= afcs.align.h0) throw fail('afcs.laws.align.h_full', `must be below h_align (${afcs.align.h1})`);
+    if (afcs.flare.hMin > afcs.flare.hMax) throw fail('afcs.laws.flare.h_min', `must not be above h_max (${afcs.flare.hMin})`);
+  }
+  Object.defineProperty(ac, 'afcs', { value: afcs, writable: true, enumerable: false, configurable: true });
+  // Plan M2: AC.spoil, the automatic ground spoilers (Aircraft.groundSpoilers); null for a type without them
+  let spoil = null;
+  if (get('controls.ground_spoilers', false) !== undefined) {
+    const P = 'controls.ground_spoilers', S = 'aero.spoilers.ground_', is = (p, ok, what) => { const x = num(p); if (!ok(x)) throw fail(p, `must ${what} (${x})`); return x; };
+    const pos = (x) => x > 0, nneg = (x) => x >= 0;
+    spoil = { dCL: is(S + 'dCL', (x) => x <= 0, 'not be above 0: spoilers take lift'), dCD: is(S + 'dCD', nneg, 'be 0 or more'), rate: 1 / is(P + '.time_s', pos, 'be above 0'),
+      minGs: is(P + '.min_gs', nneg, 'be 0 or more'), hMax: is(P + '.h_stow', pos, 'be above 0'), thr: is(P + '.idle_band', nneg, 'be 0 or more') };
+  }
+  Object.defineProperty(ac, 'spoil', { value: spoil, writable: true, enumerable: false, configurable: true });
   const struts = list('gear.legacy');
   if (struts.length !== 3) throw fail('gear.legacy', `has ${struts.length} struts, the gear model needs 3 (nose, left main, right main)`);
   ac.gear = struts.map((g, i) => {
@@ -696,9 +730,9 @@ function setAircraft(card, opts = {}) {
     if (Object.hasOwn(AC, k)) AC[k] = next[k];
     else Object.defineProperty(AC, k, { value: next[k], writable: true, enumerable: true, configurable: true });
   }
-  // AC.kias (plan C3), AC.spd (plan C5), AC.act (plan D1) and AC.thrClose (plan D2) are not enumerable: they stay through
-  // the delete loop above, and AC's field list and JSON stay as before
-  for (const k of ['kias', 'spd', 'act', 'thrClose']) {
+  // AC.kias (plan C3), AC.spd (plan C5), AC.act (plan D1), AC.thrClose (plan D2), AC.afcs and AC.spoil (plans M1 and M2) are not
+  // enumerable: they stay through the delete loop above, and AC's field list and JSON stay as before
+  for (const k of ['kias', 'spd', 'act', 'thrClose', 'afcs', 'spoil']) {
     if (Object.hasOwn(AC, k)) AC[k] = next[k];
     else Object.defineProperty(AC, k, { value: next[k], writable: true, enumerable: false, configurable: true });
   }
@@ -843,6 +877,7 @@ function newtonSolve(f, x0, { tol = 1e-9, maxIt = 40, h = 1e-6 } = {}) {
 // ≈ρ^(1/3) by momentum theory, steeper in the BEM of 03-propeller.md §3.2 and T-P-02: −0.5 % to −1.8 % in WX_DEFAULT)
 // waits for the propeller model (01-flight-physics.md task list), which takes its air from Aircraft.atm(h).
 function thrustAvail(V) { const Vc = AC.eta * AC.P / AC.T0; return AC.T0 * Vc / Math.sqrt(V * V + Vc * Vc); }
+const CM_GE = 0.06;   // nose-down pitching moment of full ground effect; deriv flies it, the per-type Autopilot laws feed it forward
 function stallBlend(a, a0) { // Beard & McLain blending: 0 attached flow, 1 separated
   const M = 55, e1 = Math.exp(-M * (a - a0)), e2 = Math.exp(M * (a + a0));
   return (1 + e1 + e2) / ((1 + e1) * (1 + e2));
@@ -859,6 +894,7 @@ class Aircraft {
     this.wow = [false, false, false]; this.gearLoad = [0, 0, 0];
     this.isaDev = 0; this.qnh = P0_HPA; this.dewC = null; this.wind = new Wind();   // ISA, dry, until a Flight sets the weather
     this.k = [0, 1, 2, 3].map(() => new Float64Array(13)); this.tmp = new Float64Array(13);
+    this.stowSpoilers();
     this.engT = []; this.engLoads = { F: [0, 0, 0], M: [0, 0, 0] };   // per-engine thrust and engine loads (deriv scratch)
     this.air = {};
   }
@@ -886,13 +922,14 @@ class Aircraft {
     const adh = this.adot * AC.c / (2 * V);
     const CLlin = AC.CL0 + AC.CLflap * f + AC.CLa * (1 + 0.12 * (1 - phiGE)) * alpha + AC.CLq * qh + AC.CLadot * adh + AC.CLde * this.de;
     const sa = Math.sin(alpha), ca = Math.cos(alpha);
-    const CL = (1 - sig) * CLlin + sig * 2 * Math.sign(alpha) * sa * sa * ca;
+    let CL = (1 - sig) * CLlin + sig * 2 * Math.sign(alpha) * sa * sa * ca;
     const CDlin = AC.CD0 + AC.CDflap * Math.pow(f, 1.5) + AC.CDgear * this.gearPos + AC.K * phiGE * (CLlin - AC.K_CL_offset) ** 2 + 0.25 * beta * beta;
-    const CD = (1 - sig) * CDlin + sig * (AC.CD0 + 1.6 * sa * sa);
+    let CD = (1 - sig) * CDlin + sig * (AC.CD0 + 1.6 * sa * sa);
+    if (this.spoil > 0) { CL += AC.spoil.dCL * this.spoil; CD += AC.spoil.dCD * this.spoil; }   // ground spoilers (plan M2)
     const CY = AC.CYb * beta + AC.CYdr * this.dr + AC.CYr * rh;
     const Cl = AC.Clb * beta + AC.Clp * ph + AC.Clr * rh + AC.Clda * this.da + AC.Cldr * this.dr;
     const Cm = AC.Cm0 + AC.Cmflap * f + AC.Cma * alpha + AC.Cmq * qh + AC.Cmadot * adh + AC.Cmde * this.de
-      - 0.06 * (1 - phiGE) - sig * 0.25 * Math.max(0, alpha - a0);
+      - CM_GE * (1 - phiGE) - sig * 0.25 * Math.max(0, alpha - a0);
     const Cn = AC.Cnb * beta + AC.Cnp * ph + AC.Cnr * rh + AC.Cnda * this.da + AC.Cndr * this.dr;
 
     // lift ⟂ relative wind in the symmetry plane, drag along it, side force along body y
@@ -963,11 +1000,31 @@ class Aircraft {
     this.steer = rate(this.steer, clamp(c.steer, -40 * DEG, 40 * DEG), 50 * DEG);
   }
 
+  stowSpoilers() { this.spoil = 0; this.spArm = this.spOut = false; }   // ground spoilers: position 0…1, armed, commanded out
+  // Automatic ground spoilers of a type that has them (plan M2; AC.spoil; research round 3 10-fctm-technique.md §3.10.8),
+  // whoever flies: the Autopilot, ASSIST or DIRECT. From the sources: armed, out in full once the main wheels are on the
+  // ground with the thrust levers at idle (Airbus [K32][K6]), on the 737 under 10 ft of radio height with the wheels spun up
+  // past 60 kt or the levers at idle [K15][K58]. Our reading (ค่าประมาณ): on the 737 both, 60 kt and idle; armed in the air
+  // with the gear down, since the page has no lever; both main wheels, not one; out to stay in a bounce with the levers at
+  // idle, where they take the lift that would carry the aircraft higher; stowed and disarmed by thrust, and by themselves
+  // above h_stow (10 ft) of wheel height, so that they never drop the aircraft from higher up. In a go-around by hand the levers stow them; with the autothrottle, which keeps the levers
+  // closed up to 6 m (PilotLaws), the 10 ft do. They arm again for the next landing once off the ground. They also pitch the nose
+  // up [K15][K20], with no number in the research: not modelled.
+  groundSpoilers(dt) {
+    const S = AC.spoil, a = this.air;
+    if (!a.onGround) this.spArm = this.gearPos > 0.98;
+    if (this.cmd.thr > AC.idle + S.thr) { if (this.spOut) this.spArm = this.spOut = false; }
+    else if (a.hWheel > S.hMax) this.spOut = false;
+    else if (this.spArm && a.wow[1] && a.wow[2] && a.gs >= S.minGs) this.spOut = true;
+    this.spoil = clamp(this.spoil + (this.spOut ? S.rate : -S.rate) * dt, 0, 1);
+  }
+
   step(dt) {
     const x = this.x, k = this.k, tmp = this.tmp;
     const h = -x[2];
     this.wind.update(dt, h, this.air.V || 50, Math.atan2(x[4], x[3]));
     this.actuators(dt);
+    if (AC.spoil) this.groundSpoilers(dt);
     this.deriv(x, k[0]);
     for (let i = 0; i < 13; i++) tmp[i] = x[i] + 0.5 * dt * k[0][i];
     this.deriv(tmp, k[1]);
@@ -1068,6 +1125,7 @@ class Aircraft {
   trim({ h, n = this.x[0], e = this.x[1], tas, gammaA = 0, chi = 0 }) {
     const wind = this.wind.mean(h), gSave = this.wind.g.slice(), out = new Float64Array(13), R = new Array(9);
     const s = new Float64Array(13);
+    this.stowSpoilers();
     // x = [α, δe, thr or γa, μ, δa, δr]; with the throttle held, x[2] is γa
     const thrFix = { v: null };
     const setState = (x) => {
@@ -1136,6 +1194,7 @@ class Aircraft {
   // the sum of the spring rates, θ 0. If the solve fails (no contact, a stroke run out) that start is kept.
   setParked(n, e, psi) {
     const x = this.x, g = AC.gear;
+    this.stowSpoilers();
     this.thr = this.cmd.thr = 0; this.brake = this.cmd.brake = 1; this.gearPos = 1; this.cmd.gear = 1;
     const put = (d, th) => { const q = eulerToQ(0, th, psi); x.set([n, e, d, 0, 0, 0, q[0], q[1], q[2], q[3], 0, 0, 0]); };
     // |q| made 1 to the last bit, so renderPose's normalising nlerp draws this state exactly (§9.7): divide by |q|, and
@@ -1156,13 +1215,33 @@ class Aircraft {
   }
 }
 
+// The gains of the per-type laws (AC.afcs) at this moment, by pole placement on the type's own derivatives (plan M1;
+// ค่าประมาณ: no maker publishes autopilot gains, 09-afcs-autoland.md §3.9.9). Rigid short period about the approach, per
+// rad, 1/s and 1/s²: α̇ = q − Lα·α − Lδ·δe, q̇ = Mα·α + (Mq + Mα̇)·q + Mδ·δe, its own frequency ω_sp = √(−Mα − Mq·Lα).
+//   pitch: δe = δI + Kθ·(θc − θ) − Kq·(q − qc), δ̇I = Ki·(θc − θ), poles at ω, ζ and −p with ω = r·ω_sp, p = i·ω:
+//          Mδ·Kq = 2ζω + p − Lα + Mq + Mα̇,  Mδ·Kθ = ω² + 2ζωp − (2ζω + p − Lα)·Lα + Mα,  Mδ·Ki = ω²p (signs as δe acts)
+//   roll:  δa = [ω²·(φc − φ) − (2ζω + Lp)·p]/Lδa; yaw: δr = (ṙ wanted − Nr·r)/Nδr
+// so a type's gains follow its mass (inertia), speed and air. tLag = 2ζ/ω is the delay of θ behind a slow θc, the lead the
+// flare and the trim filter are timed by. V and qS (dynamic pressure × S) are held above 0.6 Vref: the gains go as 1/V², and
+// nothing divides by zero at a standstill.
+function typeGains(a) {
+  const L = AC.afcs, V = Math.max(a.V, 0.6 * AC.Vref * KT), qS = 0.5 * a.rho * V * V * AC.S, qc = qS * AC.c / AC.Iyy, qb = qS * AC.b;
+  const k = AC.c / (2 * V), kb = AC.b / (2 * V), La = qS * AC.CLa / (AC.m * V), Lde = qS * AC.CLde / (AC.m * V);
+  const Ma = qc * AC.Cma, Mde = qc * AC.Cmde, Mq = qc * k * AC.Cmq, Mad = qc * k * AC.Cmadot, Lda = qb * AC.Clda / AC.Ixx;
+  const z = L.pitch.z, w = L.pitch.r * Math.sqrt(-Ma - Mq * La), p = L.pitch.i * w, kq = 2 * z * w + p - La, kth = w * w + 2 * z * w * p - kq * La;
+  return { w, tLag: 2 * z / w, V, qS, La, Lde, kth: (kth + Ma) / Mde, kq: (kq + Mq + Mad) / Mde, ki: w * w * p / Mde,
+    kphi: L.roll.w ** 2 / Lda, kp: (2 * L.roll.z * L.roll.w + qb * kb * AC.Clp / AC.Ixx) / Lda,
+    Nb: qb * AC.Cnb / AC.Izz, Nr: qb * kb * AC.Cnr / AC.Izz, Ndr: qb * AC.Cndr / AC.Izz };
+}
+
 // ── Autopilot: coupled ILS approach, flare, decrab and rollout ──
+// update() is the trainer's law, flown by every card without afcs.laws; updateType() the airliners' (their own section below)
 class Autopilot {
   // appr: the flight's Approach (plan C5), the speeds it flies; none = the card's own AC.Vref and AC.Vapp
   constructor(ac, trim, appr = null) {
     this.ac = ac; this.appr = appr; this.mode = 'APP';
     this.thrI = trim.thr; this.thBias = trim.th; this.deI = trim.de; this.thCmd = trim.th;
-    this.hFlare = 7; this.tTd = null; this.tFlare = null; this.thTd = 0;
+    this.hFlare = AC.afcs ? AC.afcs.flare.hMin : 7; this.tTd = null; this.tFlare = null; this.thTd = 0;
     this.out = { phiCmd: 0, gammaCmd: -FIELD.gs * DEG, thCmd: trim.th };
   }
   guidance() {
@@ -1178,6 +1257,7 @@ class Autopilot {
     return { phiCmd, gammaCmd, eTrk, dTrackCmd };
   }
   update(dt) {
+    if (AC.afcs) return this.updateType(dt);   // an airliner: its own laws, below
     const ac = this.ac, a = ac.air, c = ac.cmd, crs = FIELD.rwyHdg * DEG;
     const g = this.guidance();
     let gammaCmd = g.gammaCmd, phiCmd = g.phiCmd;
@@ -1254,6 +1334,139 @@ class Autopilot {
     this.out = { phiCmd, gammaCmd, thCmd: this.thCmd };
     return c;
   }
+  // ── The laws of a type with afcs.laws in its card (plans M1, M2 and M5; 09-afcs-autoland.md §3.9.9) ──
+  // They read what a real autopilot has: radio height of the wheels, inertial speeds and attitude, air data, the ILS, the
+  // wheel switches and the engines' own thrust reading. One path loop for the approach and the flare: a commanded sink
+  // rate, tracked through a commanded vertical acceleration, which sets the pitch attitude.
+  updateType(dt) {
+    const ac = this.ac, a = ac.air, c = ac.cmd, L = AC.afcs, G = typeGains(a), g = this.guidance();
+    if (this.vF == null) this.engage(G);
+    const h = Math.max(a.hWheel, 0), mains = a.wow[1] || a.wow[2], s0 = Math.max(a.gs, 15) * Math.tan(FIELD.gs * DEG);   // s0: sink rate on the beam
+    if (this.mode === 'APP') { this.flareShape(s0); if (h < this.hFlare && a.s > -600) { this.mode = 'FLARE'; this.tFlare = ac.t; } }
+    if (this.mode === 'FLARE' && mains) { this.mode = 'ROLLOUT'; this.tTd = ac.t; this.thTd = this.thCmd = a.theta; }
+    const air = this.mode === 'APP' || this.mode === 'FLARE';
+    // path: on the beam (antenna) with the loop's own gain (n²·ω per second of the height error), at most L.path.dv of
+    // correction down and, below the beam, up to level flight (s0); in the flare ḣc = −(h + hB)/τ [O13]. ḧ of the flare
+    // curve, (h + hB)/τ², is fed forward from the height the aircraft has one pitch lag from now, so the round-out starts that
+    // much early and on time at the wheels.
+    const n = L.path.n * G.w, hAhead = h + a.vs * G.tLag;
+    const hdc = this.mode === 'APP' ? -s0 - clamp(L.path.n * n * (a.antH - gpHeight(a.antS)), -Math.max(L.path.dv, s0), L.path.dv) : -(h + this.hB) / this.tau;
+    const ff = a.s > -600 && hAhead < this.hFlare ? (Math.max(hAhead, 0) + this.hB) / this.tau ** 2 : 0;
+    const hdd = clamp(ff + n * (hdc - a.vs), -L.path.aMax, L.path.aFl);   // a pull may be harder than a push: a high sink has to be stopped before the ground
+    this.trimAlpha(dt, G, mains);
+    this.pitch(dt, G, hdd, air, mains);
+    this.thrust(dt, h, air);
+    const phiCmd = this.lateral(dt, G, g.phiCmd, air || !a.onGround);
+    if (!air) {
+      c.brake = a.wow[0] && ac.t - this.tTd > 2.5 ? (a.gs > 3 ? 0.42 : 1) : 0;   // as the trainer's
+      if (a.gs < 0.6 && a.wow[0]) this.mode = 'STOP';
+    }
+    this.out = { phiCmd, gammaCmd: Math.asin(clamp(hdc / Math.max(a.V, 20), -0.2, 0.2)), thCmd: this.thCmd };
+    return c;
+  }
+  // The first tick of a flight, or after a hand-back (Flight.setPilot clears vF): every filter starts from the aircraft as it
+  // is, taken as in balance, and nothing is left from the last time this Autopilot flew. pitch() works out thOff.
+  engage(G) {
+    const ac = this.ac, a = ac.air;
+    this.vF = a.V; this.viPrev = Math.hypot(ac.x[3], ac.x[4], ac.x[5]); this.vsPrev = a.vs; this.betaF = a.beta;
+    this.dist = -G.La * (a.theta - a.gamma) - G.Lde * ac.de;
+    this.thTd = a.theta; this.thMax = AC.afcs.flare.thMax; this.trim = this.thOff = null;
+  }
+  // Flare height hF, time constant τ and asymptote hB under the runway: h(t) = (hF + hB)·e^(−t/τ) − hB, sink hB/τ at the
+  // wheels. hF is fixed (737, 50 ft [O19]) or tGo seconds of sink within limits (the Airbus rule [O32]); hB is given (737,
+  // 12 ft [O13]) or follows from the sink wanted at the touchdown, τ = hF/(s0 − sink) [O32]. Either way the sink rate is
+  // continuous at hF and V_G·τ nearly constant, so the flare covers the same ground in any wind (Boeing 4,354,237 [O13]).
+  flareShape(s0) {
+    const F = AC.afcs.flare;
+    this.hFlare = clamp(F.tGo * s0, F.hMin, F.hMax);
+    this.tau = F.hB ? (this.hFlare + F.hB) / s0 : this.hFlare / (Math.max(s0, 2 * F.sink) - F.sink);
+    this.hB = F.hB || F.sink * this.tau;
+  }
+  // The angle of attack that holds the sink rate now. V̇s/V = Lα·α + Lδ·δe + d with α = θ − γ from the inertial unit; d is
+  // everything else that carries or drops the aircraft: weight, flaps, ground effect, the speed it has lost, the wind. The
+  // accelerometer gives V̇s, so d is measured (low pass, ta of a pitch lag) instead of modelled; the load-factor feedback
+  // of a fly-by-wire law does the same (08-fbw-laws.md). Held while the wheels carry weight. vF: TAS whose changes follow
+  // the inertial speed at once and the air data over tv, so most of a gust stays out of the thrust.
+  trimAlpha(dt, G, mains) {
+    const ac = this.ac, a = ac.air, x = ac.x, alpha = a.theta - a.gamma, vi = Math.hypot(x[3], x[4], x[5]);
+    this.vF += vi - this.viPrev + (a.V - this.vF) * Math.min(1, dt / AC.afcs.athr.tv);
+    if (!mains) this.dist += ((a.vs - this.vsPrev) / (dt * G.V) - G.La * alpha - G.Lde * ac.de - this.dist) * Math.min(1, dt / (AC.afcs.path.ta * G.tLag));
+    this.viPrev = vi; this.vsPrev = a.vs;
+    this.alTrim = -(this.dist + G.Lde * this.deI) / G.La;
+  }
+  // Pitch attitude and elevator. In the air θc = γ + α_trim + ḧc/(V·Lα), with the rate ḧc/V the path turns at.
+  pitch(dt, G, hdd, air, mains) {
+    const ac = this.ac, a = ac.air, c = ac.cmd, L = AC.afcs;
+    let thPath = a.gamma + this.alTrim + hdd / (G.V * G.La), qc = hdd / G.V;
+    // Hand-back without a bump: the first tick keeps the elevator and the attitude it finds, and the difference to the path's
+    // attitude goes out over L.hand.app; in the flare, and where the path asks for its full pull (out of a dive), over
+    // L.hand.flare, for there is no time left to be slow
+    if (this.thOff == null) { this.thOff = a.theta - thPath; this.deI = ac.de + G.kq * (a.q - qc); }
+    else this.thOff -= this.thOff * Math.min(1, dt / (this.mode === 'APP' && hdd < L.path.aFl ? L.hand.app : L.hand.flare));
+    thPath += this.thOff;
+    if (a.alpha > (AC.aStall + AC.aStallFlap * ac.flaps) * DEG - L.lim.al) thPath = Math.min(thPath, a.theta);   // no pull into the stall
+    // lo3: the attitude in which all three wheels touch, plus a margin: the nose stays above it near the ground, never nose wheel first
+    const [nose, main] = AC.gear, lo3 = Math.atan2(nose.b[2] - main.b[2], nose.b[0] - main.b[0]) + L.lim.nose;
+    if (air) {
+      // Less than a pitch lag from the touchdown a pull no longer reduces the sink, it only leaves lift for a bounce
+      const late = this.mode === 'FLARE' && a.hWheel < -a.vs * G.tLag;
+      this.thMax = late ? Math.min(this.thMax, a.theta) : L.flare.thMax;
+      // the floor comes in from 4° lower at hNose to its full height at 0.3 of it (est): all at once it lifts an aircraft
+      // that is still fast, and an ATR with a gust in a tail wind floated to 970 m
+      const lo = this.mode === 'FLARE' && a.hWheel < L.lim.hNose ? lo3 - 4 * DEG * Math.max(0, a.hWheel / L.lim.hNose - 0.3) / 0.7 : -10 * DEG;
+      this.thCmd = clamp(thPath, lo, Math.max(lo, this.thMax));
+    } else if (mains) {   // derotation: nose down at the rate that reaches −1° in tDerot, at most q (est), so the wing unloads at once
+      this.thCmd = Math.min(this.thCmd, a.theta);
+      qc = -clamp((this.thCmd + 1 * DEG) / L.ground.tDerot, 0.2 * L.ground.q, L.ground.q);
+      this.thCmd = Math.max(this.thCmd + qc * dt, -2 * DEG);
+    } else { this.thCmd = clamp(thPath, Math.min(lo3, this.thTd), this.thTd); qc = 0; }   // a bounce: the path law down to the ground again, never above the attitude of the touchdown [K15][K20], never nose first
+    if (!air && a.wow[0]) { c.de += (0 - c.de) * Math.min(1, dt / 1.5); this.deI = c.de; this.trim = null; return; }
+    // the elevator that balances the pitching moment at the α wanted, in ground effect and with this thrust: its changes go on
+    // δI at once, so the integral only finds what the model lacks
+    const cmT = AC.engines.reduce((m, e) => m + e.pos[2] * e.dir[0] - e.pos[0] * e.dir[2], 0) / AC.engines.length * a.T / (G.qS * AC.c);
+    const trim = -(AC.Cma * (this.thCmd - a.gamma) - CM_GE * (1 - a.phiGE) + cmT) / AC.Cmde, e = this.thCmd - a.theta;
+    this.deI = clamp(this.deI + (this.trim == null ? 0 : trim - this.trim) + G.ki * e * dt, -AC.deUp, AC.deDn);
+    this.trim = trim;
+    c.de = this.deI + G.kth * e - G.kq * (a.q - qc);
+  }
+  // Autothrust: SPEED (PI by pole placement on m·V̇ = T − D, §3.9.9 [O40], the integral stopped while the throttle is on a
+  // stop) at the approach speed down to the retard height, then idle at the predicted touchdown, t = τ·ln((h + hB)/hB).
+  // The ATR's wind factor (up to 15 kt, the whole reported gust even in still air [K40][K41]) goes off before the flare as in
+  // Approach.target, but only down to Vref + 5 kt (ค่าประมาณ, our own choice): with all of it left the aircraft floats, and
+  // with none of it a gusty headwind takes too much speed.
+  thrust(dt, h, air) {
+    const a = this.ac.air, c = this.ac.cmd, L = AC.afcs;
+    if (!air) { c.thr = AC.idle; return; }
+    if (this.mode === 'FLARE' && h < L.retard.h) {
+      c.thr = Math.max(AC.idle, c.thr - (c.thr - AC.idle) * dt / Math.max(this.tau * Math.log((h + this.hB) / this.hB), dt));
+      return;
+    }
+    const P = this.appr, far = P ? P.target(Infinity) : AC.Vapp, vc = P && P.kind === 'atr' ? Math.min(far, Math.max(P.target(h), P.vref + 5)) : far;
+    const err = vc * KT - this.vF * Math.sqrt(a.rho / RHO0);
+    const k = AC.m / thrustAvail(a.V), cmd = this.thrI + 2 * L.athr.z * L.athr.w * k * err;
+    if (!((cmd > 1 && err > 0) || (cmd < AC.idle && err < 0))) this.thrI = clamp(this.thrI + L.athr.w ** 2 * k * err * dt, AC.idle, 1);
+    c.thr = clamp(cmd, AC.idle, 1);
+  }
+  // Roll and yaw. In the air: bank to the LOC track, at most phiFl under hFl (50 ft [O15]), and the rudder holds the turn
+  // coordinated; from h0 to h1 it takes the crab off (ALIGN [O30][O24]). On the ground: wings level, and rudder and nose
+  // wheel bring the heading to the one that closes the centre line in ty. The weathercock moment (Nβ·β) and the roll from
+  // sideslip and rudder are fed forward, so the heading and the bank are held without an integral. Returns the bank.
+  lateral(dt, G, phiCmd, air) {
+    const a = this.ac.air, c = this.ac.cmd, L = AC.afcs, w2 = L.yaw.w ** 2, d2 = 2 * L.yaw.z * L.yaw.w, Vg = Math.max(a.gs, 10);
+    this.betaF += (a.beta - this.betaF) * Math.min(1, dt / L.lat.tBeta);
+    const psiC = air ? 0 : -clamp(a.t / (Vg * L.ground.ty), -L.ground.psiMax, L.ground.psiMax), e = wrapPi(a.psi - FIELD.rwyHdg * DEG) - psiC;
+    const align = -w2 * e - d2 * a.r - G.Nb * this.betaF;   // the yaw acceleration that turns the nose to psiC
+    let rd = align;
+    if (air) {
+      if (a.hWheel < L.lat.hFl) phiCmd = clamp(phiCmd, -L.lat.phiFl, L.lat.phiFl);
+      rd = lerp(-d2 * (a.r - G0 * Math.tan(a.phi) / G.V), align, smoothstep(L.align.h0, L.align.h1, a.hWheel));
+    } else phiCmd = 0;
+    c.dr = clamp((rd - G.Nr * a.r) / G.Ndr, -AC.drMax, AC.drMax);
+    c.da = clamp(G.kphi * (phiCmd - a.phi) - G.kp * a.p - (AC.Clb * this.betaF + AC.Cldr * this.ac.dr) / AC.Clda, -AC.daMax, AC.daMax);
+    const sMax = lerp(35, 6, clamp(a.gs / 30, 0, 1)) * DEG, wb = AC.gear[0].b[0] - AC.gear[1].b[0];
+    c.steer = a.wow[0] && !air ? clamp(-wb / Vg * L.yaw.w * e, -sMax, sMax) : 0;   // rolling without slip: ψ̇ = Vg·δ/wheelbase
+    return phiCmd;
+  }
 }
 
 // ── Pilot assist (attitude command) and direct control for manual flying ──
@@ -1281,7 +1494,7 @@ class PilotLaws {
   // `hold`, a part that does not act yet (stick()). A flight that starts by hand has none: its stick acts in full at once.
   takeOver() {
     const ac = this.ac;
-    this.thHold = ac.air.theta; this.deI = ac.de - 0.85 * ac.air.q; this.trimDe = ac.de; this.spdI = ac.thr;
+    this.thHold = ac.air.theta; this.deI = ac.de + (AC.afcs ? typeGains(ac.air).kq : -0.85) * ac.air.q; this.trimDe = ac.de; this.spdI = ac.thr;
     this.hold = null; this.left = { x: ac.da / AC.daMax, y: 0, rud: -ac.dr / AC.drMax };
   }
   // The deflection v of axis k (x, y, rud) that acts: v less what is left of the deflection held at the hand-over, plus what
@@ -1301,9 +1514,10 @@ class PilotLaws {
     this.wasAssist = !!opts.assist;
     const onG = a.onGround, mainsDown = a.wow[1] || a.wow[2];
     if (opts.assist) {
+      const G = AC.afcs ? typeGains(a) : null;   // an airliner's own pitch and roll gains, the Autopilot's (plan M1)
       const phiCmd = (Math.abs(inp.x) > 0.04 ? inp.x : 0) * 33 * DEG;
-      c.da = clamp(1.25 * (phiCmd - a.phi) - 0.28 * a.p, -AC.daMax, AC.daMax);
-      if (onG) c.da = clamp(1.2 * (0 - a.phi) - 0.25 * a.p + inp.x * 0.5 * AC.daMax, -AC.daMax, AC.daMax);
+      c.da = clamp((G ? G.kphi : 1.25) * (phiCmd - a.phi) - (G ? G.kp : 0.28) * a.p, -AC.daMax, AC.daMax);
+      if (onG) c.da = clamp((G ? G.kphi : 1.2) * (0 - a.phi) - (G ? G.kp : 0.25) * a.p + inp.x * 0.5 * AC.daMax, -AC.daMax, AC.daMax);
       const qCmd = (Math.abs(inp.y) > 0.04 ? inp.y : 0) * 7 * DEG;
       this.thHold = clamp(this.thHold + qCmd * dt, -15 * DEG, 18 * DEG);
       const aLim = (AC.aStall + AC.aStallFlap * ac.flaps - 3.5) * DEG;
@@ -1311,8 +1525,9 @@ class PilotLaws {
       if (onG && !a.wow[0]) this.thHold = Math.min(this.thHold, a.theta);
       if (a.wow[0] && Math.abs(inp.y) < 0.04) this.thHold = a.theta;
       const e = this.thHold - a.theta;
-      this.deI = clamp(this.deI - 0.6 * e * dt, -AC.deUp, AC.deDn);
-      c.de = this.deI - 2.0 * e + 0.85 * a.q;
+      const dq = G ? G.kq * a.q : 0;   // an airliner's rate damping can pass the stops in a gust: the integral may balance it, so a hand-over then does not step
+      this.deI = clamp(this.deI + (G ? G.ki : -0.6) * e * dt, -AC.deUp + Math.min(0, dq), AC.deDn + Math.max(0, dq));
+      c.de = this.deI + (G ? G.kth : -2.0) * e - (G ? G.kq : -0.85) * a.q;
       if (a.wow[0] && Math.abs(inp.y) < 0.04) { c.de += (0 - c.de) * Math.min(1, dt / 1.2); this.deI = c.de; }
       const rudUser = inp.rud * AC.drMax;
       if (onG) {

@@ -103,7 +103,6 @@ test('the page: the open tab, a change of who flies, a lever the autothrottle ho
   assert.match(APP, /for \(const q of \['#trLive', '#trResult', '#dock', '\.vp-actions'\]\) \$\(q\)\.addEventListener\('click', \(e\) => \{ const on = document\.activeElement; if \(e\.detail > 0 && on && e\.currentTarget\.contains\(on\)\) on\.blur\(\); \}\);/);
   assert.match(APP, /flying: app\.mode === 'train' && \(st === 'fly' \|\| \(st === 'replay' && e\.code === 'Space'\)\)/, 'Space does not scroll the picture away in a replay either');
   assert.match(APP, /\$\('#btnPause'\)\.textContent = app\.train\.warp \? 'พัก' : 'บินต่อ';/); assert.match(APP, /for \(const b of dock\.children\) b\.setAttribute\('aria-pressed', String\(b\.dataset\.id === now\)\); return;/);
-  assert.match(APP, /const pw = !man && info\.warnShort; \$\('#startTxt'\)\.className = pw \? 'alert' : ''; \$\('#startTxt'\)\.textContent = pw \? `\$\{info\.name\}: \$\{pw\}`/, 'an Autopilot that cannot land the type says so beside the start button');
   for (const id of ['callout', 'toast']) assert.match(HTML, new RegExp(`id="${id}" role="status"`)); assert.match(HTML, /id="card" aria-live="polite"/);
   const z = (re) => +HTML.match(re)[1]; assert.ok(z(/\.toast \{ z-index: (\d+);/) > z(/\.ov \{[^}]*z-index: (\d+);/), 'a message lies over the instrument strip');
   assert.match(HTML, /<span><i style="background:var\(--accent\)"><\/i>แนวร่อน 3°<\/span>/, 'the chart: 03R has no ILS');

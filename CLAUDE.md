@@ -50,12 +50,14 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
     antenna and the eye, every type's eye, antenna and wheels), `lights`, `siting` (17 s, the trees and buildings of the
     real data), `visibility`.
   - `flight` (start trim, `setParked` of every card, the trainer's autoland in each wind on 21R), `runways` (calm and `xl` on
-    the four ends), `gpsag` (the antenna on the beam through the Vapp → Vref bleed), `assist` (a robot pilot in ASSIST and
+    the four ends), `gpsag` (the antenna on the beam: through the Vapp → Vref bleed, and on the airliners up to the flare),
+    `autoland` (1 min, the airliners' own laws and ground spoilers: research T-O-*, sampled winds, limits, bounce, hand-overs,
+    ASSIST, robustness; its header says what is a known gap), `assist` (a robot pilot in ASSIST and
     DIRECT), `direct` (the pilot's trim, hand-overs, actuators; known gap T-C-12, 0.183 s for 0.10 s through the key ramp),
     `stall`, `modes`, `controls` (nz, ny), `numerics` (time step, interpolation, pause), `trim`, `weather` (air and wind).
   - `aircraft` (reader, leaf format of every card, `Aircraft.step` ≤ 20 µs), `cards` (the six light cards, the generator's
-    `--check`, the selector), `kias`, `speeds` (`SPD`, `Approach`), `r3cards` (the airliner cards; `AIRLINER_AUTOLAND`, a known
-    gap, and the Thai Autopilot note that must follow it), `airliner` (trims; `GAPS` waits for plan K1, `UNREAD` for K4;
+    `--check`, the selector), `kias`, `speeds` (`SPD`, `Approach`), `r3cards` (the airliner cards; `AIRLINER_AUTOLAND`, the
+    Autopilot's regression table: no crash, main wheels first; and the Thai notes that follow it), `airliner` (trims; `GAPS` waits for plan K1, `UNREAD` for K4;
     `AIRLINER_LOCK_PRINT=1` prints its pins), `types` (25 s, the research's flight tests on every type and the regression lock
     `LOCK`, `AUTOLAND` and `DEFERRED`; `TYPES_LOCK_PRINT=1` prints the numbers for a physics PR that moves them on purpose).
   - `eval` (40 s, the 41 rules, gates, score, go-around, debrief and the page beside a flight; an inactive rule fails the test
@@ -78,7 +80,8 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   (`python tools/jsbsim/run_cases.py`, offline, Python ≥ 3.10, `pip install jsbsim==1.3.3`; `tools/jsbsim/README.md`).
   `step` and `atmosphere` are not mirrored: JSBSim flies its own US 1976 atmosphere, so an atmosphere change that
   moves the density at 230–310 m (humid air) must leave the oracle on the dry ISA. It does not cover ground effect,
-  the stall blend or the gear; a change to the α̇ estimate in `updateAir` alone needs no new fixture.
+  the stall blend, the gear or the airliners' ground spoilers (0 in the air, null on the trainer; the test asserts both); a
+  change to the α̇ estimate in `updateAir` alone needs no new fixture.
   `ORACLE_AC_FROZEN=1` also compares `AC` with the fixture's numbers, for a change that should keep them; since plan D2 it
   fails by design on the nine the trainer took from trainer_r2 (CD0, K, aStall, aStallFlap, aWarn, aWarnFlap, eta, idle, Vs0),
   so run it before and after such a change and compare (`tools/jsbsim/README.md`).
@@ -129,7 +132,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 | 20-flight.js | pure: `FIELD` + active-runway frame (`setActiveRunway(id)`), `PAPI` and `papiSeen`, `Wind` (shear + Dryden), `AC` (empty until `setAircraft(card, opts)` fills it from an aircraft card; `acFromCard`, `inertiaInverse`; `AC.K_CL_offset` of the drag polar), `table1`/`table2` (clamped tables), `toSI`/`UNIT_SI` (card units), `pctMAC`/`armAtPctMAC`, `engineLoads`, `eyeAboveBeam`, `eyeAboveWheels`, `PAPI_SITINGS` + `setPapiSiting(mode)` (called by `setAircraft`, so the `ils` siting follows the type flown, airliners included), `SPD` (Vref, VLS, VS1g, V2min, VAPP by mass, configuration and wind; `AC.spd`) and `Approach` (the speeds one flight flies), `Aircraft` (6-DOF), `Autopilot`, `PilotLaws`, `Evaluator`, `Recorder`, `SCENARIOS`, `Flight` |
 | 21-metar.js | pure: METAR/SPECI decoder `parseMetar` (research round 4 §3, OD-METAR: our own decoder; TAF not read), and the helpers `metarCeilingFt`, `metarRvrFor`, `metarGustSigmaKt`, `metarRainMmh`, `metarRunway`, `metarIssuedMs`; `19-weather.js` makes the weather state from its result |
 | 22-circuit.js | pure: traffic circuits (plan D6, research round 2 §09.1–§09.2): `circuitFor(endId, typeId, opt)` for the trainer and the light types on `VTBD_CIRCUITS` (21L/03R east, 03L/21R west, both as the AIP; 800 ft, turboprop 1,000 ft (our reading, ค่าประมาณ); สถานการณ์สมมติ), `makeCircuit`, `circuitTarget` (height, KIAS, flaps, track, heading, bank), `legAt`, `turnCue`, `circuitPoints`, `windLeg`, `circuitAir` (wind and TAS of an `Aircraft`; they size the turns and the downwind offset, so draw, score and brief the one circuit made with them); base where the 3° final starts at 400 ft (`baseRule: 'gate'`); `CircuitRun` leads one flight round it; `circuitMap`, `circuitBrief`; `circuitRefused` (why none can be flown, in Thai); signatures in its header |
-| 22-types.js | pure: `AIRCRAFT_TYPES` (selector order), `AIRLINER_TYPES` (plan C4, behind รุ่นทดลอง), `typeInfo` (Thai card, lede, notes from the card's `thai_fleet`; `airlinerInfo` for the airliners; `warnShort`, the Autopilot's warning beside the start button), `EXP_SWITCH`/`EXP_NOTES`, `massOptions`/`ratingOptions`/`ratingName`, `modelSpec` (generic model fit) |
+| 22-types.js | pure: `AIRCRAFT_TYPES` (selector order), `AIRLINER_TYPES` (plan C4, behind รุ่นทดลอง), `typeInfo` (Thai card, lede, notes from the card's `thai_fleet`; `airlinerInfo` for the airliners), `EXP_SWITCH`/`EXP_NOTES`, `massOptions`/`ratingOptions`/`ratingName`, `modelSpec` (generic model fit) |
 | 25-input.js | pure: `INPUT_CFG` (estimates from research §11), calibration and dead-zone helpers, `shapeAxis` / `shapeLever`, `keyRamp` + `KeyAxis`, `readPad` (W3C standard gamepad), `Arbiter` (last-moved source wins) + `InputAxis` (no jump on a switch), `TiltStick` (phone tilt), `PilotInput` (one frame from keys, pad, touch and tilt; `app.pin`) |
 | 30-render.js | render frame `RW` (follows the active runway through `globalThis.__onRwy`), `W3(e,n,y)`, shared uniforms `SU`, shader patching `enhance()` (fog = MOR haze, `HAZE_GLSL`), `Batch` |
 | 40-sky.js | sky dome, clouds, horizon fog palette, sun light and shadow box |
@@ -235,23 +238,34 @@ render target: anything new of that kind must be added there. The 3D picture is 
   later plan); every `r3_merge.mjs --coverage` gap is in one of them (`test/r3cards.test.mjs`). The HUD of an airliner
   reads KCAS (no `speeds.ias_cas`), and so do the brief, the live gate row, the instrument strip's speed tile (labelled CAS kt) and the debrief's speeds (`spdUnit` in
   `90-app.js`). Approach speeds (plan C5, below): the HUD, the Autopilot and the Evaluator use `Flight.appr`, no longer
-  the fixed `AC.Vref`. Known limits: the Autopilot and the flare are tuned for the trainer. Measured with seed 5
-  (`AIRLINER_AUTOLAND` in `test/r3cards.test.mjs`, which keeps the history; calm = 21R, 21L, 03L, 03R; winds = 03L `head`, 03L `xr`, 21R `xl`):
-  the 737-800 hits too hard (crash) in calm air on all four ends and in every wind but `xl`, the A321ceo in calm air
-  and in `xr` and `xl`; the A320neo crashes in `xl`, the A321neo in calm air on 21R,
-  21L and 03L, in `head` and in `xr`, the ATR in `xl` (it floats, touches nose first at about 720 fpm at 459 m, then bounces and
-  crashes); the A330 stalls in every run: its near-stall event comes about 3.2 km before the threshold in calm air, 168 m up
-  (3.3, 3.9 and 3.8 km in `head`, `xr` and `xl`), and it hits the ground about 2.7 km out in calm air (1.53, 3.18 and
-  3.30 km in the winds); only the A320ceo lands everywhere, at 202–231 m, short of the full-marks window (21R 284 m). Plan D3's
-  Evaluator scores all of them 0 to 40: every landing but the A330's skips back over 5 ft, which is critical, and most touch harder than 360 fpm. Until plan M3 an airliner is judged by its own `Approach` (gates VAPP −5/+10, ground speed mini included), a sink
-  limit of 1,000 fpm all the way and the light aircraft's window and touchdown rules (the setup and the debrief say so). The flare and rollout laws have no bounce recovery
-  (phase M2). Where no near-stall event comes before the touchdown the main wheels touch first, except the ATR's `xl` (`NOSE_FIRST`).
-  Each type's Thai note
-  says so (`AP_CALM` on the 737 and the A321ceo, whose four calm ends crash; `AP_CALM_SOME`
-  on the A321neo, which crashes on three calm ends and in winds; `AP_WIND` on the A320neo and the
-  ATR, which crash only in a wind; the A330's: fly it by hand; none on the A320ceo); phase M of the plan (AFCS M1, flare law per type M2,
-  A/THR M5) tunes the Autopilot and moves the table again (plan C6 is the trim lock, `test/airliner.test.mjs`). Gear:
-  `gear.legacy` is built once at the card's default mass (the research's strut k and c, or where it gives none k from
+  the fixed `AC.Vref`. **Autoland** (the laws below; plans M2, parts of M1, M5 and L4, pulled forward): every type lands with
+  its own Autopilot. Seed 5, default mass (`AIRLINER_AUTOLAND` in `r3cards`): calm on the four ends no crash, no bounce,
+  391–545 m, 169–177 fpm, 3.3–5.7 kt under VAPP, score 89–93 (ATR 96); `head`, `xr`, `xl` no crash, 374–541 m, 86–245 fpm,
+  85–100. Over 60 seeds each (420 flights per wind, no crash) `head` scores 89–100 and `xr` 77–100; `xl` on 21R 31–100, median
+  81–88 per type, 5–10 % of them under 60 (all but one for the 300 ft gate), and the ATR's stall horn sounds above 20 ft
+  in a third. Monte Carlo inside HW 25, TW 10, XW 15 kt (200 per type): no crash, mean 394–513 m, mean sink 175–222 fpm,
+  0.5–6 % over 360 fpm, bounces up to 1.0 m (1.4 m once in 1,400 more flights), the ATR's tail touches in 1 %. Known limits:
+  - Moderate turbulence (W20 30 kt, 100 per type): no crash, but 8–32 % of touchdowns over 360 fpm, bounces up to 2.4 m
+    (A330), ATR 2 % tail strikes and 4 % near-stall events.
+  - Late hand-back to the Autopilot (700 robot flights per height, every type, mass and end, the stick held off centre for the
+    2–4 s before): at 60 m no crash; at 20 m none under 900 fpm of sink, 10 of 213 above; at 12 m none under 700 fpm, 9 of
+    187 at 700–900, a third at 900–1,100, nearly all above. Out of a dive in calm air it reaches the runway from 1,500 fpm
+    at 45 m and 2,000 fpm at 65 m; from 2,000 fpm at 45 m it touches 240–600 m short and the A330 crashes (known gap). In
+    `autoland` the A330 handed back at 20 m with a high sink touches 20 m short at 781 fpm (pinned known gap). There is no
+    automatic go-around (the page says so).
+  - Against the research: in wind the touchdown is about 7–9 kt under VAPP on average (A320neo `xl` 12.8; T-O-10 asks
+    ± 5, which the whole A320 family also misses in calm air (5.5–5.7 kt)); an ATR in gusts stays near its stall horn, since
+    only Vref + 5 of its wind factor is left at the flare, and one in 100 with a gust of 12 kt in a light tail wind lands at 700 m or more; calm flare sink about 0.87 m/s (research 0.76); A320ceo calm at
+    491 m (T-K-08 380 ± 60); ATR at 20.4 t about 104 kt (T-K-09 96–101).
+  - ATR 72-600: the real one has no autoland and no autothrottle; the sim's is a demonstration only (Thai note, in sight).
+  - Scoring: until plan M3 an airliner is judged by its own `Approach` (gates VAPP −5/+10, ground speed mini included), a
+    sink limit of 1,000 fpm and the light aircraft's window and touchdown rules, so calm jet autolands are all
+    `long_landing` (the setup and the debrief say so).
+  - Derotation: the nose wheel touches at 2.3–2.7 °/s (ATR 1.45; the research proposes 1.6), up to 719 kN on it (A330), and
+    the 737's skips once for about 0.4 s: the linear nose strut (plan E2).
+  - ASSIST uses the type's pitch and roll gains; its autothrottle, rudder and rollout are the trainer's.
+
+  Gear: `gear.legacy` is built once at the card's default mass (the research's strut k and c, or where it gives none k from
   the static deflection and c from ζ 0.6), and the struts
   do not follow a mass chosen in the setup pane (only the inertia does; a Thai note says so; plan E2 rescales them); the stroke where the research gives none (the Airbus nose and main struts, the ATR nose strut) is an
   estimate, static deflection / 0.3. The 3D model is the trainer's (known gap, in no plan item).
@@ -283,12 +297,13 @@ render target: anything new of that kind must be added there. The 3D picture is 
   light cards fly `AC.Vref` / `AC.Vapp`, with half the reported gust on Vapp (`evGustAdd`) only when the throttle is in hand,
   kept to the threshold (`Keep`; HUD "Vref 88+6"). Rules, in kt: **Boeing** (737-800; FCTM 2013) with the autothrottle on Vref + 5; off, Vref + max(5, ½ steady headwind + the whole
   gust), at most Vref + 20 (`OD-WIND-ADDITIVE`, the default) or + 15 (the option `windCap: 15`, labelled unconfirmed) and at
-  most VFE − 5; the gust part is kept to touchdown (`keep`). On every kind `Approach.target` bleeds the whole additive
+  most VFE − 5; the gust part is kept to touchdown (`keep`). `Approach.target` bleeds the whole additive
   (Boeing's, the Airbus APPR COR and ground speed mini, the ATR's WF) between 61 and 15 m of wheel height, the trainer's
-  POH rule. Known gap: that is before the flare, where the research keeps Vref + 5 at least until the flare (Boeing FCTM,
-  the steady part bled in the flare) and VAPP + the mini on an Airbus; holding it to the flare alone makes the 737 and the
-  A320ceo touch down outside T-K-07 and T-K-08 (the trainer's flare loses about 2 kt, the research 5 to 8; measured
-  before the glide-path fix), so it waits for the flare law and A/THR of plans M2 and M5 (an owner question). A flight on an Airbus
+  POH rule. The airliners' Autopilot does not: it flies `target(Infinity)` down to its retard height; only the ATR's wind
+  factor goes off there too, down to Vref + 5 kt (our estimate: with a whole reported gust left it floated to 900 m). `speeds` checks
+  the 737 and A320ceo touchdown speeds, T-K-07, T-K-08, calm. Known gap: ASSIST's autothrottle still bleeds an airliner
+  before the flare, where the research keeps Vref + 5 (Boeing) or VAPP + the mini (Airbus) into it (plan M5; an owner
+  question). A flight on an Airbus
   card starts trimmed at VAPP plus the ground speed mini at its start height (`Flight` constructor).
   `OD-737-VREF`: Vref = 1.23 VS1g (the card's table). **Airbus** VAPP = VLS + clamp(headwind / 3, 5, 15), VLS from the
   card's CG ≥ 25 % table (1.23 VS1g, an estimate, where a CONF has no column); the ground speed mini adds
@@ -392,18 +407,36 @@ render target: anything new of that kind must be added there. The 3D picture is 
   turbulence), head 5.59, xr 7.45, xl 22.36 kt (all light). Kept by
   choice: §6.4's daytime light-wind estimate max(U10, 5) would give head and xr 10 kt (owner
   to choose). A weather state's own W20 travels inside its wind (`wxWind`). The HUD wind (`mean(max(h, 1))`) reads 0.62 × U10 when parked.
-- Autopilot: LOC/GS tracking, flare, decrab, rollout, braking. In APP a speed-bleed feed-forward (glide-path fix,
+- Autopilot: LOC/GS tracking, flare, decrab, rollout, braking. A card without `afcs.laws` (trainer, light types) flies
+  the trainer's law, bit for bit. In APP a speed-bleed feed-forward (glide-path fix,
   2026-12-01, `test/gpsag.test.mjs`) adds to the pitch bias `thBias` the change of the lift coefficient the weight needs,
   CL_W = 2W/(ρV²S), over the trimmed lift slope CLα − CLδe·Cmα/Cmδe, with V a TAS that follows the inertial speed's
   changes at once and the air data over 5 s (a complementary filter; the 5 s is an estimate, to keep most gusts out),
   only while the target is under its far value (the Vapp → Vref bleed below 61 m of wheel height), so an approach flown
   at one speed (Vref = Vapp: da42ng, da40d, da40_180, the ATR in calm air and `xr`) is bit-identical, and
-  `Flight.setPilot('ap')` resets it on a hand-back. In the flare a full throttle closes in `AC.thrClose` s
+  `Flight.setPilot('ap')` resets it on a hand-back. In that law's flare a full throttle closes in `AC.thrClose` s
   (plan D2; also ASSIST's auto-throttle from 6 m down and on the runway; not enumerable): 2.5, or the card's `afcs.autoland.retard.close_s`, 5 on
   the trainer (estimate, our own tuning): with idle thrust 0 the old rate
   costs `xl` 2 to 3 points (21R 78, under `flight`'s floor of 80) and every landing is
   4 to 30 m shorter. `PilotLaws`: ASSIST (attitude command, auto-rudder,
   auto-throttle) and DIRECT (surface deflections from a trimmed rest position).
+- Airliner laws (`Autopilot.updateType`, `typeGains`; `09-afcs-autoland.md` §3.9.9, `10-fctm-technique.md`): no `if` on a
+  type id; the numbers are the card leaves `afcs.laws` (`afcsLaws` in `build_airliners.mjs`; `AC.afcs`, not enumerable),
+  ค่าประมาณ unless the note cites a source. Gains by pole placement on the type's own derivatives (pitch 3.2 × its short
+  period, ATR 2.8). One path loop for approach and flare (sink command, fed-forward vertical acceleration, pull up to
+  0.3 g, push 0.15 g); below the beam it levels off at most, it never climbs back to it. Flare: the autoland uses round 3's
+  heights, 737 50 ft with h_B 12 ft, Airbus 4 s of sink within 45–60 ft, sink 0.762 m/s at the wheels; the ATR's 30 ft is the
+  A320's height, our estimate (its pilots flare at 20 ft). Flying by hand has no flare law of its own. SPEED
+  autothrust with anti-windup, retard 27 / 30 / 20 ft (737 / Airbus / ATR) to idle at the predicted touchdown; LOC with
+  5° of bank below 50 ft, ALIGN, derotation, rollout with rudder and nose wheel; in a bounce never above the touchdown
+  attitude, never nose wheel first (the nose floor comes in between 10 and 3 ft, or it lifts an ATR that still has its gust
+  speed). `setPilot('ap')` restarts every filter and keeps the elevator on a steady path; out of a dive or a pull-up the
+  command goes to the elevator's stop at once and the surface follows at its own rate, which is wanted (nz at most 1.8 in the air).
+- Ground spoilers (`Aircraft.groundSpoilers`, `AC.spoil`, not enumerable; null on the ATR, trainer and light types),
+  whoever flies: armed in the air with the gear down, out with both mains on the ground and idle (737 also above 60 kt),
+  in 0.6 s (737) or 1.43 s (Airbus); the 737's source says 60 kt or idle, asking for both is our choice; they stay out in a
+  bounce and are stowed by thrust or above 10 ft. No lever and no
+  pitching moment; the A330 uses the A320's coefficients. Which parts are sourced is in the card note.
 - DIRECT trim (plan D1, research round 1 task list item 13, owner decision OD-AUTOTRIM): `trimDe` is where the elevator
   rests with the stick centred and takes no stick travel (y ±1 = the stops, linear on each side). Only `input.trim` (+ =
   nose up) moves it, at `TRIM_RATE` 0.5°/s (estimate, until plan E1's trim tab); there is no auto-trim, ASSIST is the help
@@ -417,7 +450,8 @@ render target: anything new of that kind must be added there. The 3D picture is 
   (`{ rate_dps, tau_s }` per surface, required), flown by `Aircraft.actuators`; not enumerable, like `AC.kias`: it is outside
   `deriv` and the oracle flies surface angles, so the fixture stays. Every card has the old 70 / 80 / 60 °/s and lag 0
   (estimates; bit-identical autolands). The research's airliner values wait for plan L1: 737 50 / 50 / 66 °/s and 0.05 s, A320
-  family 40 °/s and 0.06 s (both would move the pinned autolands), ATR 60 / 80 / 60 (would not).
+  family 40 °/s and 0.06 s, ATR 60 / 80 / 60. With the per-type laws they hardly move a seed-5 autoland (≤ 5 m, 30 fpm, one
+  point); re-check `omega_ratio` in moderate turbulence then.
 - Evaluator (plan D3, research round 2 task item 16 and round 3 item 8; it only watches: the trajectories are the same to the
   bit): `Evaluator(appr, { rec, level, imc, circuit, thTrim, xw })` in `20-flight.js` feeds the rules of `19-eval.js`. Gates at 500 and 300 ft
   of wheel height (AFH [LH1]), 1,000 ft too with the Flight option `imc` (an IMC weather state), only 300 ft in a circuit
@@ -463,7 +497,7 @@ render target: anything new of that kind must be added there. The 3D picture is 
   97–100, 100, 99.7; `xr` on 03L 91–97, 96, 95.8; `xl` on 21R 17–97, 80, 79.9 (`dir_control` on 69, horn above 20 ft 53, side load 42, a bounce 21, one over 5 ft 5,
   near stall 2). Over the 1,000 seeds the app draws (7–1006) `xl` on 21R crashes once at 5,500 m (seed 597) and twice at the app's 5,556 m (36, 433).
   Every crash is a bounce in ROLLOUT (16 to 24 ft up
-  after the touchdown, down again at 950 to 1,130 fpm), which the autopilot cannot recover (plans E5 and M2). Calm has no turbulence, so
+  after the touchdown, down again at 950 to 1,130 fpm), which the trainer's law cannot recover (plan E5). Calm has no turbulence, so
   its scores do not depend on the seed. Explore's demo flight (1,700 and 5,600 m out, 0 to 25 kt from four directions, 336
   flights): no crash. Mean crosswind at 50/30/10 ft: xl 16.2/14.8/11.6 kt, xr 10.8/9.8/7.8.
   The stall horn chirps in the gusty crosswind because the autopilot flies Vref with no gust allowance: on 21R in 559 of the
