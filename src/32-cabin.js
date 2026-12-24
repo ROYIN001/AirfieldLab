@@ -127,7 +127,7 @@ function cabinSweep([nx, ny, nz], solid, B, open, sky, [dx, dy, dz], w, M, keep 
 function cabinLamp(parts, eye) {
   const Q = []; for (const p of parts) if (p.kind === 'screen') for (let i = 0; i < p.pos.length; i += 3) if (p.pos[i] > eye[0] + 0.2 && p.pos[i] < eye[0] + 1.3 && p.pos[i + 1] < eye[1]) Q.push([p.pos[i], p.pos[i + 1], p.pos[i + 2]]);
   if (!Q.length) return [[eye[0] + 0.5, eye[1] - 0.2, eye[2] - 0.2], [eye[0] + 0.5, eye[1] - 0.2, eye[2] + 0.2]];
-  const y = Math.max(...Q.map((q) => q[1])), x = Math.min(...Q.filter((q) => q[1] > y - 0.15).map((q) => q[0])) - 0.07, z = Q.map((q) => q[2]);
+  const y = Math.max(...Q.map((q) => q[1])), x = Math.min(...Q.filter((q) => q[1] > y - 0.15).map((q) => q[0])) - 0.12, z = Q.map((q) => q[2]);
   return [[x, y + 0.05, Math.min(...z)], [x, y + 0.05, Math.max(...z)]];
 }
 
@@ -151,7 +151,7 @@ function* cabinSolve(parts, eye) {
     return M;
   };
   const data = new Uint8Array(8 * N); cabinPack(yield* run(1, null, cabinDirs(CABIN.dirs)), 1, data, 0);
-  if (lit) cabinPack(yield* run(0, E, few), 1, data, 4 * N);
+  if (lit) cabinPack(yield* run(0, E, cabinDirs(48)), 1, data, 4 * N);
   yield;
   return { ...box, data, sealed, sun: cabinSun(box, V, open) };
 }
@@ -196,14 +196,16 @@ const CABIN_LOOK = {
   // The eye in a cockpit is used to the dark of it, the picture's one exposure to the light outside: a share v of the sky is drawn as
   // [0] × (v + [2])^[1]; and [3] of its colour goes, as half of that light has been off the ground or the walls (ค่าประมาณ, by eye)
   eye: [3.6, 0.55, 0.007, 0.55],
+  // By night nothing outside is brighter than the cockpit's own lamps, so there the share counts nearly as it is
+  night: [1.3, 0.85, 0.004, 0.3],
   // Black plastic and carpet send back 3 to 5 % of the light, no part of a cockpit nothing; the models' darkest swatches have under 1 % (ค่าประมาณ)
   black: 0.028,
   grain: [0.12, 0.00004],               // the grain moulded into its plastic: noise that repeats after 0.12 m (2 mm a grain), 0.04 mm deep (ค่าประมาณ)
   screen: [0.06, 0.075, 0.09],          // mean colour of a lit display (linear), over the drawn screens of the models
-  screenGain: 5,                        // of the displays' glow at night, against the same exposure (ค่าประมาณ, by eye)
-  flood: [1, 0.60, 0.30], floodE: 0.02, // the flood light under the glareshield: about 2,900 K, and its irradiance on the panel a hand below it
+  screenGain: 26,                       // of the displays' glow at night, against the same exposure (ค่าประมาณ, by eye)
+  flood: [1, 0.62, 0.33], floodE: 0.4,  // the flood light under the glareshield: about 3,000 K, and its strength (ค่าประมาณ, by eye)
 };
-const CABIN_UNIFORMS = { uCabBright: { value: 1 } };   // the pilot's knob for the light in the cockpit at night, 0…2; one for all models
+const CABIN_UNIFORMS = { uCabBright: { value: 1 } };   // the pilot's knob for the flood light at night, 0…2, one for all models; the glow follows the displays' own brightness
 const CABIN_PARS = /* glsl */`
 uniform highp sampler3D uCabVol; uniform highp sampler3D uCabSun;
 uniform mat4 uCabM; uniform vec4 uCabLo; uniform vec4 uCabN; uniform vec4 uCabSunLo; uniform vec3 uCabSunN;
@@ -223,8 +225,8 @@ void cabRead(vec3 viewPos, vec3 nrm) {
 }
 float cabEye(float v) { return mix(1.0, uCabEye.x * pow(v + uCabEye.z, uCabEye.y), cabIn); }
 vec3 cabTone(vec3 c) { return mix(c, vec3(1.03, 1.0, 0.95) * dot(c, vec3(0.2126, 0.7152, 0.0722)), cabIn * uCabEye.w); }
-// a lamp of the airfield, or the aircraft's own landing light, comes in by the windows only
-float cabLamp(vec3 dir) { return cabIn > 0.0 ? mix(1.0, min(1.0, cabR(cabSky, mat3(uCabM) * dir)), cabIn) : 1.0; }
+// a lamp of the airfield comes in by the windows only; the aircraft's own landing light, nearer than 30 m, not at all: it shines ahead from outside
+float cabLamp(vec3 dir, float far) { return cabIn > 0.0 ? mix(1.0, far < 30.0 ? 0.0 : min(1.0, cabR(cabSky, mat3(uCabM) * dir)), cabIn) : 1.0; }
 `;
 // plastic, cloth and carpet close to: no dead black, a little uneven, with a grain that the texture's own mipmaps take away further off
 const CABIN_GRAIN = /* glsl */`
@@ -248,9 +250,9 @@ if (cabIn > 0.0) {
     irradiance += cabL * cabE(cabBeam, cabNrm); radiance += cabL * cabR(cabBeam, cabD) * RECIPROCAL_PI;
   #endif
   irradiance += PI * cabIn * uCabScreen * cabE(cabGlow, cabNrm); radiance += cabIn * uCabScreen * cabR(cabGlow, cabD);
-  // the flood light: a strip along the glareshield; of its light only what falls down and forward, on the panel
+  // the flood light: a strip along the glareshield that shines down and forward, on the panel
   vec3 lab = uCabLampB - uCabLampA, l = uCabLampA + lab * clamp(dot(cabP - uCabLampA, lab) / dot(lab, lab), 0.0, 1.0) - cabP; float l2 = dot(l, l); l *= inversesqrt(l2 + 1e-6);
-  irradiance += cabIn * uCabFlood * max(0.0, dot(cabNrm, l)) * smoothstep(-0.2, 0.7, l.y) * 0.02 / (l2 + 0.01) * (1.0 - smoothstep(0.35, 0.9, sqrt(l2)));
+  irradiance += cabIn * uCabFlood * max(0.0, dot(cabNrm, l)) * max(0.0, dot(l, vec3(-0.45, 0.89, 0.0))) * 0.03 / (l2 + 0.03) * (1.0 - smoothstep(0.3, 0.8, sqrt(l2)));
 }
 `;
 const cabinFrag = (grain) => (f) => {
@@ -258,7 +260,7 @@ const cabinFrag = (grain) => (f) => {
   if (!begin.includes(spot) || !f.includes('#include <lights_fragment_end>')) console.warn('lights chunk changed; cockpit light off');
   return f.replace('#include <common>', '#include <common>\n' + CABIN_PARS)
     .replace('#include <lights_physical_fragment>', 'cabRead(-vViewPosition, normal);\n' + (grain ? CABIN_GRAIN : '') + '#include <lights_physical_fragment>')
-    .replace('#include <lights_fragment_begin>', begin.replace(spot, spot + '\n\t\tdirectLight.color *= cabLamp( directLight.direction );'))
+    .replace('#include <lights_fragment_begin>', begin.replace(spot, spot + '\n\t\tdirectLight.color *= cabLamp( directLight.direction, distance( spotLight.position, geometryPosition ) );'))
     .replace('#include <lights_fragment_end>', CABIN_AMBIENT + '#include <lights_fragment_end>');
 };
 
@@ -291,7 +293,8 @@ function lightCabin(model) {
     inv.copy(top.matrixWorld).invert(); U.uCabM.value.multiplyMatrices(inv, camera.matrixWorld); p.setFromMatrixPosition(U.uCabM.value);
     const { lo, h, n } = cab.box; cab.on = [p.x, p.y, p.z].every((v, k) => v > lo[k] + h && v < lo[k] + (n[k] - 1) * h); U.uCabN.value.w = cab.on ? 1 : 0;
     if (!cab.on) return;
-    const night = SU.uNight.value, bright = CABIN_UNIFORMS.uCabBright.value, L = CABIN_LOOK, g = cab.display ? cab.display.emissiveIntensity * lerp(1, L.screenGain * bright, night) : 0, f = L.floodE * night * bright;
+    const night = SU.uNight.value, bright = CABIN_UNIFORMS.uCabBright.value, L = CABIN_LOOK; U.uCabEye.value.set(...L.eye.map((v, k) => lerp(v, L.night[k], night)));
+    const g = cab.display ? cab.display.emissiveIntensity * lerp(1, L.screenGain, night) : 0, f = L.floodE * night * bright;
     U.uCabScreen.value.set(...L.screen).multiplyScalar(g); U.uCabFlood.value.set(...L.flood).multiplyScalar(f * Math.PI);
     sun.copy(SU.uSunW.value).transformDirection(inv);
     if (sun.dot(was) < 0.99999) {   // turned by more than a quarter of a degree, or a set is new: the sun's light off the walls for its new place
