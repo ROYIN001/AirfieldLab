@@ -148,7 +148,7 @@ test('sky irradiance through the haze: clear sky at 20 km, the fog colour in thi
 // palette the page would have (updateFogPalette)
 function applyHaze(V, sunDir, sunMax = 9.5) {
   const self = { state: { sunDir, sunCol: A.sunColor(sunDir[1]), ambUp: A.skyIrradianceUp(sunDir), night: 0 }, visibility: V,
-    sunMax, sun: {}, capMat: { uniforms: { uGround: { value: vec() } } }, mat: { uniforms: { uCityDir: { value: vec() } } } };
+    sunMax, sun: {}, clouds: { dim: 1 }, capMat: { uniforms: { uGround: { value: vec() } } }, mat: { uniforms: { uCityDir: { value: vec() } } } };
   S.SkySystem.prototype.updateFogPalette.call(self);
   S.SkySystem.prototype.applySunHaze.call(self);
   const g = self.capMat.uniforms.uGround.value;
@@ -206,7 +206,10 @@ test('MOR on screen: the haze is mixed in display-linear light, before the sRGB 
   const render = live('30-render.js');
   const cs = render.match(/C\.colorspace_fragment = `([\s\S]*?)` \+ C\.colorspace_fragment;/);
   assert.ok(cs, 'the haze is put in front of colorspace_fragment');
-  assert.equal(cs[1].replace(/\s+/g, ' ').trim(), ['#if defined( USE_FOG ) && defined( USE_HZFOG ) && defined( FOG_EXP2 ) {',
+  const [veil, haze] = [...render.matchAll(/C\.colorspace_fragment = `([\s\S]*?)` \+ C\.colorspace_fragment;/g)].map((m) => m[1].replace(/\s+/g, ' ').trim());
+  // inside a cloud: what stands in the same layer goes into its colour, after the haze (each is put before what is there already)
+  assert.match(veil, /^#if defined\( USE_FOG \) && defined\( USE_HZFOG \) if \( uCldIn\.z > 0\.0 \) \{.* mix\( gl_FragColor\.rgb, cldC, \( 1\.0 - exp\( - uCldIn\.z \* max\( cldL, 0\.0 \) \) \)/);
+  assert.equal(haze, ['#if defined( USE_FOG ) && defined( USE_HZFOG ) && defined( FOG_EXP2 ) {',
     'vec3 fogC = hzFogColor( normalize( vFogW ) );', '#ifdef TONE_MAPPING fogC = toneMapping( fogC ); #endif',
     'gl_FragColor.rgb = mix( gl_FragColor.rgb, fogC, 1.0 - exp( - hazeDepth( fogDensity, cameraPosition.y, vFogW ) ) ); } #endif'].join(' '));
   // every enhanced material has the haze on
@@ -225,7 +228,7 @@ test('the sky, the fog chunk, the lights and the sunlight use the MOR haze', () 
   const sw = sky.match(/\n  setWeather\([^\n]*\n([\s\S]*?)\n  \}\n/);
   assert.ok(sw, 'setWeather');
   const swl = sw[1].split('\n').map((l) => l.trim()).filter(Boolean);
-  assert.equal(swl[0], 'this.cloudCover = cloud; this.visibility = visibility;');
+  assert.equal(swl[0], 'this.visibility = visibility; this.clouds.set(clouds, visibility);');
   for (const l of ['SU.uBeta.value = this.scene.fog.density = morBeta(visibility);', 'SU.uBetaSky.value = skyHazeBeta(visibility);', 'this.applySunHaze();']) {
     assert.ok(swl.includes(l), l);
   }
@@ -238,7 +241,7 @@ test('the sky, the fog chunk, the lights and the sunlight use the MOR haze', () 
   assert.equal(count(/sun\.intensity\s*=/g), 1, 'sun.intensity assignments');
   assert.equal(count(/uGround\.value\.set\(/g), 1, 'uGround is set in applySunHaze only');
   // the clouds, and the sky dome: on screen above and below the horizon line, in the capture only above it
-  assert.match(sky, /hazeDepth\(uBetaSky, cameraPosition\.y, v\)/, 'clouds');
+  assert.match(live('41-clouds.js'), /hazeDepth\(uBetaSky, cameraPosition\.y, p\)/, 'clouds of the analytic sky');
   const dome = (capture) => strip(S.makeSkyMaterial(capture).fragmentShader).replace(/\s+/g, ' ');
   const haze = 'col = mix(hzFogColor(d), col, exp(-hazeDepthUp(uBetaSky, cameraPosition.y, d.y)));';
   const scr = dome(false), cap = dome(true);
@@ -275,8 +278,8 @@ test('visibility choices: 500 m to 40 km, default 20 km, lights by value not by 
   // each label names its value ('500 ม.', '1.5 กม.', ...)
   assert.deepEqual(VIS_T.map((t) => { const x = t.match(/^([\d.]+) (ม\.|กม\.)$/); return x && +x[1] * (x[2] === 'กม.' ? 1000 : 1); }), VIS);
   // the choice reaches the sky; a weather state in use (app.wxs, plan B10) gives its own visibility in its place (test/wxstate.test.mjs)
-  assert.match(app, /const visNow = \(\) => \(app\.wxs \? app\.wxs\.visibility_m : VIS\[app\.visIdx\]\);\s*const cloudNow = \(\) => \(app\.wxs \? wxCover\(app\.wxs\) : CLOUD\[app\.cloudIdx\]\);/);
-  assert.match(app, /sky\.setWeather\(\{ cloud: cloudNow\(\), visibility: visNow\(\), relight \}\);/, 'the choice reaches the sky');
+  assert.match(app, /const visNow = \(\) => \(app\.wxs \? app\.wxs\.visibility_m : VIS\[app\.visIdx\]\);\s*const cloudNow = \(rule = app\.cloudBase\) => cloudScene\(app\.wxs, \{ cover: CLOUD_AMT\[app\.cloudIdx\],/);
+  assert.match(app, /app\.clouds = cloudNow\(\); sky\.setWeather\(\{ clouds: app\.clouds, visibility: visNow\(\), relight \}\);/, 'the choice reaches the sky');
   const idx = +app.match(/visIdx: (\d+),/)[1];
   assert.equal(VIS[idx], 20000, 'default');
   assert.match(html, new RegExp(`<input type="range" id="inVis" min="0" max="${VIS.length - 1}" step="1"><output id="outVis">${VIS_T[idx]}</output>`));

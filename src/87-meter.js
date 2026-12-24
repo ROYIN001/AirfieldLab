@@ -4,7 +4,7 @@
 // them, so it never lies over the HUD, the instruments, the FMA, the touch controls, a pin's card or a message. Everything
 // stays in the page: the report is text for the viewer to copy. Text nodes only, never HTML.
 
-// viewport: the picture's element. meshes: { label: mesh } of the weather parts, timed around their own draw. level: key of
+// viewport: the picture's element. meshes: { label: mesh or list of them } of the weather parts, timed around their own draw. level: key of
 // QUALITY; note: what the report adds to it, or ''. boxes: the check boxes that switch it (both panes). store: { get, set } of
 // the page (afl-meter). key(): what makes the scene (view, mode, size, time of day, weather, flight), a list of fixed length
 // whose items are compared one by one; place(): the scene in Thai for the report. flying(): a training flight is under way, so
@@ -91,11 +91,11 @@ function mountMeter(viewport, { renderer, meshes, level, note = '', boxes, store
     viewport.classList.toggle('metered', on);
     if (on) {
       gpu.start(); viewport.append(bar);
-      for (const [k, m] of Object.entries(meshes)) { m.onBeforeRender = () => gpu.begin(k); m.onAfterRender = () => gpu.end(k); }
+      for (const [k, a] of Object.entries(meshes)) for (const m of [a].flat()) { m.onBeforeRender = () => gpu.begin(k); m.onAfterRender = () => gpu.end(k); }
       show();
     } else {
       gpu.stop(); bar.remove(); closeReport();
-      for (const m of Object.values(meshes)) { delete m.onBeforeRender; delete m.onAfterRender; }   // back to three.js's empty ones
+      for (const m of Object.values(meshes).flat()) { delete m.onBeforeRender; delete m.onAfterRender; }   // back to three.js's empty ones
     }
   }
   for (const b of boxes) b.onchange = (e) => { store.set('afl-meter', e.target.checked ? '1' : '0'); set(e.target.checked); };

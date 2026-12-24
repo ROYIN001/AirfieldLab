@@ -60,6 +60,7 @@ function pcg2d(x, y) {
   return vx / 4294967296;
 }
 // ── shared uniforms and the GLSL prelude every enhanced material gets ──
+const CLOUD_PARTS = ['uCldA', 'uCldB', 'uCldC', 'uCldD', 'uCbA', 'uCbB', 'uCbC'];
 const SU = {
   uNoise: { value: null },
   uFogHz: { value: Array.from({ length: 16 }, () => new THREE.Vector3(0.5, 0.6, 0.7)) },
@@ -67,11 +68,17 @@ const SU = {
   uBeta: { value: morBeta(SKY_VIS_M) },        // extinction at the ground (1/m) from the visibility (SkySystem.setWeather)
   uBetaSky: { value: 0 },                      // the part of it the sky dome and clouds do not already show (skyHazeBeta)
   uSunW: { value: new THREE.Vector3(0, 1, 0) },
-  uCloud: { value: new THREE.Vector4(0, 1 / 5200, 0, 0) },
-  uCloudAlt: { value: 1700 },
+  // the cloud layers, the lowest first (CloudSystem, 41-clouds.js), and the Cb and TCU (CbTowers, 42-cb.js: celA to celC of cloudPack): CLOUD_MAX vectors of each of CLOUD_PARTS,
+  // one array for the shaders (uCld, joined below), as three.js sends every array again to every material that reads it
+  uCldTex: { value: null }, uCldN: { value: new THREE.Vector2(0, 0) }, uCld: { value: [] },
+  ...Object.fromEntries(CLOUD_PARTS.map((k) => [k, { value: Array.from({ length: CLOUD_MAX }, () => new THREE.Vector4()) }])),
+  uCldIn: { value: new THREE.Vector4(0, 0, 0, 0) }, uCldInC: { value: new THREE.Vector3() },
+  // how many Cb and TCU; the picture drawn of them (CLOUD_GLSL); the lightning now: place, m, and light
+  uCbN: { value: 0 }, uCbTex: { value: null }, uCbDist: { value: null }, uCbOn: { value: new THREE.Vector4(1, 1, 0, 1) }, uCbFl: { value: new THREE.Vector4(0, 0, 0, 0) },
   uTime: { value: 0 },
   uNight: { value: 0 },
 };
+SU.uCld.value = CLOUD_PARTS.flatMap((k) => SU[k].value);     // the same vectors
 // Haze optical depth from height h0 along the world vector v, and out of the atmosphere along a direction with vertical
 // component dy: the GLSL twins of hazeDepth() and hazeDepthUp() in 10-atmo.js.
 const HAZE_GLSL = /* glsl */`
@@ -85,30 +92,97 @@ float hazeDepthUp(float beta, float h0, float dy) {
   return beta * uHazeH * exp(-max(h0, 0.0) / uHazeH) / max(dy, 0.02);
 }
 `;
+// The cloud layers (13-clouds.js, 41-clouds.js) for everything that is not a cloud: their shadows and what they hide.
+//   uCldA  threshold · base m · top m · 1 / width of the texture      uCldB  the pattern's place now (x, z, in widths) · k · density per share of the thickness
+//   uCldC  shares of r, b, a · norm[0]                                 uCldD  grow · relief · sigma · share of the sky it hides
+//   uCldN  layers in use · how many of them, from the lowest, draw their shadow
+const cldF = (x) => (Number.isInteger(x) ? x.toFixed(1) : String(x));
+const CLOUD_GLSL = /* glsl */`
+uniform sampler2D uCldTex; uniform vec2 uCldN; uniform vec4 uCld[${CLOUD_PARTS.length * CLOUD_MAX}];
+${CLOUD_PARTS.map((k, i) => `#define ${k}(i) uCld[${i * CLOUD_MAX} + (i)]`).join('\n')}
+const mat2 CLD_TURN = mat2(${cldF(CLOUD_NOISE.macro * CLOUD_NOISE.turn[0])}, ${cldF(CLOUD_NOISE.macro * CLOUD_NOISE.turn[1])}, ${cldF(-CLOUD_NOISE.macro * CLOUD_NOISE.turn[1])}, ${cldF(CLOUD_NOISE.macro * CLOUD_NOISE.turn[0])});
+// cloudTop and cloudRho, 13-clouds.js: the top over a point, and the density at the share h of the thickness H, m
+float cloudTop(vec4 A, vec4 D, float x) { return (sqrt(1.01 - exp(-D.x * max(x, 0.0))) - 0.1) * 1.105 * (1.0 - D.y * (1.0 - smoothstep(-1.5, 1.5, x + A.x))); }
+float cloudRho(vec4 A, vec4 B, vec4 D, float x, float h) {
+  float H = A.z - A.y, foot = D.y > 0.0 ? ${cldF(CLOUD_FOOT)} / H * (1.0 - smoothstep(-1.5, 1.5, x + A.x)) : 0.0;
+  return clamp(min((cloudTop(A, D, x) - h) * B.w, (h - foot) * H / ${cldF(CLOUD_BASE_SOFT)}), 0.0, 1.0) * clamp(x / ${cldF(CLOUD_WISP)}, 0.0, 1.0);
+}
+// How far the pattern is over the threshold at the place u (widths of the texture), from the averages over 2^lod texels
+float cloudX(vec4 A, vec4 B, vec4 C, vec2 u, float lod) {
+  return C.w * (dot(textureLod(uCldTex, u, lod).rba, C.xyz) - 0.5 + B.z * (textureLod(uCldTex, CLD_TURN * u, max(${cldF(CLOUD_WIDE)}, lod - 2.0)).a - 0.5)) - A.x;
+}
+// The share of the light from the place p that the clouds let through to the eye: for the lights, which are drawn over everything and know no depth
+float cloudClear(vec3 p, vec3 eye) {
+  float t = 0.0; vec3 v = p - eye; float r = length(v);
+  for (int i = 0; i < ${CLOUD_MAX}; i++) {
+    vec4 A = uCldA(i), B = uCldB(i), C = uCldC(i), D = uCldD(i);
+    if (float(i) >= uCldN.x || max(p.y, eye.y) <= A.y || min(p.y, eye.y) >= A.z) continue;
+    float a = 0.0, b = 1.0;                             // the part of the way inside the layer
+    if (abs(v.y) > 1e-3) { float m = (A.y - eye.y) / v.y, n = (A.z - eye.y) / v.y; a = clamp(min(m, n), 0.0, 1.0); b = clamp(max(m, n), 0.0, 1.0); }
+    for (int j = 0; j < 4; j++) {
+      vec3 q = eye + v * mix(a, b, (float(j) + 0.5) / 4.0);
+      t += 0.25 * (b - a) * r * D.z * cloudRho(A, B, D, cloudX(A, B, C, q.xz * A.w + B.xy, 1.0), (q.y - A.y) / (A.z - A.y));
+    }
+  }
+  return exp(-t);
+}
+// The towers of Cb and TCU stand in a picture of their own, made before the page's (42-cb.js): uCbOn is 1 / size of the page's picture, 1 when there is one and
+// its gain. The light c of a storm is kept as sqrt(x / (1 + x)), x = gain · c, times its share a, so that bytes will do, and its distance as
+// sqrt(distance / CB_FAR) times a, for the same reason (at 14 km a byte then holds 260 m, less than the 600 m over which a storm passes behind a thing). At uv: light, share, and dist, m
+const float CB_FAR = 80000.0;
+uniform sampler2D uCbTex, uCbDist; uniform vec4 uCbOn;
+vec4 cbRead(vec2 uv, out float dist) {
+  vec4 c = textureLod(uCbTex, uv, 0.0), e = textureLod(uCbDist, uv, 0.0); vec3 q = c.rgb / max(c.a, 1e-4); q *= q; dist = e.r / max(e.a, 1e-4); dist *= dist * CB_FAR;
+  return vec4(q / (max(1.0 - q, 1e-3) * uCbOn.w), c.a);
+}
+// What they leave of a light r m off that is drawn at the place clip
+float cbClear(vec4 clip, float r) {
+  if (uCbOn.z < 0.5 || clip.w <= 0.0) return 1.0;
+  float q, a = cbRead(clip.xy / clip.w * 0.5 + 0.5, q).a; return 1.0 - a * smoothstep(-300.0, 300.0, r - q);
+}
+`;
 const GLSL_PRELUDE = /* glsl */`
 uniform sampler2D uNoise;
 uniform vec3 uFogHz[16];
 uniform float uBetaSky;
 ${HAZE_GLSL}
 uniform vec3 uSunW;
-uniform vec4 uCloud;
-uniform float uCloudAlt;
+${CLOUD_GLSL}
 uniform float uTime;
 uniform float uNight;
+uniform vec4 uCldIn; uniform vec3 uCldInC;            // the layer round the camera: base, top, extinction there (0: none); its colour
 vec3 hzFogColor(vec3 d) {
   float a = fract(atan(d.x, -d.z) * 0.15915494 + 1.0) * 16.0;
   int i0 = int(floor(a)); int i1 = (i0 + 1) - 16 * ((i0 + 1) / 16);
   return mix(uFogHz[i0], uFogHz[i1], fract(a));
 }
-float cloudDensity(vec2 xz) {
-  vec2 p = (xz + uCloud.zw) * uCloud.y;
-  float n = texture2D(uNoise, p).r * 0.62 + texture2D(uNoise, p * 3.1 + 0.37).g * 0.38;
-  return smoothstep(1.0 - uCloud.x, 1.0 - uCloud.x + 0.2, n);
+uniform float uCbN;
+// What the Cb and TCU leave of the sunlight at p: how near the way to the sun comes to the middle of a tower between its base and its top, and to that of its
+// anvil. A tower takes 0.9 of the beam, an anvil 0.65 (ค่าประมาณ)
+float cbSun(vec3 p) {
+  float k = 1.0;
+  for (int i = 0; i < ${CLOUD_MAX}; i++) {
+    if (float(i) >= uCbN || p.y > uCbB(i).y) continue;
+    vec4 A = uCbA(i), B = uCbB(i); vec2 o = p.xz - A.xy, l = uSunW.xz / max(uSunW.y, 0.02);      // l: m across for each m up
+    float y0 = max(B.x - p.y, 0.0), y1 = B.y - 0.3 * A.z - p.y, y = clamp(-dot(o, l) / max(dot(l, l), 1e-4), y0, max(y0, y1));
+    k *= 1.0 - 0.9 * (1.0 - smoothstep(0.6, 1.0, length(o + l * y) / A.z));
+    if (B.w > 0.0) k *= 1.0 - 0.65 * (1.0 - smoothstep(0.5, 1.1, length(o + l * max(B.z + 1200.0 - p.y, 0.0) - uCbC(i).xy) / B.w));
+  }
+  return k;
 }
+// What the clouds leave of the sunlight at wp: along the beam, where it goes through the lower part of each layer. The lowest two draw their pattern on the
+// ground, a third dims the sun as a whole (SkySystem.applySunHaze). A thick cloud takes 0.82 of the beam (ค่าประมาณ).
 float cloudShadowW(vec3 wp) {
-  if (uCloud.x < 0.01 || uSunW.y < 0.02) return 1.0;
-  float tt = (uCloudAlt - wp.y) / max(uSunW.y, 0.08);
-  return 1.0 - 0.82 * cloudDensity(wp.xz + uSunW.xz * tt);
+  float k = 1.0;
+  if (uSunW.y < 0.02) return k;
+  for (int i = 0; i < 2; i++) {
+    if (float(i) >= uCldN.y) break;
+    vec4 A = uCldA(i), B = uCldB(i), C = uCldC(i);
+    vec2 u = (wp.xz + uSunW.xz * (max(mix(A.y, A.z, 0.25) - wp.y, 0.0) / max(uSunW.y, 0.08))) * A.w + B.xy;
+    float x = C.w * (dot(texture2D(uCldTex, u).rba, C.xyz) - 0.5 + B.z * (texture2D(uCldTex, CLD_TURN * u, 2.0).a - 0.5)) - A.x;
+    k *= 1.0 - 0.82 * smoothstep(-0.1, 0.5, x) * (1.0 - smoothstep(A.y, A.z, wp.y));
+  }
+  return uCbN > 0.5 ? k * cbSun(wp) : k;
 }
 uint pcg2d(uvec2 v) {
   v = v * 1664525u + 1013904223u; v.x += v.y * 1664525u; v.y += v.x * 1664525u;
@@ -137,6 +211,20 @@ function patchShaderChunks() {
   C.fog_pars_vertex += '\n#ifdef USE_HZFOG\nvarying vec3 vFogW;\n#endif';
   C.fog_vertex += '\n#ifdef USE_HZFOG\nvFogW = ( vec4( mvPosition.xyz, 0.0 ) * viewMatrix ).xyz;\n#endif';
   C.fog_pars_fragment += '\n#ifdef USE_HZFOG\nvarying vec3 vFogW;\n#endif';
+  // Inside a cloud (CloudSystem.frame): what stands in the same layer as the eye goes into it, over a few tens of metres. The layer itself is drawn behind
+  // it, where the eye's way leaves the cloud, so nothing else would hide it. The same for an aircraft that has gone into the layer a little before the eye: then only
+  // the part of the way that lies in the layer counts.
+  C.colorspace_fragment = `#if defined( USE_FOG ) && defined( USE_HZFOG )
+  if ( uCldIn.z > 0.0 ) {
+    vec3 cldC = uCldInC; float cldY = cameraPosition.y + vFogW.y, cldE = clamp( cameraPosition.y, uCldIn.x, uCldIn.y );
+    float cldL = length( vFogW ) * ( cldE == cameraPosition.y ? 1.0 : ( cldY - cldE ) / ( abs( vFogW.y ) < 1e-3 ? 1e-3 : vFogW.y ) );
+    #ifdef TONE_MAPPING
+      cldC = toneMapping( cldC );
+    #endif
+    gl_FragColor.rgb = mix( gl_FragColor.rgb, cldC, ( 1.0 - exp( - uCldIn.z * max( cldL, 0.0 ) ) ) * step( uCldIn.x, cldY ) * step( cldY, uCldIn.y ) );
+  }
+#endif
+` + C.colorspace_fragment;
   SKY_PRELUDE.encode = C.colorspace_fragment;
   C.colorspace_fragment = `#if defined( USE_FOG ) && defined( USE_HZFOG ) && defined( FOG_EXP2 )
   {

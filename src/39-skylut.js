@@ -285,15 +285,14 @@ class SkyLut {
     THREE.ShaderChunk.colorspace_fragment = SKY_FOG_CHUNK + SKY_PRELUDE.encode + SKY_FOG_DITHER;
     // and what a surface mirrors gets the shoulder of the sky it shows: without it a pond under a low sun was whiter than the sky
     THREE.ShaderChunk.lights_fragment_end += SKY_MIRROR_CHUNK;
-    this.visM = this.closed = 0; this.viewH = -1; this.stale = true;                       // the visibility, height and camera the tables stand for
+    this.visM = this.closed = 0; this.closedM = 1; this.viewH = -1; this.stale = true;                       // the visibility, height and camera the tables stand for
     this.m = new THREE.Matrix4(); this.p = new THREE.Matrix4(); this.rot = new THREE.Matrix3(); this.size = new THREE.Vector2();
     // a lost context takes the tables with it: three.js uploads its textures again, update() draws the sky view and the haze again,
     // and SkySystem the sky of the image-based light
     renderer.domElement.addEventListener('webglcontextrestored', () => { this.viewH = -1; this.stale = true; });
   }
 
-  // The light of a sun direction at a visibility (skyLights), for SkySystem.setSunDir, with the sunlight and the sky's light on
-  // the clouds. The shaders thin the haze with SU.uHazeH, which SkySystem.setWeather sets to the height skyAir takes (hazeH).
+  // The light of a sun direction at a visibility (skyLights), for SkySystem.setSunDir. The shaders thin the haze with SU.uHazeH, which SkySystem.setWeather sets to the height skyAir takes (hazeH).
   // About 3 ms, 3 ms more for a new visibility and 15 ms once for each of up to ten
   // column tables (JavaScript in Node; a phone takes several times as long).
   light(sun, visM) {
@@ -308,15 +307,17 @@ class SkyLut {
     U.uSkySun.value.set(...sun); U.uSkyK.value.set(...L.scale, A.veil); U.uSkyGround.value.set(...L.ground.map((x, c) => x * L.scale[c]));
     if (q > 1e-6) U.uSunAz.value.set(sun[0] / q, sun[2] / q);
     this.viewH = -1; this.stale = true;
-    return { ...L, cloudSun: skySunLight(A, sun[1], SU.uCloudAlt.value), cloudAmb: skyIrradiance(A, sun, 6, 6, 16, SU.uCloudAlt.value) };
+    return L;
   }
+  // The sunlight and the sky's light h metres up, for a layer of clouds (about 1 ms); after light()
+  lightAt(sun, h) { return { sun: skySunLight(this.air, sun[1], h), amb: skyIrradiance(this.air, sun, 6, 6, 16, h) }; }
 
-  // Under a closed cloud layer (skyClosed) haze and horizon take the light of the layer's underside, under: one even grey, so that the
-  // clouds run into it without a line. The image-based light (up, the irradiance of the sky) turns as grey but keeps its strength: the
-  // exposure of the page knows nothing of clouds.
-  shut(cover, sunY, under, up) {
-    const s = this.closed = skyClosed(cover, this.visM, sunY), g = lum(up) / Math.PI;
-    SU.uSkyShut.value.set(...under, s); this.capU.uSkyShut.value.set(g, g, g, s);
+  // Under a closed cloud layer (layer, of cloudScene, or null; skyClosed) haze and horizon take the light of its underside, under: one even grey, so that the
+  // clouds run into it without a line. The image-based light (up, the irradiance of the sky) turns as grey in the share of the sky that any clouds hide, but keeps
+  // its strength: the exposure of the page knows nothing of clouds.
+  shut(layer, sunY, under, up, hidden = 0) {
+    const s = this.closed = layer ? skyClosed(layer.cover, this.visM, sunY) : 0, g = lum(up) / Math.PI;
+    this.closedM = layer ? layer.base_m : 1; SU.uSkyShut.value.set(...under, s); this.capU.uSkyShut.value.set(g, g, g, Math.max(s, 0.8 * hidden));
   }
 
   // One table drawn; every state of the renderer it touches is put back, since the PNG button and the capture of the
@@ -333,7 +334,7 @@ class SkyLut {
   // atlas when the camera did.
   update(camera) {
     const U = this.U, h = clamp(camera.position.y, 1, 0.9 * SKYLUT.top), n = U.uSkyViewN.value, r = this.renderer;
-    SU.uSkyShut.value.w = this.closed * (1 - smoothstep(0.8, 1, h / SU.uCloudAlt.value));      // from above the clouds the sky is clear
+    SU.uSkyShut.value.w = this.closed * (1 - smoothstep(0.9, 1.1, h / this.closedM));      // from above the clouds the sky is clear
     if (Math.abs(h - this.viewH) > SKY_VIEW_DH(h) || this.viewH < 0) {
       n.z = this.viewH = h; n.w = Math.asin(skyHorizonMu(h));
       this.draw(this.viewMat, this.view); this.stale = true;
