@@ -108,6 +108,11 @@ const P0 = {}, MOVES = {
     ...[1, 2, 3].map((i) => ['flaps', { S: { cfg: { flap: i - 1 } } }, { S: { cfg: { flap: i } } }, 1, -0.0141, -0.0138]), ['pointer', { S: { cfg: { flap: 3 } } }, { S: { cfg: { flap: 3, flapDeg: 30 } } }, 1, -0.0421, -0.0417], ['flaps', P0, { S: { cfg: { flapDeg: 30 } } }, 1, 0, 0],
   ],
 };
+// the A320's deck: gates of the flap lever 27.5 mm apart, the captain's sidestick alone, both pilots' pedals
+MOVES['models/a320ceo.json'] = MOVES['models/a320neo.json'] = [
+  ...[1, 2, 3, 4].map((i) => ['flaps', { S: { cfg: { flap: i - 1 } } }, { S: { cfg: { flap: i } } }, 0, -0.0276, -0.0274]), ['gear', { S: { cfg: { gear: 0 } } }, P0, 1, -0.045, -0.03], ['thr', P0, { S: { thr: 1 } }, 0, 0.17, 0.2],
+  ['stick', P0, { pose: { de: -30 * DEG } }, 0, -0.035, -0.02], ['stick', P0, { pose: { da: 25 * DEG } }, 2, 0.025, 0.045], ['pedalR', P0, { pose: { dr: -25 * DEG } }, 0, 0.044, 0.046], ['pedalL', P0, { pose: { dr: -25 * DEG } }, 0, -0.046, -0.044], ['brakeR', P0, { pose: { dr: -25 * DEG } }, 0, 0.044, 0.046], ['brakeL', P0, { S: { brake: 1 } }, 0, 0.008, 0.03],
+];
 test('every lever moves the way the real one does, on both pilots\' sides', async () => {
   for (const [url, moves] of Object.entries(MOVES)) {
     const { ac, ck, top, said } = await open(url), go = ({ S = {}, pose = {} }) => { ac.pose({ de: 0, da: 0, dr: 0, flaps: 1, gearPos: 1, ...pose }); for (let i = 0; i < 120; i++) ck.update(state(S), 1 / 60); };
@@ -124,6 +129,20 @@ test('the 172: the knobs keep in front of the panel, the flap lever stands at it
   // the quad with the scale: uv 1065…1304.6 of 2048 over y −0.179…−0.231; its lines stand at 1088, 1153, 1217 and 1281 px in the picture
   [1088, 1153, 1217, 1281].forEach((px, i) => { for (let k = 0; k < 90; k++) ck.update(state({ cfg: { flap: i, flapDeg: i * 10 } }), 1 / 60); const y = -0.179 - (px - 1065) / 239.6 * 0.052; near(mid(ck, top, 'flaps')[1], y, 0.0012, `flap lever ${i}`); near(mid(ck, top, 'pointer')[1], y, 0.0012, `pointer ${i}`); });
   let right = 0; const z = mid(ck, top, 'flaps')[2]; for (let k = 0; k < 90; k++) { ck.update(state({ cfg: { flap: 2 } }), 1 / 60); right = Math.max(right, mid(ck, top, 'flaps')[2] - z); } assert.ok(right > 0.004 && right < 0.007, `${right} m to the right on the way`); near(mid(ck, top, 'flaps')[2], z, 1e-6, 'and back in the slot');
+});
+
+test('the A320: levers as the autothrust and the spoilers leave them, wheels that turn with the stabilizer', async () => {
+  const { ck, top } = await open('models/a320ceo.json'), bus = { lever: 0.8, ths: 0, spl: '' }, hold = { x: 0, y: 0, rud: 0, brake: 0 }, go = (o = {}, n = 120) => { for (let i = 0; i < n; i++) ck.update({ ...state({ thr: 0.3, brake: 0.8 }), bus: { ...bus, ...o.bus }, stick: { ...hold, ...o.stick } }, 1 / 60); }, at = (id, k, c) => mid(ck, top, id, c)[k];
+  go(); const cl = at('thr', 0), up = at('spdbrk', 1), foot = at('brakeL', 0), grip = [0, 2].map((k) => at('stick', k)); near(ck.parts.get('thr').o[0].pivot.rotation.z, 0, 1e-9, 'the file has the thrust levers in the CL gate');
+  for (const [v, deg] of [[0, 25], [0.9, -10], [1, -20]]) { go({ bus: { lever: v } }); near(ck.parts.get('thr').o[0].pivot.rotation.z / DEG, deg, 1e-6, `lever at ${v}`); assert.equal(Math.sign(at('thr', 0) - cl), v < 0.8 ? -1 : 1); }
+  go({ bus: { spl: 'ARM' } }); near(at('spdbrk', 1) - up, 0.016, 1e-6, 'pulled up to arm'); go({ bus: { spl: 'OUT' } }); near(at('spdbrk', 1) - up, 0.016, 1e-6, 'and it stays there'); go();
+  near(at('brakeL', 0), foot, 1e-9, 'the automatic brake does not move the pedals'); go({ stick: { brake: 1 } }); assert.ok(at('brakeL', 0) > foot + 0.008);
+  go({ stick: { x: 1, y: 1 } }); assert.ok(at('stick', 0) < grip[0] - 0.02 && at('stick', 2) > grip[1] + 0.025, 'back and to the right'); assert.equal(ck.parts.get('stick').o.length, 1, 'the co-pilot\'s does not follow');
+  go({ bus: { ths: 5 } }); for (const o of ck.parts.get('trim').o) near(o.pivot.rotation.z / DEG, 80, 1e-6, 'nose up: the top of the wheel goes aft');
+  // the lever rises over the gate on its way and is down in it
+  go(); const y = at('flaps', 1); let most = 0; for (let i = 0; i < 60; i++) { ck.update({ ...state({ cfg: { flap: 1 } }), bus }, 1 / 60); most = Math.max(most, at('flaps', 1) - y); } assert.ok(most > 0.004 && most < 0.008, `${most}`); near(at('flaps', 1), y, 0.001);
+  // the second lower display is drawn four times a second, as strongly lit as the screens of the file
+  const { ck: c2 } = await open('models/a320ceo.json'), [p] = c2.parts.get('lower').o[0].made; let n = 0; p.userData.ctx = { canvas: { width: 511 }, setTransform() { n++; } }; p.material.map = {}; for (let i = 0; i < 300; i++) c2.update({ ...state(), spd: {} }, 1 / 60); near(n, 20, 1, 'pictures in 5 s'); assert.equal(p.material.map.needsUpdate, true); assert.equal(p.material.emissiveIntensity, 0.9);
 });
 
 test('the trainer\'s gear lamps: green down and locked, red on the way and with the handle against the legs, dark when up', async () => {

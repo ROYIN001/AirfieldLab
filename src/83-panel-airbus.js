@@ -281,14 +281,14 @@ pkPanel('a_baro', 525, 184, 4, (g, S, mem) => {
   pkStill(g, mem, 'face', 0, 0, 525, 184, (q) => { pkBox(q, 0, 0, 525, 184, AB.face); pkBox(q, 22, 12, 108, 54, AB.win, '#20282e', 3); pkText(q, 'QNH', 54, 24, 15, '#c9d1d6'); ['CSTR', 'WPT', 'VOR.D', 'NDB', 'ARPT'].forEach((s, i) => abKey(q, 163 + 66 * i, 14, 54, 36, s, { px: 15, bar: s === 'VOR.D', ty: 0.68 })); pkText(q, 'BARO', 76, 170, 17, '#e7ebee'); abKnobMark(q, 235, 108, 44, [['LS', -70], ['VOR', -36], ['NAV', 0], ['ARC', 36], ['PLAN', 72]], 13); abKnobMark(q, 404, 108, 44, [['10', -75], ['20', -45], ['40', -15], ['80', 15], ['160', 45], ['320', 75]], 13); });
   pkText(g, pkInt(S.qnh), 77, 47, 32, AB.lcd);
 }, { dim: false });
-// Master warning, flashing, for what the warning display has in red; caution for amber; the autoland light when the automatic landing leaves its
+// Master warning, flashing, for what the warning display has in red; caution for amber, 5 s long; the autoland light when the automatic landing leaves its
 // path under 200 ft: a quarter of a dot off the localizer, one off the glide path down to 100 ft (FCOM as quoted in 09-afcs-autoland.md; limits est)
 function abWarn(S) {
   const w = S.warn, ra = S.ra ?? 9999, N = S.nav, air = !abGnd(S); return { red: ['VMO', 'VFE', 'VLE', 'VLO', 'GEAR', 'STALL'].some((k) => w.includes(k)), amber: abDirect(S) && air, land: S.modes.ap === 'AP' && N.appr === 'ILS' && air && ra < 200 && ((ra > 15 && Math.abs(N.loc ?? 9) > 0.25 * 2) || (ra > 100 && Math.abs(N.gs ?? 9) > 1)) };
 }
-pkPanel('a_warn', 620, 184, 6, (g, S) => {
-  const W = abWarn(S), lit = Math.floor(S.t * 3) % 2 === 0; pkBox(g, 0, 0, 620, 184, AB.face);
-  for (const [x, a, b, on, col] of [[86, 'MASTER', 'WARN', W.red && lit, AB.r], [196, 'MASTER', 'CAUT', W.amber, AB.a], [396, 'AUTO', 'LAND', W.land && lit, AB.r]]) { pkBox(g, x, 54, 76, 76, on ? col : '#12171a', '#dfe4e8', 4); for (const [s, y] of [[a, 80], [b, 105]]) pkText(g, s, x + 38, y, 18, on ? (col === AB.r ? '#ffffff' : '#000000') : '#59423a', 'c', { w: 68 }); }
+pkPanel('a_warn', 620, 184, 6, (g, S, mem) => {
+  const W = abWarn(S), lit = Math.floor(S.t * 3) % 2 === 0; if (!W.amber || S.t < mem.t0) mem.t0 = S.t; const caut = W.amber && S.t - (mem.t0 ??= S.t) < 5;   // the crew has read it and pressed it out pkBox(g, 0, 0, 620, 184, AB.face);
+  for (const [x, a, b, on, col] of [[86, 'MASTER', 'WARN', W.red && lit, AB.r], [196, 'MASTER', 'CAUT', caut, AB.a], [396, 'AUTO', 'LAND', W.land && lit, AB.r]]) { pkBox(g, x, 54, 76, 76, on ? col : '#12171a', '#dfe4e8', 4); for (const [s, y] of [[a, 80], [b, 105]]) pkText(g, s, x + 38, y, 18, on ? (col === AB.r ? '#ffffff' : '#000000') : '#59423a', 'c', { w: 68 }); }
 }, { dim: false });
 // The gear lights: a green triangle for a leg that is locked down, UNLK in red while it is on its way or not where the lever is; the automatic brake: ON armed, DECEL at work
 pkPanel('a_gear', 532, 532, 5, (g, S, mem) => {
