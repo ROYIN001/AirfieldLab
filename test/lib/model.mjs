@@ -153,8 +153,9 @@ export function typeNodes(ac, file) { const top = ac.body.children.find((o) => o
 // Every type's model in the rig: the parts turn the right way, each wheel point follows the ground up to the card's
 // stroke and no further, the lamps and the landing light move and go back, and fit(null) leaves the generic rig as it was.
 // rows: the text of the type's row (src/7N-model-….js); file: its model file; spec: modelSpec's result for the type.
-export async function checkRig({ rows, file, spec, trainer = JSON.parse(read('data/models/trainer.json')) }) {
-  const url = rows.match(/file: '([^']+)'/)[1], { NODES } = openFile(file);
+// url: the model's address, by default that of the first row in the text.
+export async function checkRig({ rows, file, spec, url = rows.match(/file: '([^']+)'/)[1], trainer = JSON.parse(read('data/models/trainer.json')) }) {
+  const { NODES } = openFile(file);
   const { ac, said, asked } = await dress({ 'models/trainer.json': trainer, [url]: file }, { rows });
   const generic = { pos: [...ac.lights.geometry.attributes.position.array], lamp: [...ac.lights.geometry.attributes.aP.array], land: ac.land.position.clone() };
   assert.deepEqual(asked, ['models/trainer.json'], 'nothing is loaded before the type is chosen');
