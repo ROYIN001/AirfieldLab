@@ -21,7 +21,7 @@ function mountMeter(viewport, { renderer, meshes, level, boxes, store, key, plac
   const copyBtn = btn('primary', 'คัดลอก', copy);
   row.append(copyBtn, btn('ghost', 'ปิด', closeReport)); card.append(box, said, row);
   // on the page, not the card: a report that opened by itself leaves the focus where the viewer has it
-  document.addEventListener('keydown', (e) => { if (shown && e.key === 'Escape') closeReport(); });
+  document.addEventListener('keydown', (e) => { if (shown && e.key === 'Escape') { closeReport(); e.stopPropagation(); } });   // it closes the report only, not full screen too (90-app.js, on the window)
 
   const live = new MeterSet(), gpu = new GpuMeter(renderer.getContext(), (label, ms) => { live.addGpu(label, ms); run?.set.addGpu(label, ms); });
   // run: the measurement under way; report: a finished one the viewer has not opened; shown: the card is on the picture;
@@ -54,7 +54,8 @@ function mountMeter(viewport, { renderer, meshes, level, boxes, store, key, plac
     live.reset(); gpu.drop();
     if (run) { run = newRun(); toast('ภาพเปลี่ยนระหว่างวัด เริ่มนับ 10 วินาทีใหม่'); }
   }
-  function press() {
+  function press(e) {
+    if (e?.detail > 0) go.blur();   // clicked with the mouse: Space and Enter are free again, as with the page's own buttons
     if (run) run = null;
     else if (report) openReport(true);
     else { closeReport(); live.reset(); gpu.drop(); run = newRun(); }

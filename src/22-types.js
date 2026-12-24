@@ -15,7 +15,7 @@ const AIRCRAFT_TYPES = ['trainer', 'c172s', 'c172r', 'da42ng', 'da42_tae125', 'd
 const TYPE_TEXT = {
   trainer: { name: 'เครื่องฝึกสมมติ' },
   c172s: { name: 'Cessna 172S Skyhawk SP', desc: 'Cessna 172S เครื่องยนต์ลูกสูบหนึ่งเครื่อง ปีกสูง' },
-  c172r: { name: 'Cessna 172R Skyhawk', desc: 'Cessna 172R เครื่องยนต์ลูกสูบหนึ่งเครื่อง ปีกสูง' },
+  c172r: { name: 'Cessna 172R Skyhawk', model: '172R', desc: 'Cessna 172R เครื่องยนต์ลูกสูบหนึ่งเครื่อง ปีกสูง' },
   da42ng: { name: 'Diamond DA42 NG', desc: 'Diamond DA42 NG เครื่องยนต์ดีเซลสองเครื่อง', note: 'ซิมยังไม่จำลองเครื่องยนต์ดับข้างเดียว' },
   da42_tae125: { name: 'Diamond DA42 (TAE 125)', desc: 'Diamond DA42 (TAE 125) เครื่องยนต์ดีเซลสองเครื่อง', note: 'ซิมยังไม่จำลองเครื่องยนต์ดับข้างเดียว' },
   da40d: { name: 'Diamond DA40 D', desc: 'Diamond DA40 D เครื่องยนต์ดีเซลหนึ่งเครื่อง ปีกต่ำ', note: 'โรงเรียนการบินพลเรือนไทยไม่มี DA40 NG' },
@@ -32,24 +32,24 @@ const AIRLINER_TEXT = {
   a320ceo: { name: 'Airbus A320ceo', desc: 'Airbus A320ceo เจ็ตลำตัวแคบสองเครื่องยนต์ (CFM56-5B)' },
   b737_800: { name: 'Boeing 737-800', desc: 'Boeing 737-800 เจ็ตลำตัวแคบสองเครื่องยนต์ (CFM56-7B)', note: 'flat rating ของ CFM56-7B 30 °C ทุก rating (ซิมยังไม่ลดแรงขับตามอุณหภูมิอากาศ)' },
   a320neo: { name: 'Airbus A320neo', desc: 'Airbus A320neo เจ็ตลำตัวแคบสองเครื่องยนต์ (LEAP-1A)' },
-  a330_300: { name: 'Airbus A330-300', desc: 'Airbus A330-300 เจ็ตลำตัวกว้างสองเครื่องยนต์ (Trent 772B)', note: 'derivative ด้านข้างของ A330 แปลงจากแกน stability เป็นแกนตัวเครื่อง (ค่าประมาณ) ระยะ aileron และ rudder ยังไม่พบในแหล่งสาธารณะ' },
+  a330_300: { name: 'Airbus A330-300', desc: 'Airbus A330-300 เจ็ตลำตัวกว้างสองเครื่องยนต์ (Trent 772B)', note: 'การเอียงและปัดหัวของ A330 เป็นค่าประมาณ ระยะ aileron และ rudder ยังไม่พบในแหล่งสาธารณะ' },
   a321neo: { name: 'Airbus A321neo', desc: 'Airbus A321neo เจ็ตลำตัวแคบสองเครื่องยนต์ (LEAP-1A)', note: 'LEMAC ของ A321 จาก FAA TCDS A28NM ความเชื่อมั่นต่ำ' },
-  atr72_600: { name: 'ATR 72-600', desc: 'ATR 72-600 ใบพัดเทอร์โบสองเครื่องยนต์ ปีกสูง', note: 'ซิมยังไม่จำลองใบพัดสองข้าง แรงบิด และ governor ของ ATR', ap: 'ATR 72-600 จริงไม่มีระบบลงจอดอัตโนมัติ (autoland) และไม่มี autothrottle การที่ออโต้ไพลอตของซิมพาแบบนี้ลงจอดจึงเป็นการสาธิตเท่านั้น' },
+  atr72_600: { name: 'ATR 72-600', desc: 'ATR 72-600 เทอร์โบพร็อปสองเครื่องยนต์ ปีกสูง', note: 'ซิมยังไม่จำลองใบพัดสองข้าง แรงบิด และ governor ของ ATR', ap: 'ATR 72-600 จริงไม่มีระบบลงจอดอัตโนมัติ (autoland) และไม่มี autothrottle การที่ออโต้ไพลอตของซิมพาแบบนี้ลงจอดจึงเป็นการสาธิตเท่านั้น' },
   a321ceo: { name: 'Airbus A321ceo', desc: 'Airbus A321ceo เจ็ตลำตัวแคบสองเครื่องยนต์ (CFM56-5B)', note: 'LEMAC ของ A321 จาก FAA TCDS A28NM ความเชื่อมั่นต่ำ' },
 };
 for (const [id, t] of Object.entries(AIRLINER_TEXT)) TYPE_TEXT[id] = { ...t, exp: true };
 const EXP_SWITCH = 'รุ่นทดลอง';
 const EXP_NOTES = [
-  'รุ่นทดลอง: ซิมบินเครื่องบินโดยสารด้วยสมการเดิมของเครื่องฝึก (โหมด legacy) ค่าทุกตัวเป็นค่าประมาณจากงานวิจัยรอบที่ 3 ยังไม่มีแบบจำลองเครื่องยนต์ ระบบบังคับ และตารางอากาศพลศาสตร์ของแบบนี้',
-  'แฟลปตำแหน่งกลางเป็นค่าประมาณ (CLmax ในโหมดนี้ต่ำกว่าของจริง) เที่ยวบินเริ่มที่แฟลปลงจอด',
-  'สายการบินไม่เผยแพร่มวลและ rating เครื่องยนต์จริงของแต่ละลำ มวลและ rating ข้างบนจึงเป็นค่าตั้งต้นของบัตร เปลี่ยนได้ (สปริงและแดมเปอร์ของขาล้อคิดที่มวลตั้งต้นของบัตร ไม่เปลี่ยนตามมวลที่เลือก)',
-  'ออโต้ไพลอตลงจอดเครื่องบินโดยสารได้เอง ด้วยกฎการควบคุม (control law) ที่คำนวณจากค่าของแต่ละแบบในซิม (ค่าประมาณ ไม่ใช่ของผู้ผลิต) ระบบช่วยบังคับปรับเฉพาะการก้มเงยและการเอียงตามแบบ ส่วนคันเร่งอัตโนมัติและหางเสือยังเป็นของเครื่องฝึก',
+  'รุ่นทดลอง: ตัวเลขทุกตัวเป็นค่าประมาณ ซิมยังไม่มีแบบจำลองเครื่องยนต์และระบบบังคับเฉพาะของแบบนี้ จึงใช้สมการการบินชุดเดียวกับเครื่องฝึก',
+  'สายการบินไม่เผยแพร่มวลและ rating เครื่องยนต์ที่ใช้จริง ค่าด้านบนเป็นค่าตั้งต้น เปลี่ยนได้ (ขาล้อยังคิดที่มวลตั้งต้นเสมอ)',
+  'แฟลปตำแหน่งกลางเป็นค่าประมาณ เที่ยวบินเริ่มที่แฟลปลงจอด',
+  'ออโต้ไพลอตลงจอดเครื่องบินโดยสารได้เอง ด้วยกฎการควบคุมที่คำนวณจากค่าของแต่ละแบบในซิม (ค่าประมาณ ไม่ใช่ของผู้ผลิต) ส่วนระบบช่วยบังคับปรับตามแบบเฉพาะการก้มเงยและการเอียง คันเร่งอัตโนมัติและหางเสือยังตั้งไว้สำหรับเครื่องฝึก',
   'ground spoiler (ATR ไม่มี) กางเองเมื่อล้อหลักแตะพื้นและคันเร่งอยู่ที่ idle',
   'ลมแรงหรืออากาศปั่นป่วนอาจทำให้แตะพื้นแรงหรือเด้งได้ และอาจได้ยินเสียงเตือน stall หรือถูกแจ้งว่าร่อนช้าเกินเกณฑ์ ถ้าให้ออโต้ไพลอตรับช่วงต่อตอนใกล้พื้นมาก เครื่องอาจกระแทกพื้นหรือแตะพื้นก่อนถึงทางวิ่ง ซิมยังไม่มี go-around อัตโนมัติ',
 ];
 // every airliner: the Evaluator still marks the touchdown's place and speed by the light aircraft's rules (until plan M3)
 const AIRLINER_TD_NOTE = 'คะแนนจุดแตะพื้นและความเร็วตอนแตะพื้นยังใช้เกณฑ์ของเครื่องบินเล็กไปก่อน จึงอาจถูกแจ้งว่าแตะพื้นเลยช่วงที่กำหนดหรือเร็วไป แม้ออโต้ไพลอตลงจอดตามปกติในลมสงบ';
-const TRAINER_LEDE = 'เครื่องฝึกใบพัดเทอร์โบสองที่นั่ง (แบบสมมติ) เริ่มบนแนวร่อน 3° ใส่ล้อและแฟลปลงจอดแล้ว';
+const TRAINER_LEDE = 'เครื่องฝึกเทอร์โบพร็อปสองที่นั่ง (แบบสมมติ) เริ่มบนแนวร่อน 3° กางล้อและแฟลปลงจอดแล้ว';
 const TRAINER_NOTES = [
   'เครื่องฝึกเทอร์โบพร็อปสองที่นั่งแบบสมมติของ AirfieldLab ไม่ใช่เครื่องบินของผู้ผลิตจริง ค่าทุกตัวเป็นค่าประมาณ',
   'โรงเรียนการบินพลเรือนในไทยไม่มีเครื่องฝึกเทอร์โบพร็อป',
@@ -65,6 +65,11 @@ const thaiDate = (iso) => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(String(iso)
 // the landing detent: the entry of aero.flaps.detents with the largest flap_deg (as acFromCard reads it)
 const landingDetent = (card) => card.aero.flaps.detents.v.reduce((a, d) => (d.flap_deg > a.flap_deg ? d : a));
 
+// ' (172R 5 ลำ, 172M/172N/172P 5 ลำ)': the count of a card holds sister variants (u.variants)
+function mixed(T, users, n) {
+  const v = users.flatMap((u) => u.variants || []), k = v.reduce((s, x) => s + x.n, 0);
+  return k ? ` (${T.model} ${n - k} ลำ, ${[...new Set(v.map((x) => x.variant))].sort().join('/')} ${k} ลำ)` : '';
+}
 // The Thai text of a type: { name, em, span, lede, notes, links: [{ text, href }], real }. card is the parsed
 // data/aircraft/<id>.json and ac what acFromCard made of it; without them (a card that failed to load) only the name.
 // em and the brief show Vref and Vapp in KIAS as the HUD does (plan C3: ac.kias, the card's own figures or its kt CAS read
@@ -84,19 +89,19 @@ function typeInfo(id, card, ac, own = false) {
   }
   const det = landingDetent(card), flap = /^\d+$/.test(String(det.name)) ? `${det.name}°` : String(det.name);
   const retract = card.gear && card.gear.layout && card.gear.layout.v === 'tricycle_retract';
-  out.lede = `${T.desc || T.name} เริ่มบนแนวร่อน 3° ${retract ? 'ใส่ล้อและแฟลปลงจอด' : 'ล้อตายตัว แฟลปลงจอด'} (${flap}) แล้ว`;
+  out.lede = `${T.desc || T.name} เริ่มบนแนวร่อน 3° ${retract ? 'กางล้อและแฟลปลงจอด' : 'ฐานล้อพับไม่ได้ กางแฟลปลงจอด'} (${flap}) แล้ว`;
   const tf = card.thai_fleet && card.thai_fleet.v;
   if (tf && Array.isArray(tf.users)) {
     const ato = tf.users.filter((u) => u.kind === 'ato'), club = tf.users.filter((u) => u.kind === 'club');
     const nAto = ato.reduce((s, u) => s + u.n, 0);
-    out.span = `โรงเรียนการบินพลเรือนในไทย ${nAto} ลำ ${ato.length} แห่ง${id === tf.default_thai_type ? ' · ใช้มากที่สุด' : ''}`;
+    out.span = `โรงเรียนการบินพลเรือนในไทย ${nAto} ลำ ${ato.length} แห่ง${mixed(T, ato, nAto)}${id === tf.default_thai_type ? ' · ใช้มากที่สุด' : ''}`;
     const one = (u) => `${u.name} ${u.n} ลำ${u.variants && u.variants.length ? ` (รวมรุ่น ${u.variants.map((x) => x.variant).join(', ')})` : ''}`
       + (u.base ? ` ฐานฝึก${u.base}${u.base_est ? ' (ค่าประมาณ)' : ''}` : '');
     out.notes.push(`ใช้ฝึกที่ ${ato.map(one).join(', ')}${club.length ? ` และชมรมการบิน ${club.map(one).join(', ')}` : ''}`);
     out.notes.push(`จำนวนจากทะเบียนอากาศยานของ กพท. ณ ${thaiDate(tf.as_of)} นับเครื่องที่จดทะเบียน ไม่ใช่เครื่องที่บินได้วันนี้`);
   }
   if (T.note) out.notes.push(T.note);
-  if (ac.kias) out.notes.push(`HUD แสดง KIAS ตามตาราง IAS–CAS ของบัตรที่แฟลปขณะนั้น ซิมบินด้วย KCAS (ลงจอดแฟลปเต็ม Vref ${Math.round(ac.kias.Vref)} KIAS = ${Math.round(ac.Vref)} KCAS, Vapp ${Math.round(ac.kias.Vapp)} KIAS = ${Math.round(ac.Vapp)} KCAS) และคะแนนวัดเป็น KIAS`);
+  if (ac.kias) out.notes.push(`HUD และคะแนนใช้ KIAS เหมือนมาตรวัดจริง ซิมบินด้วย KCAS (แฟลปลงจอด: Vref ${Math.round(ac.kias.Vref)} KIAS = ${Math.round(ac.Vref)} KCAS, Vapp ${Math.round(ac.kias.Vapp)} KIAS = ${Math.round(ac.Vapp)} KCAS)`);
   out.notes.push(`ตัวเลขการบินในซิมเป็นค่าประมาณจากเอกสารสาธารณะของผู้ผลิตและหน่วยงาน ดูที่มาทุกค่าใน aircraft/${id}.json`);
   out.notes.push(SCENARIO_NOTE, own ? OWN_MODEL_NOTE : MODEL_NOTE);
   const reg = card._meta && card._meta.sources && card._meta.sources.LS1;
@@ -112,11 +117,11 @@ function airlinerInfo(id, T, card, ac, out, own) {
   const bus = ac.spd && ac.spd.kind === 'airbus';   // an Airbus card's Vref is its VLS and its approach speed VAPP (as the brief and the HUD print them)
   out.em = `${bus ? 'VLS' : 'Vref'} ${Math.round(ac.Vref)} · ${bus ? 'VAPP' : 'Vapp'} ${Math.round(ac.Vapp)} KCAS`;
   out.span = `${EXP_SWITCH} · ค่าประมาณ · มวล ${Math.round(ac.m).toLocaleString('en-US')} kg`;
-  out.lede = `${T.desc} (${EXP_SWITCH}) เริ่มบนแนวร่อน 3° ใส่ล้อและแฟลปลงจอด (${flap}) แล้ว`;
+  out.lede = `${T.desc} (${EXP_SWITCH}) เริ่มบนแนวร่อน 3° กางล้อและแฟลปลงจอด (${flap}) แล้ว`;
+  if (T.ap) out.notes.push(out.warn = T.ap);     // warn: first of the notes, and kept in sight beside the folded ones
   out.notes.push(...EXP_NOTES, AIRLINER_TD_NOTE);
+  out.notes.push(`HUD แสดงความเร็วเป็น KCAS${bus ? ' · VLS ที่แฟลปเต็มคือ Vref ของ Airbus' : ''}`);
   if (T.note) out.notes.push(T.note);
-  if (T.ap) out.notes.push(out.warn = T.ap);     // warn: kept in sight beside the folded notes
-  out.notes.push(`HUD แสดงความเร็วเป็น KCAS เพราะบัตรไม่มีตาราง IAS–CAS ของแบบนี้ (${bus ? 'VLS' : 'Vref'} ${Math.round(ac.Vref)} KCAS ที่มวล ${Math.round(ac.m).toLocaleString('en-US')} kg)`);
   out.notes.push(`ตัวเลขทุกตัวพร้อมที่มาอยู่ใน aircraft/${id}.json`, own ? OWN_MODEL_NOTE : MODEL_NOTE);
   out.links.push({ text: `aircraft/${id}.json`, href: `aircraft/${id}.json` });
   return out;

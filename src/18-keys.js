@@ -42,7 +42,7 @@ function isToggleEdge(e) {
 }
 
 // Held flight keys plus the decisions for each key event; 90-app.js only applies what down() returns.
-// ctx: { train: training mode is open, flying: a training flight is running }
+// ctx: { train: training mode is open, flying: a training flight is running, control: the key went to a button, link or box }
 class KeyState extends Set {
   constructor(keymap = DEFAULT_KEYMAP) { super(); this.keymap = keymap; this.tapped = new Set(); }
   clear() { super.clear(); if (this.tapped) this.tapped.clear(); }
@@ -53,7 +53,7 @@ class KeyState extends Set {
   down(e, ctx = {}) {
     if (MODIFIER_CODE.test(e.code) || e.ctrlKey || e.metaKey || e.altKey) { this.clear(); return { act: null, fire: false, prevent: false }; }
     const act = resolveKey(e.code, {}, this.keymap);
-    if (!act) return { act: null, fire: false, prevent: false };
+    if (!act) return { act: null, fire: false, prevent: e.code === 'Space' && !!ctx.flying && !ctx.control };   // Space does nothing in a flight, so it must not scroll the page either
     const toggle = TOGGLE_ACTIONS.has(act);
     if (!toggle) { this.add(act); this.tapped.add(act); }
     return { act, fire: toggle && !!ctx.train && isToggleEdge(e), prevent: !!ctx.flying };

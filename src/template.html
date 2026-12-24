@@ -4,10 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Airfield Lab ดอนเมือง VTBD</title>
+<meta name="description" content="สำรวจสนามบินดอนเมือง (VTBD) แบบ 3 มิติ และฝึกร่อนลงจอดด้วย ILS และ PAPI ในเบราว์เซอร์ ไม่ต้องติดตั้ง">
+<meta name="theme-color" content="#0e151e">
+<meta property="og:title" content="Airfield Lab ดอนเมือง VTBD">
+<meta property="og:description" content="สำรวจสนามบินดอนเมือง (VTBD) แบบ 3 มิติ และฝึกร่อนลงจอดด้วย ILS และ PAPI ในเบราว์เซอร์ ไม่ต้องติดตั้ง">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="th_TH">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3E%3Crect width='30' height='30' rx='7' fill='%23141d28'/%3E%3Cpath d='M10 26 13 4h4l3 22z' fill='%235a6a7c'/%3E%3Cpath d='M15 6v3m0 3v3m0 3v3' stroke='%23fff' stroke-width='1.6'/%3E%3Cg fill='%23ff4a3d'%3E%3Ccircle cx='6' cy='21' r='2'/%3E%3Ccircle cx='6' cy='15.7' r='2'/%3E%3C/g%3E%3Cg fill='%23fff'%3E%3Ccircle cx='6' cy='10.3' r='2'/%3E%3Ccircle cx='6' cy='5' r='2'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=B612+Mono:wght@400;700&family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap" rel="stylesheet">
+<link id="fonts" href="https://fonts.googleapis.com/css2?family=B612+Mono:wght@400;700&family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap" rel="stylesheet" media="print">
+<noscript><link href="https://fonts.googleapis.com/css2?family=B612+Mono:wght@400;700&family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap" rel="stylesheet"></noscript>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/"}}</script>
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.core.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/controls/OrbitControls.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/utils/BufferGeometryUtils.js">
 <style>
 :root {
   /* layout: full-bleed 3D viewport, instrument-style side panel; palette from glass-cockpit conventions */
@@ -15,7 +27,7 @@
   --ink: #090e14; --ink-2: #0e151e; --ink-3: #141d28;
   --glass: rgba(9, 14, 21, 0.70);
   --line: rgba(160, 190, 220, 0.14); --line-2: rgba(160, 190, 220, 0.28);
-  --text: #e8eef5; --muted: #98a8ba; --dim: #6c7c8e;
+  --text: #e8eef5; --muted: #98a8ba; --dim: #8494a6;
   --accent: #e458ac;   /* ILS / course magenta */
   --cyan: #56d3ea;     /* selected values */
   --good: #5fdc8f;     /* engaged / within limits */
@@ -31,12 +43,13 @@ html, body { height: 100%; margin: 0; background: var(--ink); color: var(--text)
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+[tabindex="-1"]:focus { outline: none; }   /* a heading the page moved the keyboard to */
 .app { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100%; }
 .topbar { display: flex; align-items: center; gap: 18px; padding: 10px 16px; background: var(--ink-2); border-bottom: 1px solid var(--line); min-width: 0; }
 .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .brand svg { flex: none; }
 .brand b { font-family: var(--f-display); font-weight: 700; letter-spacing: 0.08em; font-size: 15px; white-space: nowrap; }
-.brand span { color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+.brand span { color: var(--muted); font-size: 12.5px; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .modes { display: flex; gap: 4px; background: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 3px; }
 .modes button { border: 0; background: transparent; padding: 6px 14px; border-radius: 7px; color: var(--muted); font-weight: 500; white-space: nowrap; }
 .modes button[aria-selected="true"] { background: var(--ink-3); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-2); }
@@ -83,6 +96,7 @@ input[type=date], select { background: var(--ink); border: 1px solid var(--line)
 .cards button em { font-style: normal; font-family: var(--f-mono); font-size: 11.5px; color: var(--cyan); }
 .cards button[aria-pressed="true"] { border-color: var(--cyan); background: rgba(86, 211, 234, 0.07); }
 .cards button:disabled { opacity: .5; cursor: not-allowed; }
+#typeList button em { grid-column: 1 / -1; }
 #sceneList button:disabled { opacity: .75; }   /* its reason is to be read */
 .toggle { display: flex; align-items: center; gap: 10px; font-size: 13.5px; }
 .toggle input { width: 18px; height: 18px; accent-color: var(--good); }
@@ -124,9 +138,9 @@ input[type=date], select { background: var(--ink); border: 1px solid var(--line)
 .hint kbd { font-family: var(--f-mono); font-size: 11px; border: 1px solid var(--line-2); border-radius: 4px; padding: 0 4px; color: var(--muted); }
 .gates { display: grid; gap: 4px; }
 .gate { display: grid; grid-template-columns: 18px 1fr auto; gap: 8px; align-items: center; font-size: 13.5px; }
-.gate .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--dim); }
-.gate[data-s="ok"] .dot { background: var(--good); }
-.gate[data-s="bad"] .dot { background: var(--warn); }
+.gate .dot { width: 16px; height: 16px; border-radius: 50%; background: var(--dim); color: var(--ink); display: grid; place-items: center; font: 700 11px/1 var(--f-body); }
+.gate[data-s="ok"] .dot { background: var(--good); } .gate[data-s="ok"] .dot::before { content: "✓"; content: "✓" / "อยู่ในเกณฑ์"; }
+.gate[data-s="bad"] .dot { background: var(--warn); } .gate[data-s="bad"] .dot::before { content: "!"; content: "!" / "นอกเกณฑ์"; }
 .gate small { grid-column: 2 / -1; margin-top: -6px; font-size: 12px; color: var(--muted); }
 .gate em { font-style: normal; font-family: var(--f-mono); font-size: 12px; color: var(--muted); }
 .score { display: flex; align-items: baseline; gap: 12px; }
@@ -202,7 +216,7 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
 .instr { left: 12px; bottom: 64px; display: grid; grid-template-columns: repeat(3, auto); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; font-family: var(--f-mono); }
 .instr div { background: rgba(5, 8, 12, 0.78); padding: 5px 10px 6px; min-width: 78px; }
 .instr .vor { grid-column: 1 / -1; }
-.instr small { display: block; font-size: 10px; color: var(--dim); letter-spacing: 0.06em; }
+.instr small { display: block; font-size: 11px; color: var(--muted); letter-spacing: 0.02em; }
 .instr b { font-weight: 400; font-size: 17px; font-variant-numeric: tabular-nums; }
 .instr b.ok { color: var(--good); } .instr b.am { color: var(--warn); }
 .circ { top: 50px; right: 10px; width: 204px; padding: 7px 10px 8px; background: rgba(5, 8, 12, 0.78); border: 1px solid var(--line); border-radius: 10px; pointer-events: none; }
@@ -214,7 +228,7 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
 .callout { left: 50%; top: 34%; transform: translate(-50%, -50%); font-family: var(--f-display); font-weight: 700; font-size: clamp(28px, 6vw, 54px); color: rgba(255, 255, 255, 0.92); text-shadow: 0 2px 18px rgba(0, 0, 0, 0.6); pointer-events: none; opacity: 0; transition: opacity 0.25s; }
 .callout.on { opacity: 1; }
 .callout.warn { color: var(--bad); }
-.ctl { bottom: 70px; }
+.ctl { bottom: 70px; touch-action: none; }
 .ctl:not(.on) { display: none !important; }
 .stick { left: 16px; width: 140px; height: 140px; border-radius: 50%; background: rgba(9, 14, 21, 0.45); border: 1px solid var(--line-2); touch-action: none; }
 .stick::before, .stick::after { content: ""; position: absolute; background: var(--line-2); }
@@ -222,7 +236,7 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
 .stick i { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px; border-radius: 50%; background: rgba(232, 238, 245, 0.85); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4); }
 .stick small { display: none; position: absolute; left: 50%; top: -24px; transform: translateX(-50%); white-space: nowrap; font-family: var(--f-body); font-size: 11px; color: var(--text); background: rgba(5, 8, 12, 0.7); padding: 1px 6px; border-radius: 4px; }
 .stick.tilt { border-style: dashed; border-color: var(--cyan); } .stick.tilt small { display: block; } .stick.tilt i { width: 30px; height: 30px; margin: -15px 0 0 -15px; background: var(--cyan); }
-@media (orientation: landscape) and (max-height: 480px) { .stick small { top: 50%; left: calc(100% + 8px); transform: translateY(-50%); } }
+@media (orientation: landscape) and (max-height: 480px) { .stick small { top: auto; bottom: 14px; } }   /* no room above it, and beside it stand the HUD's speeds */
 .thr { right: 16px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .thr .rail { position: relative; width: 54px; height: 150px; border-radius: 12px; background: rgba(9, 14, 21, 0.45); border: 1px solid var(--line-2); touch-action: none; }
 .thr .rail i { position: absolute; left: 4px; right: 4px; height: 26px; border-radius: 8px; background: rgba(232, 238, 245, 0.85); }
@@ -234,17 +248,23 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
 .trm button { width: 64px; height: 44px; border-radius: 10px; border: 1px solid var(--line-2); background: rgba(9, 14, 21, 0.55); color: var(--text); font-size: 13px; touch-action: none; }
 .trm button.on { background: var(--cyan); color: #04161a; }
 .trm small { font-family: var(--f-mono); font-size: 11px; color: var(--text); background: rgba(5, 8, 12, 0.7); padding: 1px 4px; border-radius: 4px; white-space: nowrap; }
-/* a short view has no room for the column under the instruments: one row left of the brake; on a narrow one two buttons over the readout */
+/* a short view has no room for the column under the instruments: one row left of the brake; on a narrow one, of any height, two buttons over the readout, clear of the HUD's altitude and vertical speed */
 @media (max-height: 720px) { .trm { right: 158px; bottom: 70px; width: auto; flex-direction: row; } .trm button { width: 52px; } }
-@media (max-width: 560px) and (max-height: 720px) { .trm { right: 84px; bottom: 120px; width: 92px; flex-flow: row wrap; justify-content: center; } .trm button { width: 44px; font-size: 12px; } .trm small { order: 1; } }
-.toast { left: 50%; top: 56px; transform: translateX(-50%); background: rgba(9, 14, 21, 0.9); border: 1px solid var(--line-2); border-radius: 10px; padding: 7px 14px; font-size: 13.5px; opacity: 0; transition: opacity 0.3s; pointer-events: none; max-width: calc(100% - 24px); text-align: center; }
+@media (max-width: 560px) { .trm { right: 84px; bottom: 120px; width: 92px; flex-flow: row wrap; justify-content: center; } .trm button { width: 44px; padding: 0; font-size: 12px; white-space: nowrap; } .trm small { order: 1; } }
+.toast { z-index: 6; width: max-content; left: 50%; top: 56px; transform: translateX(-50%); background: rgba(9, 14, 21, 0.9); border: 1px solid var(--line-2); border-radius: 10px; padding: 7px 14px; font-size: 13.5px; opacity: 0; transition: opacity 0.3s; pointer-events: none; max-width: calc(100% - 24px); text-align: center; }
 .toast.on { opacity: 1; }
-.toast.on.tap { pointer-events: auto; cursor: pointer; z-index: 6; }   /* the pause message takes taps: above the strip (.instr) and the rotate hint, below .loading */
-.loading { inset: 0; display: grid; place-items: center; background: var(--ink); z-index: 10; font-size: 14px; color: var(--muted); transition: opacity 0.5s; }
+.toast.on.tap { pointer-events: auto; cursor: pointer; }   /* the pause message takes taps: above the strip (.instr), below .loading */
+.loading { inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; text-align: center; background: var(--ink); z-index: 10; font-size: 14px; color: var(--muted); transition: opacity 0.5s; }
 .loading.done { opacity: 0; pointer-events: none; }
-.loading .err { color: var(--bad); max-width: 420px; text-align: center; padding: 0 20px; }
+.loading > * { max-width: min(420px, calc(100vw - 40px)); }
+.loading .err { color: var(--bad); }
+[inert] { opacity: 0.5; }   /* the tabs and the panel until the scene is up */
 .viewport.fs { position: fixed; inset: 0; z-index: 50; height: auto !important; min-height: 0; }
 .viewport.manual .instr { top: 52px; bottom: auto; }
+/* flown by hand in the cockpit view: the strip stands under the HUD's heading tape (0.12 of the height), without the speed, V/S and heading that the HUD itself shows */
+.viewport.manual[data-cam="cockpit"] .instr { top: calc(12% + 38px); }
+.viewport.manual[data-cam="cockpit"] .instr div:is(:nth-child(1), :nth-child(3), :nth-child(4)) { display: none; }
+@media (min-height: 810px), (min-width: 1001px) and (min-height: 600px) { .viewport.manual[data-cam="cockpit"] .circ { top: calc(12% + 38px); } }   /* the circuit panel too, where it still ends above the throttle rail */
 /* the frame meter (87-meter.js): one line along the bottom edge, two (.m2) where the cells need them; what stands above it moves up. It lies under every other overlay, so where the larger touch area of its button reaches one of them, that one takes the tap */
 .meter { z-index: 2; left: 0; right: 0; bottom: 0; height: 22px; padding-left: 12px; display: flex; align-items: center; gap: 12px; background: rgba(5, 8, 12, 0.78); font-size: 11px; line-height: 16px; color: var(--muted); pointer-events: none; }
 .meter .cells { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 0 12px; max-height: 100%; overflow: hidden; }
@@ -265,7 +285,6 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
 .mrep { left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 7; width: min(520px, calc(100% - 24px)); max-height: calc(100% - 16px); display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; background: rgba(9, 14, 21, 0.96); border: 1px solid var(--line-2); border-radius: var(--r); touch-action: auto; }
 .mrep textarea { flex: 1 1 auto; min-height: 60px; width: 100%; resize: none; font: 12.5px/1.55 var(--f-body); color: var(--text); background: var(--ink-2); border: 1px solid var(--line-2); border-radius: 8px; padding: 8px 10px; user-select: text; -webkit-user-select: text; }
 .mrep .hint:empty { display: none; }
-.rotate-hint { display: none; }
 @media (max-width: 1000px) {
   .app { height: auto; min-height: 100%; }
   .topbar { flex-wrap: wrap; gap: 10px; }
@@ -275,18 +294,22 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
   .panel { border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
   .spots { grid-template-columns: 1fr 1fr; }
 }
+@media (max-width: 1000px) and (max-height: 720px), (max-height: 480px) { .viewport.manual[data-cam="cockpit"]:not(.fs) .instr .vor { display: none; } }   /* a low picture: the row would lie over the HUD's airspeed */
+@media (max-width: 1000px) and (max-height: 480px) {   /* a phone on its side, where the picture fills the window: a finger can still move the page to the tabs and the panel */
+  .app[data-mode="explore"] .viewport { min-height: min(330px, calc(100svh - 44px)); }
+  .app[data-mode="train"] .viewport:not(.fs):not([data-cam="free"]), .app[data-mode="train"] .viewport:not(.fs):not([data-cam="free"]) > canvas { touch-action: pan-y !important; }   /* over the one OrbitControls writes on the canvas; explore and หมุนรอบเครื่อง turn the picture with the finger */
+}
 @media (max-width: 560px) {
   .brand span { display: none; }
   .modes { width: 100%; overflow-x: auto; }
   .modes button { padding: 6px 10px; }
   .instr { grid-template-columns: repeat(3, auto); bottom: 60px; }
   .instr div { min-width: 62px; padding: 4px 7px; }
-  .instr b { font-size: 14px; }
+  .instr b { font-size: 14px; } .instr small { font-size: 10px; }
   .stick { width: 118px; height: 118px; }
   .thr .rail { height: 120px; }
   .card { bottom: 60px; }
   .pin span b { display: none; }
-  .viewport.fs .rotate-hint { display: block; }
   .app[data-mode="train"] #viewName { display: none; }
   .app[data-mode="train"] .fma { left: 12px; transform: none; font-size: 11px; }
   .fma span { padding: 4px 7px; }
@@ -295,23 +318,39 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
   .circ b, .circ p { font-size: 11.5px; } .circ .tgt { font-size: 11px; gap: 0 4px; }
 }
 @media (max-width: 560px) and (orientation: portrait) {
-  .viewport.fs .rotate-hint { display: block; left: 50%; top: 50px; transform: translateX(-50%); font-size: 12px; color: var(--muted); background: var(--glass); padding: 3px 10px; border-radius: 999px; }
-  .viewport:has(.circ:not([hidden])) .rotate-hint { display: none; }
-  /* flown by hand in the cockpit view: under the HUD's heading tape (0.12 of the height), without what the HUD itself shows and without the map */
-  .viewport.manual[data-cam="cockpit"] :is(.instr, .circ) { top: calc(12% + 38px); }
-  .viewport.manual[data-cam="cockpit"] :is(.instr div:nth-child(1), .instr div:nth-child(3), .instr div:nth-child(4), .circ .cmap) { display: none; }
+  /* flown by hand in the cockpit view: the circuit panel under the heading tape too, without its map */
+  .viewport.manual[data-cam="cockpit"] .circ { top: calc(12% + 38px); }
+  .viewport.manual[data-cam="cockpit"] .circ .cmap { display: none; }
 }
 @media (max-width: 380px) { .circ { width: 140px; } }   /* beside the instruments, not over them */
+@media (max-width: 400px) {   /* a narrow phone flown by hand: the strip left of the ILS widget, and the FMA left of the two view buttons (without FD, which is always on) */
+  .viewport.manual .instr { left: 6px; } .viewport.manual .instr div { min-width: 0; padding: 4px 5px; } .viewport.manual .instr b { font-size: 12.5px; }
+  .viewport.manual .instr .vor { width: 0; min-width: 100%; } .viewport.manual[data-cam="cockpit"] .instr { min-width: 165px; }   /* DVOR on one line, whatever the length of the wind */
+  .viewport.manual .fma span:last-child { display: none; }
+}
 @media (max-width: 560px) and (max-height: 720px) { .viewport:has(.thr.on) .circ .cmap { display: none; } }   /* no room for the map above the throttle rail */
 @media (orientation: landscape) and (max-height: 480px) {   /* a phone on its side: two low rows, clear of the touch stick */
   .instr { grid-template-columns: repeat(4, auto); } .instr .vor { grid-column: span 2; }
   .instr div { padding: 2px 9px; line-height: 1.1; } .instr b { font-size: 14px; }
+  .viewport.manual[data-cam="cockpit"] .instr { grid-template-columns: repeat(3, auto); } .viewport.manual[data-cam="cockpit"] .instr .vor { grid-column: 1 / -1; }   /* one row, clear of the stick and the pitch ladder */
   .circ { top: 46px; padding: 4px 8px 5px; } .circ b, .circ p { font-size: 11.5px; margin-top: 0; } .circ .tgt { font-size: 11px; } .circ .cmap { margin: 2px 0; height: 40px; }
   .viewport:has(.thr.on) .circ { right: 80px; }   /* left of the throttle rail */
   .viewport:not(.fs) .circ .cmap, .viewport:has(.thr.on) .circ .cmap { display: none; }   /* no room for the map over the HUD's altitude or the throttle */
 }
+@media (pointer: coarse) {   /* a finger needs 40 px; the camera bar and the view buttons keep their size and only take taps around them */
+  .seg button, .toggle, .more summary, .spots button, .modes button { min-height: 40px; }
+  .more summary { padding: 10px 0; }
+  input[type=range] { height: 40px; }
+  .card .x { width: 40px; height: 40px; top: 2px; right: 2px; } .card h3 { padding-right: 34px; }
+  .dock button, .vp-actions button { position: relative; } :is(.dock, .vp-actions) button::after { content: ""; position: absolute; inset: -4px 0; }
+}
+@media (forced-colors: active) {
+  [aria-pressed="true"], [aria-selected="true"], .trm button.on, .brk button.on { outline: 3px solid Highlight; outline-offset: -3px; }
+  .gate .dot, .finds li::before, .legend i, .res .bar > div, .thr .rail i, .stick i { forced-color-adjust: none; }
+}
 @media (prefers-reduced-motion: reduce) { .callout, .toast, .loading { transition: none; } }
 </style>
+<noscript><style>#loadMsg { display: none; }</style></noscript>
 </head>
 <body>
 <div class="app" id="app">
@@ -320,7 +359,7 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
       <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect x="1" y="1" width="28" height="28" rx="7" fill="#141d28" stroke="rgba(160,190,220,.3)"/><path d="M11 25 L13.6 5 h2.8 L19 25 Z" fill="#3a4654"/><path d="M15 7.5 v2.2 M15 12 v2.2 M15 16.5 v2.2" stroke="#e8eef5" stroke-width="1.1"/><rect x="12" y="21.6" width="6" height="1.6" fill="#e8eef5"/><circle cx="7" cy="20" r="1.3" fill="#ff4a3d"/><circle cx="7" cy="16.5" r="1.3" fill="#ff4a3d"/><circle cx="7" cy="13" r="1.3" fill="#fff"/><circle cx="7" cy="9.5" r="1.3" fill="#fff"/></svg>
       <b>AIRFIELD LAB</b><span>ต้นแบบ · สนามบินและการฝึกบิน</span>
     </div>
-    <nav class="modes" role="tablist" aria-label="โหมด">
+    <nav class="modes" id="modes" role="tablist" aria-label="โหมด">
       <button role="tab" id="tabExplore" aria-selected="true" data-mode="explore">สำรวจสนามบิน</button>
       <button role="tab" id="tabTrain" aria-selected="false" data-mode="train">ฝึกร่อนลงจอด</button>
       <button role="tab" aria-selected="false" disabled title="ส่วนถัดไปของแผน">วางแผนบินผ่าน<small>ถัดไป</small></button>
@@ -333,11 +372,10 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
       <canvas id="hud"></canvas>
       <div class="pins" id="pins"></div>
       <div class="ov vp-chip" id="viewName">ภาพรวมสนาม</div>
-      <div class="ov vp-actions"><button id="btnFs" type="button">เต็มจอ</button></div>
+      <div class="ov vp-actions"><button id="btnPause" type="button" hidden>พัก</button><button id="btnFs" type="button">เต็มจอ</button></div>
       <div class="ov fma" id="fma" hidden></div>
-      <div class="ov callout" id="callout"></div>
+      <div class="ov callout" id="callout" role="status"></div>
       <div class="ov toast" id="toast" role="status"></div>
-      <div class="ov rotate-hint">หมุนจอเป็นแนวนอนจะบินง่ายขึ้น</div>
       <div class="ov instr" id="instr" hidden>
         <div><small>IAS kt</small><b id="iIas">—</b></div>
         <div><small>RA ft</small><b id="iAlt">—</b></div>
@@ -345,16 +383,16 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
         <div title="หัวเครื่องแม่เหล็ก (°M) = ทิศจริง + 0.7° (MAG VAR 0°43′W, AIP 2025)"><small>HDG °M</small><b id="iHdg">—</b></div>
         <div title="ระยะถึงหัวทางวิ่ง"><small>ถึง THR</small><b id="iDist">—</b></div>
         <div title="ลมเป็นทิศจริง (°T) เหมือนใน METAR"><small>ลม °T</small><b id="iWind">—</b></div>
-        <div class="vor" title="สถานี DVOR/DME BKK 117.7 MHz: radial = ทิศแม่เหล็กจากสถานีมายังเครื่อง เป็นค่าประมาณ ต่างจากค่าใน AIP ได้ 1–2° (AD 2.19 ไม่ได้ให้ declination ของสถานี), DME = ระยะเอียง"><small>DVOR BKK · R/DME (ค่าประมาณ)</small><b id="iVor">—</b></div>
+        <div class="vor" title="สถานี DVOR/DME BKK 117.7 MHz: radial = ทิศแม่เหล็กจากสถานีมายังเครื่อง เป็นค่าประมาณ ต่างจากค่าใน AIP ได้ 1–2° (AD 2.19 ไม่ได้ให้ declination ของสถานี), DME = ระยะเอียง"><small>DVOR BKK (ค่าประมาณ)</small><b id="iVor">—</b></div>
       </div>
       <div class="ov circ" id="circ" hidden aria-label="ขาของวงจรที่บินอยู่"><b id="circLeg"></b><svg class="cmap" id="circMap" viewBox="0 0 184 62" aria-hidden="true"></svg><div class="tgt" id="circTgt"></div><p id="circCue"></p></div>
-      <div class="ov card" id="card" hidden><button class="x" id="cardX" aria-label="ปิด">×</button><h3 id="cardT"></h3><p id="cardP"></p><div class="facts" id="cardF"></div></div>
+      <div class="ov card" id="card" aria-live="polite" hidden><button class="x" id="cardX" aria-label="ปิด">×</button><h3 id="cardT"></h3><p id="cardP"></p><div class="facts" id="cardF"></div></div>
       <div class="ov ctl stick" id="stick" aria-label="คันบังคับ"><i id="stickKnob"></i><small>กดค้างเพื่อตั้งศูนย์</small></div>
       <div class="ov ctl thr" id="thr"><div class="rail" id="thrRail" aria-label="คันเร่ง"><i id="thrKnob"></i></div><small id="thrTxt">THR 25%</small></div>
       <div class="ov ctl brk" id="brk"><button id="btnBrake" type="button">เบรก</button></div>
       <div class="ov ctl trm" id="trm" role="group" aria-label="trim ของ elevator"><button id="btnTrimUp" type="button" aria-label="trim หัวขึ้น กดค้าง" title="trim หัวขึ้น (กดค้าง หรือคีย์ ])">▲ เงย</button><small id="trmTxt" title="มุม elevator เมื่อปล่อยคัน: ▲ หัวขึ้น ▼ หัวลง">TRIM</small><button id="btnTrimDn" type="button" aria-label="trim หัวลง กดค้าง" title="trim หัวลง (กดค้าง หรือคีย์ [)">▼ ก้ม</button></div>
       <nav class="ov dock" id="dock" aria-label="มุมกล้อง"></nav>
-      <div class="ov loading" id="loading"><div id="loadMsg">กำลังโหลดข้อมูลสนามบินดอนเมือง…</div></div>
+      <div class="ov loading" id="loading"><div id="loadMsg" role="status">กำลังโหลดข้อมูลสนามบินดอนเมือง…</div><div id="loadSlow" hidden>ใช้เวลานานกว่าปกติ รอต่อได้ หรือกดโหลดใหม่</div><button class="ghost" id="loadBtn" type="button" hidden>โหลดหน้านี้ใหม่</button><noscript>หน้านี้ต้องใช้ JavaScript เปิดใช้ในการตั้งค่าเบราว์เซอร์แล้วโหลดหน้านี้ใหม่</noscript></div>
     </section>
     <aside class="panel" id="panel">
       <section class="pane" id="paneExplore">
@@ -390,16 +428,16 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
       </section>
       <section class="pane" id="paneTrain" hidden>
         <div id="trSetup" class="pane" style="padding:0">
-          <header class="ph"><p class="eyebrow" id="trEyebrow">ฝึกร่อนลงจอด · ดอนเมือง</p><h1>ตั้งค่าเที่ยวบิน</h1><p class="lede" id="trLede">เครื่องฝึกใบพัดเทอร์โบสองที่นั่ง (แบบสมมติ) เริ่มบนแนวร่อน 3° ใส่ล้อและแฟลปลงจอดแล้ว</p></header>
+          <header class="ph"><p class="eyebrow" id="trEyebrow">ฝึกร่อนลงจอด · ดอนเมือง</p><h1 tabindex="-1">ตั้งค่าเที่ยวบิน</h1><p class="lede" id="trLede">เครื่องฝึกเทอร์โบพร็อปสองที่นั่ง (แบบสมมติ) เริ่มบนแนวร่อน 3° กางล้อและแฟลปลงจอดแล้ว</p></header>
           <div class="blk"><h2>แบบเครื่องบิน</h2><div class="cards" id="typeList"></div>
             <label class="toggle"><input type="checkbox" id="chkExp">รุ่นทดลอง: แสดงเครื่องบินโดยสาร (ค่าประมาณทั้งหมด)</label>
-            <div id="expOpts" hidden><p class="hint">มวลขณะลงจอด (ค่าตั้งต้นของบัตร)</p><div class="seg" id="segMass"></div><div id="ratingRow"><p class="hint">rating เครื่องยนต์</p><div class="seg" id="segRating"></div></div></div>
+            <div id="expOpts" hidden><p class="hint">มวลขณะลงจอด (ปุ่มแรกคือค่าตั้งต้น)</p><div class="seg" id="segMass"></div><div id="ratingRow"><p class="hint">แรงขับเครื่องยนต์ (rating)</p><div class="seg" id="segRating"></div></div></div>
             <p class="hint alert" id="typeWarn" hidden></p><details class="more" id="typeMore"><summary>รายละเอียดและข้อจำกัดของแบบนี้</summary><p class="hint" id="typeNote"></p></details></div>
           <div class="blk"><h2>สภาพอากาศ</h2><div class="wx" id="wxTrain"></div></div>
           <div class="blk"><h2>รูปแบบการฝึก</h2><div class="cards" id="sceneList"></div><p class="hint" id="sceneTxt"></p></div>
           <div class="blk"><h2>ทางวิ่ง</h2><div class="cards" id="rwyList"></div></div>
           <div class="blk"><h2>ลม</h2><div class="cards" id="scnList"></div></div>
-          <div class="blk" id="distBlk"><h2>เริ่มห่างหัวทางวิ่ง</h2><div class="seg" id="segDist"><button type="button" data-d="3704">2 nm</button><button type="button" data-d="5556">3 nm</button><button type="button" data-d="7408">4 nm</button></div></div>
+          <div class="blk" id="distBlk"><h2>เริ่มห่างหัวทางวิ่ง</h2><div class="seg" id="segDist"><button type="button" data-d="3704">2 NM</button><button type="button" data-d="5556">3 NM</button><button type="button" data-d="7408">4 NM</button></div></div>
           <div class="blk"><h2>เวลา</h2><div class="seg" id="segTrTime"></div></div>
           <div class="blk"><h2>ผู้บังคับ</h2>
             <div class="seg" id="segPilot"><button type="button" data-p="ap">ออโต้ไพลอตบินให้ดู</button><button type="button" data-p="man">บินเอง</button></div>
@@ -409,7 +447,7 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
             <label class="toggle"><input type="checkbox" id="chkAt" checked>คันเร่งอัตโนมัติ (ถือ Vapp หรือความเร็วของขาในวงจร)</label>
             <p class="hint">ถ้าเปิดไว้ ทำ go-around โดยดึงคันให้เครื่องไต่ ระบบจะเพิ่มกำลังให้เองตามความเร็วที่ลดลง ซึ่งใช้เวลาราว 10 วินาที จึงอย่าเชิดหัวสูง ถ้าอยากฝึกเพิ่มกำลังเองให้ปิด</p>
             <label class="toggle" id="tiltRow" hidden><input type="checkbox" id="chkTilt">บังคับด้วยการเอียงโทรศัพท์ แทนจอยบนจอ</label>
-            <p class="hint" id="tiltTxt" hidden>ถือโทรศัพท์แนวนอนในท่าที่สบาย ตอนเริ่มบินท่านั้นจะเป็นจุดกลาง ถ้าถือตั้งขึ้น (ยกจอขึ้นจากแนวราบ 40° ขึ้นไป) ให้หมุนโทรศัพท์แบบหมุนพวงมาลัยเพื่อเอียงเครื่อง ถ้าถือเกือบราบ ให้กดขอบซ้ายหรือขวาลงแทน เอียงขอบบนเข้าหาตัวเพื่อเงยหัว ออกจากตัวเพื่อกดหัว กดค้างที่วงกลมบนจอเพื่อตั้งศูนย์ใหม่ ถ้าจอหมุนเองระหว่างบิน ทิศการบังคับยังเหมือนเดิม จัดท่าถือให้สบายแล้วกดค้างที่วงกลมเพื่อตั้งศูนย์ใหม่</p>
+            <p class="hint" id="tiltTxt" hidden>ถือโทรศัพท์แนวนอนในท่าที่สบาย ท่าตอนเริ่มบินคือจุดกลาง · ถือตั้งขึ้น (เกิน 40° จากแนวราบ): หมุนแบบพวงมาลัยเพื่อเอียงเครื่อง · ถือเกือบราบ: กดขอบซ้ายหรือขวาลง · เอียงขอบบนเข้าหาตัวเพื่อเงยหัว ออกจากตัวเพื่อกดหัว · กดค้างที่วงกลมบนจอเพื่อตั้งศูนย์ใหม่ · ถ้าจอหมุนเองระหว่างบิน ทิศการบังคับยังเหมือนเดิม</p>
           </div>
           <div class="blk"><h2>มาตรฐานที่ใช้ให้คะแนน</h2>
             <div class="seg" id="segLevel"><button type="button" data-level="ppl">PPL</button><button type="button" data-level="cpl">CPL</button></div>
@@ -422,28 +460,29 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
           <div class="blk" id="circBrief" hidden></div>
           <div class="brief" id="brief"></div>
           <div class="startbar"><p id="startTxt"></p><button class="primary" id="btnStart" type="button">เริ่มบิน</button></div>
-          <p class="foot">ฟิสิกส์: บรรยากาศมาตรฐาน US 1976 ที่ยกมาจาก Orbitlab · พลศาสตร์ 6 องศาอิสระ อินทิเกรต RK4 ที่ 240 Hz · ลมเฉือนตามความสูงและความปั่นป่วนแบบ Dryden · ผลของพื้นต่อแรงยก (ground effect) · ล้อและโช้คแบบสปริง-แดมเปอร์</p>
-          <p class="hint">คีย์บอร์ด: <kbd>↑</kbd><kbd>↓</kbd> ก้ม/เงย · <kbd>←</kbd><kbd>→</kbd> เอียง · <kbd>Q</kbd><kbd>E</kbd> หางเสือ · <kbd>=</kbd>/<kbd>-</kbd> หรือ <kbd>PgUp</kbd>/<kbd>PgDn</kbd> คันเร่ง · <kbd>[</kbd>/<kbd>]</kbd> หรือ <kbd>Home</kbd>/<kbd>End</kbd> trim หัวลง/หัวขึ้น (เมื่อปิดระบบช่วยบังคับ) · <kbd>B</kbd> เบรก · <kbd>C</kbd> เปลี่ยนกล้อง · <kbd>T</kbd> สลับออโต้ไพลอต · <kbd>P</kbd> หยุด · ยิ่งกดค้างนานคันยิ่งโยกมาก ปล่อยแล้วคันกลับกลางเอง กด <kbd>Shift</kbd> ค้างไว้เพื่อบังคับทีละน้อย</p>
-          <p class="hint">จอยเกม: ก้านซ้าย เอียง/ก้มเงย · ไกซ้าย/ขวา หางเสือ · ก้านขวาดันขึ้น/ดึงลง คันเร่ง · ปุ่มไหล่ เบรก · D-pad ลง/ขึ้น trim หัวขึ้น/หัวลง · <kbd>A</kbd>/<kbd>✕</kbd> สลับออโต้ไพลอต · <kbd>B</kbd>/<kbd>○</kbd> เปลี่ยนกล้อง · <kbd>Start</kbd> หยุด</p>
+          <p class="foot">ฟิสิกส์: บรรยากาศมาตรฐาน US 1976 (จาก Orbitlab) ปรับตาม QNH อุณหภูมิ และความชื้น · พลศาสตร์ 6 องศาอิสระ อินทิเกรต RK4 ที่ 240 Hz · ลมเฉือนตามความสูงและความปั่นป่วนแบบ Dryden · ผลของพื้นต่อแรงยก (ground effect) · ล้อและโช้คแบบสปริง-แดมเปอร์</p>
+          <p class="hint" id="keyHelp">คีย์บอร์ด: <kbd>↑</kbd><kbd>↓</kbd> หรือ <kbd>W</kbd><kbd>S</kbd> ก้ม/เงย · <kbd>←</kbd><kbd>→</kbd> หรือ <kbd>A</kbd><kbd>D</kbd> เอียง · <kbd>Q</kbd><kbd>E</kbd> หางเสือ · <kbd>=</kbd>/<kbd>-</kbd> หรือ <kbd>PgUp</kbd>/<kbd>PgDn</kbd> คันเร่ง (เมื่อปิดคันเร่งอัตโนมัติ) · <kbd>[</kbd>/<kbd>]</kbd> หรือ <kbd>Home</kbd>/<kbd>End</kbd> trim หัวลง/หัวขึ้น (เมื่อปิดระบบช่วยบังคับ) · <kbd>B</kbd> เบรก · <kbd>C</kbd> เปลี่ยนกล้อง · <kbd>T</kbd> สลับออโต้ไพลอต · <kbd>P</kbd> พัก/บินต่อ · <kbd>R</kbd> เริ่มเที่ยวบินใหม่ทันที · ยิ่งกดค้างนานคันยิ่งโยกมาก ปล่อยแล้วคันกลับกลางเอง กด <kbd>Shift</kbd> ค้างไว้เพื่อบังคับทีละน้อย</p>
+          <p class="hint">จอยเกม: ก้านซ้าย เอียง/ก้มเงย · ไกซ้าย/ขวา หางเสือ · ก้านขวาดันขึ้น/ดึงลง คันเร่ง (เมื่อปิดคันเร่งอัตโนมัติ) · ปุ่มไหล่ เบรก · D-pad ลง/ขึ้น trim หัวขึ้น/หัวลง · <kbd>A</kbd>/<kbd>✕</kbd> สลับออโต้ไพลอต · <kbd>B</kbd>/<kbd>○</kbd> เปลี่ยนกล้อง · <kbd>Start</kbd> พัก/บินต่อ</p>
           <p class="hint" id="padTxt">จอยเกม: ต่อจอยแล้วกดปุ่มใดก็ได้บนจอยเพื่อเริ่มใช้</p>
         </div>
         <div id="trLive" class="pane" style="padding:0" hidden>
-          <header class="ph"><p class="eyebrow" id="liveEyebrow">กำลังบิน</p><h1 id="liveTitle">ร่อนเข้าหาทางวิ่ง</h1><p class="lede" id="liveLede"></p></header>
+          <header class="ph"><p class="eyebrow" id="liveEyebrow">กำลังบิน</p><h1 id="liveTitle" tabindex="-1">ร่อนเข้าหาทางวิ่ง</h1><p class="lede" id="liveLede"></p></header>
           <div class="blk"><h2 id="gatesH">เกณฑ์แนวร่อนเสถียร</h2><div class="gates" id="gates"></div></div>
           <div class="blk"><h2>PAPI ที่นักบินเห็น</h2><p class="hint" id="papiTxt">—</p></div>
           <div class="btns"><button class="ghost wide" id="btnTake" type="button">รับช่วงบังคับเอง</button><button class="ghost" id="btnRestart" type="button">เริ่มใหม่</button><button class="ghost" id="btnLeave" type="button">เปลี่ยนสถานการณ์</button></div>
-          <div class="row"><span class="hint">ความเร็วเวลา</span><div class="seg" id="segWarp"><button type="button" data-w="1">×1</button><button type="button" data-w="2">×2</button><button type="button" data-w="0">หยุด</button></div></div>
+          <div class="row"><span class="hint">ความเร็วเวลา</span><div class="seg" id="segWarp"><button type="button" data-w="1">×1</button><button type="button" data-w="2">×2</button><button type="button" data-w="0">พัก</button></div></div>
           <label class="toggle"><input type="checkbox" id="chkHorn" checked>เสียงเตือน stall (แตรเตือนก่อน stall ราว 7 kt)</label>
+          <details class="more" id="keysLive"><summary>ปุ่มบังคับ</summary><p class="hint"></p></details>
         </div>
         <div id="trResult" class="pane" style="padding:0" hidden>
-          <header class="ph"><p class="eyebrow">ผลการร่อนลงจอด</p><div class="score"><b id="scTotal">—</b><div><span id="scGrade">—</span><br><small id="scSub">จาก 100 คะแนน</small></div></div><p class="hint" id="scStd"></p></header>
+          <header class="ph"><p class="eyebrow">ผลการร่อนลงจอด</p><div class="score" role="group" aria-labelledby="scTotal scGrade scSub" tabindex="-1"><b id="scTotal">—</b><div><span id="scGrade">—</span><br><small id="scSub">จาก 100 คะแนน</small></div></div><p class="hint" id="scStd"></p></header>
           <div class="blk" id="findBlk"><h2 id="findH">สิ่งที่ควรแก้</h2><div id="finds"></div></div>
           <div class="res" id="scRows"></div>
           <div class="blk" id="thrBlk"><h2>ตอนผ่านหัวทางวิ่ง</h2><div class="res" id="thrRows"></div><p class="hint" id="thrNote"></p><p class="note" id="papiLow" hidden></p></div>
           <div class="blk" id="trackBlk" hidden><h2>เส้นทางที่บินเทียบวงจร</h2><svg class="cmap" id="track" viewBox="0 0 330 150" role="img" aria-label="เส้นทางที่บินเทียบเส้นของวงจร มองจากด้านบน"></svg>
             <div class="legend"><span><i style="background:var(--accent)"></i>วงจร</span><span><i style="background:var(--cyan)"></i>เส้นทางที่บิน</span></div></div>
           <div class="blk"><h2>แนวที่บินเทียบแนวร่อน 3°</h2><canvas class="chart" id="chart"></canvas>
-            <div class="legend"><span><i style="background:var(--accent)"></i>แนวร่อน ILS</span><span><i style="background:var(--cyan)"></i>เส้นทางที่บิน</span><span><i style="background:var(--good);height:6px"></i>ช่วงแตะพื้นเต็มคะแนน</span></div></div>
+            <div class="legend"><span><i style="background:var(--accent)"></i>แนวร่อน 3°</span><span><i style="background:var(--cyan)"></i>เส้นทางที่บิน</span><span><i style="background:var(--good);height:6px"></i>ช่วงแตะพื้นเต็มคะแนน</span></div></div>
           <div class="blk"><h2>จุดตรวจแนวร่อนเสถียร</h2><div class="gates" id="gatesR"></div></div>
           <div class="blk" id="passBlk" hidden><h2>การเข้าร่อนก่อนหน้าในเที่ยวนี้</h2><div id="passes"></div></div>
           <div class="btns"><button class="ghost" id="btnReplay" type="button">ดูการลงจอดซ้ำ</button><button class="primary" id="btnAgain" type="button">บินอีกครั้ง</button></div>
@@ -456,6 +495,33 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
     </aside>
   </main>
 </div>
+<script>
+// The one message over the picture when it cannot be shown: before the page module runs (three.js blocked, a browser
+// too old for it) and for the module's own failures through __stop. Plain ES5 outside the module, so it runs without it.
+(function () {
+  var $ = function (id) { return document.getElementById(id); }, box = $('loading'), msg = $('loadMsg'), slow = $('loadSlow'), btn = $('loadBtn'), busy = [$('modes'), $('panel')], stopped = false, soft = false, up = false, timer = 0;
+  function wait() { clearTimeout(timer); slow.hidden = btn.hidden = true; timer = setTimeout(function () { slow.hidden = btn.hidden = false; }, 25000); }
+  function hold(on) { for (var i = 0; i < busy.length; i++) busy[i].inert = on; }
+  // the module runs: an error the listener below reported came from another script (an extension, an in-app browser)
+  function runs() { if (soft) stopped = soft = false; if (!stopped) up = true; return !stopped; }
+  window.__step = function (text) { if (!runs()) return; msg.className = ''; msg.textContent = text; wait(); };
+  function hide() { clearTimeout(timer); slow.hidden = btn.hidden = true; msg.className = msg.textContent = ''; box.classList.add('done'); }
+  window.__ready = function () { if (!runs()) return; hide(); hold(false); };
+  window.__stop = function (text) { if (stopped && !soft) return; stopped = true; soft = false; clearTimeout(timer); slow.hidden = true; btn.hidden = false; msg.className = 'err'; msg.textContent = text; box.classList.remove('done'); };
+  window.__resume = function () { stopped = false; hide(); };
+  btn.onclick = function () { location.reload(); };
+  window.addEventListener('error', function (e) {
+    var el = e.target && e.target.tagName, S = window.HTMLScriptElement;
+    if (up || stopped || (el && e.target.type !== 'module')) return;   // a style sheet or another script that fails does not stop the page
+    __stop(!(S && S.supports && S.supports('importmap')) ? 'เบราว์เซอร์นี้เก่าเกินไปสำหรับหน้านี้ ให้ใช้ Chrome, Edge, Safari หรือ Firefox รุ่นล่าสุด (iPhone และ iPad ต้องเป็น iOS 16.4 ขึ้นไป)'
+      : el ? 'โหลดส่วนแสดงภาพ 3 มิติ (three.js จาก cdn.jsdelivr.net) ไม่ได้ อินเทอร์เน็ตอาจหลุด หรือเครือข่ายนี้บล็อกเว็บนั้นไว้ ลองโหลดใหม่ ถ้ายังไม่ได้ให้เปลี่ยนเครือข่าย'
+      : 'เปิดหน้านี้ไม่ได้ ลองโหลดใหม่ ถ้ายังไม่ได้ให้ใช้ Chrome หรือ Safari รุ่นล่าสุด (รายละเอียด: ' + e.message + ')');
+    soft = true;
+  }, true);
+  hold(true); wait();
+  var f = $('fonts'); if (f.sheet) f.media = 'all'; else f.onload = function () { f.media = 'all'; };
+})();
+</script>
 <script type="module">
 /*__APP__*/
 </script>

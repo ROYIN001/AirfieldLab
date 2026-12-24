@@ -333,7 +333,7 @@ test('nothing a trainee needs depends on the level: every use of it in the code'
   const CITY = code('src/55-city.js'), at = ['= siteBuildings(site, list));', 'list = thinCity(list, QUALITY[quality].city);', 'const n = list.length;', 'new THREE.InstancedMesh(box, mats.inst, n)'].map((t) => { assert.equal(CITY.split(t).length, 2, t); return CITY.indexOf(t); });
   assert.deepEqual([...at].sort((a, b) => a - b), at, 'the order in buildCity'); assert.match(CITY.slice(at[0], at[1]), /^= siteBuildings\(site, list\)\);\s*$/);
   assert.match(CITY, /for \(const \[geo, arr\] of \[\[geos\.broad, drawn\.broad\], \[geos\.palm, drawn\.palm\]\]\)/); assert.match(CITY, /out\.trees = drawn\.broad\.length \+ drawn\.palm\.length; out\.bldCount = n;/);
-  const FIELD_JS = code('src/50-airfield.js'); assert.match(FIELD_JS, /classTexture\(data\.landIn\), LAND\.in, bake\.inner\);/); assert.match(FIELD_JS, /classTexture\(data\.landOut\), LAND\.out, bake\.outer\);/); assert.equal(FIELD_JS.split('= bakeLand(renderer,').length, 3);
+  const FIELD_JS = code('src/50-airfield.js'); assert.match(FIELD_JS, /const clI = classTexture\(data\.landIn\), clO = classTexture\(data\.landOut\);\s*const rtI = bakeLand\(renderer, clI, LAND\.in, bake\.inner\), rtO = bakeLand\(renderer, clO, LAND\.out, bake\.outer\);\s*out\.rebake = \(\) => \{ bakeLand\(renderer, clI, LAND\.in, bake\.inner, rtI\); bakeLand\(renderer, clO, LAND\.out, bake\.outer, rtO\); \};/, 'again at the same scale after a lost context'); assert.equal(FIELD_JS.split('bakeLand(').length, 6, 'its definition and these four');
   // the airfield's lights and the HUD are built with no level at all
   for (const f of ['60-lights.js', '80-hud.js', '70-aircraft.js', '40-sky.js']) assert.ok(!uses.some((u) => u.startsWith(f)), f);
   // the lamps of the masts are drawn at every level: only the lights on the ground follow Q.floods, and the middle two are among the four
@@ -382,7 +382,7 @@ function page({ stored, gl = new StubGL(), clipboard = true, copy = true } = {})
   P.click = (on, i = 0) => { P.boxes[i].checked = on; P.boxes[i].onchange({ target: P.boxes[i] }); };
   P.bar = () => P.viewport.kids.find((e) => e.className === 'ov meter'); P.card = () => P.viewport.kids.find((e) => e.className === 'ov mrep'); P.go = () => P.bar().all((e) => e.tag === 'button')[0];
   P.cell = (k) => P.bar().all((e) => e.dataset.k === k)[0]?.textContent; P.text = () => P.card().all((e) => e.tag === 'textarea')[0]; P.btn = (t) => P.card().all((e) => e.tag === 'button' && e.textContent === t)[0];
-  P.hide = (h) => { document.hidden = h; document.on.visibilitychange(); }; P.key = (key) => document.on.keydown({ key });
+  P.hide = (h) => { document.hidden = h; document.on.visibilitychange(); }; P.key = (key) => { let kept = false; document.on.keydown({ key, stopPropagation: () => { kept = true; } }); return kept; };
   P.lose = () => { gl.lost = true; gl.alive.clear(); gl.active = null; P.canvas.on.webglcontextlost(); }; P.restore = () => { gl.lost = false; P.canvas.on.webglcontextrestored(); };
   return P;
 }
@@ -447,7 +447,7 @@ test('the measurement: a change of view, time or weather starts it again, a hidd
   P.btn('ปิด').onclick(); P.go().onclick(); P.run(100); let said = P.toasts.length; P.hide(true); assert.equal(P.toasts.length, said, 'nobody sees it yet'); P.hide(false); assert.equal(P.toasts.at(-1), 'หยุดวัดแล้วเพราะออกจากหน้านี้ กดวัดใหม่ได้'); P.run(700); assert.equal(P.card(), undefined); assert.equal(P.go().textContent, 'วัด 10 วินาที');
   said = P.toasts.length; P.hide(true); P.hide(false); assert.equal(P.toasts.length, said, 'nothing was measured: no word');
   P.fly = true; P.go().onclick(); P.run(640); assert.equal(P.card(), undefined, 'nothing opens over the picture while flying'); assert.match(P.toasts.at(-1), /ดูรายงาน/); assert.equal(P.go().textContent, 'ดูรายงาน'); P.go().onclick(); assert.match(P.text().value, /รายงานความลื่น/); assert.equal(El.focused, P.btn('คัดลอก'));
-  P.key('a'); assert.ok(P.card()); P.key('Escape'); assert.equal(P.card(), undefined); P.key('Escape');
+  P.key('a'); assert.ok(P.card()); assert.ok(P.key('Escape'), 'this Escape is the report\'s: full screen stays'); assert.equal(P.card(), undefined); assert.ok(!P.key('Escape'), 'the next one is the page\'s');
   P.fly = false; P.go().onclick(); P.run(640); assert.ok(P.card()); P.key('Escape'); assert.equal(P.card(), undefined, 'also when it opened by itself and the focus is elsewhere');
   // a machine so slow that every frame takes over a second still gets an answer
   const Q = page({ stored: '1' }); Q.at(16); Q.go().onclick(); Q.run(40, 1500); assert.match(Q.text().value, /แต่ละเฟรมใช้เวลานานกว่า 1 วินาที/);
@@ -477,9 +477,9 @@ test('the page wiring: three level buttons with their hint, the meter around the
   // the figures start again with the mode, the view, the state of the training, its camera and the size of the picture
   // and with what the report states of the scene and what the sky and the clouds cost: time, visibility, cloud, weather
   const key = new Function('app', 'canvas', `return (${APP.match(/\n\s*key: (\(\) => \[[^\n]*\]),\n/)[1]})();`), wxs = {};
-  const scene = (o = {}, t = {}, c = {}) => key({ mode: 'train', view: 'overview', trainCam: 'chase', date: new Date(1e12), visIdx: 5, cloudIdx: 1, wxs, flight: wxs, ...o, train: { state: 'fly', warp: 1, ...t } }, { width: 800, height: 600, ...c });
+  const scene = (o = {}, t = {}, c = {}) => key({ mode: 'train', view: 'overview', trainCam: 'chase', date: new Date(1e12), visIdx: 5, cloudIdx: 1, wxs, flight: wxs, looks: 0, ...o, train: { state: 'fly', warp: 1, ...t } }, { width: 800, height: 600, ...c });
   const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]); assert.ok(same(scene(), scene()), 'the same scene');
-  for (const c of [[{ mode: 'explore' }], [{ view: 'runway' }], [{ trainCam: 'cockpit' }], [{ date: new Date(1e12 + 6e4) }], [{ visIdx: 0 }], [{ cloudIdx: 3 }], [{ wxs: {} }], [{ wxs: null }], [{ flight: {} }], [{}, { state: 'result' }], [{}, { warp: 0 }], [{}, {}, { width: 801 }], [{}, {}, { height: 601 }]]) assert.ok(!same(scene(), scene(...c)), JSON.stringify(c));
+  for (const c of [[{ mode: 'explore' }], [{ view: 'runway' }], [{ trainCam: 'cockpit' }], [{ date: new Date(1e12 + 6e4) }], [{ visIdx: 0 }], [{ cloudIdx: 3 }], [{ wxs: {} }], [{ wxs: null }], [{ flight: {} }], [{ looks: 1 }], [{}, { state: 'result' }], [{}, { warp: 0 }], [{}, {}, { width: 801 }], [{}, {}, { height: 601 }]]) assert.ok(!same(scene(), scene(...c)), JSON.stringify(c));
   assert.match(APP, /flying: \(\) => app\.mode === 'train' && app\.train\.state === 'fly',/);
   // the flight keys work with the focus in the report's read-only text, not in a box one types in
   const typing = new Function('tg', `return !!(${APP.match(/const tg = e\.target;\s*if \((.*)\) return;/)[1]});`), box = (tagName, o = {}) => typing({ tagName, ...o });
@@ -487,8 +487,10 @@ test('the page wiring: three level buttons with their hint, the meter around the
   // under the other overlays, so its button's larger touch area takes no tap meant for a camera button; its messages are read out
   const z = (sel) => +html.match(new RegExp(`\\n\\${sel} \\{[^}]*z-index: (\\d+);`))[1]; assert.ok(z('.meter') < z('.ov')); assert.ok(html.indexOf('\n.ov {') < html.indexOf('\n.meter {'), 'and the later rule wins'); assert.match(html, /id="toast" role="status"/);
   const frame = APP.slice(APP.indexOf('  function frame(now) {'), APP.indexOf('\n  requestAnimationFrame(frame);\n  window.__app'));
-  assert.match(frame, /^ {2}function frame\(now\) \{\n\s*requestAnimationFrame\(frame\);\n\s*meter\.frame\(now\);/, 'first thing in the frame'); assert.match(frame, /meter\.done\(\);\n {2}\}$/, 'last thing');
-  assert.equal(frame.split('renderer.render(').length, 2, 'one render a frame'); assert.match(frame, /meter\.begin\('frame'\); renderer\.render\(scene, camera\); meter\.end\('frame'\);/);
+  // only the frames that are drawn: on a phone the picture may be scrolled out of sight, and the figures start again when it comes back
+  assert.match(frame, /\n {2}function drawFrame\(now\) \{\n\s*const draw = seen \|\| firstFrame; if \(draw\) meter\.frame\(now\);\n/, 'first thing in the frame'); assert.match(frame, /if \(draw\) meter\.done\(\);\n {2}\}$/, 'last thing');
+  assert.match(APP, /new IntersectionObserver\(\(l\) => \{ const was = seen; seen = l\[l\.length - 1\]\.isIntersecting; if \(seen && !was\) app\.looks\+\+; \}\)\.observe\(viewport\);/);
+  assert.equal(frame.split('renderer.render(').length, 2, 'one render a frame'); assert.match(frame, /if \(draw\) \{ meter\.begin\('frame'\); renderer\.render\(scene, camera\); meter\.end\('frame'\); \}/);
   assert.doesNotMatch(METER, /innerHTML|outerHTML|insertAdjacentHTML|document\.write|createContextualFragment|\beval\b/); assert.doesNotMatch(METER + PURE, /fetch\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|new Image/, 'nothing is sent anywhere');
   assert.doesNotMatch(PURE, /\bdocument\b|\bwindow\b|\bTHREE\b|localStorage/, 'pure');
   // the later plan items name their part once: METER_PARTS and a mesh with the same key

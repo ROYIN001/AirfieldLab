@@ -70,9 +70,9 @@ vec4 landColor(float cls, vec2 p) {
 }
 `;
 
-function bakeLand(renderer, classTex, box, scale) {
+function bakeLand(renderer, classTex, box, scale, rt = null) {   // rt: draw into this one again (a restored context)
   const w = Math.round(box.w * scale), h = Math.round(box.h * scale);
-  const rt = new THREE.WebGLRenderTarget(w, h, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, colorSpace: THREE.NoColorSpace });
+  rt ??= new THREE.WebGLRenderTarget(w, h, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, colorSpace: THREE.NoColorSpace });
   rt.texture.anisotropy = 8;
   const mat = new THREE.ShaderMaterial({
     uniforms: { uClass: { value: classTex }, uNoise: SU.uNoise, uBox: { value: new THREE.Vector4(box.e0, box.n1, box.w * box.res, box.h * box.res) } },
@@ -336,8 +336,9 @@ function buildAirfield(scene, renderer, data, quality) {
   const af = data.af;
   // ── ground: baked land use (inner 2.5 m, outer 8 m) over a procedural fallback ──
   const bake = QUALITY[quality].bake;   // 28-quality.js
-  const rtI = bakeLand(renderer, classTexture(data.landIn), LAND.in, bake.inner);
-  const rtO = bakeLand(renderer, classTexture(data.landOut), LAND.out, bake.outer);
+  const clI = classTexture(data.landIn), clO = classTexture(data.landOut);
+  const rtI = bakeLand(renderer, clI, LAND.in, bake.inner), rtO = bakeLand(renderer, clO, LAND.out, bake.outer);
+  out.rebake = () => { bakeLand(renderer, clI, LAND.in, bake.inner, rtI); bakeLand(renderer, clO, LAND.out, bake.outer, rtO); };
   out.landRT = [rtI, rtO];
   const boxV = (b) => new THREE.Vector4(b.e0, b.n1, b.w * b.res, b.h * b.res);
   const groundMat = procMat('ground', GROUND_FRAG, { uLandI: { value: rtI.texture }, uLandO: { value: rtO.texture }, uBoxI: { value: boxV(LAND.in) }, uBoxO: { value: boxV(LAND.out) } },

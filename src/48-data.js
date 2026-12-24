@@ -34,10 +34,10 @@ async function loadData(onProgress = () => {}) {
       }
     } catch (e) {
       failed = true;
-      throw new Error(`โหลด ${name} ไม่ได้ (${r ? 'อ่านข้อมูลในไฟล์ไม่ได้' : 'เชื่อมต่อไม่ได้'})`, { cause: e });
+      throw Object.assign(new Error(`โหลด ${name} ไม่ได้ (${r ? 'อ่านข้อมูลในไฟล์ไม่ได้' : 'เชื่อมต่อไม่ได้'})`, { cause: e }), { file: name, why: r ? 'อ่านข้อมูลในไฟล์ไม่ได้' : 'เชื่อมต่อไม่ได้' });
     }
     failed = true;
-    throw new Error(`โหลด ${name} ไม่ได้ (${r.status})`);
+    throw Object.assign(new Error(`โหลด ${name} ไม่ได้ (${r.status})`), { file: name, why: r.status });
   };
   const [af, landIn, landOut, city, aircraft] = await Promise.all([
     get('vtbd_af.json', 'json'), get('land_in.png', 'img'), get('land_out.png', 'img'), get('city.json', 'json'), get('aircraft/trainer.json', 'json'),
@@ -52,12 +52,13 @@ async function loadData(onProgress = () => {}) {
 // the reader refuses, the card path (error.path; the reader's English message goes to the console, as for the trainer).
 // It never rejects: a bad card only disables its entry in the selector, while the trainer card (loadData) still stops
 // the page.
+const CARD_WAIT_MS = 30000;   // a card that never answers must not hold the start: after this it counts as failed
 async function loadCards(ids, check) {
   const one = async (id) => {
     const name = `aircraft/${id}.json`;
     let r = null, card;
     try {
-      r = await fetch(name, FETCH_OPTS);
+      r = await fetch(name, { ...FETCH_OPTS, signal: AbortSignal.timeout?.(CARD_WAIT_MS) });
       if (!r.ok) return { error: `โหลด ${name} ไม่ได้ (${r.status})` };
       card = await r.json();
     } catch (e) {
@@ -71,6 +72,15 @@ async function loadCards(ids, check) {
   };
   const got = await Promise.all(ids.map((id) => one(id).catch((e) => { console.error(e); return { error: `โหลด aircraft/${id}.json ไม่ได้` }; })));
   return Object.fromEntries(ids.map((id, i) => [id, got[i]]));
+}
+
+// What the page says when it cannot start: what failed and what to do. A file error carries its file name (loadData).
+function startErrorTh(e, protocol = 'https:') {
+  const m = (e && e.message) || String(e);
+  if (protocol === 'file:') return 'เปิดไฟล์ index.html ตรง ๆ ไม่ได้ ต้องเปิดผ่านเว็บเซิร์ฟเวอร์ (วิธีอยู่ใน README)';
+  if (e && e.file) return `โหลดข้อมูลสนามบินไม่ครบ ตรวจอินเทอร์เน็ตแล้วโหลดหน้านี้ใหม่ (ไฟล์ ${e.file}: ${e.why})`;
+  if (e && e.th) return m;
+  return `เปิดฉาก 3 มิติไม่ได้ ลองโหลดหน้านี้ใหม่ ถ้ายังไม่ได้ให้ใช้ Chrome หรือ Safari รุ่นล่าสุด (รายละเอียด: ${m})`;
 }
 
 function classTexture(bitmap) {

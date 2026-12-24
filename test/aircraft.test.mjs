@@ -363,7 +363,7 @@ test('the page loads aircraft/trainer.json with the other data and calls setAirc
   assert.ok(load > 0 && set > load && set < flight, 'setAircraft(data.aircraft) after loadData and before the first new Flight');
   assert.ok(!/new Aircraft\(/.test(app), 'the app makes no Aircraft of its own');
   // a bad card: the Thai message names the card path only (error.path), acFromCard's English goes to the console
-  assert.match(app, /catch \(e\) \{\s*console\.error\(e\);\s*throw new Error\(`ข้อมูลเครื่องบินใน aircraft\/trainer\.json ใช้ไม่ได้\$\{e\.path \?/);
+  assert.match(app, /catch \(e\) \{\s*console\.error\(e\);\s*throw Object\.assign\(new Error\(`ข้อมูลเครื่องบินใน aircraft\/trainer\.json ใช้ไม่ได้\$\{e\.path \?/);
 });
 
 // src/48-data.js run in Node with a stub fetch: when one file fails, the files still arriving do not report progress,

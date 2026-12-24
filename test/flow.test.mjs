@@ -1,0 +1,123 @@
+// What the page does around a flight: the small decisions of src/87-flow.js, run alone (they need no page), and the lines of
+// src/90-app.js and src/template.html that use them, read as text. The numbers are the page's own layout, measured in the
+// browser: no source. Run: node --test test/flow.test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (p) => fs.readFileSync(new URL('../src/' + p, import.meta.url), 'utf8');
+const P = new Function(`'use strict';\n${read('87-flow.js')}\nreturn { viewScroll, ilsWidgetX, thrIgnored, awake, flightTitle, replayText, cueTh, startCam, cueEdge };`)();
+const APP = read('90-app.js').replace(/(^|\s)\/\/.*$/gm, '$1'), HTML = read('template.html');
+
+test('viewScroll: nothing while the box is in sight, else its top to the top of the window', () => {
+  assert.equal(P.viewScroll(138, 661, 844), 0); assert.equal(P.viewScroll(0, 844, 844), 0);
+  assert.equal(P.viewScroll(-120, 400, 844), -120, 'above the window: back up');
+  assert.equal(P.viewScroll(700, 900, 844), 700, 'below it: down');
+  assert.equal(P.viewScroll(138, 468, 360), 138, 'a phone on its side'); assert.equal(P.viewScroll(20, 900, 360), 20, 'taller than the window: its top');
+});
+
+test('ilsWidgetX: at the right edge, and left of the throttle rail where a low view leaves no room above it', () => {
+  assert.deepEqual([[740, 360, true], [740, 360, false], [844, 390, true], [390, 523, true], [908, 736, true]].map((a) => P.ilsWidgetX(...a)), [488, 558, 592, 208, 726]);
+});
+
+test('thrIgnored: only a lever moved by the pilot while the autothrottle flies', () => {
+  const f = (pilot, assist, autoThr) => ({ pilot, opts: { assist, autoThr } });
+  assert.equal(P.thrIgnored(f('man', true, true), 0.28, 0.29), true); assert.equal(P.thrIgnored(f('man', true, true), 0.28, 0.28), false);
+  for (const x of [f('ap', true, true), f('man', false, true), f('man', true, false)]) assert.equal(P.thrIgnored(x, 0.28, 0.4), false);
+});
+
+test('awake: the screen stays on in a running flight and a replay, whoever flies', () => {
+  const on = []; for (const mode of ['explore', 'train']) for (const state of ['setup', 'fly', 'replay', 'result']) for (const warp of [0, 1, 2]) if (P.awake(mode, state, warp)) on.push(`${mode} ${state} ${warp}`);
+  assert.deepEqual(on, ['train fly 1', 'train fly 2', 'train replay 0', 'train replay 1', 'train replay 2']);
+  assert.match(APP, /setInterval\(\(\) => keepAwake\(awake\(app\.mode, app\.train\.state, app\.train\.warp\)\), 1000\);/);
+});
+
+test('flightTitle: every phase of a Flight has one; off the runway it does not say the aircraft has stopped', () => {
+  const T = (phase, o = {}) => P.flightTitle({ phase, rwy: '21R', ap: false, leaving: false, off: false, ...o });
+  const src = read('20-flight.js'), body = src.slice(src.indexOf('\n  phase() {'), src.indexOf('\n  }', src.indexOf('\n  phase() {'))), phases = [...new Set([...body.matchAll(/'([A-Z]+)'/g)].map((m) => m[1]))];
+  assert.ok(phases.includes('CIRCUIT') && phases.includes('CRASH') && phases.includes('DONE'), phases.join());
+  for (const ph of phases) assert.notEqual(T(ph), 'กำลังบิน', ph); assert.equal(T('?'), 'กำลังบิน');
+  assert.deepEqual([T('APP'), T('CIRCUIT'), T('ROLLOUT'), T('DONE')], ['ร่อนเข้าหาทางวิ่ง 21R', 'วงจรฝึก ทางวิ่ง 21R', 'วิ่งบนทางวิ่งและเบรก', 'หยุดเรียบร้อย']);
+  assert.deepEqual([T('FLARE'), T('FLARE', { ap: true })], ['Flare: ดึงคันช้า ๆ ก่อนแตะพื้น', 'Flare: กำลังเชิดหัวก่อนแตะพื้น']);
+  assert.equal(T('DONE', { off: 'เลยปลายทางวิ่ง (overrun)' }), 'เลยปลายทางวิ่ง (overrun)');
+  assert.equal(T('CRASH', { off: 'ออกนอกทางวิ่ง' }), 'เครื่องบินกระแทกพื้น'); assert.equal(T('CIRCUIT', { leaving: true }), 'go-around: ไต่ขึ้นตรงแนวทางวิ่ง');
+  assert.match(APP, /out = ph === 'DONE' && fl\.ev\.events\.find\(\(e\) => e\.k === 'excursion' && e\.t >= fl\.ev\.t0\);/, 'an excursion of this approach, not of one before it'); assert.match(APP, /flightTitle\(\{ phase: ph, rwy: FIELD\.rwy, ap: fl\.pilot === 'ap', leaving: fl\.leaving, off: out && eventTh\(out\) \}\)/);
+});
+
+test('replayText: after a landing, a crash (which records a touchdown too) and a flight that never touched', () => {
+  assert.deepEqual([P.replayText({ crashed: false, ev: { td: {} } }), P.replayText({ crashed: true, ev: { td: {} } }), P.replayText({ crashed: true, ev: { td: null } }), P.replayText({ crashed: false, ev: { td: null } })],
+    ['กำลังเล่นซ้ำตั้งแต่ 28 วินาทีก่อนแตะพื้น', 'กำลังเล่นซ้ำช่วงท้ายก่อนกระแทกพื้น', 'กำลังเล่นซ้ำช่วงท้ายก่อนกระแทกพื้น', 'กำลังเล่นซ้ำ 28 วินาทีสุดท้ายของเที่ยวบิน']);
+  assert.match(APP, /app\.replayT = Math\.max\(0, \(f\.ev\.td \? f\.ev\.td\.t : f\.ac\.t\) - 28\)/, 'the 28 s of the text');
+});
+
+test('cueTh: the circles where they are drawn, the C key only from the chase camera and never on a touch screen', () => {
+  assert.equal(P.cueTh('cockpit', false), 'พาวงกลมเขียว (ทางที่เครื่องไป) ไปทับวงกลมชมพู'); assert.equal(P.cueTh('cockpit', true), P.cueTh('cockpit', false));
+  assert.match(P.cueTh('chase', false), /“ห้องนักบิน \+ HUD” ในแถบล่างของภาพ \(คีย์ C\)$/); for (const a of [['chase', true], ['tower', false], ['side', true]]) assert.match(P.cueTh(...a), /ในแถบล่างของภาพ$/, a.join());
+  assert.ok(APP.includes("['cockpit', 'ห้องนักบิน + HUD']"), 'the name on the camera button');
+  assert.doesNotMatch(APP, /ถอนคัน|วงกลมสีชมพู/);
+});
+
+test('startCam: a hand flight starts in the cockpit (the owner\'s choice), until the viewer picks another camera for one', () => {
+  const C = (any, man, hand) => P.startCam({ any, man }, hand);
+  assert.equal(C(null, null, true), 'cockpit'); assert.equal(C(null, null, false), 'chase', 'the Autopilot, and the picture of the setup');
+  assert.equal(C('tower', null, true), 'cockpit', 'picked while the Autopilot flew: not for a hand flight'); assert.equal(C('tower', null, false), 'tower');
+  assert.equal(C('side', 'chase', true), 'chase'); assert.equal(C('chase', 'chase', false), 'chase');
+  assert.match(APP, /camPick: \{ any: null, man: null \}/, 'nothing is picked when the page opens');
+  // the page: every pick goes through pickCam, and the cameras the page turns to by itself (start, setup, replay) through setTrainCam
+  assert.match(APP, /else pickCam\(id\); \};/); assert.match(APP, /if \(act === 'cam'\) \{[^\n]*pickCam\(order\[/); assert.equal((APP.match(/pickCam\(/g) || []).length, 3);
+  // run as it stands: what is picked over a replay or a result, or while the Autopilot flies, is not for the next flight by hand, and the orbit camera is no pick
+  const pick = (state, pilot, ...ids) => { const app = { camPick: { any: null, man: null }, train: { state }, flight: { pilot } }, set = [], f = new Function('app', 'setTrainCam', `${APP.match(/function pickCam\(id\) \{[^]*?\n  \}/)[0]}\nreturn pickCam;`)(app, (id) => set.push(id)); ids.forEach((id) => f(id)); assert.deepEqual(set, ids); return [app.camPick.any, app.camPick.man]; };
+  assert.deepEqual([pick('setup', 'man', 'side'), pick('fly', 'man', 'chase', 'free'), pick('fly', 'ap', 'tower'), pick('replay', 'man', 'tower'), pick('result', 'man', 'side')], [['side', 'side'], ['chase', 'chase'], ['tower', null], ['tower', null], ['side', null]]);
+  assert.doesNotMatch(APP.match(/\$\('#btnTake'\)\.onclick = [^\n]*/)[0], /setTrainCam\(|pickCam\(|startCam\(/, 'taking over keeps the camera'); assert.match(APP, /chase\.init = false; app\.camWas = null;\n/, 'a camera set after a replay is not turned back by the next one');
+  assert.match(APP, /const man = app\.flight\.pilot === 'man'; setTrainCam\(startCam\(app\.camPick, man\)\);/, 'a circuit is flown by hand whatever the setup says');
+  assert.equal((APP.match(/previewFlight\(\); setTrainCam\(startCam\(app\.camPick, false\)\);/g) || []).length, 2, 'back in the setup the aircraft is in the picture again');
+  assert.match(APP, /if \(man && !\(app\.trainCam === 'cockpit' && app\.cueSaid\) && [^\n]*app\.cueSaid \|\|= app\.trainCam === 'cockpit'; \}/);
+});
+
+test('cueEdge: an arrow at the edge, that way, once the pink circle is not whole in the picture', () => {
+  const E = (x, y) => { const e = P.cueEdge(x, y, 390, 844, 5, 14); return e && [e.x, e.y, Math.round(e.ang * 180 / Math.PI)]; };
+  assert.equal(E(195, 400), null); assert.equal(E(5, 400), null); assert.equal(E(385, 839), null, 'whole, at the very edge');
+  assert.deepEqual(E(-110, 420), [14, 420, 180]); assert.deepEqual(E(4, 420), [14, 420, 180]); assert.deepEqual(E(500, 420), [376, 420, 0]);
+  assert.deepEqual(E(195, 900), [195, 830, 90], 'below'); assert.deepEqual(E(195, -40), [195, 14, -90], 'above'); assert.deepEqual(E(390 - 14 + 50, 844 - 14 + 50), [376, 830, 45]);
+  assert.match(read('80-hud.js'), /const off = gq && cueEdge\(gq\[0\], gq\[1\], w, h, 5 \* dpr, 14 \* dpr\);/);
+  assert.match(HTML, /@media \(orientation: landscape\) and \(max-height: 480px\) \{ \.stick small \{ top: auto; bottom: 14px; \} \}/, 'the tilt label stands inside the circle, off the speeds of the HUD');
+});
+
+test('the page: a flight stays in sight, a result comes out of full screen first, and Escape has one handler', () => {
+  assert.match(APP, /const intoSight = \(el\) => \{ const r = el\.getBoundingClientRect\(\); window\.scrollBy\(0, viewScroll\(r\.top, r\.bottom, innerHeight\)\); \};/);
+  assert.match(APP, /showTrainPane\('fly'\); intoSight\(viewport\);/); assert.match(APP, /intoSight\(viewport\); toast\(replayText\(f\)\);/); assert.match(APP, /b\.onclick = \(\) => \{ selectSpot\(sp\.id, true\); intoSight\(viewport\); \}; \$\('#spotList'\)/);
+  assert.match(APP, /if \(toMan\) intoSight\(viewport\); toast\(toMan/, 'the button that hands the aircraft over stands in the panel'); assert.match(APP, /gateRows\(\$\('#gatesR'\), f, false\);\s*intoSight\(\$\('#trResult \.ph'\)\); focus\(\);/);
+  // before the debrief chart is measured, and at the end of a replay
+  assert.match(APP, /function showResult\(\) \{\s*setFs\(false\);/); assert.match(APP, /app\.train\.state = 'result'; replayOver\(\); if \(isFs\(\)\) \{ setFs\(false\);/);
+  assert.match(APP, /\$\('\.topbar'\)\.inert = \$\('#panel'\)\.inert = on;/, 'nothing behind the picture takes the keyboard');
+  assert.equal((APP.match(/'Escape'/g) || []).length, 1); assert.match(APP, /if \(e\.key !== 'Escape' \|\| \/\^\(input\|select\|textarea\)\$\/i\.test\(e\.target\.tagName\)\) return; if \(app\.mode === 'explore' && app\.spot\) closeSpot\(\); else if \(isFs\(\)\) setFs\(false\);/);
+  assert.match(APP, /selectSpot\(null\); if \(sp\) \(isFs\(\) \? \$\('#btnFs'\) : sp\.li\)\.focus\(\{ preventScroll: true \}\); \};/, 'a card closes, and the keyboard goes to what is not behind the picture');
+  assert.match(APP, /return \(\) => \{ if \(move\) \$\(PANE_HEAD\[which\]\)\.focus\(\{ preventScroll: true \}\); \}; \}/);
+  assert.doesNotMatch(HTML + APP, /rotate-hint|ออกจากเต็มจอ/);
+});
+
+test('the page: the open tab, a change of who flies, a lever the autothrottle holds, the messages', () => {
+  assert.match(APP, /\$\('#tabExplore'\)\.onclick = \(\) => \{ if \(app\.mode !== 'explore'\) setMode\('explore'\); \};\s*\$\('#tabTrain'\)\.onclick = \(\) => \{ if \(app\.mode !== 'train'\) setMode\('train'\); \};/);
+  for (const re of [/app\.train\.pilot = b\.dataset\.p; refreshSetup\(\); previewFlight\(\);/, /\$\('#chkAt'\)\.checked = false; \} refreshSetup\(\); previewFlight\(\);/, /app\.train\.autoThr = e\.target\.checked; refreshSetup\(\); previewFlight\(\);/]) assert.match(APP, re, 'the picture of the setup shows who will fly');
+  assert.match(APP, /if \(!app\.train\.said && app\.train\.warp && thrIgnored\(app\.flight, I\.thr, r\.thr\)\) \{ app\.train\.said = true; toast\(/); assert.match(APP, /app\.train\.said = false;/);
+  assert.match(APP, /for \(const q of \['#trLive', '#trResult', '#dock', '\.vp-actions'\]\) \$\(q\)\.addEventListener\('click', \(e\) => \{ const on = document\.activeElement; if \(e\.detail > 0 && on && e\.currentTarget\.contains\(on\)\) on\.blur\(\); \}\);/);
+  assert.match(APP, /flying: app\.mode === 'train' && \(st === 'fly' \|\| \(st === 'replay' && e\.code === 'Space'\)\)/, 'Space does not scroll the picture away in a replay either');
+  assert.match(APP, /\$\('#btnPause'\)\.textContent = app\.train\.warp \? 'พัก' : 'บินต่อ';/); assert.match(APP, /for \(const b of dock\.children\) b\.setAttribute\('aria-pressed', String\(b\.dataset\.id === now\)\); return;/);
+  for (const id of ['callout', 'toast']) assert.match(HTML, new RegExp(`id="${id}" role="status"`)); assert.match(HTML, /id="card" aria-live="polite"/);
+  const z = (re) => +HTML.match(re)[1]; assert.ok(z(/\.toast \{ z-index: (\d+);/) > z(/\.ov \{[^}]*z-index: (\d+);/), 'a message lies over the instrument strip');
+  assert.match(HTML, /<span><i style="background:var\(--accent\)"><\/i>แนวร่อน 3°<\/span>/, 'the chart: 03R has no ILS');
+});
+
+test('a phone on its side: a finger can still move the page beside a picture that fills the window, never through a control', () => {
+  const css = HTML.slice(HTML.indexOf('<style>'), HTML.indexOf('</style>')), low = css.slice(css.indexOf('@media (max-width: 1000px) and (max-height: 480px) {'));
+  assert.match(low, /^[^\n]*\n\s*\.app\[data-mode="explore"\] \.viewport \{ min-height: min\(330px, calc\(100svh - 44px\)\); \}/, 'explore turns the scene with the finger, so a strip of the page stays in sight');
+  assert.match(low, /\.app\[data-mode="train"\] \.viewport:not\(\.fs\):not\(\[data-cam="free"\]\) > canvas \{ touch-action: pan-y !important; \}/);
+  assert.match(css, /\.viewport \{[^}]*touch-action: none;/); assert.match(css, /\.ctl \{[^}]*touch-action: none;/);
+});
+
+test('the instrument strip: off the HUD airspeed in a low cockpit view, and no wider past the threshold', () => {
+  assert.match(HTML, /@media \(max-width: 1000px\) and \(max-height: 720px\), \(max-height: 480px\) \{ \.viewport\.manual\[data-cam="cockpit"\]:not\(\.fs\) \.instr \.vor \{ display: none; \} \}/);
+  assert.match(APP, /past \? `\$\{fmt\(a\.s\)\} ม\.` :/); assert.match(APP, /setText\(\$\('#iDist'\)\.previousElementSibling, past \? 'เลย THR' : 'ถึง THR'\);/);
+  assert.match(APP, /function callout\([^\n]*setText\(c, txt\);/, 'a warning held for seconds is read once');
+  assert.ok(APP.includes('runwayWhy(app.wxs ? app.wxs.wind : app.wind)'), 'a report hands over its wind, VRB included');
+});

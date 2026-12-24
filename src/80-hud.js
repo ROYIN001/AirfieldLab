@@ -1,5 +1,7 @@
 // ───────────────────────── HUD, ILS / PAPI widget and debrief charts (2D canvas) ─────────────────────────
-const HUD_GREEN = 'rgba(126,255,158,0.95)';
+const HUD_GREEN = 'rgba(126,255,158,0.95)', HUD_EDGE = 'rgba(0,16,6,0.6)';
+function hudStroke(ctx, dpr) { const c = ctx.strokeStyle, lw = ctx.lineWidth; ctx.strokeStyle = HUD_EDGE; ctx.lineWidth = lw + 2 * dpr; ctx.stroke(); ctx.strokeStyle = c; ctx.lineWidth = lw; ctx.stroke(); }
+function hudText(ctx, dpr, s, x, y) { const c = ctx.strokeStyle, lw = ctx.lineWidth; ctx.setLineDash([]); ctx.strokeStyle = HUD_EDGE; ctx.lineWidth = 2.8 * dpr; ctx.strokeText(s, x, y); ctx.strokeStyle = c; ctx.lineWidth = lw; ctx.fillText(s, x, y); }
 const _pv = new THREE.Vector3();
 function projectDir(cam, dir, w, h) {           // world direction from the camera → screen px (null if behind)
   _pv.copy(cam.position).addScaledVector(dir, 2000).project(cam);
@@ -12,7 +14,11 @@ function projectPt(cam, p, w, h) {
   return [(_pv.x + 1) / 2 * w, (1 - _pv.y) / 2 * h];
 }
 const dirAzEl = (az, el) => new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
-const fmt = (v, d = 0) => (Number.isFinite(v) ? v.toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: d }) : '—');
+const FMT = [];   // one formatter per number of decimals: toLocaleString with options builds a new one at every call
+const fmt = (v, d = 0) => (Number.isFinite(v) ? (FMT[d] ??= new Intl.NumberFormat('en-US', { maximumFractionDigits: d, minimumFractionDigits: d })).format(v) : '—');
+// the slow copy of the airspeed behind the speed-trend line, 0.16 s behind on the flight's clock: the same line at any
+// frame rate, and it stays while paused (dt 0)
+const trendStep = (prev, ias, dt) => lerp(prev, ias, 1 - Math.exp(-6.3 * Math.max(dt, 0)));
 const fmtVs = (vs) => { const v = Math.round(vs / FT * 60) || 0; return `${v >= 0 ? '+' : ''}${fmt(v)}`; };   // fpm; level flight reads +0, never +-0
 
 // Height of the localizer scale: 0.82 of the picture, or clear of the camera buttons (their top edge, canvas px) where a low
@@ -22,13 +28,13 @@ function drawHUD(ctx, w, h, dpr, cam, fl, guide, floor = h) {
   const ac = fl.ac, a = ac.air;
   ctx.save();
   ctx.strokeStyle = HUD_GREEN; ctx.fillStyle = HUD_GREEN; ctx.lineWidth = 1.6 * dpr;
-  ctx.shadowColor = 'rgba(80,255,120,0.55)'; ctx.shadowBlur = 4 * dpr;
+  ctx.lineJoin = 'round'; const stroke = () => hudStroke(ctx, dpr), text = (s, x, y) => hudText(ctx, dpr, s, x, y);
   const fs = Math.round(13 * dpr);
   ctx.font = `${fs}px "B612 Mono", ui-monospace, monospace`; ctx.textBaseline = 'middle';
   const psi = a.psi, hy = h * 0.12;
   // horizon and pitch ladder (conformal), kept out of the heading tape and its caption
   ctx.save(); ctx.beginPath(); ctx.rect(0, hy + 40 * dpr, w, h); ctx.clip();
-  const line = (p, q, dash) => { if (!p || !q) return; ctx.setLineDash(dash ? [6 * dpr, 5 * dpr] : []); ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); };
+  const line = (p, q, dash) => { if (!p || !q) return; ctx.setLineDash(dash ? [6 * dpr, 5 * dpr] : []); ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); stroke(); };
   line(projectDir(cam, dirAzEl(psi - 0.6, 0), w, h), projectDir(cam, dirAzEl(psi + 0.6, 0), w, h));
   for (let el = -15; el <= 20; el += 5) {
     if (el === 0) continue;
@@ -36,7 +42,7 @@ function drawHUD(ctx, w, h, dpr, cam, fl, guide, floor = h) {
     for (const sg of [-1, 1]) {
       const p = projectDir(cam, dirAzEl(psi + sg * g1, e), w, h), q = projectDir(cam, dirAzEl(psi + sg * g2, e), w, h);
       line(p, q, el < 0);
-      if (q) { ctx.textAlign = sg < 0 ? 'right' : 'left'; ctx.fillText(String(Math.abs(el)), q[0] + sg * 6 * dpr, q[1]); }
+      if (q) { ctx.textAlign = sg < 0 ? 'right' : 'left'; text(String(Math.abs(el)), q[0] + sg * 6 * dpr, q[1]); }
     }
   }
   ctx.restore();
@@ -48,12 +54,12 @@ function drawHUD(ctx, w, h, dpr, cam, fl, guide, floor = h) {
   ctx.globalAlpha = 1; ctx.setLineDash([]);
   // synthetic runway outline
   const W2 = FIELD.rwyWid / 2; const c = [[0, -W2], [FIELD.rwyLen, -W2], [FIELD.rwyLen, W2], [0, W2]].map(([s, t]) => projectPt(cam, rw(s, t, 0), w, h));
-  if (c.every(Boolean)) { ctx.globalAlpha = 0.55; ctx.beginPath(); c.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); ctx.stroke(); ctx.globalAlpha = 1; }
+  if (c.every(Boolean)) { ctx.globalAlpha = 0.55; ctx.beginPath(); c.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); stroke(); ctx.globalAlpha = 1; }
   // speed and altitude boxes with the lines under them, on a dark plate: the horizon and a pale sky do not run through the figures
-  const box = (x, y, txt, under) => {
+  const figs = [], box = (x, y, txt, under) => {
     ctx.textAlign = 'center'; const w2 = Math.max(38 * dpr, ...under.map((t) => ctx.measureText(t).width / 2 + 4 * dpr));
-    ctx.save(); ctx.shadowBlur = 0; ctx.fillStyle = 'rgba(4,12,8,0.62)'; ctx.fillRect(x - w2, y - 12 * dpr, 2 * w2, (under.length ? 30 + 18 * under.length : 24) * dpr); ctx.restore();
-    ctx.strokeRect(x - 38 * dpr, y - 12 * dpr, 76 * dpr, 24 * dpr); ctx.fillText(txt, x, y); under.forEach((t, i) => ctx.fillText(t, x, y + (26 + 18 * i) * dpr));
+    ctx.save(); ctx.fillStyle = 'rgba(4,12,8,0.62)'; ctx.fillRect(x - w2, y - 12 * dpr, 2 * w2, (under.length ? 30 + 18 * under.length : 24) * dpr); ctx.restore();
+    figs.push(() => { ctx.textAlign = 'center'; ctx.strokeRect(x - 38 * dpr, y - 12 * dpr, 76 * dpr, 24 * dpr); ctx.fillText(txt, x, y); under.forEach((t, i) => ctx.fillText(t, x, y + (26 + 18 * i) * dpr)); });
   };
   const ias = fl.ac.kias();   // KIAS from the card's IAS–CAS table (plan C3); the trainer has none, KIAS = KCAS
   // Vref (VLS on an Airbus card) and the approach speed in the HUD's unit, from the flight's Approach (plan C5): the type's
@@ -61,26 +67,33 @@ function drawHUD(ctx, w, h, dpr, cam, fl, guide, floor = h) {
   // gust to keep to the threshold with the throttle in hand stands beside Vref
   const ap = fl.appr;
   box(w * 0.24, h * 0.5, fmt(ias), leg ? [`SPD ${fmt(ap.cmd)}`] : [`${ap.label} ${fmt(ap.Vref)}${ap.Keep >= 0.5 ? '+' + fmt(ap.Keep) : ''}`, `${ap.kind === 'airbus' ? 'VAPP' : 'Vapp'} ${fmt(ap.cmd)}`]);
-  const trend = clamp((ias - (fl._iasPrev || ias)) * 10, -30, 30); fl._iasPrev = lerp(fl._iasPrev || ias, ias, 0.1);
+  const trend = clamp((ias - (fl._iasPrev || ias)) * 10, -30, 30); fl._iasPrev = trendStep(fl._iasPrev || ias, ias, ac.t - (fl._iasT ?? ac.t)); fl._iasT = ac.t;
   line([w * 0.24 + 44 * dpr, h * 0.5], [w * 0.24 + 44 * dpr, h * 0.5 - trend * 2 * dpr]);
-  box(w * 0.76, h * 0.5, fmt(a.h / FT), [fmtVs(a.vs), ...(leg ? [`ALT ${fmt(Math.round(fl.run.height / FT / 10) * 10)}`] : [])]);
-  // flight path marker and flight director, over the plates of the boxes: on a narrow screen the crab angle can bring them there
-  const v = new THREE.Vector3(ac.x[4], -ac.x[5], -ac.x[3]);
-  if (v.length() > 5) {
-    const p = projectDir(cam, v.normalize(), w, h);
-    if (p) {
-      const r = 7 * dpr;
-      ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, Math.PI * 2); ctx.stroke();
-      line([p[0] - r, p[1]], [p[0] - r * 2.6, p[1]]); line([p[0] + r, p[1]], [p[0] + r * 2.6, p[1]]); line([p[0], p[1] - r], [p[0], p[1] - r * 1.9]);
-      // guidance cue (flight director)
-      if (guide && a.hWheel > 2) {
-        const crs = FIELD.rwyHdg * DEG;
-        const gq = projectDir(cam, dirAzEl(crs + guide.dTrackCmd, guide.gammaCmd), w, h);
-        if (gq) { ctx.save(); ctx.strokeStyle = 'rgba(255,120,220,0.95)'; ctx.shadowColor = 'rgba(255,90,200,0.6)'; ctx.beginPath(); ctx.arc(gq[0], gq[1], 5 * dpr, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
+  const v = new THREE.Vector3(ac.x[4], -ac.x[5], -ac.x[3]), p = v.length() > 5 ? projectDir(cam, v.normalize(), w, h) : null;
+  // the radio height stands under the marker, or as a line of the altitude box when it would fall on a box
+  const ra = p && a.hWheel / FT < 500 && a.hWheel > 0 ? `R ${fmt(a.hWheel / FT)}` : '';
+  const onBox = ra && [0.24, 0.76].some((k) => Math.abs(p[0] - w * k) < 72 * dpr) && Math.abs(p[1] + 30 * dpr - (h * 0.5 + 24 * dpr)) < 44 * dpr;
+  box(w * 0.76, h * 0.5, fmt(a.h / FT), [fmtVs(a.vs), ...(leg ? [`ALT ${fmt(Math.round(fl.run.height / FT / 10) * 10)}`] : []), ...(onBox ? [ra] : [])]);
+  // flight path marker and flight director, over the plates of the boxes: on a narrow screen the crab angle can bring them there, and the figures are written last
+  if (p) {
+    const r = 7 * dpr;
+    ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, Math.PI * 2); stroke();
+    line([p[0] - r, p[1]], [p[0] - r * 2.6, p[1]]); line([p[0] + r, p[1]], [p[0] + r * 2.6, p[1]]); line([p[0], p[1] - r], [p[0], p[1] - r * 1.9]);
+    // guidance cue (flight director)
+    if (guide && a.hWheel > 2) {
+      const crs = FIELD.rwyHdg * DEG;
+      const gq = projectDir(cam, dirAzEl(crs + guide.dTrackCmd, guide.gammaCmd), w, h);
+      const off = gq && cueEdge(gq[0], gq[1], w, h, 5 * dpr, 14 * dpr);
+      if (gq) {
+        ctx.save(); ctx.strokeStyle = 'rgba(255,120,220,0.95)'; ctx.beginPath();
+        if (off) { ctx.translate(off.x, off.y); ctx.rotate(off.ang); ctx.moveTo(-4 * dpr, -7 * dpr); ctx.lineTo(8 * dpr, 0); ctx.lineTo(-4 * dpr, 7 * dpr); ctx.closePath(); }   // it lies outside the picture: an arrow at the edge, that way
+        else ctx.arc(gq[0], gq[1], 5 * dpr, 0, Math.PI * 2);
+        stroke(); ctx.restore();
       }
-      if (a.hWheel / FT < 500 && a.hWheel > 0) { ctx.textAlign = 'center'; ctx.fillText(`R ${fmt(a.hWheel / FT)}`, p[0], p[1] + 30 * dpr); }
     }
+    if (ra && !onBox) { ctx.textAlign = 'center'; text(ra, p[0], p[1] + 30 * dpr); }
   }
+  for (const f of figs) f();
   // heading tape: magnetic, like the runway designators and the charts (MAG VAR of AD 2.2, 15-geo.js); the physics is true
   const hdg = magHeading(a.psi * RAD);
   const sc = 7 * dpr;
@@ -88,24 +101,24 @@ function drawHUD(ctx, w, h, dpr, cam, fl, guide, floor = h) {
   for (let d = Math.floor(hdg / 5) * 5 - 25; d <= hdg + 25; d += 5) {
     const x = w / 2 + (d - hdg) * sc;
     line([x, hy], [x, hy + (d % 10 === 0 ? 9 : 5) * dpr]);
-    if (d % 10 === 0) ctx.fillText(String(wrap360(d) / 10 | 0).padStart(2, '0'), x, hy - 10 * dpr);
+    if (d % 10 === 0) text(String(wrap360(d) / 10 | 0).padStart(2, '0'), x, hy - 10 * dpr);
   }
   line([w / 2, hy + 12 * dpr], [w / 2 - 5 * dpr, hy + 20 * dpr]); line([w / 2, hy + 12 * dpr], [w / 2 + 5 * dpr, hy + 20 * dpr]);
-  ctx.fillText('HDG °M', w / 2, hy + 30 * dpr);
+  text('HDG °M', w / 2, hy + 30 * dpr);
   // ILS deviation scales
   if (a.s < FIELD.aim - 50 && !leg) {
     const gx = w * 0.68, gy = h * 0.5, gd = 18 * dpr;
-    for (let k = -2; k <= 2; k++) if (k) { ctx.beginPath(); ctx.arc(gx, gy + k * gd, 2.5 * dpr, 0, Math.PI * 2); ctx.stroke(); }
+    for (let k = -2; k <= 2; k++) if (k) { ctx.beginPath(); ctx.arc(gx, gy + k * gd, 2.5 * dpr, 0, Math.PI * 2); stroke(); }
     const gs = clamp(-a.gsDots, -2.5, 2.5);
-    diamond(ctx, gx, gy + gs * gd, 6 * dpr, true);
+    diamond(ctx, gx, gy + gs * gd, 6 * dpr, true, stroke);
     const lx = w / 2, ly = hudLocY(h, floor, dpr);
-    for (let k = -2; k <= 2; k++) if (k) { ctx.beginPath(); ctx.arc(lx + k * gd, ly, 2.5 * dpr, 0, Math.PI * 2); ctx.stroke(); }
-    diamond(ctx, lx + clamp(-a.locDots, -2.5, 2.5) * gd, ly, 6 * dpr, false);
+    for (let k = -2; k <= 2; k++) if (k) { ctx.beginPath(); ctx.arc(lx + k * gd, ly, 2.5 * dpr, 0, Math.PI * 2); stroke(); }
+    diamond(ctx, lx + clamp(-a.locDots, -2.5, 2.5) * gd, ly, 6 * dpr, false, stroke);
   }
   ctx.restore();
 }
-function diamond(ctx, x, y, r, vert) {
-  ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r * (vert ? 0.8 : 1.2), y); ctx.lineTo(x, y + r); ctx.lineTo(x - r * (vert ? 0.8 : 1.2), y); ctx.closePath(); ctx.stroke();
+function diamond(ctx, x, y, r, vert, stroke = () => ctx.stroke()) {
+  ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r * (vert ? 0.8 : 1.2), y); ctx.lineTo(x, y + r); ctx.lineTo(x - r * (vert ? 0.8 : 1.2), y); ctx.closePath(); stroke();
 }
 
 // small ILS + PAPI widget for the outside views
@@ -172,7 +185,7 @@ function drawDebrief(canvas, fl) {
   ctx.strokeStyle = grid; ctx.lineWidth = 1; ctx.fillStyle = text;
   for (const ft of [0, 250, 500, 750, 1000]) { const hh = ft * FT; ctx.beginPath(); ctx.moveTo(pad.l, Y(hh)); ctx.lineTo(W - pad.r, Y(hh)); ctx.stroke(); ctx.textAlign = 'right'; ctx.fillText(String(ft), pad.l - 6, Y(hh)); }
   ctx.textAlign = 'left'; ctx.fillText('ft', 4, pad.t + 2);
-  for (let nm = -3; nm <= 0; nm++) { const x = X(nm * NM); ctx.beginPath(); ctx.moveTo(x, pad.t); ctx.lineTo(x, h1); ctx.stroke(); ctx.textAlign = 'center'; ctx.fillText(nm ? `${-nm} nm` : 'THR', x, h1 + 11); }
+  for (let nm = -3; nm <= 0; nm++) { const x = X(nm * NM); ctx.beginPath(); ctx.moveTo(x, pad.t); ctx.lineTo(x, h1); ctx.stroke(); ctx.textAlign = 'center'; ctx.fillText(nm ? `${-nm} NM` : 'THR', x, h1 + 11); }
   // runway, the touchdown window of full marks (evWindow, by the standard chosen)
   ctx.fillStyle = 'rgba(200,210,220,0.28)'; ctx.fillRect(X(0), Y(0) - 3, X(s1) - X(0), 3);
   ctx.fillStyle = 'rgba(87,217,138,0.25)'; { const w = evWindow(FIELD.aim, fl.ev.level); ctx.fillRect(X(w.from), Y(0) - 6, X(w.to) - X(w.from), 6); }

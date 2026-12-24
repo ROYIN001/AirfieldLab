@@ -206,15 +206,18 @@ test('src/90-app.js: the aircraft and cameras use renderPose, the hidden tab pau
   assert.match(app, /const showPause = \(\) => \{ toast\(PAUSE_MSG, Infinity\); toast\._pause = true; \$\('#toast'\)\.classList\.add\('tap'\); \};/, 'the pause message takes taps (tap class)');
   assert.doesNotMatch(vis, /setTimeout|warp\s*(\+\+|\+=|=\s*[^0=\s])/, 'no auto-resume');
   assert.match(app, /const PAUSE_MSG = isTouch \? 'หยุดชั่วคราว — แตะข้อความนี้เพื่อบินต่อ' : 'หยุดชั่วคราว — กด P เพื่อบินต่อ';/, 'Thai message');
-  assert.match(app, /\$\('#toast'\)\.addEventListener\('click', \(\) => \{ if \(toast\._pause && app\.train\.state === 'fly' && !app\.train\.warp\) \{ app\.train\.warp = 1; refreshLive\(\); \} \}\);/, 'a tap on the message resumes');
+  assert.match(app, /\$\('#toast'\)\.addEventListener\('click', \(\) => \{ if \(toast\._pause && app\.train\.state === 'fly' && !app\.train\.warp\) \{ app\.train\.warp = app\.train\.warpRun; refreshLive\(\); \} \}\);/, 'a tap on the message resumes');
   assert.match(app, /if \(pauseMsg && !\(app\.mode === 'train' && app\.train\.state === 'fly' && !app\.train\.warp\)\) \{[^\n]*\n\s*pauseMsg = false; if \(toast\._pause\) \{ toast\._pause = false; \$\('#toast'\)\.classList\.remove\('on', 'tap'\); \}\n\s*\} else if \(pauseMsg && !\$\('#toast'\)\.classList\.contains\('on'\)\) showPause\(\);/, 'message dropped once the flight runs again, back after another message times out');
   assert.match(app, /function toast\(msg, ms = 2600\) \{ const t = \$\('#toast'\); toast\._pause = false; t\.classList\.remove\('tap'\); t\.textContent = msg; t\.classList\.add\('on'\); clearTimeout\(toast\._h\); if \(ms < Infinity\) toast\._h = setTimeout/, 'another message replaces the pause message; Infinity is never passed to setTimeout (it would be 0 ms)');
   assert.match(app, /const flying = \(\) => app\.mode === 'train' && app\.train\.state === 'fly' && app\.train\.warp > 0;/, 'the horn context idles in a paused flight');
-  // .toast has pointer-events: none and .ov z-index 3, like the strip (#instr, after #toast) and the rotate hint
+  // .toast has pointer-events: none, and must stand above .ov (z-index 3), where the strip is (#instr, after #toast)
   const tpl = fs.readFileSync(new URL('../src/template.html', import.meta.url), 'utf8');
-  const zi = tpl.match(/\.toast\.on\.tap \{ pointer-events: auto;[^}]*z-index: (\d+);[^}]*\}/);
+  const zi = tpl.match(/^\.toast \{ z-index: (\d+);/m); assert.match(tpl, /\.toast\.on\.tap \{ pointer-events: auto; cursor: pointer; \}/);
   assert.ok(zi && +zi[1] > 3 && +zi[1] < 10, 'the pause message takes taps above the overlays (z-index 3) and below .loading (10)');
   // P (and the gamepad's Start) toggle pause through doAction(act), the one place for key and gamepad toggles since the
   // input layer (PR #11, plan B4) moved them out of the keydown handler
-  assert.match(app, /function doAction\(act\) \{[\s\S]{0,400}?if \(act === 'pause' && app\.train\.state === 'fly'\) \{ app\.train\.warp = app\.train\.warp \? 0 : 1; refreshLive\(\); \}/, 'P toggles pause');
+  assert.match(app, /function doAction\(act\) \{[\s\S]{0,400}?if \(act === 'pause' && app\.train\.state === 'fly'\) \{ app\.train\.warp = app\.train\.warp \? 0 : app\.train\.warpRun; refreshLive\(\); \}/, 'P toggles pause');
+  // a flight goes on at the speed it was paused at: kept at every change but a pause, ×1 at a new flight; and a pause says so at once
+  assert.match(app, /if \(app\.train\.warp\) app\.train\.warpRun = app\.train\.warp; else if \(app\.train\.state === 'fly'\) \{ pauseMsg = true; showPause\(\); \}/);
+  assert.match(app, /app\.train\.warp = app\.train\.warpRun = 1;/); assert.match(app, /warp: 1, warpRun: 1,/); assert.match(app, /\$\('#btnPause'\)\.onclick = \(\) => doAction\('pause'\);/); assert.match(app, /\$\('#btnPause'\)\.hidden = !\(app\.mode === 'train' && app\.train\.state === 'fly'\);/);
 });

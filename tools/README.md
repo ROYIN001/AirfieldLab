@@ -19,6 +19,10 @@ The scripts open no window, so `opencv-python-headless` is enough. Some steps ar
    `city.json`) and the footprints that became `cbld` in `vtbd_af.json`; the street lights and the packing into
    `city.json` came from steps that are not kept.
 
+`autogen.py` (line 26) writes `land_in.png` in its large form: after a regeneration re-save it smaller (PNG filter 0,
+zopfli, 15 iterations; `land_out.png` the same), with the pixels unchanged (`test/page.test.mjs` checks the pixels and
+the size).
+
 ## Weather climatology (`climo/`)
 
 `climo/metar-climo.mjs` builds a VTBD surface climatology (wind rose by runway, visibility, present weather,
