@@ -201,25 +201,26 @@ function abMemo(S) {
   if (U.spl === 'ARM') R.push({ s: 'GND SPLRS', col: AB.g }, { s: 'ARMED', col: AB.g }); if (U.abrk && !gnd) R.push({ s: `AUTO BRK ${U.abrk}`, col: AB.g }); R.push({ s: 'LDG LT', col: AB.g });
   return { left: L.slice(0, 7), right: R.slice(0, 7) };
 }
-const ABE = { x: [148, 432], mid: 290, n1: [112, 84], egt: [268, 64] };
+// The top 50 units stay empty: in the model the glareshield hides them from the pilot's eye
+const ABE = { x: [148, 432], mid: 290, n1: [142, 82], egt: [286, 60] };
 pkPanel('a_ewd', 800, 800, 10, (g, S, mem) => {
-  const E = S.eng, G = S.gauges || [], of = (k) => G.find((q) => q.k === k), tgt = !!of('tgt'), n1 = of('n1') || { lo: 0, hi: 110, bands: [[104, 110, 'r']] }, eg = of(tgt ? 'tgt' : 'egt') || { lo: 0, hi: 1045, bands: [[950, 1045, 'r']] }, red = (q) => (q.bands.find((b) => b[2] === 'r') || [q.hi])[0], two = E.length > 1, n3 = E[0].n3 !== undefined, U = S.bus, rows = n3 ? [352, 388, 424] : [358, 412];
+  const E = S.eng, G = S.gauges || [], of = (k) => G.find((q) => q.k === k), tgt = !!of('tgt'), n1 = of('n1') || { lo: 0, hi: 110, bands: [[104, 110, 'r']] }, eg = of(tgt ? 'tgt' : 'egt') || { lo: 0, hi: 1045, bands: [[950, 1045, 'r']] }, red = (q) => (q.bands.find((b) => b[2] === 'r') || [q.hi])[0], two = E.length > 1, n3 = E[0].n3 !== undefined, U = S.bus, rows = n3 ? [350, 383, 416] : [357, 408];
   const A1 = (u) => -125 + 205 * u / n1.hi, A2 = (u) => -90 + 180 * (u - eg.lo) / (eg.hi - eg.lo), max = U ? U.n1max : 100;
   pkStill(g, mem, 'face', 0, 0, 800, 800, (q) => {
-    for (const x of ABE.x.slice(0, two ? 2 : 1)) { abFace(q, x, ABE.n1[0], ABE.n1[1], -125, 80, A1(red(n1)), 92, 38, 88, 34); abFace(q, x, ABE.egt[0], ABE.egt[1], -90, 90, A2(red(eg)), 78, 38, 74, 22); for (const u of [50, 100]) { const t = A1(u) * pkD; pkLine(q, x + Math.sin(t) * 84, 112 - Math.cos(t) * 84, x + Math.sin(t) * 74, 112 - Math.cos(t) * 74, AB.w, 3); pkText(q, pkInt(u / 10), x + Math.sin(t) * 60, 112 - Math.cos(t) * 60, 21, AB.w); } }
-    const c = ABE.mid, lab = (s, u, y) => { pkText(q, s, c, y, 28, AB.w); if (u) pkText(q, u, c, y + 26, 22, AB.c); }; lab('N1', '%', 100); lab(tgt ? 'TGT' : 'EGT', '°C', 246); if (n3) { pkText(q, 'N2', c, rows[0], 26, AB.w); pkText(q, 'N3', c, rows[1], 26, AB.w); } else pkText(q, 'N2', c, rows[0], 27, AB.w); pkText(q, 'FF', c - 26, rows.at(-1), 27, AB.w); pkText(q, 'KG/H', c + 22, rows.at(-1) + 1, 20, AB.c);
-    pkText(q, 'FOB', 690, 196, 28, AB.w); pkText(q, 'KG', 752, 230, 22, AB.c); pkLine(q, 10, 462, 500, 462, AB.w, 4); pkLine(q, 545, 462, 790, 462, AB.w, 4); pkLine(q, 522, 484, 522, 790, AB.w, 4);
+    for (const x of ABE.x.slice(0, two ? 2 : 1)) { abFace(q, x, ABE.n1[0], ABE.n1[1], -125, 80, A1(red(n1)), 92, 38, 88, 34); abFace(q, x, ABE.egt[0], ABE.egt[1], -90, 90, A2(red(eg)), 78, 38, 74, 22); for (const u of [50, 100]) { const t = A1(u) * pkD; const s = Math.sin(t), c = Math.cos(t), [cy, r] = ABE.n1; pkLine(q, x + s * r, cy - c * r, x + s * (r - 10), cy - c * (r - 10), AB.w, 3); pkText(q, pkInt(u / 10), x + s * (r - 24), cy - c * (r - 24), 21, AB.w); } }
+    const c = ABE.mid, lab = (s, u, y) => { pkText(q, s, c, y, 28, AB.w); if (u) pkText(q, u, c, y + 26, 22, AB.c); }; lab('N1', '%', 132); lab(tgt ? 'TGT' : 'EGT', '°C', 262); if (n3) { pkText(q, 'N2', c, rows[0], 26, AB.w); pkText(q, 'N3', c, rows[1], 26, AB.w); } else pkText(q, 'N2', c, rows[0], 27, AB.w); pkText(q, 'FF', c - 26, rows.at(-1), 27, AB.w); pkText(q, 'KG/H', c + 22, rows.at(-1) + 1, 20, AB.c);
+    pkText(q, 'FOB', 690, 206, 28, AB.w); pkText(q, 'KG', 752, 240, 22, AB.c); pkLine(q, 10, 446, 500, 446, AB.w, 4); pkLine(q, 545, 446, 790, 446, AB.w, 4); pkLine(q, 522, 466, 522, 790, AB.w, 4);
   }, `${two}|${n3}|${red(n1)}|${red(eg)}|${tgt}`);
   E.slice(0, 2).forEach((e, i) => {
     const x = ABE.x[i]; abCy(g, x, ABE.n1[0], ABE.n1[1], -125, 80, n1.lo, n1.hi, e.n1 ?? e.ng ?? 0, { red: red(n1), mark: max, cmd: U ? U.n1c : null, s: (e.n1 ?? e.ng ?? 0).toFixed(1), bx: 88, by: 34, px: 32 });
     const T = e.tgt ?? e.egt ?? e.itt ?? 0, mct = (eg.bands.find((b) => b[2] === 'y') || [eg.hi])[0]; abCy(g, x, ABE.egt[0], ABE.egt[1], -90, 90, eg.lo, eg.hi, T, { red: red(eg), amber: mct, mark: mct, s: pkInt(T), bx: 74, by: 22, px: 31 });
     const fx = x + 66; pkText(g, (e.n2 ?? 0).toFixed(1), fx, rows[0], 31, AB.g, 'r'); if (n3) pkText(g, e.n3.toFixed(1), fx, rows[1], 31, AB.g, 'r'); pkText(g, abTo(e.ff, 20), fx, rows.at(-1), 31, AB.g, 'r');
   });
-  if (E.every((e) => e.thr < 0.06)) pkText(g, 'IDLE', ABE.mid, 40, 28, AB.g);
-  if (U) { pkText(g, U.rating, 690, 44, 36, AB.c); pkText(g, U.n1lim.toFixed(1), 716, 88, 33, AB.g, 'r'); pkText(g, '%', 734, 89, 24, AB.c); } pkText(g, abTo(S.fuel.total, 20), 728, 229, 32, AB.g, 'r');
+  if (E.every((e) => e.thr < 0.06)) pkText(g, 'IDLE', ABE.mid, 80, 28, AB.g);
+  if (U) { pkText(g, U.rating, 690, 78, 36, AB.c); pkText(g, U.n1lim.toFixed(1), 716, 122, 33, AB.g, 'r'); pkText(g, '%', 734, 123, 24, AB.c); } pkText(g, abTo(S.fuel.total, 20), 728, 239, 32, AB.g, 'r');
   abFlaps(g, S, 676, 326);
-  const M = abMemo(S); M.left.forEach((l, i) => { const y = 502 + 43 * i; if (l.head) { pkText(g, 'LDG', 14, y, 29, l.col, 'l'); pkLine(g, 14, y + 17, 66, y + 17, AB.g, 3); pkText(g, l.s.slice(4), 14 + 17.9 * 4, y, 29, l.col, 'l', { w: 440 }); return; } const x = 14 + 17.9 * (l.s.length - l.s.trimStart().length); pkText(g, l.s.trimStart(), x, y, 29, l.col, 'l', { w: 505 - x }); if (l.ul) pkLine(g, x, y + 17, x + 17.4 * l.s.split(' ')[0].length, y + 17, l.col, 3); });
-  M.right.forEach((l, i) => pkText(g, l.s, 542, 502 + 43 * i, 29, l.col, 'l', { w: 250 }));
+  const M = abMemo(S); M.left.forEach((l, i) => { const y = 486 + 44 * i; if (l.head) { pkText(g, 'LDG', 14, y, 29, l.col, 'l'); pkLine(g, 14, y + 17, 66, y + 17, AB.g, 3); pkText(g, l.s.slice(4), 14 + 17.9 * 4, y, 29, l.col, 'l', { w: 440 }); return; } const x = 14 + 17.9 * (l.s.length - l.s.trimStart().length); pkText(g, l.s.trimStart(), x, y, 29, l.col, 'l', { w: 505 - x }); if (l.ul) pkLine(g, x, y + 17, x + 17.4 * l.s.split(' ')[0].length, y + 17, l.col, 3); });
+  M.right.forEach((l, i) => pkText(g, l.s, 542, 486 + 44 * i, 29, l.col, 'l', { w: 250 }));
 });
 // The picture of slats and flaps: a dot for each place, a green mark for where they are, the detent below it (cyan on the way). With everything in, only the wing
 function abFlaps(g, S, x, y) {
@@ -263,32 +264,32 @@ pkPanel('a_sd', 800, 800, 4, (g, S) => {
 });
 
 // ── The panels round the screens: glareshield, gear and brakes, clock, radios, pedestal ──
-// Faces of the panel itself, in the grey of the model, with their windows and lights
+// Faces of the panel itself, in the grey of the model, with their windows and lights: lit by the room, so nothing dims them (dim: false)
 const abKey = (g, x, y, w, h, s, o = {}) => { pkBox(g, x, y, w, h, AB.key, o.line || '#0e1316', o.lw || 2.5); if (s) pkText(g, s, x + w / 2, y + h * (o.ty ?? 0.66), o.px || 17, o.col || '#e7ebee', 'c', { w: w * 0.92 }); if (o.bar !== undefined) for (const i of [-1, 0, 1]) pkBox(g, x + w / 2 + i * w * 0.2 - w * 0.075, y + h * 0.17, w * 0.15, h * 0.13, o.bar ? '#3dff5a' : '#2a3338'); };
 const abKnobMark = (g, x, y, r, list, px) => list.forEach(([s, a]) => { pkText(g, s, x + Math.sin(a * pkD) * r * 1.15, y - Math.cos(a * pkD) * r, px, '#e7ebee'); });
 // The autopilot panel. A window shows a figure only for what the crew selects; what the computers manage has dashes and a dot. The altitude is always a figure: the missed approach's
-pkPanel('a_fcu', 1106, 184, 5, (g, S, mem) => {
-  const m = abModes(S), M = S.modes, X = [155, 375, 686, 928], hdg = M.lat === 'HDG', vs = M.vert === 'V/S', y = 53, px = 41;
-  pkStill(g, mem, 'face', 0, 0, 1106, 184, (q) => { pkBox(q, 0, 0, 1106, 184, AB.face); pkBox(q, 62, 10, 982, 66, AB.win, '#20282e', 3); for (const [s, x] of [['SPD', X[0]], ['HDG', X[1]], ['LAT', X[1] + 62], ['ALT', X[2] - 40], ['LVL/CH', X[2] + 46], ['V/S', X[3]]]) pkText(q, s, x, 23, 17, '#c9d1d6'); pkText(q, 'HDG  V/S', 528, 34, 16, '#c9d1d6'); });
+pkPanel('a_fcu', 1174, 184, 5, (g, S, mem) => {
+  const m = abModes(S), M = S.modes, X = [165, 398, 728, 985], hdg = M.lat === 'HDG', vs = M.vert === 'V/S', y = 53, px = 41;
+  pkStill(g, mem, 'face', 0, 0, 1174, 184, (q) => { pkBox(q, 0, 0, 1174, 184, AB.face); pkBox(q, 66, 10, 1042, 66, AB.win, '#20282e', 3); for (const [s, x] of [['SPD', X[0]], ['HDG', X[1]], ['LAT', X[1] + 62], ['ALT', X[2] - 40], ['LVL/CH', X[2] + 46], ['V/S', X[3]]]) pkText(q, s, x, 23, 17, '#c9d1d6'); pkText(q, 'HDG  V/S', 562, 34, 16, '#c9d1d6'); });
   const fig = (s, x, dot) => { pkText(g, s, x, y, px, AB.lcd); if (dot) pkDisc(g, x + s.length * 12.6 + 16, y + 1, 7, AB.lcd); };
   fig('---', X[0], true); fig(hdg ? pkHdg(S.nav.crs) : '---', X[1], !hdg); fig(abPad(S.sel.alt || 0, 5), X[2], !vs); fig(vs ? `${abVs(S) < 0 ? '−' : '+'}${pkPad(Math.abs(abVs(S)), 4)}` : '-----', X[3], false);
   const on = M.ap === 'AP', app = m.both === 'LAND' || m.both === 'FLARE' || m.both === 'FINAL APP' || m.vert === 'G/S' || m.vArm !== '';
-  abKey(g, 236, 104, 56, 46, 'LOC', { bar: false }); abKey(g, 468, 84, 56, 44, 'AP1', { bar: on }); abKey(g, 534, 84, 56, 44, 'AP2', { bar: m.ap === 'AP1+2' }); abKey(g, 498, 134, 60, 44, 'A/THR', { bar: m.at }); abKey(g, 778, 104, 60, 46, 'EXPED', { bar: false }); abKey(g, 1000, 104, 56, 46, 'APPR', { bar: app });
-});
+  abKey(g, 252, 104, 58, 46, 'LOC', { bar: false }); abKey(g, 500, 84, 58, 44, 'AP1', { bar: on }); abKey(g, 566, 84, 58, 44, 'AP2', { bar: m.ap === 'AP1+2' }); abKey(g, 531, 134, 62, 44, 'A/THR', { bar: m.at }); abKey(g, 826, 104, 62, 46, 'EXPED', { bar: false }); abKey(g, 1062, 104, 58, 46, 'APPR', { bar: app });
+}, { dim: false });
 // Baro setting and the choices of the navigation display: rose or arc, range
-pkPanel('a_baro', 553, 184, 4, (g, S, mem) => {
-  pkStill(g, mem, 'face', 0, 0, 553, 184, (q) => { pkBox(q, 0, 0, 553, 184, AB.face); pkBox(q, 26, 12, 108, 54, AB.win, '#20282e', 3); pkText(q, 'QNH', 58, 24, 15, '#c9d1d6'); ['CSTR', 'WPT', 'VOR.D', 'NDB', 'ARPT'].forEach((s, i) => abKey(q, 172 + 69 * i, 14, 54, 36, s, { px: 15, bar: s === 'VOR.D', ty: 0.68 })); pkText(q, 'BARO', 80, 170, 17, '#e7ebee'); abKnobMark(q, 248, 108, 44, [['LS', -70], ['VOR', -36], ['NAV', 0], ['ARC', 36], ['PLAN', 72]], 13); abKnobMark(q, 426, 108, 44, [['10', -75], ['20', -45], ['40', -15], ['80', 15], ['160', 45], ['320', 75]], 13); });
-  pkText(g, pkInt(S.qnh), 82, 47, 32, AB.lcd);
-});
+pkPanel('a_baro', 525, 184, 4, (g, S, mem) => {
+  pkStill(g, mem, 'face', 0, 0, 525, 184, (q) => { pkBox(q, 0, 0, 525, 184, AB.face); pkBox(q, 22, 12, 108, 54, AB.win, '#20282e', 3); pkText(q, 'QNH', 54, 24, 15, '#c9d1d6'); ['CSTR', 'WPT', 'VOR.D', 'NDB', 'ARPT'].forEach((s, i) => abKey(q, 163 + 66 * i, 14, 54, 36, s, { px: 15, bar: s === 'VOR.D', ty: 0.68 })); pkText(q, 'BARO', 76, 170, 17, '#e7ebee'); abKnobMark(q, 235, 108, 44, [['LS', -70], ['VOR', -36], ['NAV', 0], ['ARC', 36], ['PLAN', 72]], 13); abKnobMark(q, 404, 108, 44, [['10', -75], ['20', -45], ['40', -15], ['80', 15], ['160', 45], ['320', 75]], 13); });
+  pkText(g, pkInt(S.qnh), 77, 47, 32, AB.lcd);
+}, { dim: false });
 // Master warning, flashing, for what the warning display has in red; caution for amber; the autoland light when the automatic landing leaves its
 // path under 200 ft: a quarter of a dot off the localizer, one off the glide path down to 100 ft (FCOM as quoted in 09-afcs-autoland.md; limits est)
 function abWarn(S) {
   const w = S.warn, ra = S.ra ?? 9999, N = S.nav, air = !abGnd(S); return { red: ['VMO', 'VFE', 'VLE', 'VLO', 'GEAR', 'STALL'].some((k) => w.includes(k)), amber: abDirect(S) && air, land: S.modes.ap === 'AP' && N.appr === 'ILS' && air && ra < 200 && ((ra > 15 && Math.abs(N.loc ?? 9) > 0.25 * 2) || (ra > 100 && Math.abs(N.gs ?? 9) > 1)) };
 }
-pkPanel('a_warn', 553, 184, 6, (g, S) => {
-  const W = abWarn(S), lit = Math.floor(S.t * 3) % 2 === 0; pkBox(g, 0, 0, 553, 184, AB.face);
-  for (const [x, a, b, on, col] of [[77, 'MASTER', 'WARN', W.red && lit, AB.r], [175, 'MASTER', 'CAUT', W.amber, AB.a], [353, 'AUTO', 'LAND', W.land && lit, AB.r]]) { pkBox(g, x, 58, 68, 68, on ? col : '#12171a', '#dfe4e8', 4); for (const [s, y] of [[a, 81], [b, 104]]) pkText(g, s, x + 34, y, 16, on ? (col === AB.r ? '#ffffff' : '#000000') : '#59423a', 'c', { w: 60 }); }
-});
+pkPanel('a_warn', 620, 184, 6, (g, S) => {
+  const W = abWarn(S), lit = Math.floor(S.t * 3) % 2 === 0; pkBox(g, 0, 0, 620, 184, AB.face);
+  for (const [x, a, b, on, col] of [[86, 'MASTER', 'WARN', W.red && lit, AB.r], [196, 'MASTER', 'CAUT', W.amber, AB.a], [396, 'AUTO', 'LAND', W.land && lit, AB.r]]) { pkBox(g, x, 54, 76, 76, on ? col : '#12171a', '#dfe4e8', 4); for (const [s, y] of [[a, 80], [b, 105]]) pkText(g, s, x + 38, y, 18, on ? (col === AB.r ? '#ffffff' : '#000000') : '#59423a', 'c', { w: 68 }); }
+}, { dim: false });
 // The gear lights: a green triangle for a leg that is locked down, UNLK in red while it is on its way or not where the lever is; the automatic brake: ON armed, DECEL at work
 pkPanel('a_gear', 532, 532, 5, (g, S, mem) => {
   const C = S.cfg, U = S.bus || {}, up = C.gearUp, down = C.gearDown; pkStill(g, mem, 'face', 0, 0, 532, 532, (q) => { pkBox(q, 0, 0, 532, 532, AB.face); pkText(q, 'LDG GEAR', 266, 46, 40, '#eef1f3'); pkText(q, 'AUTO BRK', 266, 246, 36, '#eef1f3'); ['LO', 'MED', 'MAX'].forEach((s, i) => pkText(q, s, 116 + 149 * i, 290, 32, '#eef1f3')); pkText(q, 'A/SKID & N/W STRG', 215, 466, 29, '#eef1f3'); pkText(q, 'ON', 440, 466, 32, '#eef1f3'); });
@@ -296,7 +297,7 @@ pkPanel('a_gear', 532, 532, 5, (g, S, mem) => {
     const x = 60 + 149 * i, a = !down && !up; pkBox(g, x, 84, 112, 118, '#11171b', '#0b0f12', 4); pkText(g, 'UNLK', x + 56, 110, 34, a ? '#ff3a2a' : '#33241f'); pkPoly(g, [x + 24, 136, x + 88, 136, x + 56, 188], null, down ? '#3dff5a' : '#1d2b21', 8);
     const on = i === 0 && U.abrk === 'LO' && !(abGnd(S) && S.ias < 20); pkBox(g, x, 316, 112, 92, '#11171b', '#0b0f12', 4); pkText(g, 'DECEL', x + 56, 341, 30, on && U.decel ? '#3dff5a' : '#1d2b21'); pkText(g, 'ON', x + 56, 383, 34, on ? '#3fb7ff' : '#1a2630');
   }
-});
+}, { dim: false });
 // Standby instrument: attitude between a speed and an altitude scale, on its own sensors: no guidance, no limits
 pkPanel('a_isis', 532, 532, 10, (g, S) => {
   const cy = 262, v = Math.max(30, S.ias), ppd = 9.6; pkAttitude(g, 116, 62, 290, 400, 261, cy, ppd, S.pitch, S.roll, { sky: ['#1f6fd0', '#3f9be8'], ground: ['#8a5a22', '#6d4315'], keep: 150, line: 3, ladder: { min: 15, max: 11, w10: 46, w5: 24, w2: 12, px: 25, lw: 3 } });
@@ -311,13 +312,13 @@ pkPanel('a_isis', 532, 532, 10, (g, S) => {
 pkPanel('a_clock', 532, 532, 4, (g, S, mem) => {
   const t = S.time, el = Math.max(0, Math.floor(t.el)), led = '#ffe3b0'; pkStill(g, mem, 'face', 0, 0, 532, 532, (q) => { pkBox(q, 0, 0, 532, 532, AB.face); pkDisc(q, 266, 266, 236, '#0c1013', '#14191d', 8); for (let i = 0; i < 60; i++) { const a = i * 6 * pkD; pkLine(q, 266 + Math.sin(a) * 226, 266 - Math.cos(a) * 226, 266 + Math.sin(a) * (i % 5 ? 214 : 202), 266 - Math.cos(a) * (i % 5 ? 214 : 202), '#d9dfe3', i % 5 ? 3 : 5); } for (const [y, s, w] of [[112, 'CHR', 170], [222, 'UTC', 300], [352, 'ET', 190]]) { pkBox(q, 266 - w / 2, y, w, s === 'UTC' ? 88 : 72, '#000', '#39424a', 3); pkText(q, s, 266, y - 15, 24, '#d9dfe3'); } });
   pkText(g, '00', 266, 149, 50, led); pkText(g, `${pkPad(t.utc, 2)}:${pkPad(t.m, 2)}`, 226, 267, 66, led); pkText(g, pkPad(Math.floor(t.s), 2), 374, 273, 40, led); pkText(g, `${pkPad(Math.floor(el / 3600), 2)}:${pkPad(Math.floor(el / 60) % 60, 2)}`, 266, 389, 50, led);
-});
+}, { dim: false });
 // A radio panel: tower in use, ground next (AIP AD 2.18)
-pkPanel('a_rmp', 532, 532, 4, (g, S, mem) => {
-  const f = CIRCUIT_AIP.freq, w = (x, s, v) => { pkText(g, s, x, 26, 24, '#eef1f3'); pkBox(g, x - 100, 40, 200, 120, AB.win, '#20282e', 4); pkText(g, v.toFixed(3), x, 102, 50, AB.lcd, 'c', { w: 186 }); };
-  pkStill(g, mem, 'face', 0, 0, 532, 532, (q) => { pkBox(q, 0, 0, 532, 532, AB.face); [['VHF1', 92, 250], ['VHF2', 252, 250], ['VHF3', 410, 250], ['HF1', 92, 360], ['HF2', 252, 360], ['AM', 410, 360]].forEach(([s, x, y]) => { abKey(q, x - 52, y - 38, 104, 76, s, { px: 32, ty: 0.62 }); }); pkBox(q, 72, 220, 40, 9, '#3dff5a'); pkText(q, 'RADIO', 266, 476, 30, '#eef1f3'); });
-  w(122, 'ACTIVE', f.twr); w(410, 'STBY/CRS', f.gnd[0]);
-});
+pkPanel('a_rmp', 532, 631, 4, (g, S, mem) => {
+  const f = CIRCUIT_AIP.freq, w = (x, s, v) => { pkText(g, s, x, 34, 26, '#eef1f3'); pkBox(g, x - 106, 54, 212, 130, AB.win, '#20282e', 4); pkText(g, v.toFixed(3), x, 121, 50, AB.lcd, 'c', { w: 194 }); };
+  pkStill(g, mem, 'face', 0, 0, 532, 631, (q) => { pkBox(q, 0, 0, 532, 631, AB.face); [['VHF1', 102, 290], ['VHF2', 266, 290], ['VHF3', 430, 290], ['HF1', 102, 414], ['HF2', 266, 414], ['AM', 430, 414]].forEach(([s, x, y]) => { abKey(q, x - 52, y - 38, 104, 76, s, { px: 32, ty: 0.62 }); }); pkBox(q, 82, 260, 40, 9, '#3dff5a'); pkText(q, 'RADIO', 266, 560, 34, '#eef1f3'); });
+  w(134, 'ACTIVE', f.twr); w(398, 'STBY/CRS', f.gnd[0]);
+}, { dim: false });
 // The flight computer's approach page: what the crew has put in and the speeds that follow from it
 pkPanel('a_mcdu', 640, 500, 4, (g, S) => {
   const V = S.spd, N = S.nav, U = S.bus, C = S.cfg, F = C.flaps || [], x1 = 18, x2 = 622, y = (i) => 78 + 60 * i, big = 33, sm = 24, lab = (s, i, r) => pkText(g, s, r ? x2 : x1 + 14, y(i) - 26, sm, AB.w, r ? 'r' : 'l'), val = (s, i, r, col = AB.c) => pkText(g, s, r ? x2 : x1, y(i), big, col, r ? 'r' : 'l'), tw = U && U.twr;
@@ -338,4 +339,4 @@ pkPanel('a_ped', 1000, 820, 4, (g, S, mem) => {
     for (const [k, n] of [[-1, 1], [1, 2]]) { tx('ON', X(k * 62), 138, 22); tx('OFF', X(k * 62), 236, 22); tx(pkInt(n), X(k * 62), 284, 34); } tx('ENG MODE', 500, 444, 26); tx('NORM', 500, 318, 21); tx('CRANK', 432, 344, 19); tx('IGN', 566, 344, 19); tx('RUD TRIM', 220, 602, 28); pkBox(q, 80, 634, 280, 122, AB.win, '#20282e', 4); tx('PARK BRK', 720, 602, 28); tx('ON', 800, 690, 24); tx('OFF', 720, 760, 24);
   });
   pkText(g, 'L 0.0', 220, 696, 62, AB.lcd);
-});
+}, { dim: false });

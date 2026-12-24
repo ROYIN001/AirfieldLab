@@ -35,6 +35,7 @@ const page = (panels) => ({ THREE, QUALITY, document, boxGeo, cylGeo, stdMat: ma
 const PURE = new Function('THREE', 'clamp', `'use strict';\n${ENGINE}\nreturn { ckPieces, ckPick, ckCut, ckAspect, ckMoved, ckHand, CK_REDRAWS };`)(THREE, clamp);
 
 const ROWS = { 'models/trainer.json': { type: null, model: '' }, 'models/c172s.json': { type: 'c172s', model: read('src/72-model-c172s.js') } };
+for (const t of ['a320ceo', 'a320neo']) ROWS[`models/${t}.json`] = { type: t, model: read('src/77-model-a320.js') };
 const TRAINER = json('data/models/trainer.json');
 const COCKPIT_TEXT = { rows: `${ROWS_TEXT}\n${ENGINE}` };
 async function open(url, { file = json('data/' + url), panels = drawers(), quality = 'high' } = {}) {
@@ -157,7 +158,7 @@ test('what does not fit stays as it is: no drawers, one that fails, a file that 
   const url = 'models/c172s.json';
   const bare = await open(url, { panels: null }); assert.deepEqual(bare.said, []); assert.deepEqual(bare.ck.screens.map((s) => s.spec.id), ['strip'], 'without the registry only the drawing of the row itself'); bare.ck.update(state(), 0.1);
   // a drawer that throws: one warning, the picture stays there, the other screens go on
-  const panels = drawers({ g1000_mfd: { draw() { throw new Error('no map'); } } }), r = await open(url, { panels }); for (let i = 0; i < 60; i++) r.ck.update(state(), 1 / 20); assert.equal(r.said.length, 1); assert.match(String(r.said[0]), /no map/); const mfd = r.ck.screens.find((s) => s.spec.id === 'mfd'); assert.ok(mfd.o.material === mfd.base && mfd.off); assert.ok(panels.g1000_pfd.n > 20);
+  const panels = drawers({ g1000_pfd: { hz: 20 }, g1000_mfd: { draw() { throw new Error('no map'); } } }), r = await open(url, { panels }); for (let i = 0; i < 60; i++) r.ck.update(state(), 1 / 20); assert.equal(r.said.length, 1); assert.match(String(r.said[0]), /no map/); const mfd = r.ck.screens.find((s) => s.spec.id === 'mfd'); assert.ok(mfd.o.material === mfd.base && mfd.off); assert.ok(panels.g1000_pfd.n > 20);
   // a file whose flap lever has moved 3 cm, whose throttle has lost a corner: those two stay in the mesh, one warning names them
   const file = json('data/' + url), whole = await open(url), m = openFile(file), pr = m.json.meshes[m.NODES.fuselage.n.mesh].primitives.find((q) => m.json.materials[q.material].name === 'AFL_palette'), v = m.json.accessors[pr.attributes.POSITION], view = m.json.bufferViews[v.bufferView], from = 20 + m.bin.readUInt32LE(12) + 8 + (view.byteOffset || 0) + (v.byteOffset || 0), bin = Buffer.from(m.bin);
   for (let i = 0; i < v.count; i++) { const p = [0, 4, 8].map((k) => bin.readFloatLE(from + i * 12 + k)); if (p[0] > 0.594 && p[0] < 0.645 && p[1] > -0.186 && p[1] < -0.17 && p[2] > 0.16 && p[2] < 0.192) bin.writeFloatLE(p[2] + 0.05, from + i * 12 + 8); }

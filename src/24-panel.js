@@ -166,7 +166,7 @@ function pnBugs(T, m) {
 // ค่าประมาณ: the shares of thrust at the gates (cl, mct), and brkT: 4 brakes of about 100 kg of carbon warm by some 170 °C over the stop of an A320 at its landing
 // mass, so 0.4 °C for each metre run at full pedal, with the sensor 20 s behind. LO is the automatic brake that slows by 1.7 m/s² (03-a320-a321.md
 // §3.3.8), the nearest to the 2 m/s² the sim brakes with.
-const PN_BUS = { cl: 0.8, mct: 0.92, brk0: 45, brkK: 0.4 };
+const PN_BUS = { cl: 0.8, mct: 0.9, brk0: 45, brkK: 0.4 };
 function pnAirbus(S, M, fl, T, E, dt, fresh, lag) {
   const ac = fl.ac, man = fl.pilot === 'man', I = man ? fl.input : null, a = ac.air, B = S.bus || (S.bus = { twr: {} }), H = S.stick || (S.stick = {}), md = S.modes, W = ac.wind;
   H.x = I ? I.x : 0; H.y = I ? I.y : 0; H.rud = I ? I.rud : 0; H.brake = I ? I.brake : 0;
