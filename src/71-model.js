@@ -196,12 +196,15 @@ async function dressTrainer(ac) {
 // view once more with true, so it sets and never adds. A model is in the axes of the page with its origin at the card's CG
 // and its wheels at the card's wheel points (legs long), so it stands without the lift of the generic one.
 const TYPE_MODELS = [];
+const FAN_PACE = 0.06;
 const typeModel = (id) => TYPE_MODELS.find((r) => r.types.includes(id)) || null;
 
 // Nodes every type's model needs. Hinges are glTF axes: flaps, ailerons and the elevator turn about local z (toward the
 // right wing), the rudder and the steering about local y, the main legs about x, the nose leg about z, propellers about x.
 // Used when they are there: canopy, windscreen, pilotR, <leg>_oleo (slides up), <leg>_arm (turns about z), jackL/R with
 // jackL/R_rod, doorMainL/R, doorNoseL/R, LT_ lamps. blades and spinner are blades1, spinner1, blades2 … with more engines.
+// A row with fan: true has fans in a duct: their blades stay in sight where a propeller becomes a blurred disc, and turn at
+// FAN_PACE of the spinner's speed, less than half a blade's spacing in a frame: at the full speed they seem to stand still.
 const TYPE_PARTS = ['fuselage', 'wing', 'flapL', 'flapR', 'ailL', 'ailR', 'elev', 'rud', 'mainL', 'mainL_wheel', 'mainR', 'mainR_wheel', 'nose', 'steer', 'nose_wheel',
   'pilotF', 'DATUM_EYE', 'DATUM_GSANT', 'DATUM_CONTACT_nose', 'DATUM_CONTACT_mainL', 'DATUM_CONTACT_mainR'];
 
@@ -261,7 +264,7 @@ function typeRig(ac, row, { top, byName: N, mats }) {
       if (mats.AFL_display) mats.AFL_display.emissiveIntensity = lerp(0.9, 0.05, ac.lightMat.uniforms.uNightF.value);
       if (row.extra) row.extra(N, state, g, ac);
     },
-    spin(rad, running) { props.forEach((k, i) => { N['blades' + k].rotation.x = N['spinner' + k].rotation.x = rad; N['blades' + k].visible = !running; discs[i].visible = running; }); },
+    spin(rad, running) { props.forEach((k, i) => { const blur = running && !row.fan; N['spinner' + k].rotation.x = rad; N['blades' + k].rotation.x = row.fan ? rad * FAN_PACE : rad; N['blades' + k].visible = !blur; discs[i].visible = blur; }); },
     inCockpit(on) { ac.root.visible = false; N.pilotF.visible = !on; if (row.inCockpit) row.inCockpit(N, on); },
   };
   return rig;
