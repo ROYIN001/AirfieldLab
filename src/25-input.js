@@ -20,8 +20,10 @@ const INPUT_CFG = {
     thrRate: 0.35,                           // throttle keys, per second (unchanged)
   },
   // standard gamepad (§11.2.1, T-I-12): left stick = scaled radial dead zone + expo; rudder = right trigger − left
-  // trigger (axial dead zone + expo); right stick up/down = throttle rate (dead zone thrDz, full rate thrRate per second)
-  pad: { dz: 0.08, outer: 0, expo: 0.5, rudDz: 0.05, rudExpo: 0.3, thrDz: 0.15, thrRate: 0.5 },
+  // trigger (axial dead zone + expo); right stick up/down = throttle rate (dead zone thrDz, full rate thrRate per second).
+  // The same stick sideways turns the head in the cockpit view while held over (26-look.js); its dead zone lookDz is wide, so that
+  // a push for power does not swing the view (not in the report)
+  pad: { dz: 0.08, outer: 0, expo: 0.5, rudDz: 0.05, rudExpo: 0.3, thrDz: 0.15, thrRate: 0.5, lookDz: 0.3 },
   moveEps: 0.02,   // arbitration: a source has moved when its value changes by more than this (not in the report)
   // phone tilt (not in the research report; every value an estimate from the sources in the tilt section below):
   // full deflection at rollMax / pitchMax degrees from the centred pose, dead zone dz degrees, expo, smoothing time
@@ -131,9 +133,9 @@ function parseGamepadId(id) {
 function padLabel(id) {
   return String(id || '').replace(/\s*\([^()]*Vendor:[^()]*\)\s*$/i, '').replace(/^[0-9a-f]{1,4}-[0-9a-f]{1,4}-/i, '').trim();
 }
-// rising-edge buttons of the standard layout: bottom and right buttons of the right cluster, top button (gear), Start,
-// D-pad left / right (flaps up / down one detent)
-const PAD_EDGE = { 0: 'take', 1: 'cam', 3: 'gear', 9: 'pause', 14: 'flapUp', 15: 'flapDn' };
+// rising-edge buttons of the standard layout: bottom and right buttons of the right cluster, top button (gear), Start, a press on
+// the left stick (the panel close up) and on the right one (look ahead), D-pad left / right (flaps up / down one detent)
+const PAD_EDGE = { 0: 'take', 1: 'cam', 3: 'gear', 9: 'pause', 10: 'panel', 11: 'ahead', 14: 'flapUp', 15: 'flapDn' };
 // gp: a navigator.getGamepads() entry, or a plain object shaped like one; prev: `pressed` from the previous poll.
 // Returns the shaped channels, the buttons that went down since `prev` (none on the first poll, so a button already
 // held does not fire) and `pressed` for the next poll. Other devices (flight sticks, pedals, HOTAS) give null: the spec
@@ -149,6 +151,7 @@ function readPad(gp, prev = null, c = INPUT_CFG.pad) {
     x: expoCurve(sx, c.expo), y: expoCurve(sy, c.expo),            // axes[1] is + pulled back = +y: no sign change
     rud: expoCurve(dzAxial(bv(7) - bv(6), c.rudDz), c.rudExpo),      // analog triggers, right − left
     thrRate: dzAxial(-ax(3), c.thrDz) * c.thrRate,                   // right stick forward (−1) = more power
+    look: dzAxial(ax(2), c.lookDz),                                  // right stick sideways: the head, + to the right
     brakeL: on(4) ? 1 : 0, brakeR: on(5) ? 1 : 0,                    // bumpers (the model ramps the brakes itself)
     trim: (on(13) ? 1 : 0) - (on(12) ? 1 : 0),                       // D-pad down = nose up, up = nose down
     events: [], pressed: [],
@@ -346,16 +349,16 @@ class PilotInput {
     if (p && (p.x || p.y || p.rud || p.thrRate || p.brakeL || p.brakeR || p.trim || p.events.length)) this.padUsed = true;
     return p;
   }
-  // between flights (setup, replay, result): only the gamepad's buttons, so B/○ switches the camera as C does
-  buttons(gp) { const p = this.readPad(gp); return p ? p.events : []; }
+  // between flights (setup, replay, result): only the gamepad's buttons and its look, so B/○ switches the camera as C does
+  buttons(gp) { const p = this.readPad(gp); return { events: p ? p.events : [], look: p ? p.look : 0 }; }
   // now in seconds. s.keys: held key actions this frame (KeyState.frame(), taps shorter than a frame included);
   // s.pad: a gamepad or null; s.touch: { x, y } while a finger is on the touch stick, else null; s.tilt: { x, y } from
   // TiltStick while the phone-tilt mode is on, else null; s.thr: throttle now (the touch rail and the autothrottle set it
   // too); s.brake: the touch brake button is held; s.trim: the touch trim button held, 1 nose up, −1 nose down.
-  // Returns { x, y, rud, thr, brake, brakeL, brakeR, trim, events, src }: Flight.input takes the first five and trim, the
+  // Returns { x, y, rud, thr, brake, brakeL, brakeR, trim, look, events, src }: Flight.input takes the first five and trim, the
   // elevator trim command −1…1 (+ = nose up; the keys nd and nu, the D-pad and the buttons are one command, and the DIRECT
-  // law sets its rate, 0.5°/s); brakeL/brakeR and the gear and flap events wait for the model (one brake, fixed flaps and
-  // gear for now); src names the source in control of each stick axis (0 keys, 1 gamepad, 2 touch, 3 tilt, −1 none yet).
+  // law sets its rate, 0.5°/s); brakeL/brakeR wait for the model (one brake for now); look is where the pad's stick holds the
+  // head, −1…1; src names the source in control of each stick axis (0 keys, 1 gamepad, 2 touch, 3 tilt, −1 none yet).
   update(dt, now, s) {
     const c = this.cfg, K = s.keys || NO_KEYS, fine = K.has('fine') ? c.keys.fine : 1;
     const p = this.readPad(s.pad), t = s.touch || null, grab = !!t && !this.touchPrev;   // finger just went down
@@ -368,7 +371,7 @@ class PilotInput {
       rud: this.ar.update(now, dt, keyDir(K, 'rl', 'rr'), fine, [p ? p.rud : 0], [false]),
       thr: clamp(s.thr + (keyDir(K, 'td', 'tu') * c.keys.thrRate + (p ? p.thrRate : 0)) * dt, 0, 1),   // Shift: no change
       brake: Math.max(brakeL, brakeR), brakeL, brakeR,
-      trim: clamp(keyDir(K, 'nd', 'nu') + (p ? p.trim : 0) + (s.trim || 0), -1, 1), events: p ? p.events : [],
+      trim: clamp(keyDir(K, 'nd', 'nu') + (p ? p.trim : 0) + (s.trim || 0), -1, 1), look: p ? p.look : 0, events: p ? p.events : [],
       src: { x: this.ax.arb.src, y: this.ay.arb.src, rud: this.ar.arb.src },
     };
   }

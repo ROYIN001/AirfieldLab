@@ -4,10 +4,11 @@
 // outside full screen), and the old throttle-down key (Ctrl) held with W (push) made Ctrl+W, which closed the tab.
 // Pressing Ctrl, Meta or Alt releases every held flight key and keys pressed with one are ignored, so browser
 // shortcuts (Ctrl+R, Ctrl+L, …) still work. On macOS the browser sends no keyup for a key released while Cmd is down,
-// so Cmd's own keyup releases held keys too. Toggles (camera, take control, pause, restart) act once per press: the
-// operating system's key repeat is ignored. Shift held is the fine mode (25-input.js halves the key ramps), and a key
+// so Cmd's own keyup releases held keys too. Toggles (camera, take control, pause, restart, the levers,
+// the looks of the cockpit) act once per press: the operating system's key repeat is ignored. Shift held is the fine mode (25-input.js halves the key ramps), and a key
 // pressed and released between two frames still counts for one frame (KeyState.frame()). The trim keys (plan D1,
-// §11.4.3) are held keys too, never key repeat, whose rate the operating system sets; they act in DIRECT.
+// §11.4.3) are held keys too, never key repeat, whose rate the operating system sets; they act in DIRECT. The keys that turn
+// the head (J L I K, under the right hand while the left flies with W A S D) are held keys and act in the cockpit view.
 // Source: owner's research round 1, docs/research/01-flight-physics/11-input.md §11.4.2, §11.4.4–11.4.5 (tests T-I-07,
 // T-I-08, T-I-09).
 const DEFAULT_KEYMAP = {
@@ -18,9 +19,12 @@ const DEFAULT_KEYMAP = {
   BracketLeft: 'nd', Home: 'nd', Numpad7: 'nd', BracketRight: 'nu', End: 'nu', Numpad1: 'nu',   // elevator trim: nose down / up
   KeyB: 'br',                                                                      // brakes
   ShiftLeft: 'fine', ShiftRight: 'fine',                                           // fine mode while held
+  KeyJ: 'lookL', KeyL: 'lookR', KeyI: 'lookU', KeyK: 'lookD',                      // the head in the cockpit view, while held
   KeyC: 'cam', KeyT: 'take', KeyP: 'pause', KeyR: 'restart',                       // toggles
+  KeyF: 'flapDn', KeyV: 'flapUp', KeyG: 'gear',                                    // the levers: flaps one detent further out or in, gear down or up
+  KeyO: 'ahead', KeyU: 'panel', KeyH: 'hud', KeyN: 'light',                        // look ahead, the panel close up and back, HUD, landing light
 };
-const TOGGLE_ACTIONS = new Set(['cam', 'take', 'pause', 'restart']);
+const TOGGLE_ACTIONS = new Set(['cam', 'take', 'pause', 'restart', 'flapDn', 'flapUp', 'gear', 'ahead', 'panel', 'hud', 'light']);
 const MODIFIER_CODE = /^(Control|Meta|Alt|OS)(Left|Right)$|^AltGraph$/;
 
 // Codes that must never be bound: the modifier keys themselves.
