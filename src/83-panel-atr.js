@@ -93,7 +93,7 @@
   const NX = 384, NY = 668, NR = 508;
   const arcPath = (g) => { g.beginPath(); g.moveTo(0, NY + 60); g.lineTo(0, NY - 330); g.arc(NX, NY, NR, -Math.PI / 2 - 52 * pkD, -Math.PI / 2 + 52 * pkD); g.lineTo(W, NY + 60); g.closePath(); };
   const fHz = (f) => f.toFixed(3);
-  pkPanel('t_nd', W, H, 10, (g, S, mem) => {
+  pkPanel('t_nd', W, H, 8, (g, S, mem) => {
     const N = S.nav, ils = N.appr === 'ILS', src = ils ? PK.green : PK.magenta, rng = S.map.rng, k = NR / rng;
     g.save(); arcPath(g); g.clip();
     for (const q of [0.25, 0.5, 0.75]) { g.save(); if (g.setLineDash) g.setLineDash([10, 10]); pkArc(g, NX, NY, NR * q, -80, 80, GRID, 2); g.restore(); }
@@ -147,7 +147,7 @@
   const FX = 86, FY = 780, flA = (d) => (90 + d * 1.5) * pkD, trY = (d) => 818 - d * 7;
   // [warning of the panel state, words, red (at once) or amber]; the words after the condition, as short as the glass wants them
   const ALERT = [['STALL', 'STALL', 1], ['GEAR', 'LDG GEAR NOT DOWN', 1], ['VMO', 'OVERSPEED VMO', 1], ['VFE', 'OVERSPEED FLAPS', 1], ['VLE', 'OVERSPEED GEAR', 1], ['VLO', 'OVERSPEED GEAR MVT', 1], ['SINK', 'SINK RATE', 0], ['GS', 'GLIDESLOPE', 0], ['BANK', 'BANK ANGLE', 0]];
-  pkPanel('t_ewd', W, H, 10, (g, S, mem) => {
+  pkPanel('t_ewd', W, H, 8, (g, S, mem) => {
     pkStill(g, mem, 'still', 0, 0, W, H, (q) => ewdStill(q, S)); const C = S.cfg, F = S.fuel, set = S.set;
     if (set) { pkBox(g, 342, 6, 84, 34, null, PK.green, 2); txt(g, set.mode, 384, 23, 26, PK.green); }
     DIAL.forEach(([k, , , dp], i) => {
@@ -171,7 +171,7 @@
 
   // ── Systems page ── the electrical and hydraulic networks, the oil of both engines. A network here has no failures: a line is green while the
   // engine behind it turns fast enough to feed it, and what uses pressure lights up while it moves. 28 V and 115 V AC wild: 14 CFR 25 practice; 3,000 psi [R16]
-  pkPanel('t_sys', W, H, 5, (g, S, mem) => {
+  pkPanel('t_sys', W, H, 4, (g, S, mem) => {
     const C = S.cfg, on = [0, 1].map((e) => engine(S, e).ng > 61.5), ac = [0, 1].map((e) => engine(S, e).np > 66), c = (v) => (v ? PK.green : PK.amber);
     pkStill(g, mem, 'still', 0, 0, W, H, (q) => {
       for (const [y, s] of [[22, 'ELEC'], [404, 'HYD'], [704, 'ENG OIL']]) { pkBox(q, 0, y - 20, W, 40, '#0c1420'); txt(q, s, 384, y, 27, VCP); pkLine(q, 0, y + 20, W, y + 20, VCP, 2); }
@@ -198,7 +198,7 @@
   });
 
   // ── Standby instrument ── one small screen of its own: attitude, speed, altitude, pressure setting
-  pkPanel('t_stby', 480, 474, 10, (g, S) => {
+  pkPanel('t_stby', 480, 474, 8, (g, S) => {
     const cy = 236; pkAttitude(g, 104, 44, 250, 384, 229, cy, 8.4, S.pitch, S.roll, { keep: 150, sky: '#2a78d8', ground: '#7c4a1f', ladder: { min: 17, max: 15, w10: 40, w5: 24, w2: 0, px: 20, lw: 2.5 } });
     g.save(); g.beginPath(); g.rect(104, 44, 250, 384); g.clip(); pkBank(g, 229, cy, 142, S.roll, { turn: 'pointer', slip: S.slip, size: 13, ptr: AC_REF, tri: [45], arc: false }); g.restore(); pkSymbol(g, 229, cy, 52, 'wings', AC_REF);
     pkTape(g, 6, 44, 98, 384, S.ias, 4.6, { side: 'r', major: 20, minor: 10, px: 24, long: 14, short: 8, min: 30, max: 340, bg: '#1b232d' }); pkPoly(g, [2, cy - 28, 90, cy - 28, 90, cy - 9, 101, cy, 90, cy + 9, 90, cy + 28, 2, cy + 28], '#000', PK.white, 2.5); pkRoll(g, 86, cy, Math.max(0, S.ias), { px: 34, cw: 25, h: 50, n: 3, col: over(S) ? PK.red : PK.white });
@@ -221,12 +221,12 @@
   const slab = (g, x, y, w, h) => { g.fillStyle = '#2b323a'; g.fillRect(x - 3, y - 3, w + 6, h + 6); pkBox(g, x, y, w, h, KEY); };
   // Red for what must be answered at once, amber for what must be known: the lamps of the panel state's warnings
   const lampOf = (S) => [ALERT.some((a) => a[2] && S.warn.includes(a[0])), ALERT.some((a) => !a[2] && S.warn.includes(a[0]))];
-  pkPanel('t_warn', 860, 258, 8, (g, S, mem) => {
+  pkPanel('t_warn', 860, 258, 6, (g, S, mem) => {
     const [red, amb] = lampOf(S), flash = Math.floor(S.t * 3) % 2 === 0, cap = (x, a, b, on, col, off, ink) => { pkBox(g, x, 58, 172, 134, on ? col : off, '#2b323a', 4); if (on) { g.save(); g.globalAlpha = 0.25; pkBox(g, x + 4, 62, 164, 50, '#fff'); g.restore(); } txt(g, a, x + 86, b ? 108 : 125, 36, on ? '#fff' : ink, 'c', { w: 160 }); if (b) txt(g, b, x + 86, 146, 28, on ? '#fff' : ink, 'c', { w: 160 }); };
     pkStill(g, mem, 'still', 0, 0, 860, 258, (q) => { plate(q, 0, 0, 860, 258); }); cap(30, 'MASTER', 'WARN', red && flash, '#ff2418', '#2a0c0a', '#8a4038'); cap(236, 'MASTER', 'CAUT', amb && flash, '#ff9c00', '#2a1f08', '#8a6a2a'); cap(442, 'ATC', '', false, '', KEY, '#d5dbe0'); cap(648, 'CHRONO', '', false, '', KEY, '#d5dbe0');
   }, face);
   const triD = (g, x, y, s, col, line) => pkPoly(g, [x - s, y - s * 0.8, x + s, y - s * 0.8, x, y + s * 0.95], col, line, 4);
-  pkPanel('t_gear', 380, 621, 8, (g, S, mem) => {
+  pkPanel('t_gear', 380, 621, 5, (g, S, mem) => {
     const C = S.cfg, down = C.gearDown, move = !C.gearDown && !C.gearUp;
     pkStill(g, mem, 'still', 0, 0, 380, 621, (q) => { plate(q, 0, 0, 380, 621); txt(q, 'LDG GEAR', 190, 42, 32, INK); g.lineCap = 'butt'; pkBox(q, 158, 296, 66, 274, '#0c0d10', EDGE, 3); txt(q, 'UP', 300, 336, 34, INK); txt(q, 'DOWN', 300, 530, 34, INK, 'c', { w: 100 }); });
     // a green arrow for each leg down and locked, UNLK in red under it while it is neither down nor up
@@ -244,7 +244,7 @@
   }, face);
   // The guidance panel has no windows: what is selected stands on the flight displays. A green bar beside a key says that its mode flies
   const KEYS = [['HDG', 85, 29, 41, 29], ['NAV', 133, 29, 41, 29], ['APP', 85, 73, 41, 29], ['BC', 133, 73, 41, 29], ['AP', 178.5, 54, 22, 22], ['YD', 230.5, 54, 22, 22], ['IAS', 257, 29, 41, 29], ['VS', 305, 29, 41, 29], ['ALT', 257, 73, 41, 29], ['VNAV', 305, 73, 41, 29]];
-  pkPanel('t_fgcp', 1290, 390, 6, (g, S, mem) => {
+  pkPanel('t_fgcp', 1290, 390, 4, (g, S, mem) => {
     const M = S.modes, lit = { HDG: M.lat === 'HDG', NAV: M.lat === 'NAV' || M.lat === 'LNAV', APP: M.lat === 'LOC' || M.vert === 'G/S', AP: M.ap === 'AP', YD: M.ap === 'AP', VS: M.vert === 'V/S', VNAV: M.vert === 'VNAV' || M.vert === 'VPATH' };
     pkStill(g, mem, 'still', 0, 0, 1290, 390, (q) => {
       plate(q, 0, 0, 1290, 390); for (const [s, x, y] of [['CRS 1', 40, 15], ['HDG', 40, 69], ['CRS 2', 390, 15], ['ALT', 390, 69]]) { txt(q, s, x * 3, y * 3 + 2, 27, INK); pkDisc(q, x * 3, y * 3 + 72, 50, KEY, '#2b323a', 5); }
