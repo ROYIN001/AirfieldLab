@@ -11,9 +11,13 @@
 // ── Two-screen deck ──
 const GX = { w: 1024, h: 768, top: 56, soft: 740 };
 const gxF = CIRCUIT_AIP.freq, gxHz = (f) => f.toFixed(f * 1000 % 10 ? 3 : 2);   // 118.1 → 118.10
-// Radio boxes of both screens: NAV (standby, active, identifier), COM (active, standby). NAV1 the ILS of the runway in use, NAV2 the DVOR,
+// The frame of both screens, which changes with the runway only: radios, title and soft keys. Radio boxes: NAV (standby, active, identifier), COM (active, standby). NAV1 the ILS of the runway in use, NAV2 the DVOR,
 // COM1 tower and ground, COM2 arrival ATIS and delivery (AIP Thailand AD 2.18 and AD 2.19, from RWY_END, DVOR and CIRCUIT_AIP)
-function gxRadios(g, S) {
+function gxRadios(g, S, mem, name, keys, on) {
+  pkStill(g, mem, 'top', 0, 0, GX.w, GX.top, (q) => { gxTuned(q, S); for (const y of [0, 27]) pkBox(q, 303, y, 418, 27, '#0a0d12', '#3d4753', 2); if (name) pkText(q, name, 512, 41, 18, PK.cyan); }, S.nav.id);
+  pkStill(g, mem, 'soft', 0, GX.soft, GX.w, GX.h - GX.soft, (q) => { q.translate(0, -GX.soft); gxSoft(q, keys, on); });
+}
+function gxTuned(g, S) {
   const ils = S.nav.appr === 'ILS', f = 22, box = (x) => pkBox(g, x, 0, 300, GX.top - 2, '#0a0d12', '#3d4753', 2);
   box(1); box(GX.w - 301);
   const nav = [['NAV1', ils ? '110.30' : '109.30', ils ? S.nav.freq + '0' : '110.30', ils ? S.nav.ident : ''], ['NAV2', '113.00', DVOR.freq + '0', DVOR.ident]];
@@ -91,9 +95,9 @@ pkPanel('g1000_pfd', GX.w, GX.h, 20, (g, S, mem) => {
   if (ter.length) { const [s, c] = GX_WARN[ter[0]]; gxBox(g, 176, 456, 164, 30, s, 20, '#000', { bg: c, line: '#000' }); }
   if (S.warn.includes('STALL')) { pkBox(g, cx - 82, cy + 92, 164, 42, t % 0.5 < 0.3 ? PK.red : '#5a0000', '#fff', 3); pkText(g, 'STALL', cx, cy + 113, 34, '#fff'); }
   // top line: the leg to the runway, and who flies what
-  gxRadios(g, S); pkBox(g, 303, 0, 418, 27, '#0a0d12', '#3d4753', 2); pkBox(g, 303, 27, 418, 27, '#0a0d12', '#3d4753', 2);
+  gxRadios(g, S, mem, '', ['', 'INSET', '', 'PFD', 'OBS', 'CDI', 'DME', 'XPDR', 'IDENT', 'TMR/REF', 'NRST', 'ALERTS'], 6);
   pkPoly(g, [312, 10, 326, 10, 326, 6, 335, 14, 326, 22, 326, 18, 312, 18], PK.magenta); pkText(g, `RW${N.id}`, 342, 14, 19, PK.magenta, 'l'); pkText(g, 'DIS', 430, 14, 14, PK.white, 'l'); pkText(g, `${N.dist.toFixed(1)}NM`, 552, 14, 19, PK.magenta, 'r'); pkText(g, 'BRG', 584, 14, 14, PK.white, 'l'); pkText(g, `${pkHdg(N.brg)}°`, 676, 14, 19, PK.magenta, 'r');
-  gxModes(g, S); gxSoft(g, ['', 'INSET', '', 'PFD', 'OBS', 'CDI', 'DME', 'XPDR', 'IDENT', 'TMR/REF', 'NRST', 'ALERTS'], 6);
+  gxModes(g, S);
 });
 // what the localizer display is good for: terminal area, approach, or the visual circuit's legs
 function gxPhase(S) { return S.modes.lat === 'NAV' ? 'VFR' : S.nav.valid ? 'APR' : 'TERM'; }
@@ -137,9 +141,8 @@ pkPanel('g1000_mfd', GX.w, GX.h, 8, (g, S, mem) => {
   gxBox(g, x0 + 6, GX.top + 6, 118, 64, '', 0); if (S.wind.ok) { pkWind(g, x0 + 32, GX.top + 38, 44, S.wind); pkText(g, gxWind(S), x0 + 116, GX.top + 24, 19, PK.white, 'r'); pkText(g, `${pkInt(S.wind.kt)}KT`, x0 + 116, GX.top + 50, 19, PK.white, 'r'); } else pkText(g, 'WIND ---', x0 + 65, GX.top + 38, 17);
   gxBox(g, x0 + 6, GX.soft - 98, 236, 92, '', 0); pkText(g, `${ils ? 'ILS' : 'RNP'} ${N.id}`, x0 + 14, GX.soft - 83, 18, ils ? PK.green : PK.magenta, 'l'); pkText(g, ils ? N.ident : 'GPS', x0 + 234, GX.soft - 83, 18, PK.white, 'r');
   pkText(g, 'THR', x0 + 14, GX.soft - 56, 16, PK.cyan, 'l'); pkText(g, `${N.dist.toFixed(1)}NM`, x0 + 234, GX.soft - 56, 19, PK.white, 'r'); pkText(g, `VOR ${DVOR.ident}`, x0 + 14, GX.soft - 29, 16, PK.cyan, 'l'); pkText(g, `${radialText(N.vor.radial)} ${N.vor.dme.toFixed(1)}NM`, x0 + 234, GX.soft - 29, 17, PK.white, 'r');
-  gxEngine(g, S, L); gxRadios(g, S); pkBox(g, 303, 0, 418, 27, '#0a0d12', '#3d4753', 2); pkBox(g, 303, 27, 418, 27, '#0a0d12', '#3d4753', 2);
+  gxEngine(g, S, L); gxRadios(g, S, mem, 'MAP - NAVIGATION MAP', ['ENGINE', '', '', 'MAP', '', '', '', '', '', 'DCLTR', 'SHW CHRT', 'CHKLIST'], 3);
   const ete = S.gs > 20 ? N.dist / S.gs * 3600 : null; [['GS', `${pkInt(S.gs)}KT`], ['DTK', `${pkHdg(N.crs)}°`], ['TRK', `${pkHdg(S.trk)}°`], ['ETE', ete === null || ete > 5999 ? '--:--' : gxDur(ete)]].forEach(([a, b], i) => { const x = 308 + i * 104; pkText(g, a, x, 14, 14, PK.white, 'l'); pkText(g, b, x + 92, 14, 17, PK.magenta, 'r'); });
-  pkText(g, 'MAP - NAVIGATION MAP', 512, 41, 18, PK.cyan); gxSoft(g, ['ENGINE', '', '', 'MAP', '', '', '', '', '', 'DCLTR', 'SHW CHRT', 'CHKLIST'], 3);
 });
 
 // ── Needle instruments ──
@@ -197,16 +200,14 @@ pkPanel('clock', 320, 200, 4, (g, S) => {
   pkText(g, 'UTC', 24, 32, 20, PK.grey, 'l'); pkText(g, f(T.utc), 24, 78, 62, c, 'l'); pkText(g, pkPad(Math.floor(T.s), 2), 296, 86, 38, c, 'r'); pkText(g, 'LT', 24, 132, 20, PK.grey, 'l'); pkText(g, f(T.h), 24, 164, 34, c, 'l'); pkText(g, 'ET', 300, 132, 20, PK.grey, 'r'); pkText(g, gxDur(T.el), 300, 164, 34, c, 'r');
 });
 
-// ── Flap, trim and gear indicators ──
+// ── Flap and gear indicators ──
 // The lamp of each flap detent [LT2 §7.8: UP green, the others white; while the flaps travel the lamps of both ends of the way are lit]. Returns the detents lit
 function gnFlapLit(C) { const F = C.flaps; if (!C.flapMoving) { let k = 0; F.forEach((d, i) => { if (Math.abs(d.deg - C.flapDeg) < Math.abs(F[k].deg - C.flapDeg)) k = i; }); return [k]; } let i = 0; while (i < F.length - 2 && F[i + 1].deg <= C.flapDeg) i++; return [i, i + 1]; }
 // 172: the pointer at the left of the scale stands at the flaps' own position, not the lever's
 pkPanel('c172_flap', 112, 262, 15, (g, S) => {
   const F = S.cfg.flaps, top = F[F.length - 1].deg || 30, Y = (d) => 26 + d / top * 210; pkBox(g, 0, 0, 112, 262, '#121417');
   for (const d of F) { pkText(g, d.deg ? pkInt(d.deg) : 'UP', 82, Y(d.deg), 27); pkLine(g, 38, Y(d.deg), 56, Y(d.deg), PK.white, 4); } pkLine(g, 38, Y(0), 38, Y(top), '#5b6673', 2); const y = Y(S.cfg.flapDeg); pkPoly(g, [36, y, 8, y - 11, 8, y + 11], PK.white, '#000', 1.5);
-}, { dim: true });
-// elevator trim: nose down at the top, the take-off mark in the middle
-pkPanel('c172_trim', 64, 262, 15, (g, S) => { pkBox(g, 0, 0, 64, 262, '#0b0c0e'); for (let i = -5; i <= 5; i++) pkLine(g, 10, 131 + i * 22, i % 5 ? 32 : 46, 131 + i * 22, PK.white, i % 5 ? 2.5 : 4); const y = 131 + S.trimN * 110; pkPoly(g, [36, y, 60, y - 9, 60, y + 9], PK.white, '#000', 1.5); });
+});
 pkPanel('da40_flap', 160, 225, 15, (g, S) => {
   const on = gnFlapLit(S.cfg); pkBox(g, 0, 0, 160, 225, '#23282c'); pkText(g, 'FLAPS', 80, 20, 26, '#d7dce0'); S.cfg.flaps.forEach((d, i) => { const y = 66 + i * 58; pkLamp(g, 30, y, 13, on.includes(i), i ? '#f6f8ff' : '#38ff6a'); pkText(g, d.name, 150, y, 26, '#d7dce0', 'r'); });
 });
@@ -214,7 +215,7 @@ pkPanel('da40_flap', 160, 225, 15, (g, S) => {
 // The panel round them is the aircraft's own light grey
 const GN_GREY = '#b4b8ba', GN_INK = '#1c2126';
 function gnGearLamps(g, S, x, y, d, r, names) {
-  const C = S.cfg, down = C.gearLocked && C.gearPos > 0.5, un = !C.gearLocked, L = [[0, -d * 0.82, 'NOSE'], [-d, d * 0.42, 'LEFT'], [d, d * 0.42, 'RIGHT']];
+  const down = S.cfg.gearDown, un = !down && !S.cfg.gearUp, L = [[0, -d * 0.82, 'NOSE'], [-d, d * 0.42, 'LEFT'], [d, d * 0.42, 'RIGHT']];
   for (const [a, b, n] of L) { pkLamp(g, x + a, y + b, r, down, '#25f05a'); if (names) pkText(g, n, x + a, y + b + r * 1.95, r * 0.85, GN_INK); } return un;
 }
 pkPanel('ga_flapgear', 778, 232, 15, (g, S) => {
@@ -225,8 +226,8 @@ pkPanel('da42_gear', 200, 150, 15, (g, S) => { const un = gnGearLamps(g, S, 128,
 pkPanel('da42_flap', 130, 170, 15, (g, S) => { const on = gnFlapLit(S.cfg); S.cfg.flaps.forEach((d, i) => { const y = 32 + i * 52; pkLamp(g, 32, y, 13, on.includes(i), i ? '#ffffff' : '#25f05a'); pkText(g, d.name, 60, y, 22, GN_INK, 'l'); }); }, { bg: GN_GREY, dim: false });
 
 // ── The trainer's glass ──
-// An own design for the fictional trainer, in the manner of today's military-style trainer cockpits: three upright screens, a small standby one, a lamp row
-// and a radio strip; the same pictures stand in the rear cockpit. Mode line on top: thrust | roll | pitch | who flies; engaged green, armed white below it
+// An own design for the fictional trainer, in the manner of today's military-style trainer cockpits: three upright screens, a small standby one and a lamp
+// row; the same pictures stand in the rear cockpit. Mode line on top: thrust | roll | pitch | who flies; engaged green, armed white below it
 const TX = { w: 640, h: 780 };
 pkPanel('tr_pfd', TX.w, TX.h, 20, (g, S, mem) => {
   const cx = 320, cy = 252, ppd = 8.4, y0 = 88, H = 328, V = S.spd, N = S.nav, M = S.modes, ils = N.appr === 'ILS', src = ils ? PK.green : PK.magenta, sc = gxSpdCol(S);
@@ -252,7 +253,7 @@ pkPanel('tr_pfd', TX.w, TX.h, 20, (g, S, mem) => {
   const put = (k, v, x, y, col = PK.white) => { pkText(g, k, x, y, 16, PK.grey, 'l'); pkText(g, v, x, y + 24, 23, col, 'l'); };
   put(ils ? `ILS ${N.id}` : `RNP ${N.id}`, ils ? N.ident : 'GPS', 14, 474, src); put('FREQ', ils ? `${N.freq}0` : '---', 14, 530); put('DME', N.dme === null ? '--.-' : N.dme.toFixed(1), 14, 586); put('CRS', `${pkHdg(N.crs)}°`, 14, 642, src);
   put('α', `${S.alpha.toFixed(1)}°`, 14, 714, S.warn.includes('STALL') ? PK.red : PK.white); put('G', S.nz.toFixed(1), 110, 714);
-  pkText(g, 'WIND', 626, 474, 16, PK.grey, 'r'); pkWind(g, 500, 494, 46, S.wind, { none: '' }); pkText(g, S.wind.ok ? `${gxWind(S)}/${pkInt(S.wind.kt)}` : '---°/--', 626, 498, 22, PK.white, 'r'); pkText(g, 'BKK', 626, 540, 16, PK.cyan, 'r'); pkText(g, `${N.vor.dme.toFixed(1)}NM`, 626, 564, 23, PK.white, 'r'); pkText(g, 'OAT', 626, 606, 16, PK.grey, 'r'); pkText(g, `${pkInt(S.oat)}°C`, 626, 630, 23, PK.white, 'r');
+  pkText(g, 'WIND', 626, 474, 16, PK.grey, 'r'); pkWind(g, 490, 494, 46, S.wind, { none: '' }); pkText(g, S.wind.ok ? `${gxWind(S)}/${pkInt(S.wind.kt)}` : '---°/--', 626, 498, 22, PK.white, 'r'); pkText(g, 'BKK', 626, 540, 16, PK.cyan, 'r'); pkText(g, `${N.vor.dme.toFixed(1)}NM`, 626, 564, 23, PK.white, 'r'); pkText(g, 'OAT', 626, 606, 16, PK.grey, 'r'); pkText(g, `${pkInt(S.oat)}°C`, 626, 630, 23, PK.white, 'r');
   pkText(g, 'TIME', 626, 714, 16, PK.grey, 'r'); pkText(g, `${pkPad(S.time.h, 2)}:${pkPad(S.time.m, 2)}:${pkPad(Math.floor(S.time.s), 2)}`, 626, 738, 23, PK.white, 'r');
   // the worst warning across the attitude, the others in the lamp row
   const w = S.warn.find((k) => GX_WARN[k] && GX_WARN[k][1] === PK.red) || S.warn.find((k) => GX_WARN[k]); if (w) { const [s, c] = GX_WARN[w], W = s.length * 23 + 30, on = c !== PK.red || S.t % 0.5 < 0.32; pkBox(g, cx - W / 2, 338, W, 40, on ? c : '#000', '#fff', 2); pkText(g, s, cx, 358, 32, c === PK.red ? '#fff' : '#000'); }
@@ -274,7 +275,7 @@ pkPanel('tr_eng', TX.w, TX.h, 10, (g, S) => {
   pkLine(g, 14, 470, 626, 470, '#39424d', 2); const U = S.fuel, row = (q, v, x, y, t) => { pkText(g, `${q.label} ${q.unit}`, x, y, 18, PK.cyan, 'l'); pkText(g, t, x + 280, y, 25, gxCol(q, v), 'r'); pkBarGauge(g, x, y + 32, 280, q, v, { t: 9, size: 10 }); };
   row(G.oilp, e.oilp, 20, 494, pkInt(e.oilp)); row(G.oilt, e.oilt, 340, 494, pkInt(e.oilt)); row(G.ff, e.ff, 20, 562, pkInt(e.ff)); const fq = { label: 'FUEL', unit: 'KG', lo: 0, hi: U.cap, bands: [[0, 25, 'r'], [25, 50, 'y'], [50, U.cap, 'g']] }; pkText(g, 'FUEL KG', 340, 562, 18, PK.cyan, 'l'); pkText(g, pkInt(U.total), 620, 562, 25, PK.white, 'r'); pkBarGauge(g, 340, 594, 280, fq, [U.l, U.r], { t: 9, size: 10 });
   // configuration: the legs, the flaps on their arc, the trim
-  pkLine(g, 14, 632, 626, 632, '#39424d', 2); const C = S.cfg, down = C.gearLocked && C.gearPos > 0.5, up = C.gearLocked && C.gearPos < 0.5; pkText(g, 'GEAR', 110, 652, 18, PK.cyan);
+  pkLine(g, 14, 632, 626, 632, '#39424d', 2); const C = S.cfg, down = C.gearDown, up = C.gearUp; pkText(g, 'GEAR', 110, 652, 18, PK.cyan);
   for (const [x, y] of [[110, 688], [58, 738], [162, 738]]) { pkBox(g, x - 24, y - 20, 48, 40, down ? '#0c7a26' : up ? '#0b0d10' : '#a80f08', down ? PK.green : up ? '#4b5663' : PK.red, 3); pkText(g, down ? 'DN' : up ? 'UP' : '', x, y, 22, up ? PK.grey : '#fff'); if (!down && !up) for (let i = -1; i < 2; i++) pkLine(g, x + i * 14 - 6, y + 14, x + i * 14 + 6, y - 14, '#fff', 3); }
   const top = C.flaps[C.flaps.length - 1].deg || 40, fx = 258, fy = 676, A = (d) => 90 + 56 * d / top, gp = (d, r) => [fx + Math.sin(A(d) * pkD) * r, fy - Math.cos(A(d) * pkD) * r]; pkText(g, 'FLAPS', 330, 652, 18, PK.cyan); pkArc(g, fx, fy, 84, 90, 146, PK.white, 3);
   for (const d of C.flaps) { pkLine(g, ...gp(d.deg, 78), ...gp(d.deg, 94), PK.white, 3); pkText(g, d.name, ...gp(d.deg, 114), 17, PK.white); } const mv = C.flapMoving ? PK.cyan : PK.green, t = gp(C.flapDeg, 74); pkLine(g, fx, fy, t[0], t[1], mv, 9); pkDisc(g, fx, fy, 6, mv);
@@ -289,5 +290,3 @@ pkPanel('tr_stby', 256, 256, 20, (g, S) => {
 pkPanel('tr_ann', 770, 100, 8, (g, S) => {
   const has = (...k) => k.some((q) => S.warn.includes(q)), blink = S.t % 0.5 < 0.32; [['STALL', has('STALL') && blink, PK.red], ['GEAR', has('GEAR') && blink, PK.red], ['OVSPD', has('VNE', 'VMO') && blink, PK.red], ['FLAP', has('VFE'), PK.amber], ['SINK', has('SINK'), PK.amber], ['G/S', has('GS'), PK.amber]].forEach(([s, on, c], i) => pkAnn(g, 6 + i * 127, 8, 121, 84, s, on, c, 34));
 });
-// the radio strip: tower and the localizer (or the DVOR where there is none)
-pkPanel('tr_lcd', 536, 100, 2, (g, S) => { const c = '#42f59b'; pkBox(g, 0, 0, 536, 100, '#04140d', '#1c2b24', 4); pkText(g, 'COM', 22, 24, 16, '#1f8f5b', 'l'); pkText(g, gxHz(gxF.twr), 22, 62, 46, c, 'l'); pkText(g, S.nav.freq ? S.nav.ident : DVOR.ident, 290, 24, 16, '#1f8f5b', 'l'); pkText(g, `${S.nav.freq || DVOR.freq}0`, 290, 62, 46, c, 'l'); });

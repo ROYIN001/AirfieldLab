@@ -55,7 +55,8 @@ function kitLayer(w, h, paint, k = 1) {
   const g = c && c.getContext('2d'); if (!g) return null; g.scale(k, k); paint(g); return c;
 }
 // the web font arrives after the first pictures: a layer painted before is painted again
-const pkFontOn = () => (typeof document !== 'undefined' && document.fonts && document.fonts.check ? document.fonts.check('700 20px "B612 Mono"') : true);
+let pkFontIn = false;
+const pkFontOn = () => pkFontIn || (pkFontIn = typeof document !== 'undefined' && document.fonts && document.fonts.check ? document.fonts.check('700 20px "B612 Mono"') : true);
 // The still part of a screen: painted once per key, scale and font, then copied. sig: anything that changes what it shows (a string)
 function pkStill(g, mem, key, x, y, w, h, paint, sig = '') {
   const T = g.getTransform ? g.getTransform() : null, k = T && T.a > 0 ? Math.min(3, Math.ceil(Math.hypot(T.a, T.b) * 8) / 8) : 1, id = `${sig}|${k}|${pkFontOn()}`; let L = mem[key];

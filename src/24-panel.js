@@ -193,19 +193,20 @@ function panelState(fl, o = {}) {
   C.h = Math.floor(loc / 3600); C.m = Math.floor(loc / 60) % 60; C.s = loc % 60; C.utc = Math.floor(day(ms) / 3600); C.el = ac.t;
   // levers and configuration
   const cf = fl.config ? fl.config() : null, G = S.cfg, F = L.flaps, now = ac.flaps; let i = cf ? cf.flap : 0; if (!cf) F.forEach((d, k) => { if (Math.abs(d.f - now) < Math.abs(F[i].f - now)) i = k; });
-  if (cf) Object.assign(G, cf); else { let k = 1; while (k < F.length - 1 && F[k].f < now) k++; const A = F[k - 1], B = F[k]; G.flap = i; G.flapDeg = clamp(lerp(A.deg, B.deg, (now - A.f) / ((B.f - A.f) || 1)), 0, F[F.length - 1].deg); G.flapMoving = Math.abs(ac.cmd.flaps - now) > 0.004; G.gear = 1; G.gearPos = ac.gearPos; G.gearLocked = ac.gearPos > 0.999 || ac.gearPos < 0.001; G.gearMoving = !G.gearLocked; G.warn = []; }
+  if (cf) Object.assign(G, cf); else { let k = 1; while (k < F.length - 1 && F[k].f < now) k++; const A = F[k - 1], B = F[k]; G.flap = i; G.flapDeg = clamp(lerp(A.deg, B.deg, (now - A.f) / ((B.f - A.f) || 1)), 0, F[F.length - 1].deg); G.flapMoving = Math.abs(ac.cmd.flaps - now) > 0.004; G.gear = 1; G.gearPos = ac.gearPos; G.gearLocked = ac.gearPos >= 0.98; G.gearMoving = ac.gearPos > 0 && ac.gearPos < 1; G.warn = []; }
+  G.gearDown = G.gearLocked; G.gearUp = !G.gearLocked && !G.gearMoving && ac.gearPos < 0.001;   // neither: unsafe, on its way
   G.flaps = F; G.land = L.land; G.retract = !!L.gear.retract; G.label = F[i] ? F[i].label : ''; G.f = now;
   S.trim = (fl.pilot === 'man' ? -fl.laws.trimDe : -lag('de', ac.de, 1.5)) * RAD; S.trimN = clamp(S.trim / RAD / (S.trim > 0 ? AC.deUp : AC.deDn), -1, 1); S.brake = ac.brake; S.spoilers = ac.spoil || 0;
   // speeds and their markings
   const V = S.spd, ref = fl.appr, key = Math.round(now * 40), hud = (v) => (AC.kias ? casToIas(AC.kias, now, v) : v);
   if (!M.vs.has(key)) M.vs.set(key, [hud(pnSpeedAt(now, null)), hud(pnSpeedAt(now, aWarnAt(now)))]);
   [V.vs, V.vsw] = M.vs.get(key); V.ref = ref.Vref; V.app = ref.Vapp; V.cmd = ref.cmd; V.label = ref.label;
-  const out = F.findIndex((d) => d.f >= now - 0.01), lim = (k) => (F[k] && F[k].vfe) || Infinity, fe = Math.min(lim(i), now > 0.01 ? lim(out) : Infinity);
-  V.vfe = fe < Infinity ? fe : null; V.vfeNext = F[i + 1] ? F[i + 1].vfe ?? null : null; V.vno = T.vno ?? null; V.vne = T.vne ?? null; V.vmo = T.vmo ?? null; V.mmo = T.mmo ?? null;
+  const out = F.findIndex((d) => d.f >= now - 0.01), lm = L.lim || {}, lim = (k) => (F[k] && F[k].vfe) || Infinity, fe = Math.min(lim(i), now > 0.01 ? lim(out) : Infinity);
+  V.vfe = fe < Infinity ? fe : null; V.vfeNext = F[i + 1] ? F[i + 1].vfe ?? null : null; V.vno = lm.vno ?? T.vno ?? null; V.vne = lm.vne ?? T.vne ?? null; V.vmo = lm.vmo ?? T.vmo ?? null; V.mmo = T.mmo ?? null;
   V.vle = G.retract ? L.gear.vle ?? T.vle ?? null : null; V.vlo = G.retract ? L.gear.vloDn ?? T.vlo ?? null : null; V.vmca = T.vmca ?? null; V.vyse = T.vyse ?? null; V.bugs = M.bugs;
   if (T.white) { V.white = T.white; V.green = T.green; }
   else if (AC.spd && AC.spd.kind !== 'fixed') V.white = V.green = null;
-  else { if (!M.arc) M.arc = [[pnSpeedAt(1, null), F[L.land].vfe || T.vfe[1]], [pnSpeedAt(0, null), T.vmo]]; [V.white, V.green] = M.arc; }
+  else { if (!M.arc) M.arc = [[pnSpeedAt(1, null), F[L.land].vfe || T.vfe[1]], [pnSpeedAt(0, null), V.vmo]]; [V.white, V.green] = M.arc; }
   // navigation: the approach aid of the active end, from its own antennas; DVOR/DME BKK
   const N = S.nav, E = RWY_END[FIELD.rwy], x = ac.x, dn = E.thr[0] - x[0], de = E.thr[1] - x[1], ils = FIELD.appr === 'ILS';
   N.appr = FIELD.appr; N.id = FIELD.rwy; N.crs = magHeading(FIELD.rwyHdg); N.ident = ils ? E.appr.ident : ''; N.freq = ils ? E.appr.freq : '';
