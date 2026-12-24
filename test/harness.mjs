@@ -1,7 +1,7 @@
 import fs from 'fs';
 // The pure (DOM-free) source files, evaluated in build order and in strict mode, as in the page (a
 // <script type="module"> is always strict), so a missing const/let throws here as it would in the browser.
-export const PURE = ['10-atmo.js', '12-skylut.js', '15-geo.js', '18-keys.js', '19-eval.js', '19-weather.js', '20-flight.js', '21-metar.js', '22-circuit.js', '25-input.js', '28-quality.js'];
+export const PURE = ['10-atmo.js', '12-skylut.js', '15-geo.js', '18-keys.js', '19-eval.js', '19-weather.js', '20-flight.js', '21-metar.js', '22-circuit.js', '23-levers.js', '25-input.js', '28-quality.js'];
 const src = PURE.map(f => fs.readFileSync(new URL('../src/' + f, import.meta.url), 'utf8')).join('\n');
 // The aircraft flown (plan B3): the page loads data/aircraft/trainer.json and calls setAircraft before any Aircraft
 // exists; here the card is read from disk and set below, so M.AC holds the trainer as soon as this module is loaded.
@@ -15,6 +15,7 @@ return { FIELD, AC, setAircraft, acFromCard, table1, table2, toSI, UNIT_SI, pctM
   EV_TH, EV_LEVEL, EV_RULES, EV_OFF, EV_OFF_AT, EV_WHY, EV_CAPS, evWindow, evGateList, evGustAdd, evLevelTh, evGateItems, evBand, evTouchdown, evDetect, evScore, evText, evHead, evPraise, evDev, evPts, evPapiTh, evCrash, evEyeWheel,
   CIRCUIT_LEGS, CIRCUIT_RULES, CIRCUIT_AIP, CIRCUIT_CLASS, CIRCUIT_TYPES, CIRCUIT_NONE, CIRCUIT_IMC, VTBD_CIRCUITS, turnRadius, turnBank, downwindOffset, pathSink, windLeg, circuitWind,
   makeCircuit, circuitTarget, circuitPoints, legAt, turnCue, circuitFlap, circuitAir, circuitRefused, bankLimit, circuitFor, CircuitRun, CIRCUIT_FLY, circuitMap, circuitBrief,
+  LEV, LEV_TH, LEV_CLEAN_MIN, levStall, levSpeedOf, leversFrom, levPiece, levNear, levAt, levMove, levVfe, levHold, levConfig, levLimit, cleanRefused, evOver,
   parseMetar, metarCeilingFt, metarRvrFor, metarGustSigmaKt, metarRainMmh, metarRunway, metarIssuedMs,
   WX_NORMALS, WX_TS, WX_PM25, WX_HOURLY, WX_MONTHLY, WX_VIS_MEDIAN, WX_COVER, WX_VAR_TAU, WX_SCENES, WX_MONTH_TH, windOnRunway, runwayInUse, hazeBeta, hazeMor, hazePm25, lclM,
   sceneState, climoState, metarState, readReport, wxEdit, wxW20, WX_ROUGH_W20, wxCeilingFt, wxAir, wxWind, wxWindRange, wxWindVar, wxCover, WX_AMT_TH, runwayWhy, wxText, wxCodeTh, wxWindTh, wxWindCode, wxClock, wxRvrTh, wxVisTh, wxTimeTh, wxNotDrawn, wxError,

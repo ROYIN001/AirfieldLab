@@ -143,8 +143,6 @@ const EV_OFF = {
   carb_heat: { need: 'ยังไม่มีคัน carb heat (เครื่องที่ให้เลือกตอนนี้เป็นหัวฉีด ดีเซล หรือเทอร์โบพร็อป)', plan: 'J1' },
   carb_heat_ga: { need: 'ยังไม่มีคัน carb heat', plan: 'J1' },
   mixture: { need: 'ยังไม่มีคัน mixture', plan: 'J1 (engine model I1)' },
-  gear_up: { need: 'ล้อกางอยู่ตลอด ยังไม่มีคันล้อ', plan: 'G3 (lever G5, callout J1)' },
-  ga_flaps_dump: { need: 'ยังไม่มีคันแฟลป ซิมตั้งแฟลปให้เอง', plan: 'G3 (lever G5)' },
   rotate_early: { need: 'ยังไม่มีการฝึกวิ่งขึ้น', plan: 'J2 (takeoff phase; evaluation M4)' },
   vy_hold: { need: 'ยังไม่มีการฝึกวิ่งขึ้นและไต่', plan: 'J2 (takeoff phase; evaluation M4)' },
 };
@@ -294,7 +292,8 @@ function evDetect(S, P, opts = {}) {
       const x = S[i], age = x.t - g.t;
       if (age <= 5 && x.vs > 100) climbed = true;
       while (S[k].t < x.t - T.ga_flap_s) k++;
-      if (x.h < T.ga_flap_ft && S[k].flap - x.flap > 0.7) add('ga_flaps_dump', x, S[k].flap - x.flap, 0.7);
+      // by the lever (flapCmd), not the flaps: the motors take longer than ga_flap_s for that much travel (plan G3)
+      const dump = (S[k].flapCmd ?? S[k].flap) - (x.flapCmd ?? x.flap); if (x.h < T.ga_flap_ft && dump > 0.7) add('ga_flaps_dump', x, dump, 0.7);
       if (P.carb && age > 5 && age < 6 && x.carbHeat === true) add('carb_heat_ga', x, 1, 0);
     }
     if (!climbed && !how.climb) add('ga_no_climb', { t: g.t + 5, h: g.h }, 0, 100);
@@ -354,8 +353,10 @@ function evPapiTh(w) {
   if (!w.place) return `PAPI บอกถูก: ${was}เห็นแดงมากกว่าขาวให้เพิ่มกำลังพร้อมยกหัวเล็กน้อย`;
   return (w.low ? `${was}ให้เพิ่มกำลังพร้อมยกหัวเล็กน้อย · ` : '') + (w.ils ? `บน ILS ${note} ILS ให้ยึด ILS` : `${note}ร่อน`);
 }
-// Why the simulator called it a crash (Flight.tick: over 900 fpm, 40° of bank or 12° nose down on the ground), in Thai
-const evCrash = (e) => ({ sink: `กระแทกพื้นแรงเกินไป ${evN(-e.vsFpm)} fpm`, bank: `เครื่องพลิกบนพื้น เอียง ${evN(Math.abs(e.bank))}°`, nose: `หัวเครื่องทิ่มพื้น ก้ม ${evN(-e.pitch)}°` }[e.why] || 'กระแทกพื้น');
+// Why the simulator called it a crash (Flight.tick: over 900 fpm, 40° of bank or 12° nose down on the ground, or down without the gear locked), in Thai
+const evCrash = (e) => ({ sink: `กระแทกพื้นแรงเกินไป ${evN(-e.vsFpm)} fpm`, bank: `เครื่องพลิกบนพื้น เอียง ${evN(Math.abs(e.bank))}°`, nose: `หัวเครื่องทิ่มพื้น ก้ม ${evN(-e.pitch)}°`, gear: `${e.gearPos > 0 ? 'ล้อยังกางไม่สุด' : 'ล้อไม่ได้กาง'} ตัวเครื่องจึงครูดพื้น` }[e.why] || 'กระแทกพื้น');
+// A speed limit of the flaps or the gear exceeded (event 'over', Flight.watchLimits; plan G3), in Thai: told, not scored
+const evOver = (e) => `เร็วเกิน ${e.lim === 'vfe' ? `VFE ของแฟลป ${e.name}` : e.lim === 'vle' ? 'VLE (ล้อกางอยู่)' : `VLO (ล้อกำลัง${e.down ? 'กาง' : 'เก็บ'})`} ${evN(e.limit)} kt: ขึ้นถึง ${evN(e.ias)} kt ที่ ${evN(e.h)} ft นาน ${evN(e.s, 1)} วินาที`;
 // The research (§08.7.2) wants a go-around after a failed gate praised: '' unless one was flown, before any touchdown and not late
 const evPraise = (ga, gates, ev) => (ga && !ga.after && Object.values(gates).some((g) => !g.ok) && !ev.some((e) => e.id === 'ga_late') ? 'แนวร่อนยังไม่เสถียรแล้วเลือก go-around คือการตัดสินใจที่ถูกต้อง' : '');
 // a deviation in dots as words: the side, never a sign or -0.0 (locDots + = right of the centre line, gsDots + = above the path)

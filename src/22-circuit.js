@@ -278,7 +278,7 @@ const CIRCUIT_IMC = 'อากาศตอนนี้เป็น IMC วงจ
 // Leg speeds (KIAS), rate of climb (fpm) and flap detents of §09.1.3, for what the cards do not hold: the final speed is
 // the card's Vapp. cls picks the height and the lift-off point. est: the legs with no school or manual figure are
 // estimates (ค่าประมาณ, §09.1.5); the c172s ones come from two published school SOPs [LO17][LO18] and the POH [LC1].
-// test/circuit.test.mjs holds the table to params-light.json. The trainer's TO is flap position 0.5 (no such detent). The
+// test/circuit.test.mjs holds the table to params-light.json. The trainer's TO is flap position 0.5 (its card's T/O detent, plan G3). The
 // 62 KIAS of the two DA40s is their climb speed with flaps T/O (the note of speeds.VY_kt): with flaps up a steady
 // crosswind turn of 25° would set off the stall warning. At T/O a steady turn has it from 28° (da40_180) or 29° of bank (da40d), but rolling in and
 // levelling off at the circuit height take the rest: at 25°, on speed, it sounded for 5 to 7 s after a go-around. So their
@@ -331,7 +331,7 @@ function circuitFor(endId, typeId, { vapp = null, add = 0, ...opt } = {}) {
 // ── One flight round a circuit (plan D6). Flight makes a CircuitRun, moves it before every step and takes from it the leg,
 // the speed, the flaps and the guidance cue; the Evaluator learns the leg from it. The learner flies: the Autopilot has laws
 // for a straight-in approach only and may take over once the aircraft is on final (Flight.canAp). The flaps follow the legs
-// by themselves until there is a lever (plans G3, G5). A go-around is flown on round the circuit: at the final speed with
+// by themselves until the pilot moves the lever (Flight.setFlap, plan G3). A go-around is flown on round the circuit: at the final speed with
 // the flaps a stage up, then from gaFt on the climb setting and speed (the order of the C172S's published SOP [LO17] and of
 // AFH p. 9-11 [LO4]); once the aircraft is headed back past the runway the next approach starts (Evaluator.nextPass).
 // The cue follows the path from where the pilot turned (legAt, dx). The climb after a go-around goes straight on past the
@@ -437,7 +437,7 @@ function circuitBrief(c) {
     c.hNote,
     `เลี้ยว${c.side === 'L' ? 'ซ้าย' : 'ขวา'}ทุกโค้ง ห่างทางวิ่ง ${(c.D / 1000).toFixed(1)} กม. ปีกระดับบน final ที่ ${CIRCUIT_RULES.rolloutFt} ft · ระยะและจุดเลี้ยวเป็นค่าประมาณ คิดจากความเร็ว ลม และมุมเอียง ${CIRCUIT_RULES.bankDeg}° (เข้า ${c.climbBank === CIRCUIT_RULES.finalBankDeg ? 'crosswind และ ' : ''}final ${CIRCUIT_RULES.finalBankDeg}°)`,
     ...(c.est ? ['ความเร็วของขาที่ไม่มีคู่มือหรือโรงเรียนเผยแพร่เป็นค่าประมาณ'] : []),
-    'เริ่มกลางขา downwind บินระดับและ trim แล้ว แฟลปเปลี่ยนตามขาให้เอง (ยังไม่มีคันแฟลป) ลงจอดจนหยุด ถ้า go-around ให้บินวนกลับมาใหม่',
+    'เริ่มกลางขา downwind บินระดับและ trim แล้ว แฟลปเปลี่ยนตามขาให้เองจนกว่าจะขยับคันแฟลป ลงจอดจนหยุด ถ้า go-around ให้บินวนกลับมาใหม่',
     `ความถี่ตาม AIP AD 2.18: TWR ${F.twr} · GND ${F.gnd.join('/')} · ATIS ${F.atisArr} MHz`,
     'ของจริง วงจรที่ดอนเมืองอยู่ในเขต VT R1 บางส่วน (AIP ENR 5.1 พื้นดินถึง 3,000 ft) ต้องได้รับอนุญาตจาก กพท. หรือบินภายใต้ ATC',
   ] };
