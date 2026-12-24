@@ -65,7 +65,8 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
     round every type's circuit; known gap `SHORT`), `circuit_off` (30 s, off the drawn path), `wxstate` (17 s; it cuts functions
     out of `90-app.js` between text marks: move the marks when that code moves), `metar`.
   - `keys`, `input`, `page` (the assembled script, element ids, what a build and a preview hold), `shots`, `model` (the trainer's 3D model
-    against its SHA-256 and the card, through the whole loader; a bad file leaves the drawn trainer), `licenses`
+    against its SHA-256 and the card, through the whole loader; a bad file leaves the drawn trainer), `typemodel` (the other types'
+    own models, with the trainer's file standing in: legs, change of type, a file that fails; helpers in `test/lib/model.mjs`), `licenses`
     (credits, AIRAC cycle, forbidden sources, GPL guard), `watch`, `register`, `oracle` (below).
   - `quality` (`28-quality.js`, `87-meter.js` and their wiring, on stand-ins for WebGL and the DOM: the level table against
     04-weather.md §7.6, low's city as a subset of medium's, every line of `src/` that reads the quality level: a new one is added
@@ -149,7 +150,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 | 55-city.js | instanced city buildings (those that pass `siteBuildings`), OSM footprints, tollway / SRT viaduct / BTS (`VIADUCT` deck sizes) + stations from `stationSites`, trees from `placeTrees`, parked airliners |
 | 60-lights.js | point-sprite lights with directional colour (`LightSet`); `airfieldLights(field, data)` is the whole lighting layout as data, `alsStands(E)` the approach light stands, `taxiEdgeLights(af)` the places of the taxiway edge lights, `papiOffset(E)` and `papiPlace(pp)` where an end's PAPI housings stand, `papiLightAt(pp)` where a PAPI light stands, `buildAirfieldLights` draws the lights (its `placePapi` moves the PAPI lights) |
 | 70-aircraft.js | trainer model, control-surface and gear animation; `fit(spec)` fits it to another type (raised to the card's wheels, flap angle, fixed gear, twin nacelles), `inCockpit` |
-| 71-model.js | the trainer's Blender model: a small GLB reader for `data/models/trainer.json` and `dressTrainer(ac)`, which puts the model's parts into the rig of 70-aircraft.js (same `pose`, `spin`, `fit`, `inCockpit`) and adds gear doors, retraction jacks, strut travel, wheel spin and lit instruments. It wraps `buildAircraft`, so the page starts with the drawn trainer and changes over when the file arrives; any error keeps the drawn one and is only logged. The model's cockpit screens are a fixed picture (dashes in place of values), not live readings; the HUD has the flight's values |
+| 71-model.js | the trainer's Blender model: a small GLB reader for `data/models/trainer.json` and `dressTrainer(ac)`, which puts the model's parts into the rig of 70-aircraft.js (same `pose`, `spin`, `fit`, `inCockpit`) and adds gear doors, retraction jacks, strut travel, wheel spin and lit instruments. It wraps `buildAircraft`, so the page starts with the drawn trainer and changes over when the file arrives; any error keeps the drawn one and is only logged. The model's cockpit screens are a fixed picture (dashes in place of values), not live readings; the HUD has the flight's values; then the models of the other types: a row per model in `TYPE_MODELS` (added by `72-model-….js` and on, contract in the comments there), loaded when the type is first chosen, shown in place of the generic model by `dressTypes(ac)` (`ac.typeReady`) |
 | 80-hud.js | conformal HUD, ILS/PAPI widget, debrief charts, the circuit map (`circuitSvg`) |
 | 85-shot.js | pure: `SHOT_CREDIT` and `stampCredit(g, w, h)`, the credit drawn into the PNG snapshot (ODbL 4.3 and 4.6) |
 | 86-wxui.js | the weather panel of both panes (`mountWeather`) and the weather cells of the briefing (`wxBrief`); text nodes only, never HTML |
@@ -214,8 +215,10 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   switch after start (`setAircraft` + `ac3.fit(modelSpec(...))`, then the PAPI housings, lights and pin placed again for
   the `ils` siting), `setMode` puts the trainer back for explore and the
   chosen type for training, and a type changes only in the setup pane, so a Flight only advances under its own type.
-  The 3D model stays the trainer's, fitted (raised to the card's wheels, its landing flap angle, fixed gear, two
-  nacelles on the DA42s) and hidden in the cockpit view of a real type; a Thai note says the picture is generic.
+  A type with a row in `TYPE_MODELS` flies under its own model, which stays visible in the cockpit view with only the
+  left pilot hidden, and its Thai note is `OWN_MODEL_NOTE`. Every other type keeps the trainer's model, fitted (raised
+  to the card's wheels, its landing flap angle, fixed gear, two nacelles on the DA42s) and hidden in the cockpit view
+  of a real type; a Thai note says the picture is generic.
 - Experimental airliners (plan C4, research round 3 R3-1, R3-C5, R3-C6, R3-2, R3-39; owner decisions OD-LEMAC,
   OD-SOURCES, OD-RATINGS): the training pane's Thai switch "รุ่นทดลอง" (`#chkExp`, saved per viewer as `afl-exp`, off
   by default) adds the seven airliner cards (`a320ceo`, `b737_800`, `a320neo`, `a330_300`, `a321neo`, `atr72_600`, `a321ceo`)

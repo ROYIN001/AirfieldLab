@@ -90,7 +90,7 @@ test('every fetch of the page asks the server whether the file changed, so a new
   assert.equal(seen.length, 7);
   for (const [name, cache] of seen) assert.equal(cache, 'no-cache', name);
   // no other fetch in the page: a new one must take the same options
-  assert.deepEqual([...js.matchAll(/\bfetch\(([^()]*)\)/g)].map((m) => m[1]), ['name, FETCH_OPTS', 'name, FETCH_OPTS', "'models/trainer.json', FETCH_OPTS"]);
+  assert.deepEqual([...js.matchAll(/\bfetch\(([^()]*)\)/g)].map((m) => m[1]), ['name, FETCH_OPTS', 'name, FETCH_OPTS', "'models/trainer.json', FETCH_OPTS", 'row.file, FETCH_OPTS']);
 });
 
 test('data files are types and sizes the artifact host serves', () => {

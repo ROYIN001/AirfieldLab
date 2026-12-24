@@ -7,6 +7,8 @@
 // that roll. Its shape is this project's own fictional aeroplane; only the card's numbers (span, area, length, wheels,
 // eye, glide slope antenna) are matched. test/model.test.mjs checks them. The cockpit screens are a fixed picture, not
 // live readings.
+// The second half of the file does the same for the other types of the training pane: a type with a model of its own
+// adds one row to TYPE_MODELS (72-model-….js and on), and the model stands in for the generic one while that type flies.
 
 // pure: the few parts of glTF 2.0 that the Blender export uses → { json, accessor(i), image(i) }
 function readGlb(buf) {
@@ -67,7 +69,7 @@ async function modelMaterials(glb, M) {
 }
 
 // glTF nodes → three.js objects by name (the node tree is kept)
-function modelTree(glb, mats) {
+function modelTree(glb, mats, parts, title) {
   const { json } = glb, byName = {};
   const make = (i) => {
     const n = json.nodes[i], o = new THREE.Group(); o.name = n.name; byName[n.name] = o;
@@ -83,11 +85,49 @@ function modelTree(glb, mats) {
     for (const c of n.children || []) o.add(make(c));
     return o;
   };
-  const top = new THREE.Group(); top.name = 'trainer-model';
+  const top = new THREE.Group(); top.name = title;
   for (const i of json.scenes[json.scene || 0].nodes) top.add(make(i));
-  const lost = MODEL_PARTS.filter((k) => !byName[k]);
+  const lost = parts.filter((k) => !byName[k]);
   if (lost.length) throw new Error(`model: parts missing: ${lost.join(', ')}`);
   return { top, byName };
+}
+
+// the server's reply to a request for a model file → { top, byName, mats }
+async function openModel(reply, M, parts, title) {
+  if (!reply.ok) throw new Error(`${title}: ${reply.status}`);
+  const bin = atob((await reply.json()).glb), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  const glb = readGlb(u.buffer), mats = await modelMaterials(glb, M);
+  return { ...modelTree(glb, mats, parts, title), mats };
+}
+
+// the light sprites of the rig, in the order of the LightSet in buildAircraft; a model marks its lamps with LT_ nodes
+const MODEL_LAMPS = ['NAV_L', 'NAV_R', 'TAIL', 'STROBE_L', 'STROBE_R', 'BEACON_TOP', 'BEACON_BOT', 'LAND_L', 'LAND_R'];
+// the reach of a propeller's blades from the hub (the hub's axis is local x)
+function bladeReach(o) {
+  let R = 0; o.traverse((m) => { const p = m.geometry && m.geometry.attributes.position; if (p) for (let i = 0; i < p.count; i++) R = Math.max(R, Math.hypot(p.getY(i), p.getZ(i))); });
+  return R;
+}
+// Retraction jacks: the body turns about its eye in the wing, the rod slides so that its end stays on the leg's lug.
+function jackSet(N) {
+  const jacks = ['L', 'R'].filter((k) => N['jack' + k] && N[`jack${k}_rod`]).map((k) => {
+    const leg = N['main' + k], jack = N['jack' + k], rod = N[`jack${k}_rod`], r = rod.position.clone();
+    return { leg, jack, rod, r, lug: jack.position.clone().add(r).sub(leg.position), eye: leg.position.clone().sub(jack.position) };
+  });
+  return () => {
+    for (const { leg, jack, rod, r, lug, eye } of jacks) {
+      const c = Math.cos(leg.rotation.x), s = Math.sin(leg.rotation.x), y = eye.y + lug.y * c - lug.z * s, z = eye.z + lug.y * s + lug.z * c, k = Math.hypot(y, z) / Math.hypot(r.y, r.z);
+      jack.rotation.x = Math.atan2(z, y) - Math.atan2(r.z, r.y); rod.position.set(r.x, r.y * k, r.z * k);
+    }
+  };
+}
+// Wheels that roll with the way made since the last call, for wheels { wheel, r }; not over a jump (a new flight).
+function rollSet(ac, wheels) {
+  const last = new THREE.Vector3(NaN), v = new THREE.Vector3(), fwd = new THREE.Vector3();
+  return (down) => {
+    const way = fwd.set(1, 0, 0).applyQuaternion(ac.group.quaternion).dot(v.copy(ac.group.position).sub(last));
+    if (down && Math.abs(way) < 5) for (const L of wheels) L.wheel.rotation.z = (L.wheel.rotation.z - way / L.r) % (2 * Math.PI);
+    last.copy(ac.group.position);
+  };
 }
 
 // Hands the model's parts to the rig: the objects pose(), spin() and inCockpit() already turn are swapped or refilled.
@@ -98,21 +138,15 @@ function fitModel(ac, top, N, screen) {
   // the rig turns every hinge about local z; the rudder's node has its hinge along y, so a pair of quarter turns bridges it
   const hinge = N.rud.parent, q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2), frame = new THREE.Group(), pivot = new THREE.Group();
   frame.quaternion.copy(q); hinge.add(frame); frame.add(pivot); N.rud.quaternion.copy(q).invert(); pivot.add(N.rud);
-  let R = 0; N.blades.traverse((o) => { const p = o.geometry && o.geometry.attributes.position; if (p) for (let i = 0; i < p.count; i++) R = Math.max(R, Math.hypot(p.getY(i), p.getZ(i))); });
-  const hub = N.blades.position.clone(), blur = R / disc.geometry.parameters.radius;
-  // light sprites where the model has its lamps (the order of the LightSet in buildAircraft)
-  const LT = ['NAV_L', 'NAV_R', 'TAIL', 'STROBE_L', 'STROBE_R', 'BEACON_TOP', 'BEACON_BOT', 'LAND_L', 'LAND_R'], pos = ac.lights.geometry.attributes.position;
+  const hub = N.blades.position.clone(), blur = bladeReach(N.blades) / disc.geometry.parameters.radius;
+  const LT = MODEL_LAMPS, pos = ac.lights.geometry.attributes.position;   // light sprites where the model has its lamps
   const lamps = pos.count === LT.length && LT.every((k) => N['LT_' + k]);
 
-  const pose = ac.pose, spin = ac.spin, last = new THREE.Vector3(NaN), v = new THREE.Vector3(), fwd = new THREE.Vector3();
+  const pose = ac.pose, spin = ac.spin, v = new THREE.Vector3();
   // touch: the bottom of the tyre with the strut long (the card's wheel points, as DATUM_ nodes of the file)
   const legs = Object.entries({ nose: [0.22, 0.215], mainL: [0.25, 0.29], mainR: [0.25, 0.29] }).map(([k, [stroke, r]]) => (
     { oleo: N[k + '_oleo'], wheel: N[k + '_wheel'], y: N[k + '_oleo'].position.y, stroke, r, touch: N['DATUM_CONTACT_' + k].position }));
-  // retraction jacks: the body turns about its eye in the wing, the rod slides so that its end stays on the leg's lug
-  const jacks = ['L', 'R'].map((k) => {
-    const leg = N['main' + k], jack = N['jack' + k], rod = N[`jack${k}_rod`], r = rod.position.clone();
-    return { leg, jack, rod, r, lug: jack.position.clone().add(r).sub(leg.position), eye: leg.position.clone().sub(jack.position) };
-  });
+  const jacks = jackSet(N), roll = rollSet(ac, legs);
 
   // from here on the drawn parts give way
   for (const o of drawn) root.remove(o);
@@ -130,19 +164,14 @@ function fitModel(ac, top, N, screen) {
     pose(state);
     const g = ac.spec && !ac.spec.retract ? 1 : state.gearPos ?? 1, d = gearDoors(g), dm = d.main * 88 * DEG, dn = d.nose * 86 * DEG;
     N.doorMainL.rotation.x = -dm; N.doorMainR.rotation.x = dm; N.doorNoseL.rotation.x = dn; N.doorNoseR.rotation.x = -dn;
-    for (const { leg, jack, rod, r, lug, eye } of jacks) {
-      const c = Math.cos(leg.rotation.x), s = Math.sin(leg.rotation.x), y = eye.y + lug.y * c - lug.z * s, z = eye.z + lug.y * s + lug.z * c, k = Math.hypot(y, z) / Math.hypot(r.y, r.z);
-      jack.rotation.x = Math.atan2(z, y) - Math.atan2(r.z, r.y); rod.position.set(r.x, r.y * k, r.z * k);
-    }
+    jacks();
     // struts: a wheel on the ground (y = 0) pushes its strut in, and the wheels roll with the way made
     ac.group.updateMatrix(); let down = false;
     for (const L of legs) {
       const push = g < 1 ? 0 : clamp(-v.copy(L.touch).add(ac.body.position).applyMatrix4(ac.group.matrix).y, 0, L.stroke);
       L.oleo.position.y = L.y + push; down ||= push > 0;
     }
-    const way = fwd.set(1, 0, 0).applyQuaternion(ac.group.quaternion).dot(v.copy(ac.group.position).sub(last));
-    if (down && Math.abs(way) < 5) for (const L of legs) L.wheel.rotation.z = (L.wheel.rotation.z - way / L.r) % (2 * Math.PI);   // not over a jump (a new flight)
-    last.copy(ac.group.position);
+    roll(down);
     screen.emissiveIntensity = lerp(0.9, 0.05, ac.lightMat.uniforms.uNightF.value);
   };
   // on a fitted twin the spinner is the nose cone and stands still
@@ -153,14 +182,115 @@ function fitModel(ac, top, N, screen) {
 
 async function dressTrainer(ac) {
   try {
-    const r = await fetch('models/trainer.json', FETCH_OPTS);
-    if (!r.ok) throw new Error(`models/trainer.json: ${r.status}`);
-    const bin = atob((await r.json()).glb), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-    const glb = readGlb(u.buffer), mats = await modelMaterials(glb, ac.M), { top, byName } = modelTree(glb, mats);
+    const { top, byName, mats } = await openModel(await fetch('models/trainer.json', FETCH_OPTS), ac.M, MODEL_PARTS, 'trainer-model');
     fitModel(ac, top, byName, mats.AFL_display);
   } catch (e) { console.warn('trainer model not loaded, the procedural one stays', e); }
   return ac;
 }
 
-// 90-app.js calls buildAircraft(); from here on it also starts the model's loading (ac.dressed resolves when it is in)
-buildAircraft = ((draw) => () => { const ac = draw(); ac.dressed = dressTrainer(ac); return ac; })(buildAircraft);
+// ───────────────────────── Models of the other types ─────────────────────────
+// One row per model, added by 72-model-….js and on: { file: 'models/x.json', types: [card ids it stands for] } and, where
+// the type needs them, parts: more nodes the model must have; fold: { nose, main } the degrees the legs turn to come up
+// (the nose leg aft, negative forward; the main legs inward); doors(g) → { main, nose } 0…1 with doorDeg: { main, nose };
+// extra(N, state, g, ac) at the end of every pose. A model is in the axes of the page with its origin at the card's CG
+// and its wheels at the card's wheel points (legs long), so it stands without the lift of the generic one.
+const TYPE_MODELS = [];
+const typeModel = (id) => TYPE_MODELS.find((r) => r.types.includes(id)) || null;
+
+// Nodes every type's model needs. Hinges are glTF axes: flaps, ailerons and the elevator turn about local z (toward the
+// right wing), the rudder and the steering about local y, the main legs about x, the nose leg about z, propellers about x.
+// Used when they are there: canopy, windscreen, pilotR, <leg>_oleo (slides up), <leg>_arm (turns about z), jackL/R with
+// jackL/R_rod, doorMainL/R, doorNoseL/R, LT_ lamps. blades and spinner are blades1, spinner1, blades2 … with more engines.
+const TYPE_PARTS = ['fuselage', 'wing', 'flapL', 'flapR', 'ailL', 'ailR', 'elev', 'rud', 'mainL', 'mainL_wheel', 'mainR', 'mainR_wheel', 'nose', 'steer', 'nose_wheel',
+  'pilotF', 'DATUM_EYE', 'DATUM_GSANT', 'DATUM_CONTACT_nose', 'DATUM_CONTACT_mainL', 'DATUM_CONTACT_mainR'];
+
+// pure: the turn that lifts the end of a leg by `push`: a to the side and b up from the hinge (b < 0), its length kept.
+// Counted from the a axis to the b axis, as a turn about z counts from x to y
+const legTurn = (a, b, push) => Math.sign(a) * (Math.asin(Math.min(1, (b + push) / Math.hypot(a, b))) - Math.atan2(b, Math.abs(a)));
+
+// A loaded type model beside the generic one in ac.body: show(spec), hide(), pose(state), spin(rad, running), inCockpit(on)
+function typeRig(ac, row, { top, byName: N, mats }) {
+  const props = N.blades ? [''] : ['1', '2', '3', '4'].filter((k) => N['blades' + k]);
+  if (!props.length || props.some((k) => !N['spinner' + k])) throw new Error(`${row.file}: parts missing: blades, spinner`);
+  const v = new THREE.Vector3(), inTop = (o) => { const p = o.position.clone(); for (let q = o.parent; q && q !== top; q = q.parent) p.applyQuaternion(q.quaternion).add(q.position); return p; };
+  const discs = props.map((k) => {
+    const hub = inTop(N['blades' + k]), d = new THREE.Mesh(ac.disc.geometry, ac.discMat);
+    d.name = 'disc' + k; d.rotation.y = Math.PI / 2; d.position.set(hub.x + 0.01, hub.y, hub.z); d.scale.setScalar(bladeReach(N['blades' + k]) / ac.disc.geometry.parameters.radius); d.renderOrder = 6; return d;
+  });
+  // a leg gives way by its oleo if it has one, else by its trailing arm, else by turning about its own hinge (a spring leg)
+  const legs = ['nose', 'mainL', 'mainR'].map((k) => {
+    const touch = N['DATUM_CONTACT_' + k].position, oleo = N[k + '_oleo'], arm = oleo ? null : N[k + '_arm'], wheel = N[k + '_wheel'], at = touch.clone().sub(inTop(arm || N[k]));
+    return { k, touch, oleo, arm, wheel, at, y: oleo && oleo.position.y, r: inTop(wheel).y - touch.y };
+  });
+  const jacks = jackSet(N), roll = rollSet(ac, legs), fold = { nose: 90, main: 90, ...row.fold }, doorDeg = { nose: 90, main: 90, ...row.doorDeg };
+  const pos = ac.lights.geometry.attributes.position, lamp = ac.lights.geometry.attributes.aP;
+  const front = N.LT_LAND ? inTop(N.LT_LAND) : N.LT_LAND_L && N.LT_LAND_R ? inTop(N.LT_LAND_L).add(inTop(N.LT_LAND_R)).multiplyScalar(0.5) : null;
+  let spec = null, was = null;
+  const flap = (o, a) => { if (o) o.rotation.x = a; };
+  top.visible = false; top.add(...discs); ac.body.add(top);
+
+  const rig = {
+    top, N,
+    show(s) {
+      spec = s; was = { pos: pos.array.slice(), lamp: lamp.array.slice(), land: ac.land.position.clone() }; top.visible = true; ac.root.visible = false; ac.body.position.y = 0;
+      // the sprites go to this model's lamps; one it does not have gives no light
+      MODEL_LAMPS.forEach((k, i) => { const n = N['LT_' + k]; if (n) { const p = inTop(n); pos.setXYZ(i, p.x, p.y, p.z); } else lamp.array[i * 4] = 0; });
+      pos.needsUpdate = lamp.needsUpdate = true; if (front) ac.land.position.copy(front);
+    },
+    hide() {   // the caller's fit() sees to the generic model's height
+      spec = null; top.visible = false; ac.root.visible = true;
+      pos.array.set(was.pos); lamp.array.set(was.lamp); pos.needsUpdate = lamp.needsUpdate = true; ac.land.position.copy(was.land);
+    },
+    pose(state) {
+      const { de = 0, da = 0, dr = 0, flaps = 0, steer = 0 } = state, g = spec.retract ? state.gearPos ?? 1 : 1, fd = flaps * spec.flapDeg * DEG;
+      N.ailR.rotation.z = -da; N.ailL.rotation.z = da; N.flapR.rotation.z = N.flapL.rotation.z = fd; N.elev.rotation.z = de; N.rud.rotation.y = -dr; N.steer.rotation.y = -steer;
+      const up = (1 - g) * DEG; N.mainR.rotation.x = up * fold.main; N.mainL.rotation.x = -up * fold.main; N.nose.rotation.z = -up * fold.nose;
+      if (row.doors) { const d = row.doors(g), m = d.main * doorDeg.main * DEG, n = d.nose * doorDeg.nose * DEG; flap(N.doorMainL, -m); flap(N.doorMainR, m); flap(N.doorNoseL, n); flap(N.doorNoseR, -n); }
+      jacks();
+      // the ground is y = 0 of the world: a wheel point under it by up to the card's stroke pushes its leg in
+      ac.group.updateMatrix(); let down = false;
+      for (const L of legs) {
+        const push = g < 1 ? 0 : clamp(-v.copy(L.touch).applyMatrix4(ac.group.matrix).y, 0, L.k === 'nose' ? spec.stroke.nose : spec.stroke.main);
+        if (L.oleo) L.oleo.position.y = L.y + push;
+        else if (L.arm) L.arm.rotation.z = legTurn(L.at.x, L.at.y, push);
+        else if (push > 0) { if (L.k === 'nose') N.nose.rotation.z = legTurn(L.at.x, L.at.y, push); else N[L.k].rotation.x = -legTurn(L.at.z, L.at.y, push); }
+        down ||= push > 0;
+      }
+      roll(down);
+      if (mats.AFL_display) mats.AFL_display.emissiveIntensity = lerp(0.9, 0.05, ac.lightMat.uniforms.uNightF.value);
+      if (row.extra) row.extra(N, state, g, ac);
+    },
+    spin(rad, running) { props.forEach((k, i) => { N['blades' + k].rotation.x = N['spinner' + k].rotation.x = rad; N['blades' + k].visible = !running; discs[i].visible = running; }); },
+    inCockpit(on) { ac.root.visible = false; N.pilotF.visible = !on; },
+  };
+  return rig;
+}
+
+// Lets a type fly under its own model. A model is loaded when its type is first chosen and then kept; until it is in, and
+// if it cannot be read (one warning, and the next choice of the type tries again), the generic model stands there as
+// before. ac.typeReady resolves when the type chosen last has its model, or has failed to get it.
+function dressTypes(ac) {
+  const { pose, spin, fit, inCockpit } = ac, rigs = new Map(); let now = null, wanted = null;
+  const load = async (row) => {
+    try { rigs.set(row, typeRig(ac, row, await openModel(await fetch(row.file, FETCH_OPTS), ac.M, [...TYPE_PARTS, ...(row.parts || [])], row.file))); }
+    catch (e) { console.warn(`${row.file} not loaded, the generic model stays`, e); }
+  };
+  const loading = new Map(), get = (row) => { if (!loading.has(row)) loading.set(row, load(row).finally(() => loading.delete(row))); return loading.get(row); };
+  const show = (row, spec) => { now = rigs.get(row) || null; if (now) now.show(spec); };
+  ac.pose = (state) => { pose(state); if (now) now.pose(state); };
+  ac.spin = (rad, running) => { spin(rad, running); if (now) now.spin(rad, running); };
+  ac.inCockpit = (on) => { inCockpit(on); if (now) now.inCockpit(on); };
+  ac.fit = (spec) => {
+    if (now) { now.hide(); now = null; }
+    const out = fit(spec), row = spec && typeModel(spec.id); wanted = spec; ac.typeReady = Promise.resolve(ac);
+    if (row && rigs.has(row)) show(row, spec);
+    else if (row) ac.typeReady = get(row).then(() => { if (wanted === spec && !now) show(row, spec); return ac; });
+    return out;
+  };
+  if (ac.spec) ac.fit(ac.spec);   // a type chosen while the trainer's model was still on its way
+  return ac;
+}
+
+// 90-app.js calls buildAircraft(); from here on it also starts the models' loading (ac.dressed resolves when the
+// trainer's is in and the types can have theirs)
+buildAircraft = ((draw) => () => { const ac = draw(); ac.dressed = dressTrainer(ac).then(dressTypes); return ac; })(buildAircraft);
