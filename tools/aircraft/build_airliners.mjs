@@ -89,7 +89,7 @@ export const COPIED3 = [
   'airframe.geometry.eye_pos_FRD', 'airframe.geometry.length', 'airframe.geometry.eye_to_gsAntenna_vertical', 'airframe.geometry.approach_visual',
   'aero.ref.S', 'aero.ref.b', 'aero.ref.c', 'aero.legacy', 'aero.flaps.detents', ...DER.map((k) => 'aero.derivatives.' + k),
   'propulsion.legacy', 'propulsion.layout', 'controls.surfaces.elevator', 'controls.surfaces.aileron', 'controls.surfaces.rudder',
-  'speeds.icao_approach_category', 'turbofan.engine_default', 'wind.wake.category',
+  'speeds.icao_approach_category', 'speeds.VMO_kt', 'turbofan.engine_default', 'wind.wake.category',
   'ops.tailstrike_pitch_deg', 'ops.flare_height_m', 'ops.gs_mini', 'aero.spoilers.ground_dCL', 'aero.spoilers.ground_dCD',
 ];
 // leaves a type may lack in the research card (this script writes the surfaces, the rest stay out)
@@ -100,12 +100,12 @@ const LEGACY_U = { 'aero.legacy': '-, 1/rad, deg, deg/f, s', 'propulsion.legacy'
 
 // The note rules of build_cards (an empty note names its source, an estimate says ค่าประมาณ, every code a note cites
 // is in src), with round 3's code forms
-const CODE_RE = /\[(R1:[A-Z]\d+|[RBLHDJYZOK]\d+|AL:(?:C[457]|D1|M2))\]/g;   // a code the note cites in brackets
+const CODE_RE = /\[(R1:[A-Z]\d+|[RBLHDJYZOK]\d+|AL:(?:C[457]|D1|M2|G3))\]/g;   // a code the note cites in brackets
 const codesIn = (s) => uniq([...String(s || '').matchAll(CODE_RE)].map((m) => m[1]));
 function noteRules(l) {
   if (!String(l.note || '').trim()) l.note = `${l.est ? EST + ': ' : ''}ค่าตามแหล่ง ${l.src.map((s) => `[${s}]`).join('')}`;
   if (l.est && !l.note.includes(EST)) l.note = `${EST}: ${l.note}`;
-  l.src = uniq([...l.src, ...codesIn(l.note).filter((c) => /^AL:(?:C[457]|D1|M2)$/.test(c) || /^R1:/.test(c) || hasRef(c))]);
+  l.src = uniq([...l.src, ...codesIn(l.note).filter((c) => /^AL:(?:C[457]|D1|M2|G3)$/.test(c) || /^R1:/.test(c) || hasRef(c))]);
   return l;
 }
 const mk = (v, u, scope, src, note, { conf = 'ต่ำ', est = true } = {}) => noteRules({ v, u, scope, src: uniq(src), conf, est, note: est && !note.includes(EST) ? `${EST}: ${note}` : note });
@@ -222,6 +222,44 @@ function actuatorLeaf3(id, card) {
   return mk({ elevator: { rate_dps: 70, tau_s: 0 }, aileron: { rate_dps: 80, tau_s: 0 }, rudder: { rate_dps: 60, tau_s: 0 } }, 'deg/s, s', 'aircraft', ['R1:V19', 'AL:D1'],
     `อัตราเคลื่อนสูงสุดของพื้นผิวบังคับที่ซิมใช้กับทุกแบบก่อนแผน D1 (ค่าของเครื่องฝึกรอบที่ 1) และไม่มี lag; ${got.length ? `ค่าของงานวิจัยคือ ${got.join(', ')} ซึ่งยังไม่ใช้บิน` : 'งานวิจัยไม่มีค่าของแบบนี้'}`
       + ' รอ architecture ต่อแกนของแผน L1 (งานวิจัยรอบที่ 3 ข้อ 17 และ 18); ซิมอ่านเป็น AC.act [AL:D1]');
+}
+
+// The flap lever (plan G3): the detents of aero.flaps.detents that the lever has (an Airbus lever has no 1+F: from 0 it
+// goes to CONF 1, and the automatic retraction 1+F to 1 is left out, ค่าประมาณ), and t_s, the travel time of the step from
+// the detent before it. start marks the detent a flight that is configured on the way in starts with (Flight config
+// 'clean'): the last one before the gear and the landing flaps in the makers' normal approach (737 flaps 5, Airbus CONF 2,
+// ATR flaps 15; 10-fctm-technique.md, 01-atr72-600.md). The speed flown with a detent depends on the mass: src/23-levers.js.
+const LEVER = { boeing: [['0', 'UP'], ['1'], ['2'], ['5'], ['10'], ['15'], ['25'], ['30'], ['40']], airbus: [['CONF0', '0'], ['CONF1', '1'], ['CONF2', '2'], ['CONF3', '3'], ['FULL']], atr: [['0'], ['15'], ['30']] };
+const START_DETENT = { boeing: '5', airbus: 'CONF2', atr: '15' };
+const SLAT_A330 = { CONF0: 0, CONF1: 18, CONF2: 22, CONF3: 22, FULL: 27 };   // of the A320, as shares of the full travel: the A330's angles are not in the research
+function flapLeverLeaf(id, card) {
+  const kind = AIRBUS.has(id) ? 'airbus' : id === 'atr72_600' ? 'atr' : 'boeing', D = val(card, 'aero.flaps.detents'), tt = leaf(card, 'aero.flaps.transition_time_s');
+  const row = (n) => { const d = D.find((x) => String(x.name) === n); if (!d) throw new Error(`${id}: no detent ${n}`); return d; };
+  const slat = (d) => (typeof d.slat_deg === 'number' ? d.slat_deg : SLAT_A330[d.name]), full = Math.max(...D.map((d) => d.flap_deg)), slatFull = 27;
+  // Airbus: slats and flaps move together, the step takes the slower one; the A330's 30 s are 35° of flap at 1.1667 deg/s
+  const flapS = (d) => (id === 'a330_300' ? d / (35 / tt.v.flaps_full_travel) : (d / full) * tt.v.flaps_full_travel);
+  const t = (a, b) => (kind === 'airbus' ? Math.max((Math.abs(slat(b) - slat(a)) / slatFull) * tt.v.slats_full_travel, flapS(b.flap_deg - a.flap_deg)) : tt.v[`${a.name}-${b.name}`]);
+  const v = LEVER[kind].map(([n, name = n], i, L) => {
+    const d = row(n), t_s = i ? Math.round(10 * t(row(L[i - 1][0]), d)) / 10 : 0;
+    if (i && !(t_s > 0)) throw new Error(`${id}: no travel time to ${n}`);
+    return { name, label: kind === 'atr' && i ? `${name}°` : name, detent: n, ...(kind === 'airbus' ? { slat_deg: slat(d) } : null), t_s, ...(START_DETENT[kind] === n ? { start: true } : null) };
+  });
+  return mk(v, 's, deg', 'aircraft', [...tt.src, 'AL:G3'], (kind === 'airbus'
+    ? `ตำแหน่งคันแฟลปของ Airbus (0, 1, 2, 3, FULL = CONF 0, 1, 2, 3, FULL; ไม่มี 1+F แยก); t_s คิดจากเวลาวิ่งเต็มระยะของ slat ${tt.v.slats_full_travel} s และ flap ${tt.v.flaps_full_travel} s ตามมุมของแต่ละขั้น ใช้ตัวที่ช้ากว่า${id === 'a330_300' ? ' (มุม slat ของ A330 ไม่มีในงานวิจัย ใช้ของ A320)' : ''}`
+    : 'ตำแหน่งคันแฟลปและเวลาที่แฟลปวิ่งจากขั้นก่อนหน้า') + '; ไม่พบเวลาจริงของผู้ผลิต; start คือแฟลปตอนเริ่มบินเมื่อเลือกจัดท่าเองระหว่างเข้า [AL:G3]');
+}
+// Retracting gear (plan G3): the time from the lever to the legs up or down and locked, VLE and VLO of the research card
+// (the ATR and Airbus figures, kt IAS, are read as kt CAS, as every speed of these cards), and belly_m, the lowest part of
+// the airframe under the CG with the gear up: measured on this repository's own models (the nacelles of the 737 and the
+// A320 family, the belly of the ATR); the A330's engine centre 2.149 m under the CG and a fan radius of 1.24 m
+// (06-jet-engines.md). Time: 15.6 s measured on an A320 (source AL:G3); no figure for the others was found.
+const GEAR_S = { a320ceo: 15.6, a320neo: 15.6, a321ceo: 15.6, a321neo: 15.6, a330_300: 16, b737_800: 14, atr72_600: 10 };
+const BELLY = { a320ceo: 2.04, a320neo: 2.29, a321ceo: 2.04, a321neo: 2.29, a330_300: 3.39, b737_800: 2.09, atr72_600: 1.21 };
+function retractLeaf(id, card) {
+  const le = leaf(card, 'speeds.VLE_kt'), lo = leaf(card, 'speeds.VLO_kt'), a320 = /^a32/.test(id);
+  return mk({ time_s: GEAR_S[id], VLE_kt: isObj(le.v) ? le.v.kt : le.v, VLO_kt: { extend: lo.v.extend ?? lo.v.extension, retract: lo.v.retract ?? lo.v.retraction }, belly_m: BELLY[id] }, 's, kt CAS, m', 'gear',
+    [...le.src, ...lo.src, 'AL:G3'], `เวลากางล้อ ${GEAR_S[id]} s ${a320 ? 'วัดบน A320 จริงโดย DLR (จากคันล้อถึงขาลงสุด) ใช้กับทั้งตระกูล' : 'ไม่พบค่าของแบบนี้ในแหล่งสาธารณะ ประมาณจาก A320 ที่ DLR วัดได้ 15.6 s'} และใช้กับการเก็บล้อด้วย;`
+      + ` VLE และ VLO จากบัตรวิจัย; belly_m ระยะจาก CG ลงไปถึงส่วนที่ต่ำสุดเมื่อล้อเก็บ ${id === 'a330_300' ? '= ศูนย์เครื่องยนต์ต่ำกว่า CG 2.149 m + รัศมีพัดลม 1.24 m' : id.startsWith('a321') ? '(ใต้ nacelle) ใช้ของ A320 ที่เครื่องยนต์ตระกูลเดียวกัน' : `(${id === 'atr72_600' ? 'ใต้ลำตัว' : 'ใต้ nacelle'}) วัดจากโมเดล 3D ของโครงการ`} [AL:G3]`);
 }
 
 // afcs.laws (plans M1, M2, M5): what Autopilot.updateType flies. Heights are radio heights of the main wheels in m.
@@ -584,6 +622,10 @@ const FIXED3 = {
     + ' Autopilot\'s per-type laws; flare, retard, align and autothrust heights and poles from the research where it has them for the type (the ATR'
     + ' takes the A320\'s); theta_max_deg, tau_air, the Airbus retard timing and the other poles, limits and times chosen on this simulator (this'
     + ' generator\'s afcsLaws; see each note), and controls.ground_spoilers, the automatic ground spoilers of topic 3.10 §3.10.8 (spoilerLeaves)', link: SELF },
+  'AL:G3': { what: 'AirfieldLab plan G3 (flap and gear levers): the leaves controls.flap_lever (the detents the lever has and the travel time of'
+    + ' each step, worked out of the research\'s times and rates) and gear.retract (VLE and VLO of the research card, the transit time and the belly'
+    + ' height, estimates). The gear time of the A320: 15.6 s from the lever to the legs down (12.5 s of leg travel after the doors, which close'
+    + ' at 17.2 s), Deiler and Fezans, Modeling of the A320 Landing Gear Drag During Their Extension and Retraction, DLR / AIAA 2025, table 4', link: 'https://elib.dlr.de/214681/' },
   'AL:C7': { what: 'AirfieldLab plan C7 (research round 3 task item 6, R3-6) and the owner decisions OD-A320-PITCH and OD-A330-VISUAL: the pilot\'s eye'
     + ' and the glide-slope antenna placed from the manufacturers\' approach distances H1 and H2 of research topic 3.5 at a reference approach'
     + ' attitude (this generator\'s eyeAntenna)', link: SELF },
@@ -690,6 +732,8 @@ export function buildAirliner(id) {
   put(doc, 'gear.layout', mk('tricycle_retract', '-', 'gear', [...leaf(card, 'airframe.identity').src, 'AL:C4'],
     'ล้อสามจุดแบบพับเก็บได้ (ล้อหน้าและล้อหลัก) ตามแบบของเครื่องบินโดยสาร [AL:C4]', { est: false, conf: 'สูง' }));
   put(doc, 'gear.legacy', gearLeaf(card, tm.v));
+  put(doc, 'controls.flap_lever', flapLeverLeaf(id, card));   // plan G3
+  put(doc, 'gear.retract', retractLeaf(id, card));
   const ea = eyeAntenna(id, card, leaf(doc, 'airframe.geometry.eye_pos_FRD'));   // plan C7
   put(doc, 'airframe.geometry.eye_pos_FRD', ea.eye);
   put(doc, 'airframe.geometry.gsAntenna_pos_FRD', ea.ant);

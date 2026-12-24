@@ -748,6 +748,18 @@
   }
  },
  "speeds": {
+  "VMO_kt": {
+   "v": 350,
+   "u": "kt IAS",
+   "scope": "aircraft",
+   "src": [
+    "L3",
+    "L4"
+   ],
+   "conf": "สูง",
+   "est": false,
+   "note": "180.1 m/s"
+  },
   "icao_approach_category": {
    "v": {
     "MLW_75500": "C",
@@ -1321,6 +1333,55 @@
    "conf": "ต่ำ",
    "est": true,
    "note": "ค่าประมาณ: ตามแหล่ง: กางเองเมื่อล้อหลักแตะพื้นกับคันเร่ง idle [K32][K6]; เวลา = 50° ที่อัตราของ roll spoiler 35°/s [Y28] เพราะงานวิจัยไม่ให้อัตราของ ground spoiler; ส่วนที่เลือกเอง: ต้องแตะครบสองข้าง, คันเร่ง idle คือไม่เกิน idle_band เหนือ idle, เด้งแล้วยังกางอยู่ตราบที่คันเร่ง idle, ดันคันเร่งหรือล้อสูงเกิน h_stow แล้วเก็บ (h_stow ใช้ 10 ft ของ 737) [AL:M2]"
+  },
+  "flap_lever": {
+   "v": [
+    {
+     "name": "0",
+     "label": "0",
+     "detent": "CONF0",
+     "slat_deg": 0,
+     "t_s": 0
+    },
+    {
+     "name": "1",
+     "label": "1",
+     "detent": "CONF1",
+     "slat_deg": 18,
+     "t_s": 13.3
+    },
+    {
+     "name": "2",
+     "label": "2",
+     "detent": "CONF2",
+     "slat_deg": 22,
+     "t_s": 11.2,
+     "start": true
+    },
+    {
+     "name": "3",
+     "label": "3",
+     "detent": "CONF3",
+     "slat_deg": 22,
+     "t_s": 5.6
+    },
+    {
+     "name": "FULL",
+     "label": "FULL",
+     "detent": "FULL",
+     "slat_deg": 27,
+     "t_s": 3.7
+    }
+   ],
+   "u": "s, deg",
+   "scope": "aircraft",
+   "src": [
+    "L13",
+    "AL:G3"
+   ],
+   "conf": "ต่ำ",
+   "est": true,
+   "note": "ค่าประมาณ: ตำแหน่งคันแฟลปของ Airbus (0, 1, 2, 3, FULL = CONF 0, 1, 2, 3, FULL; ไม่มี 1+F แยก); t_s คิดจากเวลาวิ่งเต็มระยะของ slat 20 s และ flap 20 s ตามมุมของแต่ละขั้น ใช้ตัวที่ช้ากว่า; ไม่พบเวลาจริงของผู้ผลิต; start คือแฟลปตอนเริ่มบินเมื่อเลือกจัดท่าเองระหว่างเข้า [AL:G3]"
   }
  },
  "ops": {
@@ -1627,6 +1688,28 @@
    "conf": "ต่ำ",
    "est": true,
    "note": "ค่าประมาณ: ขาล้อสปริง-แดมเปอร์เชิงเส้น 3 ขาของซิม (ล้อหน้าเลี้ยวได้ ล้อหลักมีเบรก; ล้อคู่และ bogie เป็นจุดสัมผัสเดียวต่อขา) b คือจุดสัมผัสเมื่อขายืดสุด จาก gear.geometry.*_contact_body_extended ของบัตรวิจัย ที่มวลตั้งต้น 75500 kg: น้ำหนักล้อหน้า N = W·(−x_main)/(x_nose − x_main) = 61299 N; ล้อหน้า: k strut_nose.k_linear, c c_linear, stroke ยุบสถิต/0.3 (กฎ gearStaticFrac ของรอบที่ 2); ล้อหลัก: k strut_main.k_linear, c c_linear, stroke ยุบสถิต/0.3 (กฎ gearStaticFrac ของรอบที่ 2); ซิมไม่ปรับขาล้อตามมวลที่เลือก [AL:C4]"
+  },
+  "retract": {
+   "v": {
+    "time_s": 15.6,
+    "VLE_kt": 280,
+    "VLO_kt": {
+     "extend": 250,
+     "retract": 220
+    },
+    "belly_m": 2.04
+   },
+   "u": "s, kt CAS, m",
+   "scope": "gear",
+   "src": [
+    "L3",
+    "L11",
+    "L14",
+    "AL:G3"
+   ],
+   "conf": "ต่ำ",
+   "est": true,
+   "note": "ค่าประมาณ: เวลากางล้อ 15.6 s วัดบน A320 จริงโดย DLR (จากคันล้อถึงขาลงสุด) ใช้กับทั้งตระกูล และใช้กับการเก็บล้อด้วย; VLE และ VLO จากบัตรวิจัย; belly_m ระยะจาก CG ลงไปถึงส่วนที่ต่ำสุดเมื่อล้อเก็บ (ใต้ nacelle) ใช้ของ A320 ที่เครื่องยนต์ตระกูลเดียวกัน [AL:G3]"
   }
  },
  "_na": {
@@ -1868,6 +1951,10 @@
     "what": "AirfieldLab plan D1 (research round 1 task list item 13): the leaf controls.actuators, the rate limit and first-order lag the simulator gives each control surface; the numbers every type had before the plan, lag 0",
     "link": "docs/research/01-flight-physics/06-controls.md"
    },
+   "AL:G3": {
+    "what": "AirfieldLab plan G3 (flap and gear levers): the leaves controls.flap_lever (the detents the lever has and the travel time of each step, worked out of the research's times and rates) and gear.retract (VLE and VLO of the research card, the transit time and the belly height, estimates). The gear time of the A320: 15.6 s from the lever to the legs down (12.5 s of leg travel after the doors, which close at 17.2 s), Deiler and Fezans, Modeling of the A320 Landing Gear Drag During Their Extension and Retraction, DLR / AIAA 2025, table 4",
+    "link": "https://elib.dlr.de/214681/"
+   },
    "AL:M2": {
     "what": "AirfieldLab plans M1, M2 and M5 (research round 3 topic 3.9, 09-afcs-autoland.md §3.9.9): the leaves afcs.laws, the numbers of the Autopilot's per-type laws; flare, retard, align and autothrust heights and poles from the research where it has them for the type (the ATR takes the A320's); theta_max_deg, tau_air, the Airbus retard timing and the other poles, limits and times chosen on this simulator (this generator's afcsLaws; see each note), and controls.ground_spoilers, the automatic ground spoilers of topic 3.10 §3.10.8 (spoilerLeaves)",
     "link": "tools/aircraft/build_airliners.mjs"
@@ -1960,6 +2047,10 @@
     "what": "Airbus, A320 Aircraft Characteristics: Airport and Maintenance Planning, Rev. 44 (Jun 2024) (reference [L1] of docs/research/03-airliners/03-a320-a321.md)",
     "link": "https://aircraft.airbus.com/sites/g/files/jlcbta126/files/2024-06/AC_A320_0624.pdf"
    },
+   "L11": {
+    "what": "FlyByWire Simulations, A32NX Briefing: Limitations (เว็บ, เข้าถึง พ.ย. 2026) (reference [L11] of docs/research/03-airliners/03-a320-a321.md)",
+    "link": "https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/limitations/"
+   },
    "L12": {
     "what": "FlyByWire Simulations, NXSpeeds.js, a32nx v0.8.0 (reference [L12] of docs/research/03-airliners/03-a320-a321.md)",
     "link": "https://raw.githubusercontent.com/flybywiresim/aircraft/v0.8.0/flybywire-aircraft-a320-neo/html_ui/Pages/A32NX_Utils/NXSpeeds.js"
@@ -1967,6 +2058,10 @@
    "L13": {
     "what": "FlyByWire Simulations, flight_model.cfg (A32NX, branch master, อ่าน 18 พ.ย. 2026) (reference [L13] of docs/research/03-airliners/03-a320-a321.md)",
     "link": "https://raw.githubusercontent.com/flybywiresim/aircraft/master/fbw-a32nx/src/base/flybywire-aircraft-a320-neo/SimObjects/AirPlanes/FlyByWire_A320_NEO/flight_model.cfg"
+   },
+   "L14": {
+    "what": "theairlinepilots.com, A320 Limitations (รวบรวมโดยนักบิน, ปรับปรุง 1 Sep 2023) (reference [L14] of docs/research/03-airliners/03-a320-a321.md)",
+    "link": "https://www.theairlinepilots.com/forumarchive/a320/a320-limitations.pdf"
    },
    "L2": {
     "what": "Airbus, A321 Aircraft Characteristics: Airport and Maintenance Planning, Rev. 33 (Jun 2024) (reference [L2] of docs/research/03-airliners/03-a320-a321.md)",
@@ -1995,6 +2090,10 @@
    "L35": {
     "what": "AAIB, Bulletin 5/2001, A321 D-AIRE, London Heathrow 9 Oct 2000 (EW/C2000/10/04) (reference [L35] of docs/research/03-airliners/03-a320-a321.md)",
     "link": "https://assets.publishing.service.gov.uk/media/5422f33a40f0b613420003fb/dft_avsafety_pdf_501655.pdf"
+   },
+   "L4": {
+    "what": "UK CAA, TCDS UK.TC.A.00010 (A318/A319/A320/A321), Issue 5 (19 Mar 2025) (reference [L4] of docs/research/03-airliners/03-a320-a321.md)",
+    "link": "https://www.caa.co.uk/Documents/Download/3934/ca692457-336e-4190-840e-cd26cf498935/3673"
    },
    "L40": {
     "what": "Asia Aviation PCL (AAV), Network and Fleet (ข้อมูล ณ 30 ก.ย. 2026) (reference [L40] of docs/research/03-airliners/03-a320-a321.md)",

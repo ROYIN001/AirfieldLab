@@ -795,6 +795,18 @@
   }
  },
  "speeds": {
+  "VMO_kt": {
+   "v": 330,
+   "u": "kt CAS",
+   "scope": "aircraft",
+   "src": [
+    "H12",
+    "H5"
+   ],
+   "conf": "กลาง",
+   "est": false,
+   "note": "OpenAP และ Jenkinson; TCDS ให้ \"Refer to AFM\""
+  },
   "icao_approach_category": {
    "v": "C",
    "u": "-",
@@ -1268,6 +1280,55 @@
    "conf": "ต่ำ",
    "est": true,
    "note": "ค่าประมาณ: ตามแหล่ง: กางเองเมื่อล้อหลักแตะพื้นกับคันเร่ง idle [K32][K6] (ของ A320 งานวิจัยไม่มีของ A330); เวลา = 50° ที่อัตราของ roll spoiler 35°/s [Y28] เพราะงานวิจัยไม่ให้อัตราของ ground spoiler; ส่วนที่เลือกเอง: ต้องแตะครบสองข้าง, คันเร่ง idle คือไม่เกิน idle_band เหนือ idle, เด้งแล้วยังกางอยู่ตราบที่คันเร่ง idle, ดันคันเร่งหรือล้อสูงเกิน h_stow แล้วเก็บ (h_stow ใช้ 10 ft ของ 737) [AL:M2]"
+  },
+  "flap_lever": {
+   "v": [
+    {
+     "name": "0",
+     "label": "0",
+     "detent": "CONF0",
+     "slat_deg": 0,
+     "t_s": 0
+    },
+    {
+     "name": "1",
+     "label": "1",
+     "detent": "CONF1",
+     "slat_deg": 18,
+     "t_s": 13.3
+    },
+    {
+     "name": "2",
+     "label": "2",
+     "detent": "CONF2",
+     "slat_deg": 22,
+     "t_s": 12,
+     "start": true
+    },
+    {
+     "name": "3",
+     "label": "3",
+     "detent": "CONF3",
+     "slat_deg": 22,
+     "t_s": 6.9
+    },
+    {
+     "name": "FULL",
+     "label": "FULL",
+     "detent": "FULL",
+     "slat_deg": 27,
+     "t_s": 8.6
+    }
+   ],
+   "u": "s, deg",
+   "scope": "aircraft",
+   "src": [
+    "H16",
+    "AL:G3"
+   ],
+   "conf": "ต่ำ",
+   "est": true,
+   "note": "ค่าประมาณ: ตำแหน่งคันแฟลปของ Airbus (0, 1, 2, 3, FULL = CONF 0, 1, 2, 3, FULL; ไม่มี 1+F แยก); t_s คิดจากเวลาวิ่งเต็มระยะของ slat 20 s และ flap 30 s ตามมุมของแต่ละขั้น ใช้ตัวที่ช้ากว่า (มุม slat ของ A330 ไม่มีในงานวิจัย ใช้ของ A320); ไม่พบเวลาจริงของผู้ผลิต; start คือแฟลปตอนเริ่มบินเมื่อเลือกจัดท่าเองระหว่างเข้า [AL:G3]"
   }
  },
  "ops": {
@@ -1570,6 +1631,26 @@
    "conf": "ต่ำ",
    "est": true,
    "note": "ค่าประมาณ: ขาล้อสปริง-แดมเปอร์เชิงเส้น 3 ขาของซิม (ล้อหน้าเลี้ยวได้ ล้อหลักมีเบรก; ล้อคู่และ bogie เป็นจุดสัมผัสเดียวต่อขา) b คือจุดสัมผัสเมื่อขายืดสุด จาก gear.geometry.*_contact_body_extended ของบัตรวิจัย ที่มวลตั้งต้น 187000 kg: น้ำหนักล้อหน้า N = W·(−x_main)/(x_nose − x_main) = 146707 N; ล้อหน้า: k strut_nose.k_linear, c c_linear, stroke ยุบสถิต/0.3 (กฎ gearStaticFrac ของรอบที่ 2); ล้อหลัก: k strut_main.k_linear, c c_linear, stroke ยุบสถิต/0.3 (กฎ gearStaticFrac ของรอบที่ 2); ซิมไม่ปรับขาล้อตามมวลที่เลือก [AL:C4]"
+  },
+  "retract": {
+   "v": {
+    "time_s": 16,
+    "VLE_kt": 250,
+    "VLO_kt": {
+     "extend": 250,
+     "retract": 250
+    },
+    "belly_m": 3.39
+   },
+   "u": "s, kt CAS, m",
+   "scope": "gear",
+   "src": [
+    "H20",
+    "AL:G3"
+   ],
+   "conf": "ต่ำ",
+   "est": true,
+   "note": "ค่าประมาณ: เวลากางล้อ 16 s ไม่พบค่าของแบบนี้ในแหล่งสาธารณะ ประมาณจาก A320 ที่ DLR วัดได้ 15.6 s และใช้กับการเก็บล้อด้วย; VLE และ VLO จากบัตรวิจัย; belly_m ระยะจาก CG ลงไปถึงส่วนที่ต่ำสุดเมื่อล้อเก็บ = ศูนย์เครื่องยนต์ต่ำกว่า CG 2.149 m + รัศมีพัดลม 1.24 m [AL:G3]"
   }
  },
  "_na": {
@@ -1815,6 +1896,10 @@
    "AL:D1": {
     "what": "AirfieldLab plan D1 (research round 1 task list item 13): the leaf controls.actuators, the rate limit and first-order lag the simulator gives each control surface; the numbers every type had before the plan, lag 0",
     "link": "docs/research/01-flight-physics/06-controls.md"
+   },
+   "AL:G3": {
+    "what": "AirfieldLab plan G3 (flap and gear levers): the leaves controls.flap_lever (the detents the lever has and the travel time of each step, worked out of the research's times and rates) and gear.retract (VLE and VLO of the research card, the transit time and the belly height, estimates). The gear time of the A320: 15.6 s from the lever to the legs down (12.5 s of leg travel after the doors, which close at 17.2 s), Deiler and Fezans, Modeling of the A320 Landing Gear Drag During Their Extension and Retraction, DLR / AIAA 2025, table 4",
+    "link": "https://elib.dlr.de/214681/"
    },
    "AL:M2": {
     "what": "AirfieldLab plans M1, M2 and M5 (research round 3 topic 3.9, 09-afcs-autoland.md §3.9.9): the leaves afcs.laws, the numbers of the Autopilot's per-type laws; flare, retard, align and autothrust heights and poles from the research where it has them for the type (the ATR takes the A320's); theta_max_deg, tau_air, the Airbus retard timing and the other poles, limits and times chosen on this simulator (this generator's afcsLaws; see each note), and controls.ground_spoilers, the automatic ground spoilers of topic 3.10 §3.10.8 (spoilerLeaves)",
