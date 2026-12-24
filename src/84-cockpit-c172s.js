@@ -4,7 +4,7 @@
 // with a pointer that shows where the flaps are. Its throttle and mixture push in to open and to enrich. The figures of the travel
 // are read from the model's own panel or are estimates (ค่าประมาณ).
 {
-  const FONT = '"B612 Mono", ui-monospace, monospace', DARK = [0.8125, 0.5625], STEEL = [0.3125, 0.8125], WHITE = [0.0625, 0.9375];   // places in the model's palette
+  const FONT = '"B612 Mono", ui-monospace, monospace', DARK = [0.8125, 0.5625], STEEL = [0.3125, 0.8125], WHITE = [0.0625, 0.9375], CARPET = [0.8125, 0.6875], LINING = [0.5625, 0.6875];   // places in the model's palette
   const MARK = (deg) => -0.184 - 0.0419 * deg / 30;   // height of the flap scale's marks on the panel: UP, 10, 20, 30 as the file prints them
   // the slot of the flap lever, 15 × 66 mm, with the stops at 10° and 20° on its left edge (heights from the marks)
   const slot = (g, w, h) => {
@@ -22,6 +22,17 @@
     g.font = `700 24px ${FONT}`; g.fillText('DN', 8, 24); g.fillText('UP', 8, 218); g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(60, y(t)); g.lineTo(26, y(t) - 13); g.lineTo(26, y(t) + 13); g.fill();
   } };
 
+  // The fuel selector's plate, 15 × 17 cm, the handle turning at its middle: the words stand beyond the end of the handle, which hid BOTH in the file
+  const fuel = (g, w, h) => {
+    const k = w / 0.15, word = (s, x, y, size) => { g.font = `700 ${size * k / 1000}px ${FONT}`; g.fillText(s, w / 2 + x * k, h / 2 - y * k); }; g.fillStyle = '#121417'; g.fillRect(0, 0, w, h); g.strokeStyle = '#aab0b4'; g.lineWidth = 0.0008 * k; g.strokeRect(0.003 * k, 0.003 * k, w - 0.006 * k, h - 0.006 * k);
+    g.beginPath(); g.arc(w / 2, h / 2, 0.036 * k, Math.PI, 0); g.stroke(); g.fillStyle = '#e8ebed'; g.textAlign = 'center'; g.textBaseline = 'middle'; word('BOTH', 0, 0.068, 12); word('LEFT', -0.055, 0, 11); word('RIGHT', 0.0545, 0, 11); word('FUEL SELECTOR', 0, -0.055, 8);
+  };
+  // Where the file lets the wing into the cabin: the foot of each strut comes up through the carpet beside the front seats, the root of
+  // the wing through the lining over the front posts. A carpeted box and a padded cover hide them, as trim does in the real one (shapes ค่าประมาณ).
+  // side: −1 left, 1 right; the cover follows the wing's underside 4 mm below it.
+  const strutBox = (K, side) => { const top = K.box(0.2, 0.06, 0.13); top.rotateX(-side * 30 * DEG); top.translate(0.368, -0.5875, side * 0.4565); return [K.paint(K.merge([top, K.box(0.2, 0.09, 0.06, 0.368, -0.655, side * 0.418)]), CARPET)]; };
+  const rootCover = (K, side) => [K.paint(K.merge([...ckCover(K, [[0.094, 0.5335], [0.2, 0.54], [0.26, 0.546], [0.32, 0.557]], 0.12, side * 0.358, side * 0.475), ...ckCover(K, [[0.32, 0.557], [0.36, 0.571]], 0.12, side * 0.358, side * 0.455)]), LINING)];
+
   COCKPITS['models/c172s.json'] = {
     atlas: 2048,
     screens: [
@@ -36,6 +47,9 @@
       { id: 'slot', pivot: [0.6356, -0.205, 0.1755], make: (K) => [K.plate(0.015, 0.066, slot, 8000)] },
       { id: 'pointer', pivot: [0.6335, MARK(0), 0.17], from: (S) => S.cfg?.flapDeg, range: [0, 30], dof: ['ty'], at: (d) => [MARK(d) - MARK(0)],
         make: (K) => { const tip = K.cyl(0.0024, 0.0024, 0.0022, 3); tip.rotateZ(Math.PI / 2); tip.rotateX(-Math.PI / 2); return [K.paint(K.merge([tip, K.box(0.0014, 0.0012, 0.004, 0, 0, 0.0025)]), WHITE)]; } },
+      { id: 'fuelplate', pivot: [0.42, -0.6088, 0], make: (K) => [ckLie(K.plate(0.15, 0.17, fuel))] },
+      { id: 'strutboxes', pivot: [0, 0, 0], also: [[0, 0, 0]], make: (K, copy) => strutBox(K, copy ? 1 : -1) }, { id: 'rootcovers', pivot: [0, 0, 0], also: [[0, 0, 0]], make: (K, copy) => rootCover(K, copy ? 1 : -1) },
+      { id: 'toeboard', pivot: [1.013, -0.692, 0], make: (K) => [K.paint(K.box(0.014, 0.034, 0.54), CARPET)] },   // the file leaves a gap of a centimetre between the floor and the firewall: the ground shone through it behind the pedals
       // the pedals hang on the bar at the floor; the co-pilot's go with them
       ...[['L', 0, -1], ['R', 0.184, 1]].flatMap(([s, z, way]) => [
         { id: 'pedal' + s, pick: [[0.852, -0.687, -0.351 + z, 0.91, -0.572, -0.331 + z]], tris: 20, pivot: [0.904, -0.672, -0.341 + z], also: [[0, 0, 0.5]], from: ckPedal(17.73), range: [-1, 1], dof: ['rz'], at: (v) => [-13 * way * v * DEG] },

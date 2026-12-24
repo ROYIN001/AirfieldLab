@@ -10,8 +10,17 @@
 function ckGlass(name, w, hz) { return { w, h: 768, hz, draw(g, S, mem) { g.translate((w - 1024) / 2, 0); g.beginPath(); g.rect(0, 0, 1024, 768); g.clip(); PANELS[name].draw(g, S, mem); } }; }
 // How a plate lies on a surface that leans aft by a (radians; 0: flat, its text upright for a pilot who looks forward)
 function ckLie(p, a = 0) { const s = Math.sin(a / 2) / 2, c = Math.cos(a / 2) / 2; p.quaternion.set(s - c, -s - c, s - c, s + c); return p; }
+// Boxes that follow a line seen from the side, points [x, y] from aft to fore, t thick (up from it, or down if negative), between z0 and z1:
+// a cover over what a file lets through the lining. Used by the 172's row too
+function ckCover(K, line, t, z0, z1) {
+  return line.slice(1).map((to, i) => {
+    const from = line[i], mid = (from[0] + to[0]) / 2, g = K.box(1, Math.abs(t), Math.abs(z1 - z0), mid, t / 2, (z0 + z1) / 2), a = g.attributes.position.array;
+    for (let k = 0; k < a.length; k += 3) { const [x, y] = a[k] < mid ? from : to; a[k] = x; a[k + 1] += y; }   // corners moved to the points themselves
+    const ix = g.index.array; if (i < line.length - 2) ix.fill(0, 0, 6); if (i) ix.fill(0, 6, 12); return g;   // and no ends where two boxes meet (a box has its fore face first, then the aft one): their edges would glitter
+  });
+}
 {
-  const FONT = '"B612 Mono", ui-monospace, monospace', DARK = [0.1875, 0.5625], WHITE = [0.0625, 0.9375];   // places in the model's palette
+  const FONT = '"B612 Mono", ui-monospace, monospace', DARK = [0.1875, 0.5625], WHITE = [0.0625, 0.9375], LINING = [0.5625, 0.6875];   // places in the model's palette
   const diesel = (S) => S.type === 'da40d';
   // The quadrant's labels on its aft slope and on the first slope ahead of the levers; cols: [z, name, words at the ends of the slot]
   const COLS = [[-0.0315, 'THROTTLE', ['IDLE', 'MAX']], [0, 'PROP', ['LOW RPM', 'HIGH RPM']], [0.0315, 'MIXTURE', ['LEAN', 'RICH']]], ONE = [[0, 'POWER', ['IDLE', 'MAX']]];
@@ -60,6 +69,8 @@ function ckLie(p, a = 0) { const s = Math.sin(a / 2) / 2, c = Math.cos(a / 2) / 
       // the trim wheel between the seats: 10° of it for a degree of elevator (ค่าประมาณ), rolled forward for nose down
       { id: 'trim', pick: [[0.205, 0.055, -0.013, 0.319, 0.167, 0.013]], tris: 144, pivot: [0.262, 0.111, 0], from: ckTrim, range: [-16, 23], dof: ['rz'], at: (v) => [v * 10 * DEG],
         make(K) { const rib = Array.from({ length: 40 }, (_, i) => { const g = K.box(0.0032, 0.0026, 0.0246, 0, 0.056, 0); g.rotateZ(i / 40 * 2 * Math.PI); return g; }); return [K.paint(K.merge(rib), DARK), K.paint(K.box(0.0036, 0.003, 0.025, 0, 0.0562, 0), WHITE)]; } },
+      // the file lets the root of the wing through the side of the cabin, low beside the seats: a ledge 4 mm above it, as the lining runs over the spar's fittings (shape ค่าประมาณ)
+      { id: 'ledges', pivot: [0, 0, 0], also: [[0, 0, 0]], make: (K, copy) => { const side = copy ? 1 : -1; return [K.paint(K.merge(ckCover(K, [[-0.76, -0.11], [-0.6, -0.074], [-0.5, -0.059], [-0.4, -0.047], [-0.3, -0.037], [-0.1, -0.035], [0, -0.041], [0.1, -0.055], [0.2, -0.077], [0.3, -0.111], [0.36, -0.135]], -0.11, side * 0.457, side * 0.54)), LINING)]; } },
     ],
     hot: [{ id: 'flaps', part: 'flaps', pad: 0.014 }, { id: 'thr', part: 'throttle' }, { id: 'trim', part: 'trim', axis: [-1, 0, 0] }],
     look: {

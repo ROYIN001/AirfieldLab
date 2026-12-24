@@ -102,7 +102,7 @@ const P0 = {}, MOVES = {
   'models/trainer.json': [
     ['stick', P0, { pose: { de: -22 * DEG } }, 0, -0.09, -0.03], ['stick', P0, { pose: { de: 15 * DEG } }, 0, 0.02, 0.07], ['stick', P0, { pose: { da: 20 * DEG } }, 2, 0.02, 0.07], ['stick', P0, { pose: { da: -20 * DEG } }, 2, -0.07, -0.02],
     ['power', P0, { S: { thr: 1 } }, 0, 0.05, 0.12], ['power', { S: { thr: 0.4 } }, { S: { thr: 0.6 } }, 0, 0.01, 0.03], ['flaps', P0, { S: { cfg: { flap: 1 } } }, 0, -0.04, -0.01], ['flaps', { S: { cfg: { flap: 1 } } }, { S: { cfg: { flap: 2 } } }, 0, -0.04, -0.01],
-    ['gear', { S: { cfg: { gear: 0 } } }, P0, 1, -0.05, -0.02], ['pedalR', P0, { pose: { dr: -25 * DEG } }, 0, 0.03, 0.04], ['pedalL', P0, { pose: { dr: -25 * DEG } }, 0, -0.04, -0.03], ['brakeR', P0, { pose: { dr: -25 * DEG } }, 0, 0.03, 0.04], ['brakeL', P0, { S: { brake: 1 } }, 0, 0.005, 0.03], ['brakeR', P0, { S: { brake: 1 } }, 0, 0.005, 0.03],
+    ['gear', { S: { cfg: { gear: 0 } } }, P0, 1, -0.05, -0.02], ['pedalR', P0, { pose: { dr: -25 * DEG } }, 0, 0.03, 0.04], ['pedalL', P0, { pose: { dr: -25 * DEG } }, 0, -0.04, -0.03], ['brakeR', P0, { pose: { dr: -25 * DEG } }, 0, 0.03, 0.04], ['brakeL', P0, { S: { brake: 1 } }, 0, -0.012, -0.005], ['brakeR', P0, { S: { brake: 1 } }, 0, -0.012, -0.005],   // the pad hangs on the end of its arm: its lower part comes back
   ],
   'models/c172s.json': [
     ['throttle', P0, { S: { thr: 1 } }, 0, 0.06, 0.08], ['pedalR', P0, { pose: { dr: -17 * DEG } }, 0, 0.005, 0.03], ['pedalL', P0, { pose: { dr: -17 * DEG } }, 0, -0.03, -0.005], ['pedalL', P0, { pose: { dr: 17 * DEG } }, 0, 0.005, 0.03], ['brakeL', P0, { S: { brake: 1 } }, 0, 0.005, 0.03], ['brakeR', P0, { pose: { dr: -17 * DEG } }, 0, 0.015, 0.05],

@@ -5,7 +5,7 @@
 {
   const CON = [-1.4, 0, 0], PANEL = [-1.4, 0.11, 0], REAR = [-1.475, 0.105, 0];   // the second seat: its consoles, its panel and stick, its pedals, from the first's
   const FLAT = [-0.5, -0.5, -0.5, 0.5];                // a plate lying on a console, its text upright for a pilot who looks forward
-  const DARK = [0.0625, 0.5625], WHITE = [0.1875, 0.9375], FONT = '"B612 Mono", ui-monospace, monospace';   // places in the model's palette
+  const DARK = [0.0625, 0.5625], STEEL = [0.0625, 0.8125], WHITE = [0.1875, 0.9375], FONT = '"B612 Mono", ui-monospace, monospace';   // places in the model's palette
   // the plate under the levers, in metres of it (x to the right, y up = forward), centre at the middle of the box they stand in
   const quad = (g, w, h) => {
     const k = w / 0.108, slot = (x, a, b) => { g.lineCap = 'round'; g.strokeStyle = '#3a3f45'; g.lineWidth = 9 * k / 1000; g.beginPath(); g.moveTo(x * k, -a * k); g.lineTo(x * k, -b * k); g.stroke(); g.strokeStyle = '#020303'; g.lineWidth = 6 * k / 1000; g.stroke(); };
@@ -27,6 +27,18 @@
     const f = clamp((S.cfg?.flapDeg ?? 0) / 40, 0, 1), fy = y0 + (y1 - y0) * f; g.fillStyle = '#dfe3e6'; line([140, y0], [140, y1]); for (const [v, s] of [[0, 'UP'], [0.5, 'T/O'], [1, 'LDG']]) { const y = y0 + (y1 - y0) * v; line([140, y], [152, y]); text(s, 156, y, 15, 'left'); }
     g.fillStyle = S.cfg?.flapMoving ? '#ffc23c' : '#3dff8a'; g.beginPath(); g.moveTo(138, fy); g.lineTo(116, fy - 9); g.lineTo(116, fy + 9); g.fill(); g.fillStyle = '#3dff8a'; text('ON', 214, 60, 17);
   } };
+  // What the file prints on the consoles without the switch that belongs to it: [place across, toggle forward = on, or a knob], a row from
+  // the front to the back. In flight: battery, generator, avionics, landing and navigation lights on, the starter and its pump off
+  const ROWS = { L: [[0.8235, [0, 0, 0]], [0.687, [1, 0, 1]]], R: [[0.96, [1, 1, 1]], [0.8235, ['knob', 'knob', 'knob']], [0.687, [1, 'knob', 'knob']]] };
+  const switches = (K) => {
+    const steel = [], dark = [], white = [], at = (g, x, y, z) => { g.translate(x, y, z); return g; };
+    for (const [side, z0] of [['L', -0.399], ['R', 0.271]]) for (const [x, row] of ROWS[side]) row.forEach((kind, i) => {
+      const z = z0 + [0.0225, 0.0635, 0.105][i];
+      if (kind === 'knob') { dark.push(K.cyl(0.0095, 0.011, 0.014, 20, x, 0.007, z)); white.push(K.box(0.009, 0.0008, 0.0016, x + 0.0045, 0.0142, z)); return; }
+      const stem = K.cyl(0.0034, 0.0022, 0.02, 10, 0, 0.011, 0); stem.rotateZ((kind ? -24 : 24) * DEG); steel.push(at(stem, x, 0.001, z)); dark.push(K.cyl(0.0062, 0.0068, 0.003, 12, x, 0.0015, z));
+    });
+    return [K.paint(K.merge(steel), STEEL), K.paint(K.merge(dark), DARK), K.paint(K.merge(white), WHITE)];
+  };
   // the strip under the middle screen: what the radio is set to and the distance it reads
   const radio = { w: 536, h: 100, hz: 4, draw(g, S) {
     const n = S.nav || {}; g.fillStyle = '#04140a'; g.fillRect(0, 0, 536, 100); g.fillStyle = '#3dff8a'; g.font = `44px ${FONT}`; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillText(`${n.appr || '---'} ${n.id || '--'}`, 24, 52);
@@ -50,9 +62,11 @@
       { id: 'gear', pick: [[1.48, 0.41, -0.272, 1.552, 0.46, -0.254]], tris: 144, pivot: [1.549, 0.435, -0.262], also: [PANEL], from: ckGear, pace: 3.5, dof: ['rz', 'tx'], at: (v) => [(44 * v - 22) * DEG, -0.01 * Math.sin(Math.PI * v)] },
       ...[['R', 0.0715, 0.1575, 1], ['L', -0.1575, -0.0715, -1]].flatMap(([s, z0, z1, way]) => [
         { id: 'pedal' + s, pick: [[1.67, -0.02, z0, 1.776, -0.004, z1], [1.725, -0.036, z0, 1.81, 0.106, z1]], tris: 76, pivot: [1.72, -0.01, 0], also: [REAR], from: ckPedal(25), range: [-1, 1], dof: ['tx'], at: (v) => [0.035 * way * v] },
-        { id: 'brake' + s, on: 'pedal' + s, pick: [[1.714, 0.018, z0, 1.756, 0.112, z1]], tris: 44, pivot: [1.75, 0.02, 0], also: [REAR], from: ckBrake, pace: 4, dof: ['rz'], at: (v) => [-13 * v * DEG] },
+        { id: 'brake' + s, on: 'pedal' + s, pick: [[1.714, 0.018, z0, 1.756, 0.112, z1]], tris: 44, pivot: [1.736, 0.1, 0], also: [REAR], from: ckBrake, pace: 4, dof: ['rz'], at: (v) => [-13 * v * DEG] },   // the pad turns about the end of its arm
       ]),
       { id: 'plate', pivot: [1.2, 0.3886, -0.3355], also: [CON], make: (K) => { const p = K.plate(0.108, 0.214, quad); p.quaternion.set(...FLAT); return [p]; } },
+      { id: 'switches', pivot: [0, 0.3575, 0], also: [CON], make: switches },
+      { id: 'frame', pivot: [1.5384, 0.437, 0.262], also: [PANEL], make: (K) => [K.paint(K.box(0.0016, 0.043, 0.043), DARK)] },   // round the square picture of the standby instrument, on its eight-sided rim
       { id: 'trim', pivot: [1.281, 0.384, -0.3125], also: [CON], from: ckTrim, range: [-15, 22], dof: ['rz'], at: (v) => [v * 9 * DEG],
         make(K) {   // a thumb wheel with ribs and one white mark, a third of it above the console
           const rib = Array.from({ length: 30 }, (_, i) => { const g = K.box(0.0022, 0.003, 0.0125, 0, 0.0295, 0); g.rotateZ(i / 30 * 2 * Math.PI); return g; });
