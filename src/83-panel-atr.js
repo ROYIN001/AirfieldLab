@@ -2,9 +2,10 @@
 // Five upright displays (flight, navigation, engines and warnings, systems, flight), the standby instrument, the display of the
 // flight management keyboard and the lit faces of the panel, drawn with 81-panel-kit.js from panelState. All artwork is ours; no
 // maker's name. Sources, for what stands where and in which colour (no picture and no text is taken from them):
-//  - colours: the published systems notes on the type (pdfcoffee.com/atr-72-600-systems-pdf-free.html, part C.1, an unofficial copy, so
-//    low confidence): green what works by itself, cyan what the crew sets and modes that are armed, magenta what the flight management gives, yellow the
-//    aircraft's own references, amber malfunction, red at once, white what stands still, light blue the panels on the glass. They agree with AC 25-11B
+//  - colours: our own estimate (ค่าประมาณ) from public photographs, inside FAA AC 25-11B (Electronic Flight Displays, faa.gov): green what works by itself,
+//    cyan what the crew sets and modes that are armed, magenta what the flight management gives, yellow the aircraft's own references, amber malfunction, red at
+//    once, white what stands still, light blue the panels on the glass. The type has a colour code of its own (EASA's evaluation of the ATR 42/72-600 names it as a
+//    lesson, "Description of the Colour Code", app. 2: easa.europa.eu, 20130823 OEB ATR-600 Rev 3), but no public page found gives it
 //  - engine limits and the marks of the torque dial: docs/research/03-airliners/01-atr72-600.md, 3.1.8.2 [R3][R15]; hydraulics: 3.1.8.4 [R16]
 //    (blue 3,000 psi: flaps, steering; green: gear, brakes); no autothrottle and no autoland: 09-afcs-autoland.md, 3.9.7 [O33]
 //  - the place of each item on the glass, the size of the scales and the marks of the flap and trim gauges are estimates (ค่าประมาณ) from public photographs
@@ -56,7 +57,7 @@
     const lim = topSpeed(S), cy = CY, sc = stall || over(S) ? PK.red : PK.white, hb = [...V.bugs.map((b) => ({ k: `HB${b.k}`, v: b.v, col: PK.white })), { k: 'REF', v: V.ref, col: PK.green }];
     pkTape(g, 14, AY, 138, AH, S.ias, 5.4, { side: 'r', major: 10, minor: 10, label: (u) => (u % 20 ? null : pkInt(u)), px: 28, long: 16, min: 30, max: 340, bg: '#26303c',
       bands: [{ a: 0, b: V.vs, col: PK.red, w: 13 }, { a: V.vs, b: V.vsw, col: PK.red, under: '#fff', hatch: true, w: 13 }, ...(lim < Infinity ? [{ a: lim, b: 999, col: PK.red, under: '#000', hatch: true, w: 13 }] : [])],
-      trend: { v: S.iasTrend, at: 26, w: 4, col: AC_REF, head: true } });
+      trend: { v: S.iasTrend / 6 * 10, at: 26, w: 4, col: AC_REF, head: true } });   // the speed in 10 s, as on the other airliners here (ค่าประมาณ: no public page of the type found)
     // the flags stand over the edge of the picture beside the tape
     for (const b of hb) { const y = cy - (b.v - S.ias) * 5.4; if (y < AY + 14 || y > AY + AH - 14) continue; pkLine(g, 140, y, 158, y, b.col, 4); txt(g, b.k, 170, y, 19, b.col, 'l', { out: 5 }); }
     { const y = clamp(cy - (V.cmd - S.ias) * 5.4, AY, AY + AH); pkPoly(g, [152, y, 166, y - 13, 166, y + 13], S.modes.at ? PK.magenta : PK.cyan, '#000', 1.5); }
@@ -105,7 +106,8 @@
     { const d = pkWrap(S.trk - S.hdg); if (Math.abs(d) < 48) { g.save(); g.translate(NX, NY); g.rotate(d * pkD); if (g.setLineDash) g.setLineDash([16, 14]); pkLine(g, 0, -60, 0, -NR + 14, PK.white, 1.5); g.restore(); pkDisc(g, NX + Math.sin(d * pkD) * (NR - 9), NY - Math.cos(d * pkD) * (NR - 9), 7, null, PK.green, 3); } }
     { const d = pkWrap(N.crs - S.hdg); if (Math.abs(d) < 50) { g.save(); g.translate(NX, NY); g.rotate(d * pkD); pkPoly(g, [0, -NR, 9, -NR - 15, -9, -NR - 15], src); g.restore(); } }
     pkOwn(g, NX, NY, 34, 0, AC_REF);
-    pkBox(g, NX - 54, 92, 108, 44, '#000', AC_REF, 3); txt(g, pkHdg(S.hdg), NX, 114, 36); txt(g, 'HDG', NX - 86, 116, 20, PK.green); txt(g, 'MAG', NX + 86, 116, 20, PK.green); pkPoly(g, [NX, NY - NR + 2, NX - 11, NY - NR - 18, NX + 11, NY - NR - 18], AC_REF, '#000', 1.5);
+    pkBox(g, NX - 54, 92, 108, 44, '#000', AC_REF, 3); txt(g, pkHdg(S.hdg), NX, 114, 36); txt(g, 'HDG', NX - 30, 78, 20, PK.green); txt(g, 'MAG', NX + 30, 78, 20, PK.green);   // over the box, where no figure of the rose comes
+    pkPoly(g, [NX, NY - NR + 2, NX - 11, NY - NR - 18, NX + 11, NY - NR - 18], AC_REF, '#000', 1.5);
     // speeds and wind at the left, the runway flown to at the right
     txt(g, 'GS', 14, 26, 22, PK.white, 'l'); txt(g, pkInt(S.gs), 110, 25, 28, PK.green, 'r'); txt(g, 'TAS', 130, 26, 22, PK.white, 'l'); txt(g, pkInt(S.tas), 240, 25, 28, PK.green, 'r');
     if (S.wind.ok) { txt(g, wind(S), 14, 62, 25, PK.green, 'l'); pkWind(g, 164, 64, 42, S.wind, { col: PK.green }); }

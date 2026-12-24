@@ -1411,7 +1411,7 @@ async function main() {
     }
     // the instruments and levers of the cockpit that is in sight (84-cockpit.js): the flight's, in a replay the recorded moment's
     if (inSeat()) {
-      const o = { type: flownType, card: TYPES[flownType].card, date: app.date, night: sky.state.night };
+      const o = { type: flownType, date: app.date, night: sky.state.night, light: app.landing };
       if (fl && ac3.cockpit) ac3.cockpit.update(recF ? panelReplay(fl, recF, o) : panelState(fl, o), dt);
       camera.updateMatrixWorld(); lightLever();
       if (!app.lookSaid && !$('#toast').classList.contains('on')) { app.lookSaid = true; toast(lookTh(isTouch, !!ac3.cockpit, !isFs() && matchMedia('(max-width: 1000px) and (max-height: 480px)').matches), 7000); }   // once a visit

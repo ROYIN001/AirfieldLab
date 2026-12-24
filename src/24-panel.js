@@ -1,17 +1,17 @@
 // ── What the instruments read ──
 // panelState(fl, o) turns a Flight into the one plain object every cockpit screen is drawn from (81-panel-kit.js,
-// 82-panel-ga.js, 83-panel-jet.js). Pure: no THREE, no DOM, nothing here moves the aircraft. Only its functions use names
-// of later files. Signs are the pilot's: + pitch up, + roll right, + slip = ball to the right, + loc = aircraft right of the
+// 82-panel-ga.js, 83-panel-airbus.js, 83-panel-atr.js, 83-panel-boeing.js). Pure: no THREE, no DOM, nothing here moves the
+// aircraft. Only its functions use names of later files. Signs are the pilot's: + pitch up, + roll right, + slip = ball to the right, + loc = aircraft right of the
 // centre line, + gs = aircraft above the path (the pointer goes the other way, as on the real scale).
 //
 // The markings of the light types are their flight manuals' (research round 2, docs/research/02-light-aircraft/, reference
 // codes in brackets; the engine bands from the manuals named at PN_ENG). The trainer is fictional, so its limits are ours.
-// Speeds in the HUD's unit: KIAS, the airliners KCAS. vfe, vle and vlo stand here only until AC.levers gives them.
+// Speeds in the HUD's unit: KIAS, the airliners KCAS. The placards of flaps and gear are not here: they come from the card (AC.levers, 23-levers.js).
 //   white, green: arcs [from, to]; v: reference speeds by the letter their flag carries; fuel: at the start of a flight, left
 //   and right, and what a side holds (ค่าประมาณ); eng: a row of PN_ENG
 const PN_TYPE = {
   // ค่าประมาณ throughout. A turbine aeroplane has a VMO instead of VNO and VNE (14 CFR 23.1505(c) before 2017): no yellow arc
-  trainer: { kind: 'turboprop', eng: 'pt6', vmo: 270, vle: 150, vlo: 150, vfe: [180, 150], v: { X: 100, Y: 139, G: 113 }, fuel: [120, 120, 200], fu: 'kg' },
+  trainer: { kind: 'turboprop', eng: 'pt6', vmo: 270, v: { X: 100, Y: 139, G: 113 }, fuel: [120, 120, 200], fu: 'kg' },
   // [LC1][LC6]: POH fig. 2-2; the red low-speed arc of the Nav III tape ends where the white one starts
   c172s: { kind: 'prop', eng: 'io360s', white: [40, 85], green: [48, 129], vno: 129, vne: 163, v: { R: 51, X: 62, Y: 74, G: 68 }, fuel: [17, 17, 26.5], fu: 'gal' },
   // [LE1][LE2][LE3]
@@ -20,16 +20,16 @@ const PN_TYPE = {
   da40_180: { kind: 'prop', eng: 'io360m', white: [49, 91], green: [52, 129], vno: 129, vne: 178, v: { R: 59, X: 67, Y: 67, G: 76 }, fuel: [13, 13, 20], fu: 'gal' },
   da40d: { kind: 'prop', eng: 'tae', white: [49, 91], green: [52, 129], vno: 129, vne: 178, v: { R: 59, X: 66, Y: 66, G: 73 }, fuel: [10, 10, 14], fu: 'gal' },
   // [LT2] §2.3 and [LT3]; the red radial at VMCA and the blue one at VYSE
-  da42ng: { kind: 'twin', eng: 'ae300', white: [62, 113], green: [69, 151], vno: 151, vne: 188, vle: 188, vlo: 188, vmca: 76, vyse: 85, v: { R: 76, X: 77, Y: 90, G: 85 }, fuel: [18, 18, 25], fu: 'gal' },
-  da42_tae125: { kind: 'twin', eng: 'tae', white: [57, 111], green: [64, 155], vno: 155, vne: 194, vle: 194, vlo: 194, vmca: 68, vyse: 82, v: { R: 72, X: 79, Y: 79, G: 82 }, fuel: [18, 18, 25], fu: 'gal' },
-  // Research round 3 (docs/research/03-airliners/, speeds.*): VMO/MMO, VLE, VLO. Landing fuel: ค่าประมาณ
-  a320ceo: { kind: 'jet', eng: 'cfm56_5b6', vmo: 350, mmo: 0.82, vle: 280, vlo: 250, fuel: [2400, 2400, 6100], fu: 'kg' },
-  a321ceo: { kind: 'jet', eng: 'cfm56_5b3', vmo: 350, mmo: 0.82, vle: 280, vlo: 250, fuel: [2600, 2600, 6100], fu: 'kg' },
-  a320neo: { kind: 'jet', eng: 'leap1a26', vmo: 350, mmo: 0.82, vle: 280, vlo: 250, fuel: [2300, 2300, 6100], fu: 'kg' },
-  a321neo: { kind: 'jet', eng: 'leap1a32', vmo: 350, mmo: 0.82, vle: 280, vlo: 250, fuel: [2500, 2500, 6100], fu: 'kg' },
-  a330_300: { kind: 'jet', eng: 'trent772', vmo: 330, mmo: 0.86, vle: 250, vlo: 250, fuel: [6000, 6000, 38000], fu: 'kg' },
-  b737_800: { kind: 'jet', eng: 'cfm56_7b26', vmo: 340, mmo: 0.82, vle: 320, vlo: 270, fuel: [2300, 2300, 3900], fu: 'kg' },
-  atr72_600: { kind: 'turboprop', eng: 'pw127m', vmo: 250, mmo: 0.55, vle: 185, vlo: 170, fuel: [750, 750, 2500], fu: 'kg' },
+  da42ng: { kind: 'twin', eng: 'ae300', white: [62, 113], green: [69, 151], vno: 151, vne: 188, vmca: 76, vyse: 85, v: { R: 76, X: 77, Y: 90, G: 85 }, fuel: [18, 18, 25], fu: 'gal' },
+  da42_tae125: { kind: 'twin', eng: 'tae', white: [57, 111], green: [64, 155], vno: 155, vne: 194, vmca: 68, vyse: 82, v: { R: 72, X: 79, Y: 79, G: 82 }, fuel: [18, 18, 25], fu: 'gal' },
+  // Research round 3 (docs/research/03-airliners/, speeds.*): VMO/MMO. Landing fuel: ค่าประมาณ
+  a320ceo: { kind: 'jet', eng: 'cfm56_5b6', vmo: 350, mmo: 0.82, fuel: [2400, 2400, 6100], fu: 'kg' },
+  a321ceo: { kind: 'jet', eng: 'cfm56_5b3', vmo: 350, mmo: 0.82, fuel: [2600, 2600, 6100], fu: 'kg' },
+  a320neo: { kind: 'jet', eng: 'leap1a26', vmo: 350, mmo: 0.82, fuel: [2300, 2300, 6100], fu: 'kg' },
+  a321neo: { kind: 'jet', eng: 'leap1a32', vmo: 350, mmo: 0.82, fuel: [2500, 2500, 6100], fu: 'kg' },
+  a330_300: { kind: 'jet', eng: 'trent772', vmo: 330, mmo: 0.86, fuel: [6000, 6000, 38000], fu: 'kg' },
+  b737_800: { kind: 'jet', eng: 'cfm56_7b26', vmo: 340, mmo: 0.82, fuel: [2300, 2300, 3900], fu: 'kg' },
+  atr72_600: { kind: 'turboprop', eng: 'pw127m', vmo: 250, mmo: 0.55, fuel: [750, 750, 2500], fu: 'kg' },
 };
 
 // ── Engine figures ──
@@ -133,13 +133,6 @@ function pnBurnt(E, fl, P) {
   return used;
 }
 
-// the lever table when AC.levers is missing (a flight from before the levers): the card's own detents
-function pnLevers(card, T) {
-  const D = card && card.aero.flaps.detents.v, full = D && D.reduce((a, d) => (d.flap_deg > a.flap_deg ? d : a)), lay = card && card.gear && card.gear.layout ? card.gear.layout.v : '';
-  const flaps = D ? D.map((d, i) => ({ name: String(d.name), label: String(d.name), deg: d.flap_deg, f: d === full ? 1 : full.dCL0 > 0 ? d.dCL0 / full.dCL0 : d.flap_deg / full.flap_deg, vfe: d.VFE_kt ?? (T.vfe && i ? T.vfe[Math.min(i, T.vfe.length) - 1] : null) }))
-    : [{ name: 'UP', label: 'UP', deg: 0, f: 0, vfe: null }, { name: 'LDG', label: 'LDG', deg: 40, f: 1, vfe: null }];
-  return { flaps, land: flaps.length - 1, gear: { retract: /retract/.test(lay), vle: T.vle ?? null, vloDn: T.vlo ?? null, vloUp: T.vlo ?? null } };
-}
 // The speed (kt CAS) at which the trimmed 1-g lift, on the sim's own blended curve, stands at the angle a (rad), or at its
 // maximum (a null): what the aircraft flown here will do, not the handbook's figure (`speeds` in the tests holds the two together).
 function pnSpeedAt(f, a) {
@@ -209,13 +202,13 @@ function pnBoeing(S, M, fl, En) {
   B.alphaW = aWarnAt(ac.flaps) * RAD; B.elev = FIELD.elev / FT; B.lda = RWY_END[FIELD.rwy].declared.lda; B.n1 = En.n1[2]; B.ref = M.refs; B.m = AC.m; B.add = fl.appr.Vapp - fl.appr.Vref; B.sb = ac.spOut ? 2 : ac.spArm ? 1 : 0;
 }
 
-// The state of every instrument at this moment. o: { type (id), card (its card), date (Date or ms at the start of the flight: the
-// clocks), night 0…1 (0), bright 0…1 (1: the material that carries a screen dims it at night, so it is not done twice), rng (NM, else by itself) }. The object is the same one at every call for a flight; a paused
-// flight keeps its filters where they are, one that went back in time starts them again.
+// The state of every instrument at this moment. o: { type (id), date (Date or ms at the start of the flight: the clocks), night 0…1 (0), bright 0…1
+// (1: the material that carries a screen dims it at night, so it is not done twice), rng (NM, else by itself), light (the landing light's switch, on) }. The object
+// is the same one at every call for a flight; a paused flight keeps its filters where they are, one that went back in time starts them again.
 function panelState(fl, o = {}) {
   const ac = fl.ac, a = ac.air, id = o.type || 'trainer', T = PN_TYPE[id] || PN_TYPE.trainer; let M = PN_MEM.get(fl);
   const fresh = !M || M.type !== id || ac.t < M.t - 0.02;
-  if (fresh) { M = { type: id, t: ac.t, S: { eng: [], spd: {}, nav: { vor: {} }, fd: {}, cfg: {}, map: {}, wind: {}, time: {}, modes: {}, sel: {}, fuel: {} }, vs: new Map() }; PN_MEM.set(fl, M); M.bugs = pnBugs(T, AC.m); M.L = AC.levers || pnLevers(o.card, T); }
+  if (fresh) { M = { type: id, t: ac.t, S: { eng: [], spd: {}, nav: { vor: {} }, fd: {}, cfg: {}, map: {}, wind: {}, time: {}, modes: {}, sel: {}, fuel: {} }, vs: new Map() }; PN_MEM.set(fl, M); M.bugs = pnBugs(T, AC.m); M.L = AC.levers; }
   const dt = fresh ? 0 : ac.t - M.t; M.t = ac.t;
   const lag = (k, x, tau) => (M[k] = fresh || !Number.isFinite(M[k]) ? x : M[k] + (x - M[k]) * (1 - Math.exp(-dt / tau)));
   const S = M.S, P = AC.engines ? AC.engines.length : 1, air = ac.atm(a.h), ground = a.onGround, L = M.L;
@@ -238,8 +231,7 @@ function panelState(fl, o = {}) {
   const ms = (o.date == null ? 34800e3 : +o.date) + ac.t * 1000, day = (x) => ((Math.floor(x / 1000) % 86400) + 86400) % 86400, loc = day(ms + 7 * 3600e3), C = S.time;
   C.h = Math.floor(loc / 3600); C.m = Math.floor(loc / 60) % 60; C.s = loc % 60; C.utc = Math.floor(day(ms) / 3600); C.el = ac.t;
   // levers and configuration
-  const cf = fl.config ? fl.config() : null, G = S.cfg, F = L.flaps, now = ac.flaps; let i = cf ? cf.flap : 0; if (!cf) F.forEach((d, k) => { if (Math.abs(d.f - now) < Math.abs(F[i].f - now)) i = k; });
-  if (cf) Object.assign(G, cf); else { let k = 1; while (k < F.length - 1 && F[k].f < now) k++; const A = F[k - 1], B = F[k]; G.flap = i; G.flapDeg = clamp(lerp(A.deg, B.deg, (now - A.f) / ((B.f - A.f) || 1)), 0, F[F.length - 1].deg); G.flapMoving = Math.abs(ac.cmd.flaps - now) > 0.004; G.gear = 1; G.gearPos = ac.gearPos; G.gearLocked = ac.gearPos >= 0.98; G.gearMoving = ac.gearPos > 0 && ac.gearPos < 1; G.warn = []; }
+  const G = Object.assign(S.cfg, fl.config()), F = L.flaps, now = ac.flaps, i = G.flap;
   G.gearDown = G.gearLocked; G.gearUp = !G.gearLocked && !G.gearMoving && ac.gearPos < 0.001;   // neither: unsafe, on its way
   G.flaps = F; G.land = L.land; G.retract = !!L.gear.retract; G.label = F[i] ? F[i].label : ''; G.f = now;
   S.trim = (fl.pilot === 'man' ? -fl.laws.trimDe : -lag('de', ac.de, 1.5)) * RAD; S.trimN = clamp(S.trim / RAD / (S.trim > 0 ? AC.deUp : AC.deDn), -1, 1); S.brake = ac.brake; S.spoilers = ac.spoil || 0;
@@ -249,10 +241,10 @@ function panelState(fl, o = {}) {
   [V.vs, V.vsw] = M.vs.get(key); V.ref = ref.Vref; V.app = ref.Vapp; V.cmd = ref.cmd; V.label = ref.label;
   const out = F.findIndex((d) => d.f >= now - 0.01), lm = L.lim || {}, lim = (k) => (F[k] && F[k].vfe) || Infinity, fe = Math.min(lim(i), now > 0.01 ? lim(out) : Infinity);
   V.vfe = fe < Infinity ? fe : null; V.vfeNext = F[i + 1] ? F[i + 1].vfe ?? null : null; V.vno = lm.vno ?? T.vno ?? null; V.vne = lm.vne ?? T.vne ?? null; V.vmo = lm.vmo ?? T.vmo ?? null; V.mmo = T.mmo ?? null;
-  V.vle = G.retract ? L.gear.vle ?? T.vle ?? null : null; V.vlo = G.retract ? L.gear.vloDn ?? T.vlo ?? null : null; V.vmca = T.vmca ?? null; V.vyse = T.vyse ?? null; V.bugs = M.bugs;
+  V.vle = G.retract ? L.gear.vle ?? null : null; V.vlo = G.retract ? L.gear.vloDn ?? null : null; V.vmca = T.vmca ?? null; V.vyse = T.vyse ?? null; V.bugs = M.bugs;
   if (T.white) { V.white = T.white; V.green = T.green; }
   else if (AC.spd && AC.spd.kind !== 'fixed') V.white = V.green = null;
-  else { if (!M.arc) M.arc = [[pnSpeedAt(1, null), F[L.land].vfe || T.vfe[1]], [pnSpeedAt(0, null), V.vmo]]; [V.white, V.green] = M.arc; }
+  else { if (!M.arc) M.arc = [[pnSpeedAt(1, null), F[L.land].vfe], [pnSpeedAt(0, null), V.vmo]]; [V.white, V.green] = M.arc; }
   // navigation: the approach aid of the active end, from its own antennas; DVOR/DME BKK
   const N = S.nav, E = RWY_END[FIELD.rwy], x = ac.x, dn = E.thr[0] - x[0], de = E.thr[1] - x[1], ils = FIELD.appr === 'ILS';
   N.appr = FIELD.appr; N.id = FIELD.rwy; N.crs = magHeading(FIELD.rwyHdg); N.ident = ils ? E.appr.ident : ''; N.freq = ils ? E.appr.freq : '';
@@ -303,6 +295,6 @@ function panelState(fl, o = {}) {
   if (V.vne && ias > V.vne) w.push('VNE'); if (V.vmo && ias > V.vmo) w.push('VMO');
   if (!ground && Math.abs(roll) > 40) w.push('BANK');
   if (AC.spd && AC.spd.kind === 'airbus') pnAirbus(S, M, fl, T, En, dt, fresh, lag);
-  S.night = clamp(o.night ?? 0, 0, 1); S.bright = clamp(o.bright ?? 1, 0, 1); S.crashed = !!fl.crashed;
+  S.light = o.light !== false; S.night = clamp(o.night ?? 0, 0, 1); S.bright = clamp(o.bright ?? 1, 0, 1); S.crashed = !!fl.crashed;
   return S;
 }

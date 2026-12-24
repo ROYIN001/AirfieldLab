@@ -72,7 +72,8 @@ function abSpeedTape(g, S) {
   }
   if (L.mark && !gnd) { const y = Y(L.mark.v); if (L.mark.k === 'O') pkDisc(g, X + 24, y, 8, null, AB.g, 4); else { pkLine(g, X, y, X + 14, y, AB.g, 4); pkText(g, L.mark.k, X + 44, y, 28, AB.g); } }
   g.restore();
-  if (S.ias > 30 && Math.abs(S.iasTrend) > 2) { const e = clamp(Y(v + S.iasTrend), top, bot), up = e < cy ? 1 : -1, x = X - 26; pkLine(g, x, cy, x, e + up * 10, AB.y, 4); pkPoly(g, [x, e, x - 9, e + up * 16, x + 9, e + up * 16], AB.y); }
+  // the trend arrow ends at the speed in 10 s (docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/pfd/speedtape/, read 2026-12-24; S.iasTrend is that in 6 s)
+  const far = S.iasTrend / 6 * 10; if (S.ias > 30 && Math.abs(far) > 2) { const e = clamp(Y(v + far), top, bot), up = e < cy ? 1 : -1, x = X - 26; pkLine(g, x, cy, x, e + up * 10, AB.y, 4); pkPoly(g, [x, e, x - 9, e + up * 16, x + 9, e + up * 16], AB.y); }
   // the target: magenta while the computers choose it, which is always the case here
   const t = V.cmd, y = Y(t); if (t == null) return; if (y < top) pkText(g, abPad(t, 3), 56, top - 24, 29, AB.m); else if (y > bot) pkText(g, abPad(t, 3), 56, bot + 24, 29, AB.m); else pkPoly(g, [X + 1, y, X + 30, y - 18, X + 30, y + 18], null, AB.m, 4);
   pkLine(g, 0, cy, X + 4, cy, AB.y, 5); pkPoly(g, [X - 1, cy, X + 22, cy - 9, X + 22, cy + 9], AB.y);
@@ -204,7 +205,7 @@ function abMemo(S) {
     M.forEach((x, i) => L.push({ ...x, s: (i ? '    ' : 'LDG ') + x.s, head: !i }));
   } else L.push({ s: 'SEAT BELTS', col: AB.g }, { s: 'NO SMOKING', col: AB.g });
   if ((!gnd && ra < 800) || (gnd && S.ias > 80)) R.push({ s: 'LDG INHIB', col: AB.m });
-  if (U.spl === 'ARM') R.push({ s: 'GND SPLRS', col: AB.g }, { s: 'ARMED', col: AB.g }); if (U.abrk && !gnd) R.push({ s: `AUTO BRK ${U.abrk}`, col: AB.g }); R.push({ s: 'LDG LT', col: AB.g });
+  if (U.spl === 'ARM') R.push({ s: 'GND SPLRS', col: AB.g }, { s: 'ARMED', col: AB.g }); if (U.abrk && !gnd) R.push({ s: `AUTO BRK ${U.abrk}`, col: AB.g }); if (S.light) R.push({ s: 'LDG LT', col: AB.g });
   return { left: L.slice(0, 7), right: R.slice(0, 7) };
 }
 // The top 50 units stay empty: in the model the glareshield hides them from the pilot's eye

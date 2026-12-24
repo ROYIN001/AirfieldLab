@@ -185,6 +185,7 @@ test('panelReplay: the instruments and levers of a recorded moment read what the
     for (const [k, v] of Object.entries(n)) assert.ok(v <= 1, `${id}: ${k} ${v.toFixed(2)} of its tolerance`);
   }
 });
+test('the cockpit is told what the landing light is switched to', () => { assert.match(APP, /const o = \{ type: flownType, [^}]*light: app\.landing \};\n\s*if \(fl && ac3\.cockpit\) ac3\.cockpit\.update\(recF \? panelReplay\(fl, recF, o\) : panelState\(fl, o\), dt\);/); });
 test('panelReplay: who flew, the mode line, trim, commanded speed, stick, spoilers and fuel are those of the moment, not of the end of the flight', () => {
   // the Autopilot with the levers in the pilot's hand, taken over at 250 ft; given back to it at 60 ft on some types, else landed by hand with the last flap stage late
   for (const [id, back, assist] of [['trainer', false, true], ['c172s', false, false], ['a320ceo', false, true], ['a320ceo', true, true], ['b737_800', false, true], ['atr72_600', true, false]]) {

@@ -9,10 +9,10 @@
 //                                                       script would write (each differing id and its first 10
 //                                                       differing leaf paths; a missing file differs)
 //
-// Each card holds 45 copied leaves (COPIED: what acFromCard in src/20-flight.js reads, the speed table speeds.ias_cas
+// Each card holds 48 copied leaves (COPIED: what acFromCard in src/20-flight.js reads, the speed table speeds.ias_cas
 // (kt IAS → kt CAS), the flap detents, and the type's identity, MTOW, length and gear layout, which the selector text
 // and the round 2 helpers use), copied with all seven fields {v, u, scope, src, conf, est, note} from the resolved
-// round 2 card in docs/research/02-light-aircraft/params-light.json, and five generated leaves:
+// round 2 card in docs/research/02-light-aircraft/params-light.json, and these generated leaves:
 //  - aero.legacy gets the stall-warning angles aWarn and aWarnFlap, solved on the simulator's own trimmed lift curve
 //    for a warning 7 kt above the 1-g stall (the T-A-07 method of test/stall.test.mjs), and the trainer's release
 //    values aWarnHyst 0.5° and aWarnMinOn 0.5 s (plan A5);
@@ -20,6 +20,7 @@
 //  - airframe.geometry.gsAntenna_pos_FRD: no source gives the glide-slope antenna, so it sits at the eye;
 //  - controls.actuators (plan D1): the rate limit and first-order lag of each control surface that acFromCard reads as
 //    AC.act, from the research card's controls.pitch/roll/yaw.rate_limit (actuatorLeaf);
+//  - controls.flap_lever and, on the DA42s, gear.retract (plan G3): detents and travel times, VLE, VLO and BELLY;
 //  - thai_fleet: the civil schools and clubs in Thailand that fly the type, from common_light.thai_fleet.
 // Inertia from class radii of gyration (lm_inertia.inertiaFromRadii) is written only when a card has none (none of the
 // six today). Before it copies anything, prepare(id) applies the provenance fixes of the research's own rules (LM8:
