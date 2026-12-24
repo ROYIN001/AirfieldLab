@@ -161,7 +161,7 @@ const SHOTS = {
       await ev(page, () => __app.setMode('train')); await card(page, 'wxTrain', 'fog_feb_dawn');
       await show(page, '#wxTrain'); await shot(page, 'w6-train-weather.png'); await show(page, '#brief', 'end'); await shot(page, 'w7-train-brief.png');
       // 1 km before the threshold, where the RVR of the report (400 m) still hides the runway
-      await ev(page, () => { __app.startFlight(); const f = __app.app.flight; while (f.ac.air.s < -1000 && f.ac.t < 300) f.tick(f.dt); __app.app.train.warp = 0; __app.setTrainCam('cockpit'); });
+      await ev(page, () => { __app.startFlight(); const f = __app.app.flight; while (f.ac.air.s < -1000 && f.ac.t < 300) f.tick(f.dt); __app.app.train.warp = 0; document.querySelector('#toast').style.visibility = 'hidden'; __app.setTrainCam('cockpit'); });   // held still, without the message of the pause
       await frames(page, 6); await shot(page, 'w8-fog-cockpit-1km.png');
       await ev(page, () => { const f = __app.app.flight; while (f.ac.air.s < -350 && f.ac.t < 300) f.tick(f.dt); }); await frames(page, 6); await shot(page, 'w9-fog-cockpit-350m.png');
     });

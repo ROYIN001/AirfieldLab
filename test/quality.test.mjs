@@ -275,7 +275,7 @@ test('low on the real city: its buildings and trees are part of medium\'s, chose
   const { kept } = S.siteBuildings(site, list), was = JSON.stringify(kept.slice(0, 50));
   assert.equal(S.thinCity(kept, S.QUALITY.medium.city), kept, 'medium: the list itself'); assert.equal(S.thinCity(kept, S.QUALITY.high.city), kept);
   const low = S.thinCity(kept, S.QUALITY.low.city), have = new Set(kept);
-  assert.deepEqual([kept.length, low.length], [54773, 16831], 'own pin'); assert.ok(low.every((b) => have.has(b))); assert.equal(JSON.stringify(kept.slice(0, 50)), was);
+  assert.deepEqual([kept.length, low.length], [54772, 16829], 'own pin'); assert.ok(low.every((b) => have.has(b))); assert.equal(JSON.stringify(kept.slice(0, 50)), was);
   // everything near the field stays, nothing far from it does, and between the two the city thins out instead of ending on a line
   const share = (a, b) => { const inBand = (l) => l.filter((x) => { const g = runwayGap(x.e, x.n); return g >= a && g < b; }).length; return inBand(low) / inBand(kept); };
   assert.equal(share(0, 1125), 1); assert.equal(share(1875.001, 1e9), 0); near(share(1125, 1312), 0.875, 0.04, 'the nearest quarter of the edge'); near(share(1313, 1500), 0.625, 0.05, 'the second'); near(share(1500, 1687), 0.375, 0.05, 'the third'); near(share(1688, 1875), 0.125, 0.04, 'the last');
@@ -295,12 +295,12 @@ test('thinCity and thinTrees draw no random number, and thinTrees spreads the sh
 
 // ── Where the page looks at the level ──
 // Every line of the code (comments aside) that does, also one that takes Q apart or hands it on ('Q' in quotes is the
-// group of a METAR). None of them touches the runways, their markings, a light, the PAPI,
+// group of a METAR, <kbd>Q</kbd> and Q/E the keys; the Q of 22-circuit.js is its own table of rules). None of them touches the runways, their markings, a light, the PAPI,
 // the approach light stands, windsocks, taxiways, the terminal, the mapped buildings, viaducts, stations or the HUD. A
 // plan item that adds a line adds it here, after checking the same.
 test('nothing a trainee needs depends on the level: every use of it in the code', () => {
   const uses = fs.readdirSync(new URL('src/', ROOT)).filter((f) => f.endsWith('.js') && f !== '28-quality.js').sort()
-    .flatMap((f) => code('src/' + f).split('\n').filter((l) => /\bquality\b|\bQUALITY|\bQ\b(?!')|\bapp\.q\b|afl-quality/.test(l)).map((l) => `${f} ${l.trim()}`));
+    .flatMap((f) => code('src/' + f).split('\n').filter((l) => /\bquality\b|\bQUALITY|\bapp\.q\b|afl-quality/.test(l) || (f !== '22-circuit.js' && /\bQ\b(?!'|<\/kbd>|\/E)/.test(l))).map((l) => `${f} ${l.trim()}`));
   const known = [
     ['17-siting.js', /^function placeTrees\(cls, L, quality, rnd, site\) \{$/],
     ['17-siting.js', /^const step = quality === 'high' \? 13 : 17, rMax = quality === 'high' \? 4200 : 3000;$/],        // trees
@@ -496,13 +496,13 @@ test('the page wiring: three level buttons with their hint, the meter around the
 });
 // ── The HUD above the bar ──
 test('the HUD: the localizer scale stays above the camera buttons, which the meter moves up, and where it was when there is room', () => {
-  const src = ['10-atmo.js', '15-geo.js', '18-keys.js', '19-weather.js', '20-flight.js', '80-hud.js'].map((f) => read('src/' + f)).join('\n');
+  const src = ['10-atmo.js', '15-geo.js', '18-keys.js', '19-eval.js', '19-weather.js', '20-flight.js', '80-hud.js'].map((f) => read('src/' + f)).join('\n');
   // nothing of the outside world is in view of this camera, so only the instruments are drawn; ctx keeps the circles
   class Vector3 { set() { return this; } copy() { return this; } addScaledVector() { return this; } normalize() { return this; } length() { return 0; } project() { this.x = this.y = 0; this.z = 2; return this; } }
   const H = new Function('THREE', `"use strict";\n${src}\nconst W3 = () => new THREE.Vector3(), rw = W3;\nreturn { drawHUD, setAircraft, Flight };`)({ Vector3 }); H.setAircraft(JSON.parse(read('data/aircraft/trainer.json')));
   const fl = new H.Flight({ dist: 5500, seed: 5 });
   const scale = (w, h, dpr, dock) => {   // the localizer scale: the row of circles beside the middle of the picture, CSS px
-    const c = []; const ctx = new Proxy({ arc: (x, y) => c.push([x, y]) }, { get: (t, k) => t[k] ?? (() => {}), set: () => true }); H.drawHUD(ctx, w * dpr, h * dpr, dpr, { position: {} }, fl, null, dock === undefined ? undefined : dock * dpr);
+    const c = []; const ctx = new Proxy({ arc: (x, y) => c.push([x, y]), measureText: (t) => ({ width: 8 * dpr * t.length }) }, { get: (t, k) => t[k] ?? (() => {}), set: () => true }); H.drawHUD(ctx, w * dpr, h * dpr, dpr, { position: {} }, fl, null, dock === undefined ? undefined : dock * dpr);
     const row = c.filter(([x]) => Math.abs(x - w * dpr / 2) < 40 * dpr); assert.equal(row.length, 4); assert.ok(row.every(([, y]) => y === row[0][1])); return row[0][1] / dpr;
   };
   near(scale(960, 600, 1, 544), 492, 1e-9, 'a desktop: 0.82 of the height'); near(scale(960, 600, 1), 492, 1e-9, 'no buttons');

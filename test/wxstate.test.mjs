@@ -11,11 +11,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { M } from './harness.mjs';
+import { M, AIRCRAFT_CARD } from './harness.mjs';
 const { WX_NORMALS, WX_TS, WX_PM25, WX_HOURLY, WX_MONTHLY, WX_VIS_MEDIAN, WX_COVER, WX_VAR_TAU, WX_SCENES, WX_MONTH_TH, WX_DEFAULT,
   windOnRunway, runwayInUse, hazeBeta, hazeMor, hazePm25, lclM, sceneState, climoState, metarState, readReport, parseMetar, metarRvrFor, metarGustSigmaKt,
   wxEdit, wxW20, wxCeilingFt, wxAir, wxWind, wxWindRange, wxWindVar, wxCover, wxText, wxCodeTh, wxWindTh, wxWindCode, wxClock, wxVisTh, wxTimeTh, wxNotDrawn, wxError,
-  Flight, Wind, SCENARIOS, RWY_END, setActiveRunway, relHumidity, airDensity, fieldPressure, densityAltitudeFt, KT, FT } = M;
+  Flight, Wind, SCENARIOS, RWY_END, setActiveRunway, relHumidity, airDensity, fieldPressure, densityAltitudeFt, FIELD, KT, FT } = M;
 const read = (p) => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const near = (got, exp, tol, what) => assert.ok(Math.abs(got - exp) <= tol, `${what}: ${got} (expect ${exp} ± ${tol})`);
 const sum = (a) => a.reduce((x, y) => x + y, 0);
@@ -409,7 +409,7 @@ test('wxCodeTh: every weather code the decoder takes (WMO table 4678) reads in T
 test('the rows of each source, and what is not drawn yet only when the state holds it', () => {
   const row = (s, k) => wxText(s).find((r) => r.key === k)?.value ?? '', no = (id) => wxNotDrawn(sceneState(id));
   const sep = sceneState('ts_sep_evening'), clear = paste('VTBD 020700Z 13006KT CAVOK 32/20 Q1010 NOSIG').state;
-  for (const [k, re] of [['time', /1 กันยายน 21:00 น\./], ['wind', /^230° 15 kt$/], ['cloud', /FEW 1,800 ft CB/], ['trend', /TEMPO.*21:50 น\..*4,000 ม\..*TSRA/], ['runway', /RWYCC 5.*ค่าประมาณ/], ['turb', /W20 15 kt.*ค่าประมาณ/], ['source', /METAR จริงของดอนเมือง/]]) assert.match(row(sep, k), re, k);
+  for (const [k, re] of [['time', /1 กันยายน 21:00 น\./], ['wind', /^230°T 15 kt$/], ['cloud', /FEW 1,800 ft CB/], ['trend', /TEMPO.*21:50 น\..*4,000 ม\..*TSRA/], ['runway', /RWYCC 5.*ค่าประมาณ/], ['turb', /W20 15 kt.*ค่าประมาณ/], ['source', /METAR จริงของดอนเมือง/]]) assert.match(row(sep, k), re, k);
   assert.match(row(sceneState('fog_feb_dawn'), 'rvr'), /^21 = 400 ม\./); assert.equal(row(sceneState('fog_feb_dawn'), 'rules'), 'IMC (ทัศนวิสัยต่ำกว่า 5 กม.)'); assert.equal(row(sep, 'rules'), 'VMC');
   assert.match(row(climoState(9, 900), 'source'), /Iowa Environmental Mesonet.*WMO 1991–2020 สถานี 48456.*CC BY 4\.0/); assert.match(row(clear, 'source'), /รายงานที่วางเอง.*2 กุมภาพันธ์ 2025 14:00 น\./);
   assert.match(no('ts_sep_evening'), /ฐานเมฆ.*ฝนและหยาดน้ำฟ้า.*CB.*เบรก.*TREND/); assert.ok(/ฐานเมฆ/.test(no('hot_apr_afternoon')) && !/ฝน|CB|เบรก|TREND|หมอก/.test(no('hot_apr_afternoon'))); assert.equal(no('cool_jan_morning_haze'), ''); assert.equal(wxNotDrawn(clear), '');
@@ -518,10 +518,10 @@ test('wxWindVar: stays in 360V080 and uses it, crosses north, time constant 45 s
 });
 
 // ── Autoland of the four scenes, the trainer on the runway in use ──
-// Own pins, 2026-12-23. Measured over seeds 1–40 (W20 3, 3, 15, 15 kt), no crash: cool_jan 100 (340–358 m past the
-// threshold), fog 100 (337–358 m), ts_sep 78–100 (median 93, 295–368 m, two near-stall events), hot_apr 86–100 (median 96,
-// 282–368 m). Seed 5 is pinned (score floor just under the measured one, touchdown ± 10 m), seeds 1–3 have a floor.
-const LAND = { cool_jan_morning_haze: { floor: 97, td: 345, rest: 97 }, fog_feb_dawn: { floor: 97, td: 346, rest: 97 }, ts_sep_evening: { floor: 85, td: 337, rest: 84 }, hot_apr_afternoon: { floor: 91, td: 325, rest: 84 } };
+// Own pins. Measured over seeds 1–40 (W20 3, 3, 15, 15 kt), no crash and no near-stall event: cool_jan 100 (335–352 m past
+// the threshold), fog 99–100 (333–350 m), ts_sep 89–100 (median 97, 298–360 m), hot_apr 85–100 (median 99, 288–365 m).
+// Seed 5 is pinned (score floor just under the measured one, touchdown ± 10 m), seeds 1–3 have a floor.
+const LAND = { cool_jan_morning_haze: { floor: 97, td: 339, rest: 97 }, fog_feb_dawn: { floor: 97, td: 341, rest: 97 }, ts_sep_evening: { floor: 90, td: 341, rest: 91 }, hot_apr_afternoon: { floor: 94, td: 322, rest: 89 } };
 for (const [id, L] of Object.entries(LAND)) {
   test(`${id}: autoland on the runway in use, seed 5 ≥ ${L.floor} at ${L.td} ± 10 m, seeds 1–3 ≥ ${L.rest}, no crash, no event`, (t) => {
     const s = sceneState(id), rwy = runwayInUse(s.wind); assert.equal(rwy, '21R'); setActiveRunway(rwy);
@@ -537,6 +537,49 @@ for (const [id, L] of Object.entries(LAND)) {
   });
 }
 
+// ── What a flight and its evaluation take from a state (plans D3 and C5) ──
+const FLY = (f, until = (g) => g.ev.done || g.crashed) => { while (f.ac.t < 300 && !until(f)) f.tick(f.dt); return f; };
+const withCard = (id, fn) => { M.setAircraft(JSON.parse(read(`data/aircraft/${id}.json`))); try { return fn(); } finally { M.setAircraft(CARD); setActiveRunway('21R'); } };
+test('a reported gust counts once in the turbulence and once in the speeds: 15G27 is W20 21.2 kt, 6 kt more on the speed band, and with the throttle in hand on its lower limit and on the Vapp shown too, 12 kt on the 737\'s and the ATR\'s own rules', () => {
+  const s = paste('VTBD 010500Z 20015G27KT 9999 FEW020 31/23 Q1007', Date.UTC(2026, 5, 1, 6)).state, o = { wind: wxWind(s), ...wxAir(s), seed: 5 }, hand = { pilot: 'man', assist: false, autoThr: false };
+  setActiveRunway('21R'); near(s.turbulence.W20kt, 4 / (0.1 / (0.177 + 0.000823 * 32.81) ** 0.4), 0.01, 'W20 from σu = (27 − 15)/3 at 10 m (MIL-F-8785C)');
+  const band = (p) => { const f = new Flight({ ...o, ...p }); assert.deepEqual([f.appr.gust, f.W20], [12, s.turbulence.W20kt]); return [f.appr.cmd, ...f.ev.speedBand(200)].map((v) => +(v - M.AC.Vapp).toFixed(6)); };
+  assert.deepEqual([band({}), band({ pilot: 'man' }), band(hand)], [[0, -5, 16], [0, -5, 16], [6, 1, 16]], 'the speed shown and the band, against the card\'s Vapp');
+  // the trainer's Autopilot flies the card's speeds: with and without the reported gust the same flight in the same turbulence
+  const a = FLY(new Flight(o)), b = FLY(new Flight({ ...o, gust: 0 })); assert.deepEqual([...a.ac.x], [...b.ac.x]); assert.ok(!a.crashed && a.ev.gates.g500.ok && a.ev.gates.g300.ok, JSON.stringify(a.ev.gates));
+  // the 737 by hand: Vref + half the headwind + the gust, at most VFE − 5, the gust kept to the touchdown; the ATR: the gust over a third of the headwind
+  const V = (id, p, gust) => withCard(id, () => new Flight({ ...o, ...p, ...(gust === undefined ? null : { gust }) }).appr);
+  const j = V('b737_800', hand); near(j.Vapp, Math.min(j.Vref + j.hwTower / 2 + 12, 162 - 5), 0.1, '737'); assert.equal(j.keep, 12); near(V('b737_800', hand, 0).Vapp, j.Vref + j.hwTower / 2, 0.1, '737 without the gust');
+  const t = V('atr72_600', {}); near(t.Vapp - t.Vref, 12, 0.01, 'ATR'); near(V('atr72_600', {}, 0).Vapp - t.Vref, t.hwTower / 3, 0.01, 'ATR without the gust');
+});
+test('IMC adds the 1,000 ft gate to a training flight and nothing to how it flies: the Autopilot passes all three from 3 nm in the two IMC scenes; from 2 nm it starts under the first, and so do most airliners from 3 nm: the brief says which', () => {
+  assert.deepEqual(WX_SCENES.map((c) => sceneState(c.id).imc), [true, true, false, false]); setActiveRunway('21R');
+  for (const id of ['cool_jan_morning_haze', 'fog_feb_dawn']) {
+    const s = sceneState(id), o = { wind: wxWind(s), ...wxAir(s), seed: 5, dist: 5556 }, f = FLY(new Flight({ ...o, imc: s.imc })), g = FLY(new Flight(o));
+    assert.deepEqual(Object.entries(f.ev.gates).map(([k, G]) => [k, G.ok]), [['g1000', true], ['g500', true], ['g300', true]], id); assert.deepEqual(f.ev.gateFt, [1000, 500, 300]); assert.deepEqual(g.ev.gateFt, [500, 300]); assert.deepEqual([...f.ac.x], [...g.ac.x]); assert.deepEqual(f.ev.score(), g.ev.score());
+    const n = FLY(new Flight({ ...o, dist: 3704, imc: true }), (q) => q.ev.gates.g500); assert.ok(!n.ev.gates.g1000 && n.ev.ra0 < 730 && n.ev.gates.g500, `${id} from 2 nm: ${n.ev.ra0} ft`);
+  }
+  // the brief takes the start height of the flight the page would start (startFt): it promises the gate where the flight comes to it, and only there
+  const s = sceneState('fog_feb_dawn'), R = pageRig(), T = R.app.train, said = {}; R.app.mode = 'train'; R.setWeather(s);
+  try {
+    for (const id of ['trainer', 'c172s', 'da40d', 'a320ceo', 'a320neo', 'a321ceo', 'a321neo', 'b737_800', 'a330_300', 'atr72_600']) for (const [dist, pilot] of [[5556, 'ap'], [5556, 'man'], [3704, 'man'], [7408, 'ap']]) {
+      M.setAircraft(JSON.parse(read(`data/aircraft/${id}.json`))); setActiveRunway('21R'); T.type = id; T.dist = dist; T.pilot = pilot; T.assist = T.autoThr = true;
+      const el = new El(), foot = new El(); foot.append(new El('small')); el.append(new El(), foot); UI.wxBrief(el, R.app.wxs, '21R', true, R.startFt());
+      const t = el.kids.at(-2).kids[1].textContent, f = FLY(R.newTraining(), (g) => g.ev.gates.g1000 || g.ac.air.hWheel / FT < 950 || g.ac.t > 60);
+      assert.equal(/เพิ่มจุดตรวจความเสถียรที่ 1,000 ft$/.test(t), !!f.ev.gates.g1000, `${id} ${dist} m ${pilot}, ${f.ev.ra0} ft: ${t}`); if (!f.ev.gates.g1000) assert.match(t, /1,000 ft จะไม่ได้ตรวจ .* 4 nm$/); (said[`${dist} ${pilot}`] ??= []).push(!!f.ev.gates.g1000);
+    }
+    assert.deepEqual([said['5556 man'], said['3704 man'], said['7408 ap']].map((x) => [...new Set(x)]), [[true], [false], [true]]); assert.deepEqual(said['5556 ap'], [true, true, true, false, false, false, false, false, false, true]);
+  } finally { M.setAircraft(CARD); setActiveRunway('21R'); }
+});
+test('a wind that wanders is judged as it blows: each sample keeps the crosswind of its moment for the aileron rule, a steady one the reported', () => {
+  setActiveRunway('21R'); const s = paste('VTBD 010500Z 21015KT 120V300 9999 FEW020 31/23 Q1007', Date.UTC(2026, 5, 1, 6)).state, f = new Flight({ wind: wxWind(s), ...wxAir(s) }), dirs = [], hdg = RWY_END['21R'].hdg;
+  assert.equal(f.windVaries, false); assert.equal(wxWindVar(f, s, 5), true); assert.equal(f.windVaries, true);
+  while (f.ac.t < 60) { const n = f.rec.f.length; f.tick(f.dt); if (f.rec.f.length > n) dirs.push(f.ac.wind.fromDeg); }
+  const S = f.ev.series(); assert.equal(S.length, dirs.length); S.forEach((x, i) => near(x.xw, 15 * Math.sin((dirs[i] - hdg) * Math.PI / 180), 1e-9, 'kt')); assert.ok(Math.min(...S.map((x) => x.xw)) < -5 && Math.max(...S.map((x) => x.xw)) > 0, 'from both sides');
+  const q = new Flight({ wind: wxWind(sceneState('ts_sep_evening')) }); assert.equal(wxWindVar(q, sceneState('ts_sep_evening')), false); FLY(q, (g) => g.ac.t > 1);
+  assert.ok(q.rec.f.every((x) => !('xw' in x))); near(q.ev.series()[3].xw, 15 * Math.sin((230 - hdg) * Math.PI / 180), 0.01, 'the reported one');
+});
+
 // ── The page ──
 // A stand-in for the few DOM members the panel uses. innerHTML and the like are missing on purpose: setting text is the only way in.
 class El {
@@ -545,6 +588,7 @@ class El {
   get textContent() { return this.text + this.kids.map((k) => k.textContent).join(' '); }
   get children() { return this.kids; }
   get firstElementChild() { return this.kids[0] ?? null; }
+  get lastChild() { return this.kids.at(-1) ?? null; }
   get lastElementChild() { return this.kids.at(-1) ?? null; }
   append(...k) { for (const c of k) { assert.ok(c instanceof El, 'elements only'); c.parent = this; this.kids.push(c); } }
   appendChild(c) { this.append(c); }
@@ -553,6 +597,8 @@ class El {
   setAttribute(k, v) { this.attrs[k] = v; }
   all(f) { return this.kids.flatMap((k) => [...(f(k) ? [k] : []), ...k.all(f)]); }
 }
+const CARD = JSON.parse(fs.readFileSync(AIRCRAFT_CARD, 'utf8'));
+const CARDS = Object.fromEntries(['trainer', 'c172s', 'da40d', 'a320ceo'].map((id) => [id, { card: JSON.parse(read(`data/aircraft/${id}.json`)) }]));
 const DOC = { createElement: (t) => new El(t) }, names = Object.keys(M), vals = Object.values(M), code = (f) => read(f).replace(/^\s*\/\/.*$/gm, '');
 const UI = new Function('document', ...names, `'use strict'; ${read('src/86-wxui.js')}\nreturn { WX_METAR_URL, mountWeather, wxBrief };`)(DOC, ...vals);
 function panel(clock = { month: 12, min: 870 }, open = false) {
@@ -612,9 +658,9 @@ test('the panel: a pasted report is used and its warnings shown; junk, TAF, NIL 
   P.paste('hello'); P.ui.refresh(); assert.notEqual(P.cls('err').textContent, ''); P.cls('cards').kids[2].onclick(); assert.equal(P.cls('err').textContent, '');
 });
 test('the briefing: visibility, RVR of the runway chosen, weather and cloud before a footnote that names the source', () => {
-  const brief = (s, rwy, own) => { const el = new El(), foot = new El(); foot.append(new El('small')); el.append(new El(), foot); UI.wxBrief(el, s, rwy, own); return [el.kids.slice(1, -1).map((d) => d.kids.map((k) => k.textContent)), foot.textContent]; };
+  const brief = (s, rwy, own, startFt = 1005) => { const el = new El(), foot = new El(); foot.append(new El('small')); el.append(new El(), foot); UI.wxBrief(el, s, rwy, own, startFt); return [el.kids.slice(1, -1).map((d) => d.kids.map((k) => k.textContent)), foot.textContent]; };
   const s = paste('VTBD 022330Z 11003KT 0500 R21/0400N FG SCT003 23/23 Q1010 BECMG TL0030 1500 BR').state;
-  const [cells, foot] = brief(s, '21R', true); assert.deepEqual(cells.map((c) => c[0]), ['ทัศนวิสัย', 'RVR ทาง 21R', 'อากาศ', 'เมฆ']); assert.equal(cells[0][1], '500 ม.'); assert.match(cells[1][1], /^400 ม\./); assert.match(cells[2][1], /FG/);
+  const [cells, foot] = brief(s, '21R', true); assert.deepEqual(cells.map((c) => c[0]), ['ทัศนวิสัย', 'RVR ทาง 21R', 'อากาศ', 'เมฆ', 'VMC/IMC']); assert.equal(cells[0][1], '500 ม.'); assert.match(cells[1][1], /^400 ม\./); assert.match(cells[2][1], /FG/);
   assert.ok(foot.startsWith(s.label) && foot.includes('รายงานที่วางเอง') && !foot.includes('ตัวเลือกลม'));
   // 9999 is a lower bound: what the scene draws is said to be an estimate; long words take a row of their own
   const nine = paste('VTBD 010500Z VRB05G16KT 9999 FEW020 33/23 Q1007 NOSIG').state; assert.equal(brief(nine, '21R', true)[0][0][1], `ตั้งแต่ 10 กม. (ฉากใช้ ${wxVisTh(nine.visibility_m)} ค่าประมาณ)`);
@@ -623,10 +669,14 @@ test('the briefing: visibility, RVR of the runway chosen, weather and cloud befo
   for (const x of [paste('VTBD 230430Z 23010KT //// FEW020 28/18 Q1012').state, wxEdit(nine, { visibility_m: 20000 }), paste('KJFK 230430Z 23010KT 10SM FEW020 28/18 A2992').state]) assert.equal(visOf(x), wxVisTh(x.visibility_m));
   const cols = (t) => { const el = new El(), foot = new El(); foot.append(new El('small')); el.append(new El(), foot); UI.wxBrief(el, paste(t).state, '21R', true); return el.kids.slice(1, 3).map((d) => d.style.gridColumn); };
   assert.deepEqual([cols('VTBD 022330Z 11003KT 0500 R21/0400N FG 23/23 Q1010'), cols('VTBD 022330Z 11003KT 0900 0500S R21/0400N FG 23/23 Q1010')], [['span 1', 'span 2'], ['1 / -1', '1 / -1']]);
-  const [c3, f3] = brief(s, '03L', false); assert.deepEqual(c3.map((c) => c[0]), ['ทัศนวิสัย', 'อากาศ', 'เมฆ'], 'no RVR reported for 03L'); assert.match(f3, /ลมมาจากตัวเลือกลม ไม่ใช่ลมของสภาพอากาศนี้$/);
+  const [c3, f3] = brief(s, '03L', false); assert.deepEqual(c3.map((c) => c[0]), ['ทัศนวิสัย', 'อากาศ', 'เมฆ', 'VMC/IMC'], 'no RVR reported for 03L');
+  // IMC names its causes and the gate the Evaluator adds; VMC neither
+  assert.equal(cells[4][1], 'IMC (ทัศนวิสัยต่ำกว่า 5 กม.) · เพิ่มจุดตรวจความเสถียรที่ 1,000 ft');
+  assert.equal(brief(s, '21R', true, 999)[0].at(-1)[1], 'IMC (ทัศนวิสัยต่ำกว่า 5 กม.) · จุดตรวจความเสถียรที่ 1,000 ft จะไม่ได้ตรวจ เพราะเที่ยวนี้เริ่มต่ำกว่านั้น ถ้าต้องการให้เริ่มที่ 4 nm');
+  assert.equal(brief(sceneState('ts_sep_evening'), '21R', true)[0].at(-1)[1], 'VMC'); assert.match(f3, /ลมมาจากตัวเลือกลม ไม่ใช่ลมของสภาพอากาศนี้$/);
 });
 test('wxWindCode, and the wording of an edited state and of a BECMG period', () => {
-  assert.deepEqual(wxWindCode(sceneState('ts_sep_evening')), ['230°', '15']); assert.deepEqual(wxWindCode(paste('VTBD 010500Z VRB05G16KT 9999 FEW020 33/23 Q1007 NOSIG').state), ['VRB', '5G16']);
+  assert.deepEqual(wxWindCode(sceneState('ts_sep_evening')), ['230°T', '15']); assert.deepEqual(wxWindCode(paste('VTBD 010500Z VRB05G16KT 9999 FEW020 33/23 Q1007 NOSIG').state), ['VRB', '5G16']);
   const e = wxEdit(sceneState('fog_feb_dawn'), { visibility_m: 1500 }), e2 = wxEdit(e, { cloud: null }); assert.ok(e.label.endsWith(' (ปรับเอง)')); assert.equal(e2.label, e.label, 'said once'); assert.equal(e2.id, 'fog_feb_dawn');
   const tr = wxText(paste('VTBD 022330Z 11003KT 0500 R21/0400N FG SCT003 23/23 Q1010 BECMG TL0030 1500 BR').state).find((r) => r.key === 'trend').value; assert.match(tr, /ภายใน 07:30 น\./, 'BECMG TL: complete by then (ICAO Annex 3)');
   const trend = (g) => wxText(paste(`VTBD 020700Z 13006KT 4000 BR BKN010 24/22 Q1008 ${g}`).state).find((r) => r.key === 'trend').value;
@@ -638,22 +688,25 @@ const cut = (src, a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); as
 function pageRig() {
   const A = read('src/90-app.js'), els = {}, $ = (q) => (els[q] ??= new El()), calls = { sky: null, env: 0, rwy: [], preview: 0, view: [] };
   const parts = [cut(A, 'const TZ', 'const makeDate') + cut(A, 'const makeDate', '\n'), cut(A, 'const inUse', '\n'), cut(A, 'const VIS = ', '\n'), cut(A, 'const CLOUD = ', 'async function main'),
-    "const app = { mode: 'explore', view: 'overview', wind: { fromDeg: 40, kt: 9 }, visIdx: 5, cloudIdx: 1, wx: { ...WX_DEFAULT }, wxs: null, demo: {}, train: { state: 'setup', scn: 'xr', rwy: '03L', dist: 5556, pilot: 'ap', assist: true, autoThr: true } }; app.date = makeDate(2026, 11, 23, 1000);",
+    "const app = { mode: 'explore', view: 'overview', wind: { fromDeg: 40, kt: 9 }, visIdx: 5, cloudIdx: 1, wx: { ...WX_DEFAULT }, wxs: null, demo: {}, train: { state: 'setup', scn: 'xr', rwy: '03L', dist: 5556, pilot: 'ap', assist: true, autoThr: true, type: 'trainer', scene: 'straight', level: 'ppl' } }; app.date = makeDate(2026, 11, 23, 1000);",
     cut(A, '  // visibility (MOR, m) and cloud cover now', '  // ── camera handling ──'), cut(A, "  $('#inWdir').oninput", '  // the weather panel of each pane'),
+    cut(A, '  const circuitPick = ', '  for (const d of ['), cut(A, '  function writeScenes(circ)', '  // the brief of the circuit the flight will fly'),
     cut(A, '  const scnKeys', '  function buildScnCards'), cut(A, '  function buildScnCards', '  buildScnCards();\n').replace('function buildScnCards', 'function windCards'), 'let demoFirst = true;', cut(A, '  function newDemo()', '  function previewFlight()')];
   const sky = { state: { night: 0 }, setWeather: (w) => { calls.sky = w; } }, spy = (k) => () => { calls[k] = (calls[k] ?? 0) + 1; };
-  const R = new Function('$', 'document', 'setView', 'sky', 'LIGHTS_DAY_VIS_M', 'applyTime', 'buildScnCards', 'refreshSetup', 'previewFlight', 'setActiveRunway', ...names.filter((n) => n !== 'setActiveRunway'),
-    `'use strict'; ${parts.join('\n')}\nreturn { app, setWeather, applyWeather, visNow, cloudNow, lightsOnF, scnOf, windTxt, flightOpts, newTraining, newDemo, localParts, wxPanels, windCards };`)(
-    $, DOC, (v) => { R.app.view = v; calls.view.push(v); }, sky, 8046.72, spy('env'), spy('cards'), spy('setup'), spy('preview'), (r) => { calls.rwy.push(r); setActiveRunway(r); }, ...names.filter((n) => n !== 'setActiveRunway').map((n) => M[n]));
+  const R = new Function('$', 'document', 'setView', 'sky', 'LIGHTS_DAY_VIS_M', 'applyTime', 'buildScnCards', 'refreshSetup', 'previewFlight', 'setActiveRunway', 'TYPES', 'fmt', ...names.filter((n) => n !== 'setActiveRunway'),
+    `'use strict'; ${parts.join('\n')}\nreturn { startFt, pickRunway, app, setWeather, applyWeather, visNow, cloudNow, lightsOnF, scnOf, windTxt, flightOpts, newTraining, newDemo, localParts, wxPanels, windCards, circuitDef, circuitWhy, fitRunway, writeScenes };`)(
+    $, DOC, (v) => { R.app.view = v; calls.view.push(v); }, sky, 8046.72, spy('env'), spy('cards'), spy('setup'), spy('preview'), (r) => { calls.rwy.push(r); setActiveRunway(r); }, CARDS, (x) => x.toLocaleString('en-US'), ...names.filter((n) => n !== 'setActiveRunway').map((n) => M[n]));
   R.wxPanels.push({ refresh: spy('panels') }); R.applyWeather();
+  for (const s of ['straight', 'east', 'west']) { const b = new El(); b.dataset.s = s; b.append(new El()); $('#sceneList').append(b); }
+  for (const r of ['21R', '21L', '03L', '03R']) { const b = new El(); b.dataset.r = r; $('#rwyList').append(b); }
   const out = () => ['#outWdir', '#outWkt', '#outVis', '#outCloud', '#roRwy'].map((q) => $(q).textContent), pos = () => ['#inWdir', '#inWkt', '#inVis', '#inCloud'].map((q) => +$(q).value);
   return { ...R, $, calls, out, pos, slide: (q, v) => $(q).oninput({ target: { value: String(v) } }), cards: () => { els['#scnList'] = new El(); R.windCards(); return Object.fromEntries($('#scnList').kids.map((b) => [b.dataset.k, b.innerHTML])); }, clock: () => { const l = R.localParts(R.app.date); return [l.m + 1, l.d, l.min]; } };
 }
 test('the page: a state sets sky, lights, wind, runway, air, clock and training wind; the default day gives everything back', () => {
   const R = pageRig(), { app } = R, T = app.train; setActiveRunway('03L');
-  assert.deepEqual([R.calls.sky, R.out(), R.pos(), R.lightsOnF()], [{ cloud: 0.32, visibility: 20000 }, ['040°', '9 kt', '20 กม.', 'บางส่วน', '03L · ลมตะวันออกเฉียงเหนือ'], [40, 9, 5, 1], 0]);
+  assert.deepEqual([R.calls.sky, R.out(), R.pos(), R.lightsOnF()], [{ cloud: 0.32, visibility: 20000 }, ['040°T', '9 kt', '20 กม.', 'บางส่วน', '03L · ลมตะวันออกเฉียงเหนือ'], [40, 9, 5, 1], 0]);
   R.slide('#inWkt', 11); R.slide('#inCloud', 2); const before = JSON.stringify([app.wind, app.wx, app.visIdx, app.cloudIdx, T, R.out(), R.pos(), R.calls.sky, R.flightOpts().wind]), date = app.date;
-  const EXP = { cool_jan_morning_haze: [['060°', '3 kt', '4,000 ม.', 'ไม่มี'], [60, 3, 3, 0], 1], fog_feb_dawn: [['110°', '3 kt', '500 ม.', 'SCT'], [110, 3, 0, 1], 1], ts_sep_evening: [['230°', '15 kt', '9 กม.', 'BKN'], [230, 15, 4, 2], 0], hot_apr_afternoon: [['180°', '8 kt', '10 กม.', 'FEW'], [180, 8, 4, 1], 0] };
+  const EXP = { cool_jan_morning_haze: [['060°T', '3 kt', '4,000 ม.', 'ไม่มี'], [60, 3, 3, 0], 1], fog_feb_dawn: [['110°T', '3 kt', '500 ม.', 'SCT'], [110, 3, 0, 1], 1], ts_sep_evening: [['230°T', '15 kt', '9 กม.', 'BKN'], [230, 15, 4, 2], 0], hot_apr_afternoon: [['180°T', '8 kt', '10 กม.', 'FEW'], [180, 8, 4, 1], 0] };
   for (const [id, [out, pos, lights]] of Object.entries(EXP)) {
     const s = sceneState(id); app.demo = {}; R.calls.env = 0; assert.equal(R.setWeather(s), true);
     assert.deepEqual([R.out().slice(0, 4), R.pos(), R.lightsOnF()], [out, pos, lights], id); assert.deepEqual(R.calls.sky, { cloud: wxCover(s), visibility: s.visibility_m });
@@ -677,7 +730,7 @@ test('the page: under 2 km the view goes from high up or far out to the runway, 
 });
 test('the page: the wind cards: headwind or tailwind in words, and for VRB the most that can come across', () => {
   const R = pageRig(); setActiveRunway('21R'); assert.deepEqual(Object.keys(R.cards()), ['calm', 'head', 'xr', 'xl'], 'no weather, no fifth card');
-  R.setWeather(sceneState('ts_sep_evening')); assert.match(R.cards().wx, /^<b>ลมตามสภาพอากาศ<\/b><em>230°\/15 kt<\/em><span>ลมปะทะหน้า 14 kt · ลมขวาง 5 kt · ปั่นป่วนเล็กน้อย<\/span>$/);
+  R.setWeather(sceneState('ts_sep_evening')); assert.match(R.cards().wx, /^<b>ลมตามสภาพอากาศ<\/b><em>230°T\/15 kt<\/em><span>ลมปะทะหน้า 14 kt · ลมขวาง 5 kt · ปั่นป่วนเล็กน้อย<\/span>$/);
   R.setWeather(sceneState('cool_jan_morning_haze')); assert.match(R.cards().wx, /<span>ลมส่งท้าย 3 kt · ลมขวาง 2 kt/);
   R.setWeather(paste('VTBD 010500Z VRB05G16KT 9999 FEW020 33/23 Q1007 NOSIG').state); assert.match(R.cards().wx, /<em>VRB\/5G16 kt<\/em><span>ลมขวางได้ถึง 5 kt · ปั่นป่วนเล็กน้อย · ทิศแปรปรวน<\/span>$/); assert.doesNotMatch(R.cards().wx, /ลมปะทะหน้า|ลมส่งท้าย/);
   R.setWeather(null); setActiveRunway('03L');
@@ -685,7 +738,7 @@ test('the page: the wind cards: headwind or tailwind in words, and for VRB the m
 test('the page: a slider edits the state in use and leaves the viewer\'s own values, the clock and the training wind alone', () => {
   const R = pageRig(), { app } = R; R.setWeather(sceneState('ts_sep_evening')); const clock = R.clock(); app.train.scn = 'xl'; app.demo = {};
   R.calls.panels = 0; R.slide('#inVis', 3); assert.equal(R.calls.panels, 1, 'the panels follow an edit'); R.slide('#inCloud', 0); assert.ok(app.demo, 'same runway: the demo flight goes on'); R.slide('#inWdir', 40);
-  assert.deepEqual([R.out(), R.pos(), app.demo], [['040°', '15 kt', '5 กม.', 'ไม่มี', '03L · ลมตะวันออกเฉียงเหนือ'], [40, 15, 3, 0], null]); assert.deepEqual([app.wxs.id, app.wxs.edited, app.wxs.visibility_m, app.wxs.clouds], ['ts_sep_evening', true, 5000, []]);
+  assert.deepEqual([R.out(), R.pos(), app.demo], [['040°T', '15 kt', '5 กม.', 'ไม่มี', '03L · ลมตะวันออกเฉียงเหนือ'], [40, 15, 3, 0], null]); assert.deepEqual([app.wxs.id, app.wxs.edited, app.wxs.visibility_m, app.wxs.clouds], ['ts_sep_evening', true, 5000, []]);
   assert.deepEqual([app.visIdx, app.cloudIdx, R.clock(), app.train.scn, app.train.rwy], [5, 1, clock, 'xl', '03L']);
   R.setWeather(null); assert.deepEqual(app.wind, { fromDeg: 40, kt: 9 }, 'the viewer\'s wind was never written');
 });
@@ -694,17 +747,57 @@ test('the page: never under a running training flight; a METAR sets its own date
   for (const st of ['fly', 'result']) { T.state = st; assert.equal(R.setWeather(sceneState('fog_feb_dawn')), false); assert.equal(app.wxs, null); }
   T.state = 'setup'; R.calls.preview = R.calls.cards = 0; const s = paste('VTBD 010500Z VRB05G16KT 9999 FEW020 33/23 Q1007 NOSIG', Date.UTC(2026, 5, 1, 6)).state;
   assert.equal(R.setWeather(s), true); assert.deepEqual([R.calls.preview, R.calls.rwy.at(-1), R.clock()], [1, T.rwy, [6, 1, 720]], 'the preview flight is rebuilt on the runway in use'); assert.equal(R.calls.cards, 1, 'and the wind list gains its card');
-  assert.deepEqual(R.out().slice(0, 2), ['VRB', '5G16 kt']); assert.equal(R.windTxt(R.scnOf('wx')), 'VRB/5G16'); assert.equal(R.windTxt(SCENARIOS.calm), 'สงบ'); assert.equal(R.windTxt({ rel: 0, kt: 10 }), `${String(M.windFrom({ rel: 0, kt: 10 })).padStart(3, '0')}°/10`);
+  assert.deepEqual(R.out().slice(0, 2), ['VRB', '5G16 kt']); assert.equal(R.windTxt(R.scnOf('wx')), 'VRB/5G16'); assert.equal(R.windTxt(SCENARIOS.calm), 'สงบ'); assert.equal(R.windTxt({ rel: 0, kt: 10 }), `${String(M.windFrom({ rel: 0, kt: 10 })).padStart(3, '0')}°T/10`);
   const o = R.flightOpts(); assert.deepEqual([o.wind.fromDeg, o.wind.kt, o.wind.gust, o.wind.W20, o.oatC, o.qnh, o.dewC], [s.wind.fromDeg, 5, 11, s.turbulence.W20kt, 33, 1007, 23]);
   for (const f of [R.newTraining(), R.newDemo()]) { const d0 = f.ac.wind.fromDeg; for (let i = 0; i < 240 * 20; i++) f.tick(f.dt); assert.notEqual(f.ac.wind.fromDeg, d0, 'VRB wanders'); assert.deepEqual([f.W20, f.appr.gust], [s.turbulence.W20kt, 11]); }
   T.scn = 'head'; const h = R.newTraining(); for (let i = 0; i < 240; i++) h.tick(h.dt); assert.equal(h.ac.wind.fromDeg, M.windFrom(SCENARIOS.head), 'a fixed scenario keeps its steady wind'); assert.equal(h.oatC, 33);
   app.wxs = null; T.scn = 'wx'; assert.equal(R.setWeather(null), true);   // nothing in use: nothing to do
 });
+test('the page: a circuit in a weather state: the end that lands with the wind, refused in IMC and in too much wind with the reason, back by itself after it, and the options of its flight', () => {
+  const R = pageRig(), { app } = R, T = app.train, REFM = Date.UTC(2026, 5, 1, 6); app.mode = 'train';
+  const type = (id) => { T.type = id; M.setAircraft(CARDS[id].card); }, pick = (scene, rwy) => { T.scene = scene; T.rwy = rwy ?? T.rwy; R.fitRunway(); };
+  const scenes = () => { R.writeScenes(R.circuitDef()); return { off: $('#sceneList').kids.map((b) => !!b.disabled), on: $('#sceneList').kids.map((b) => b.attrs['aria-pressed'] === 'true'), why: $('#sceneList').kids[1].lastChild.textContent, txt: $('#sceneTxt').hidden ? null : $('#sceneTxt').textContent, dist: !$('#distBlk').hidden, rwy: $('#rwyList').kids.filter((b) => !b.disabled).map((b) => b.dataset.r) }; }, { $ } = R;
+  try {
+    // the default day: as before, the first end of the circuit, whatever the wind
+    pick('east', '03L'); assert.equal(T.rwy, '21L'); assert.equal(R.flightOpts().imc, false); assert.equal(R.flightOpts().circuit.type, 'trainer'); assert.deepEqual(scenes(), { off: [false, false, false], on: [false, true, false], why: 'ฝั่งตะวันออกของสนาม · เริ่มกลาง downwind ที่ 1,000 ft', txt: $('#sceneTxt').textContent, dist: false, rwy: ['21L', '03R'] });
+    // a VMC state: 21 with a southerly, 03 with a north-easterly, on the ends of the circuit chosen; a slider's edit too
+    R.setWeather(sceneState('ts_sep_evening')); assert.deepEqual([T.rwy, FIELD.rwy, R.flightOpts().imc], ['21L', '21L', false]);
+    R.slide('#inWdir', 50); assert.equal(T.rwy, '03R'); let f = R.newTraining(); assert.deepEqual([f.run.c.end.id, f.run.c.def.id, f.ac.wind.fromDeg, f.ac.wind.kt, f.oatC, f.W20], ['03R', 'east', 50, 15, 27, 15]);
+    R.slide('#inWdir', 230); assert.equal(T.rwy, '21L'); pick('west'); assert.equal(T.rwy, '21R'); R.slide('#inWdir', 50); assert.equal(T.rwy, '03L'); T.rwy = '21R'; R.slide('#inWkt', 12); assert.equal(T.rwy, '21R', 'the viewer\'s own choice of an end stays');
+    // IMC, by a scene or by the visibility slider: straight in from there on, the gate at 1,000 ft, the choice remembered and said
+    pick('east'); R.setWeather(sceneState('fog_feb_dawn')); assert.equal(R.circuitDef(), null); assert.equal(T.scene, 'east'); assert.deepEqual([T.rwy, R.flightOpts().circuit, R.flightOpts().imc], ['21R', false, true]); f = R.newTraining(); assert.deepEqual([f.run, f.ev.gateFt], [null, [1000, 500, 300]]);
+    let S = scenes(); assert.deepEqual([S.off, S.on, S.why, S.dist, S.rwy.length], [[false, true, true], [true, false, false], M.CIRCUIT_IMC, true, 4]); assert.match(S.txt, /^เลือกวงจรฝึก 21L\/03R ไว้ แต่บินวงจรในอากาศนี้ไม่ได้ เที่ยวนี้จึงร่อนตรงแทน/); assert.doesNotMatch(S.txt, /ลมปั่นป่วน/);
+    T.scn = 'xl'; assert.equal(R.flightOpts().imc, true, 'one of the four fixed winds flies in the state\'s visibility too'); T.scn = 'wx';
+    R.slide('#inVis', 3); assert.equal(app.wxs.visibility_m, 5000); assert.equal(app.wxs.imc, false); assert.deepEqual([R.circuitDef().id, T.rwy, R.flightOpts().circuit.type, R.flightOpts().imc], ['east', '21L', 'trainer', false], 'back with 5 km');
+    S = scenes(); assert.deepEqual([S.off, S.on], [[false, false, false], [false, true, false]]); R.slide('#inVis', 2); assert.equal(R.flightOpts().circuit, false); pick('straight'); assert.equal(scenes().txt, null, 'nothing held once straight in is the choice'); T.scene = 'east';
+    // too much wind for the type: refused with the wind and the crab; with a fixed wind of the list, or another type, it is back
+    const gale = paste('VTBD 010500Z 21032KT 9999 FEW020 31/23 Q1009', REFM).state; type('da40d'); R.setWeather(gale); S = scenes(); assert.match(S.why, /^ลมแรงเกินไปสำหรับวงจรของแบบนี้: ราว 51 kt ที่ความสูงวงจร ต้องหันหัวแก้ลมเกิน 45° \(ค่าประมาณ\)$/); assert.match(S.txt, /ร่อนตรงแทน .* · ลมปั่นป่วนขนาดนี้ลงจอดเสี่ยง/); assert.deepEqual([S.off, T.rwy, R.flightOpts().circuit], [[false, true, true], '21R', false]); assert.equal(R.newTraining().run, null);
+    R.cards(); $('#scnList').kids.find((b) => b.dataset.k === 'head').onclick(); assert.deepEqual([T.scn, R.circuitDef().id, T.rwy, FIELD.rwy], ['head', 'east', '21L', '21L']); assert.equal(R.newTraining().run.c.end.id, '21L'); T.scn = 'wx'; type('c172s'); assert.equal(R.circuitWhy(), null); R.fitRunway(); assert.equal(R.newTraining().run.c.type, 'c172s');
+    // refused for the wind, straight in: a runway picked by hand stays when the weather is edited; one a circuit chose follows the wind
+    type('da40d'); R.setWeather(gale); assert.equal(T.rwy, '21R'); R.pickRunway('21L'); R.slide('#inCloud', 2); assert.deepEqual([T.rwy, R.circuitDef()], ['21L', null]); R.slide('#inWdir', 30); assert.equal(T.rwy, '21L');
+    type('trainer'); R.setWeather(gale); assert.equal(T.rwy, '21L'); type('da40d'); R.fitRunway(); assert.deepEqual([T.rwy, R.circuitDef()], ['21L', null]); R.slide('#inWdir', 30); assert.equal(T.rwy, '03L');
+    // the wind cards are built again when a circuit comes back: the keyboard stays on its card
+    let on = null; DOC.activeElement = { closest: (q) => q === '#scnList', dataset: { k: 'head' } }; El.prototype.focus = function () { on = this.dataset.k; }; R.cards(); assert.equal(on, 'head'); on = null; DOC.activeElement = { closest: () => null }; R.cards(); assert.equal(on, null); delete DOC.activeElement; delete El.prototype.focus;
+    // the danger of that wind is said straight in as well, with no circuit picked; the reason stands on one card only
+    T.scene = 'straight'; S = scenes(); assert.match(S.txt, /^ลมปั่นป่วนขนาดนี้ลงจอดเสี่ยง/); assert.equal($('#sceneTxt').className, 'hint alert'); assert.equal($('#sceneList').kids[2].lastChild.textContent, 'บินไม่ได้ตอนนี้ ด้วยเหตุผลเดียวกัน'); T.scene = 'east';
+    // … for every type, by the wind alone: also where its circuit could be flown (then beside the circuit's own text), or where another reason refuses one
+    type('a320ceo'); S = scenes(); assert.deepEqual([S.why, S.off], [M.CIRCUIT_NONE, [false, true, true]]); assert.match(S.txt, /^ลมปั่นป่วนขนาดนี้ลงจอดเสี่ยง/);
+    const windy = (wind, id, scene = 'straight') => { type(id); T.scene = scene; R.setWeather(paste(`VTBD 010500Z ${wind}KT 9999 FEW020 31/23 Q1009`, REFM).state); S = scenes(); assert.equal($('#sceneTxt').className === 'hint alert', /ลมปั่นป่วนขนาดนี้ลงจอดเสี่ยง .*\(ค่าประมาณ/.test(S.txt ?? '')); return $('#sceneTxt').className === 'hint alert'; };
+    for (const id of ['trainer', 'c172s']) { assert.ok(windy('21030G50', id), id); assert.equal(R.circuitWhy(), null, `${id}: the crab limit of a circuit does not refuse it`); }
+    assert.ok(windy('30030G45', 'c172s')); assert.ok(windy('21025G45', 'da40d')); assert.ok(windy('30030G45', 'c172s', 'east')); assert.match(S.txt, /^บิน downwind .* · ลมปั่นป่วน/);
+    assert.ok(!windy('21018G30', 'da40d')); assert.ok(!windy('21029', 'c172s')); assert.ok(windy('21030', 'c172s')); type('c172s'); R.setWeather(sceneState('fog_feb_dawn')); assert.equal(scenes().txt, null);
+    R.setWeather(paste('VTBD 010500Z 21035G50KT 1500 +RA OVC010 25/24 Q1005', REFM).state); T.scene = 'east'; S = scenes(); assert.equal(S.why, M.CIRCUIT_IMC); assert.match(S.txt, /ร่อนตรงแทน .* · ลมปั่นป่วนขนาดนี้ลงจอดเสี่ยง/, 'in IMC too');
+    T.scene = 'straight'; for (const k of Object.keys(SCENARIOS)) { T.scn = k; assert.equal(scenes().txt, null, k); } T.scn = 'wx'; T.scene = 'east'; type('a320ceo'); R.setWeather(gale);
+    // the default day again: the runway and the wind from before, and the circuit on the ends it has
+    type('trainer'); R.fitRunway(); R.setWeather(null); assert.deepEqual([T.scene, T.rwy, T.scn, R.flightOpts().imc], ['east', '21L', 'xr', false]);
+    for (const id of ['trainer', 'c172s', 'da40d']) for (const k of Object.keys(SCENARIOS)) { type(id); T.scn = k; assert.equal(R.circuitWhy(), null); }
+  } finally { M.setAircraft(CARD); setActiveRunway('21R'); }
+});
 test('the page wiring: both hosts, no HTML from the panel, keys typed in the box, credits, and the last places that use the state', () => {
   const APP = code('src/90-app.js'), UISRC = code('src/86-wxui.js'), html = read('src/template.html');
   for (const id of ['wxExplore', 'wxTrain']) { assert.equal(html.split(`id="${id}"`).length, 2, id); assert.ok(APP.includes(`mountWeather($('#${id}'), wxApi`), id); }
   assert.doesNotMatch(UISRC, /innerHTML|outerHTML|insertAdjacentHTML|document\.write|createContextualFragment|\beval\b|fetch\(/);
-  assert.match(APP, /if \(app\.wxs\) wxBrief\(\$\('#brief'\), app\.wxs, app\.train\.rwy, app\.train\.scn === 'wx'\);/);
+  assert.match(APP, /if \(app\.wxs\) wxBrief\(\$\('#brief'\), app\.wxs, app\.train\.rwy, app\.train\.scn === 'wx', app\.wxs\.imc && startFt\(\)\);/);
   assert.match(APP, /for \(const k of app\.wxs \? \['wx', \.\.\.scnKeys\] : scnKeys\)/); assert.match(APP, /\$\('#scSub'\)\.textContent = `[^`]*scnOf\(app\.train\.scn\)\.label/);
   // nothing of a pasted report goes through innerHTML: the wind card's words are the panel's own, its wind only numbers and VRB
   for (const m of APP.matchAll(/innerHTML = [^\n]*/g)) assert.doesNotMatch(m[0], /app\.wxs|\.raw\b|\.warnings/, m[0].slice(0, 90));
@@ -712,10 +805,10 @@ test('the page wiring: both hosts, no HTML from the panel, keys typed in the box
   // letters typed in the box are not flight keys: the page's own rule for text fields
   assert.match(APP, /if \(tg && \(\/\^\(select\|textarea\)\$\/i\.test\(tg\.tagName\)[^\n]*\) return;/, '90-app.js leaves the keys of a text box alone');
   // the real flight takes the wandering wind too; both wind lists are built with the state's card; the panels follow the clock, 1–12
-  assert.match(APP, /function startFlight\(\) \{[^}]*app\.flight = newTraining\(\);/); assert.match(APP, /else \{ useType\(app\.train\.type\); setActiveRunway\(app\.train\.rwy\); buildScnCards\(\);/);
+  assert.match(APP, /function startFlight\(\) \{[^}]*app\.flight = newTraining\(\);/); assert.match(APP, /else \{ useType\(app\.train\.type\); fitRunway\(\);/);
   assert.match(cut(APP, '  function applyTime() {', '\n  }\n'), /refreshWx\(\);$/); assert.match(APP, /clock: \(\) => \{ const lp = localParts\(app\.date\); return \{ month: lp\.m \+ 1, min: lp\.min \}; \}, runway: \(\) => inUse\(\)/);
   // the briefing's air is the state's, its wind the one chosen; the result names the weather
-  assert.match(APP, /const sc = scnOf\(app\.train\.scn\), wx = app\.wx,/); assert.match(APP, /\['ลมผิวพื้น', windTxt\(sc\)\]/); assert.match(APP, /\$\('#scSub'\)\.textContent = `[^`]*app\.wxs \? app\.wxs\.label/);
+  assert.match(APP, /const sc = scnOf\(app\.train\.scn\), wx = app\.wx,/); assert.match(APP, /\['ลมผิวพื้น \(ทิศจริง\)', windTxt\(sc\)\]/); assert.match(APP, /\$\('#scSub'\)\.textContent = `[^`]*app\.wxs \? app\.wxs\.label/);
   assert.match(html, /\.wx textarea::placeholder \{ color: var\(--muted\); opacity: 1; \}/, 'the example in the box is readable (the browser\'s own grey is under 4.5:1 there)');
   // credits: METAR statistics, PM2.5 and its licence, and the WMO normals as NCEI asks (04-weather.md §2.1, §11)
   for (const re of [/mesonet\.agron\.iastate\.edu/, /href="https:\/\/mdpi\.com\/1660-4601\/17\/19\/7298"[^>]*>Fold et al\. 2020</, /creativecommons\.org\/licenses\/by\/4\.0/, /สถานี 48456 \(<a href="https:\/\/ncei\.noaa\.gov\/archive\/accession\/0253808"[^>]*>WMO Member Nations 2023, NOAA NCEI</]) assert.equal([...html.matchAll(/<p class="foot">.*<\/p>/g)].filter((m) => re.test(m[0])).length, 2, `credit in the footer of both panes: ${re}`);

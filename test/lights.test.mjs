@@ -18,7 +18,7 @@ const THREE_STUB = {
   BufferAttribute: class { constructor(array, itemSize) { this.array = array; this.itemSize = itemSize; } },
   Points: class { constructor(geometry, material) { this.geometry = geometry; this.material = material; } },
 };
-const NAMES = 'RUNWAYS, RWY_END, rwyST, rwyEN, ALS, ALS_LANE, RWY_PAD, TWY_W, SITE_GAP, SiteIndex, TDZ_T, EDGE_OUT, TWY_EDGE, APRON_EDGE, SFL_FLASH, alsArms, alsStandH, alsLightY, alsStands, taxiEdgeLights, decodeLights, LC, airfieldLights, LightSet, buildAirfieldLights, papiOffset, papiPlace, papiLightAt';
+const NAMES = 'OBSTACLES, obstacleLightsOf, OBSTACLE_SIZE, RUNWAYS, RWY_END, rwyST, rwyEN, ALS, ALS_LANE, RWY_PAD, TWY_W, SITE_GAP, SiteIndex, TDZ_T, EDGE_OUT, TWY_EDGE, APRON_EDGE, SFL_FLASH, alsArms, alsStandH, alsLightY, alsStands, taxiEdgeLights, decodeLights, LC, airfieldLights, LightSet, buildAirfieldLights, papiOffset, papiPlace, papiLightAt';
 const M = new Function('plSample', 'THREE', `"use strict";\n${PURE}\nreturn { ${NAMES} };`)(() => {}, THREE_STUB);
 const SET = M.airfieldLights({ papiPos: [], towerTop: null, masts: [], sockPos: [] }, { af: { tw: [], tollway: [], rail: [], phahon: [] }, lights: new ArrayBuffer(0) });
 const { LC } = M, ENDS = Object.values(M.RWY_END);
@@ -204,7 +204,7 @@ test('the whole layout runs on the real data: PAPI, beacon, obstruction, road an
   const kinds = {}; for (const l of all) kinds[l.kind] = (kinds[l.kind] || 0) + 1;
   // the runway and approach lights are the same as without the data; then four PAPI units, a beacon, a blinking
   // light per mast
-  assert.deepEqual([kinds[1], kinds[2], kinds[4], kinds[3], kinds[5], kinds[6]], [420, 623, 37, 4, 1, 2]);
+  assert.deepEqual([kinds[1], kinds[2], kinds[4], kinds[3], kinds[5], kinds[6]], [420, 623, 37, 4, 1, 4]);   // the two masts of AD 2.10 flash too
   assert.deepEqual(Object.keys(kinds).sort(), ['0', '1', '2', '3', '4', '5', '6'], 'no other kind of light in the airfield layout');
   const street = W.decodeLights(lights).length;
   assert.ok(street > 30000 && all.length > street + 6000, `${street} street lights in city.json, ${all.length} lights in all`);
@@ -223,9 +223,10 @@ test('the whole layout runs on the real data: PAPI, beacon, obstruction, road an
   const beacon = all.find((l) => l.kind === 5), top = all.find((l) => l.kind === 0 && l.p[0] === 100 && l.p[1] === 60);
   assert.deepEqual([beacon.p, beacon.cat], [[100, 50 + 4.4, -200], 2], 'the beacon, at night');
   assert.deepEqual([name(top.a), top.cat, top.p], ['red', 1, [100, 60, -200]], 'obstruction light on the tower');
-  assert.deepEqual(all.filter((l) => l.kind === 6).map((l) => [l.p[0], l.p[1], -l.p[2], name(l.a), l.cat]), field.masts.map(([e, n]) => [e, 31.4, n, 'red', 1]), 'a red light on each mast');
-  // the only steady lights in the airfield category are the taxiway edge lights (next test)
-  assert.ok(all.filter((l) => l.kind === 0 && l.cat === 0).every((l) => l.a === W.LC.blue), 'steady airfield lights are blue');
+  assert.deepEqual(all.filter((l) => l.kind === 6).sort((a, b) => b.cat - a.cat).map((l) => [l.p[0], l.p[1], -l.p[2], name(l.a), l.cat]), [...field.masts.map(([e, n]) => [e, 31.4, n, 'red', 1]), ...W.OBSTACLES.filter((o) => o.type === 'mast').map((o) => [o.e, o.hgt + 0.2, o.n, 'red', 0])], 'a red light on each apron mast and on each AD 2.10 mast');
+  // the only steady lights in the airfield category are the taxiway edge lights (next test) and the red ones of the
+  // AD 2.10 obstacles
+  assert.ok(all.filter((l) => l.kind === 0 && l.cat === 0).every((l) => l.a === W.LC.blue || l.a === W.LC.red), 'steady airfield lights are blue or obstacle red');
   // Every steady light, the beacon and the mast lights: kind, colour, category, day factor and height, then how many
   // and how bright (set by eye: regression pins, measured on 2026-11-26). The lamps of the tollway, the railway and
   // Phahonyothin road, the street lights of city.json and the far suburbs are lit at night only (category 2).
@@ -236,6 +237,10 @@ test('the whole layout runs on the real data: PAPI, beacon, obstruction, road an
   }
   assert.deepEqual(Object.fromEntries(Object.entries(groups).map(([k, [n, lo, hi]]) => [k, lo === hi ? [n, lo] : [n, Math.round(lo * 100) / 100, Math.round(hi * 100) / 100]])), {
     '0 blue cat 0 day 0.4 y 0.3': [417, 0.13],                                             // taxiway edge
+    // AD 2.10 obstacles: a building's four corners at its top (medium) and at mid height, a mast's mid level (low)
+    '0 red cat 0 day 1 y 78.2': [4, 0.35], '0 red cat 0 day 1 y 39': [4, 0.35], '0 red cat 0 day 1 y 87.2': [4, 0.35], '0 red cat 0 day 1 y 43.5': [4, 0.35],
+    '0 red cat 0 day 1 y 50.2': [4, 0.35], '0 red cat 0 day 1 y 25': [4, 0.35], '0 red cat 0 day 1 y 35': [4, 0.18], '0 red cat 0 day 1 y 30.5': [4, 0.18],
+    '6 red cat 0 day 1 y 70.2': [1, 0.35], '6 red cat 0 day 1 y 61.2': [1, 0.35],
     '0 red cat 1 day 1.4 y 60': [1, 0.25], '5 flash cat 2 day 0.5 y 54.4': [1, 3],         // tower top; the beacon (plain white, as the flashers)
     '6 red cat 1 day 1.4 y 31.4': [2, 0.2], '0 led cat 2 day 0.2 y 29.6': [6, 1.4],        // masts: obstruction light, three floodlights each
     '0 warm cat 2 day 0.1 y 6.6': [1, 0.12],                                               // windsock
@@ -248,6 +253,25 @@ test('the whole layout runs on the real data: PAPI, beacon, obstruction, road an
   assert.equal(7244 + 36224 + 18046, street, 'one light per street-light record');
   // the lights are drawn whatever the camera frames (no bounds are worked out for them), late in the frame
   assert.ok(live('60-lights.js').includes('const pts = new THREE.Points(g, mat); pts.frustumCulled = false; pts.renderOrder = 20;'));
+});
+
+test('T-B03 every AD 2.10 obstacle has red lights at its top (≥ HGT − 1 m), outside what the scene draws', () => {
+  const { W, all } = REAL;
+  for (const o of W.OBSTACLES) {
+    const L = W.obstacleLightsOf(o), half = W.OBSTACLE_SIZE[o.type] / 2;
+    const top = L.filter((l) => l.y >= o.hgt - 1);
+    assert.ok(top.length >= (o.type === 'mast' ? 1 : 4), `${o.id}: lights at the top`);
+    assert.equal(top.every((l) => l.flash), o.type === 'mast', `${o.id}: flashing on a mast, fixed on a building (estimates)`);
+    // Annex 14, 6.2: higher than 45 m, a further level, spaced not more than 52 m from the top and the ground
+    const levels = [...new Set(L.map((l) => l.y))].sort((a, b) => b - a);
+    assert.equal(levels.length, 2, `${o.id}: two levels`);
+    assert.ok(o.hgt > 45 && levels[0] - levels[1] <= 52 && levels[1] <= 52, `${o.id}: spacing`);
+    for (const l of L) {
+      assert.ok(Math.hypot(l.e - o.e, l.n - o.n) <= half * Math.SQRT2 + 0.5 && (l.flash || Math.max(Math.abs(l.e - o.e), Math.abs(l.n - o.n)) > half), `${o.id}: not buried in the structure`);
+      const drawn = all.find((x) => Math.hypot(x.p[0] - l.e, -x.p[2] - l.n) < 1e-6 && x.p[1] === l.y);
+      assert.ok(drawn && name(drawn.a) === 'red' && drawn.cat === 0 && drawn.kind === (l.flash ? 6 : 0), `${o.id}: drawn red, at night and in low visibility by day`);
+    }
+  }
 });
 
 // The PAPI siting choice (setPapiSiting in 20-flight.js, research round 3 task R3-7) moves the PAPI of every end with no

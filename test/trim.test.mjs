@@ -17,10 +17,10 @@ const hold = (ac, s) => {   // controls held where the trim left them (research 
 };
 
 // T-S-04: limits are the research's (ค่าประมาณ of the researcher). The old linear formula measured 0.008°, −0.146 kt,
-// 3.3 fpm with |a_NED| 0.027 m/s² at the start; the Newton trim starts at |a| ≈ 1e-10 and measures 0.042°, −0.023 kt,
-// +8.2 fpm at 5,500 m (0.043°, −0.024 kt, +8.6 fpm at 9,000 m): what is left is the descent into denser air, not a trim
+// 3.3 fpm with |a_NED| 0.027 m/s² at the start; the Newton trim starts at |a| ≈ 1e-10 and measures 0.040°, −0.022 kt,
+// +8.0 fpm at 5,500 m (0.042°, −0.023 kt, +8.4 fpm at 9,000 m): what is left is the descent into denser air, not a trim
 // error. A regression band of ±0.02°, ±0.02 kt and ±3 fpm holds those values.
-const TS04 = { 5500: { th: 0.042, ias: -0.023, vs: 8.2 }, 9000: { th: 0.043, ias: -0.024, vs: 8.6 } };
+const TS04 = { 5500: { th: 0.040, ias: -0.022, vs: 8.0 }, 9000: { th: 0.042, ias: -0.023, vs: 8.4 } };
 for (const dist of [5500, 9000]) {
   test(`T-S-04: setApproach at ${dist} m is a trim and holds 20 s with fixed controls (no wind, ISA)`, () => {
     const ac = new Aircraft(), tr = ac.setApproach({ dist });
@@ -47,13 +47,13 @@ test('a Flight starts in trim in every wind scenario (default weather), heading 
   }
 });
 
-// Trim at every flight point of the envelope, from 7–15 kt above the trimmed 1-g stall (about 79.6 kt clean, 75.5 kt
-// with flaps 0.5 and 71.9 kt with landing flaps, the stall test's method). Attached-flow trims exist down to within
+// Trim at every flight point of the envelope, from 9–18 kt above the trimmed 1-g stall (about 77.3 kt clean, 72.9 kt
+// with flaps 0.5 and 69.3 kt with landing flaps, the stall test's method). Attached-flow trims exist down to within
 // about 0.5 kt of it; below, or where CL sits at CLmax, ok is false (the tests after the throttle limits).
-test('trim across the envelope: flaps 0/0.5/1, 78–220 kt, γ −6°…+6°, in or out of ground effect', () => {
+test('trim across the envelope: flaps 0/0.5/1, 78–220 kt, γ −9°…+6°, in or out of ground effect', () => {
   const cases = [[0, 0, [95, 120, 150, 180, 220]], [0.5, 1, [85, 90, 110, 130]], [1, 1, [78, 85, 95, 110, 130]]];
   let n = 0, idle = 0, max = 0;
-  for (const [flaps, gear, list] of cases) for (const ias of list) for (const g of [-6, -3, 0, 3, 6]) for (const h of [300, 3]) {
+  for (const [flaps, gear, list] of cases) for (const ias of list) for (const g of [-9, -6, -3, 0, 3, 6]) for (const h of [300, 3]) {
     if (h === 3 && g !== 0) continue;   // in ground effect only level (wheels 1.6 m above the ground)
     const ac = new Aircraft(); ac.flaps = ac.cmd.flaps = flaps; ac.gearPos = ac.cmd.gear = gear;
     const tr = ac.trim({ h, tas: at(ac, h, ias), gammaA: g * DEG, chi: 0.3 }), tag = `flaps ${flaps}, ${ias} kt, γ ${g}°, h ${h} m`;
@@ -69,22 +69,23 @@ test('trim across the envelope: flaps 0/0.5/1, 78–220 kt, γ −6°…+6°, in
     const v = ac.air.V, path = Math.asin(-ac.x[5] / v);   // no wind: the air path is the flight path of the state
     assert.ok(Math.abs(path - tr.gammaA) < 1e-12 && Math.abs(v - at(ac, h, ias)) < 1e-9, `${tag}: state γ ${(path * RAD).toFixed(6)}°, V ${v}`);
   }
-  assert.ok(n === 84 && idle >= 5 && max >= 1, `${n} points, ${idle} at idle, ${max} at full throttle`);
+  assert.ok(n === 98 && idle >= 5 && max >= 1, `${n} points, ${idle} at idle, ${max} at full throttle`);
 });
 
-test('throttle limits: 120 kt clean on a 3° descent glides at idle; 130 kt with landing flaps cannot climb 6°', () => {
+test('throttle limits: 120 kt clean on a 6° descent glides at idle; 130 kt with landing flaps cannot climb 9.5°', () => {
   const a = new Aircraft(); a.flaps = a.cmd.flaps = 0; a.gearPos = a.cmd.gear = 0;
-  const ta = a.trim({ h: 300, tas: at(a, 300, 120), gammaA: -3 * DEG });
+  const ta = a.trim({ h: 300, tas: at(a, 300, 120), gammaA: -6 * DEG });
   assert.ok(ta.ok && ta.limited === 'idle' && ta.thr === AC.idle, `limited ${ta.limited}, thr ${ta.thr}`);
-  assert.ok(Math.abs(ta.gammaA * RAD - -2.68) < 0.01, `idle glide γa ${(ta.gammaA * RAD).toFixed(3)}° (−2.68°: L/(D − T) 21.4 with idle thrust, aerodynamic L/D 16.4 at 120 kt clean)`);
+  assert.ok(Math.abs(ta.gammaA * RAD - -5.10) < 0.01, `idle glide γa ${(ta.gammaA * RAD).toFixed(3)}° (−5.10°: L/D 11.2 at 120 kt clean, no thrust at idle)`);
   const b = new Aircraft();
-  const tb = b.trim({ h: 300, tas: at(b, 300, 130), gammaA: 6 * DEG });
-  assert.ok(tb.ok && tb.limited === 'max' && tb.thr === 1 && Math.abs(tb.gammaA * RAD - 5.60) < 0.01, `limited ${tb.limited}, γa ${(tb.gammaA * RAD).toFixed(3)}°`);
-  hold(b, 5); assert.ok(Math.abs(b.air.ias / KT - 130) < 0.2, `IAS after 5 s ${(b.air.ias / KT).toFixed(2)} kt`);
+  const tb = b.trim({ h: 300, tas: at(b, 300, 130), gammaA: 9.5 * DEG });
+  assert.ok(tb.ok && tb.limited === 'max' && tb.thr === 1 && Math.abs(tb.gammaA * RAD - 8.93) < 0.01, `limited ${tb.limited}, γa ${(tb.gammaA * RAD).toFixed(3)}°`);
+  // TAS is what a trim holds: the IAS loses 0.25 kt on its own as the 53 m climbed thin the air by 0.5 %
+  const v0 = b.air.V; hold(b, 5); assert.ok(Math.abs(b.air.V - v0) / KT < 0.2, `TAS after 5 s ${((b.air.V - v0) / KT).toFixed(3)} kt off, IAS ${(b.air.ias / KT).toFixed(2)} kt`);
 });
 
 test('below the stall speed there is no trim: ok false, a finite state, the residual reported', () => {
-  const ac = new Aircraft();   // landing flaps, Vs0 71 kt
+  const ac = new Aircraft();   // landing flaps, 1-g stall about 69.3 kt
   const tr = ac.trim({ h: 300, tas: at(ac, 300, 66), gammaA: 0 });
   assert.ok(!tr.ok && tr.why.includes('residual') && tr.residual > 0.01 && ac.x.every(Number.isFinite), `ok ${tr.ok} (${tr.why}), residual ${tr.residual}`);
 });
@@ -93,13 +94,13 @@ test('below the stall speed there is no trim: ok false, a finite state, the resi
 // in ground effect below the stall, onto a state held up by the nose wheel with the elevator far beyond its stop.
 test('roots that are not trims: past CLmax (dCL/dα < 0) and on the wheels with δe beyond its limit give ok false', () => {
   const a = new Aircraft(); a.flaps = a.cmd.flaps = 0; a.gearPos = a.cmd.gear = 0;
-  const ta = a.trim({ h: 50, tas: at(a, 50, 79.5), gammaA: -8 * DEG });   // idle-limited, 0.1 kt below the attached root
-  assert.ok(!ta.ok && ta.residual < 1e-9 && ta.why.join() === 'stalled' && ta.alpha * RAD > 14.5, `${ta.why}, α ${(ta.alpha * RAD).toFixed(2)}°`);
+  const ta = a.trim({ h: 50, tas: at(a, 50, 77), gammaA: -10 * DEG });   // idle-limited, 0.1 kt below the attached root
+  assert.ok(!ta.ok && ta.residual < 1e-9 && ta.why.join() === 'stalled' && ta.alpha * RAD > 15.4, `${ta.why}, α ${(ta.alpha * RAD).toFixed(2)}°`);
   const b = new Aircraft(); b.flaps = b.cmd.flaps = 0; b.gearPos = b.cmd.gear = 0;
-  const tb = b.trim({ h: 50, tas: at(b, 50, 79.75), gammaA: -8 * DEG });  // the attached root, α 13.58°
-  assert.ok(tb.ok && tb.limited === 'idle' && Math.abs(tb.alpha * RAD - 13.58) < 0.01, `${tb.why}, α ${(tb.alpha * RAD).toFixed(3)}°`);
+  const tb = b.trim({ h: 50, tas: at(b, 50, 77.2), gammaA: -10 * DEG });  // the attached root, α 14.71°
+  assert.ok(tb.ok && tb.limited === 'idle' && Math.abs(tb.alpha * RAD - 14.71) < 0.01, `${tb.why}, α ${(tb.alpha * RAD).toFixed(3)}°`);
   const c = new Aircraft(); c.isaDev = 31 - (15 - 0.0065 * FIELD.elev); c.qnh = 1009.3; c.dewC = 22.8;   // Flight's default air
-  const tc = c.trim({ h: 2, tas: at(c, 2, 60.5), gammaA: 0 });          // landing flaps, gear down, 2 m: below the stall
+  const tc = c.trim({ h: 2, tas: at(c, 2, 58), gammaA: 0 });            // landing flaps, gear down, 2 m: below the stall
   assert.ok(!tc.ok && tc.why.includes('elevator') && tc.why.includes('ground') && c.air.onGround, `${tc.why}, δe ${(tc.de * RAD).toFixed(1)}°`);
 });
 
@@ -120,18 +121,18 @@ test('lateral trim: a test-only propeller torque and P-factor are trimmed with b
 });
 const wrapDeg = (r) => (((r * RAD + 540) % 360) - 180);
 
-// The lateral solve moves the throttle too. At 120 kt clean on γa −2.675° the symmetric trim needs thr 0.04501, just
-// above idle; a test-only roll and yaw (ṗ −2, ṙ −0.5 rad/s², arbitrary) pushes the lateral solution under idle, so the
-// throttle must be held at idle and γa solved again (review of B2: before the fix it returned thr 0.04485 as a trim).
+// The lateral solve moves the throttle too. At 120 kt clean on γa −5.0985° the symmetric trim needs thr 0.00004, just
+// above idle (0); a test-only roll and yaw (ṗ −2, ṙ −0.5 rad/s², arbitrary) pushes the lateral solution under idle, so the
+// throttle must be held at idle and γa solved again (review of B2: before the fix it returned a throttle under idle as a trim).
 test('lateral trim re-checks the throttle limits: held at idle, γa solved, still a trim', () => {
   const sym = new Aircraft(); sym.flaps = sym.cmd.flaps = 0; sym.gearPos = sym.cmd.gear = 0;
-  const t0 = sym.trim({ h: 300, tas: at(sym, 300, 120), gammaA: -2.675 * DEG });
+  const t0 = sym.trim({ h: 300, tas: at(sym, 300, 120), gammaA: -5.0985 * DEG });
   assert.ok(t0.ok && t0.limited === null && t0.thr > AC.idle && t0.thr < AC.idle + 1e-4, `symmetric thr ${t0.thr}`);
   const ac = new Aircraft(), base = ac.deriv.bind(ac); ac.flaps = ac.cmd.flaps = 0; ac.gearPos = ac.cmd.gear = 0;
   ac.deriv = (s, out, diag) => { base(s, out, diag); out[10] += -2; out[12] += -0.5; };
-  const tr = ac.trim({ h: 300, tas: at(ac, 300, 120), gammaA: -2.675 * DEG }), { a, w } = accel(ac);
+  const tr = ac.trim({ h: 300, tas: at(ac, 300, 120), gammaA: -5.0985 * DEG }), { a, w } = accel(ac);
   assert.ok(tr.ok && tr.limited === 'idle' && tr.thr === AC.idle && a < 1e-8 && w < 1e-9, `${tr.why}, limited ${tr.limited}, thr ${tr.thr}, |a| ${a}`);
-  assert.ok(tr.gammaA > -2.675 * DEG && tr.it > t0.it, `γa ${(tr.gammaA * RAD).toFixed(4)}°, ${tr.it} iterations over all solves`);
+  assert.ok(tr.gammaA > -5.0985 * DEG && tr.it > t0.it, `γa ${(tr.gammaA * RAD).toFixed(4)}°, ${tr.it} iterations over all solves`);
 });
 
 test('the gust state is set aside for the solve and put back', () => {
@@ -148,25 +149,32 @@ test('the gust state is set aside for the solve and put back', () => {
 // T-S-06 (research 12-other-sims.md table, scripts/s12/s12_solver_proto.mjs): trim the model at a cruise point
 // (5,000 ft ISA, thr 0.75, clean, gear up, level) for V, α, δe, then forget CD0, CL0, Cm0 and recover them from that
 // point alone (YASim's idea: a type built from its performance numbers). The research's prototype gave 240.362 KTAS,
-// α −1.1939°, δe +2.9895°.
-test('T-S-06: newtonSolve trims a cruise point and recovers CD0, CL0, Cm0 from it (± 1e-6)', () => {
-  const ac = new Aircraft(); ac.flaps = ac.cmd.flaps = 0; ac.gearPos = ac.cmd.gear = 0;
-  const h = 5000 * FT - FIELD.elev, out = new Float64Array(13);
-  const resid = (V, al, de) => {
-    ac.x.set([0, 0, -h, V, 0, 0, Math.cos(al / 2), 0, Math.sin(al / 2), 0, 0, 0, 0]); ac.de = de; ac.thr = 0.75; ac.adot = 0;
-    ac.deriv(ac.x, out); return [out[3], out[5], out[11]];
-  };
-  const c = newtonSolve((x) => resid(...x), [70, 0.02, 0]);
-  const [V, al, de] = c.x;
-  assert.ok(c.ok, `cruise trim residual ${c.rn}`);
-  assert.ok(Math.abs(V / KT - 240.3622) < 1e-3 && Math.abs(al * RAD - -1.19388) < 1e-4 && Math.abs(de * RAD - 2.98948) < 1e-4,
-    `${(V / KT).toFixed(4)} KTAS, α ${(al * RAD).toFixed(5)}°, δe ${(de * RAD).toFixed(5)}°`);
-  const truth = { CD0: AC.CD0, CL0: AC.CL0, Cm0: AC.Cm0 };
+// α −1.1939°, δe +2.9895° with round 1's polar and eta, put back here for that case; the card's own point (plan D2,
+// trainer_r2) is a regression pin.
+const TS06 = [
+  { name: "round 1's numbers, the research's prototype", ac: { CD0: 0.024, K: 0.062, eta: 0.8, aStall: 17, aStallFlap: -2.5 }, V: 240.3622, a: -1.19388, de: 2.98948 },
+  { name: 'the card', ac: {}, V: 238.7615, a: -1.16295, de: 2.97012 },
+];
+for (const w of TS06) test(`T-S-06: newtonSolve trims a cruise point and recovers CD0, CL0, Cm0 from it (± 1e-6), ${w.name}`, () => {
+  const keep = { ...AC };
   try {
+    Object.assign(AC, w.ac);
+    const ac = new Aircraft(); ac.flaps = ac.cmd.flaps = 0; ac.gearPos = ac.cmd.gear = 0;
+    const h = 5000 * FT - FIELD.elev, out = new Float64Array(13);
+    const resid = (V, al, de) => {
+      ac.x.set([0, 0, -h, V, 0, 0, Math.cos(al / 2), 0, Math.sin(al / 2), 0, 0, 0, 0]); ac.de = de; ac.thr = 0.75; ac.adot = 0;
+      ac.deriv(ac.x, out); return [out[3], out[5], out[11]];
+    };
+    const c = newtonSolve((x) => resid(...x), [70, 0.02, 0]);
+    const [V, al, de] = c.x;
+    assert.ok(c.ok, `cruise trim residual ${c.rn}`);
+    assert.ok(Math.abs(V / KT - w.V) < 1e-3 && Math.abs(al * RAD - w.a) < 1e-4 && Math.abs(de * RAD - w.de) < 1e-4,
+      `${(V / KT).toFixed(4)} KTAS, α ${(al * RAD).toFixed(5)}°, δe ${(de * RAD).toFixed(5)}°`);
+    const truth = [AC.CD0, AC.CL0, AC.Cm0];
     const r = newtonSolve(([cd0, cl0, cm0]) => { AC.CD0 = cd0; AC.CL0 = cl0; AC.Cm0 = cm0; return resid(V, al, de); }, [0.03, 0.4, 0]);
     assert.ok(r.ok, `round trip residual ${r.rn}`);
-    assert.ok(Math.abs(r.x[0] - 0.024) <= 1e-6 && Math.abs(r.x[1] - 0.25) <= 1e-6 && Math.abs(r.x[2] - 0.045) <= 1e-6, `recovered ${r.x}`);
-  } finally { Object.assign(AC, truth); }
+    assert.ok(r.x.every((x, k) => Math.abs(x - truth[k]) <= 1e-6), `recovered ${r.x} of ${truth}`);
+  } finally { Object.assign(AC, keep); }
 });
 
 test('newtonSolve: a singular Jacobian or no descent stops with ok false instead of NaN', () => {

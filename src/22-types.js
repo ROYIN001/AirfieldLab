@@ -110,7 +110,7 @@ function airlinerInfo(id, T, card, ac, out) {
   out.lede = `${T.desc} (${EXP_SWITCH}) เริ่มบนแนวร่อน 3° ใส่ล้อและแฟลปลงจอด (${flap}) แล้ว`;
   out.notes.push(...EXP_NOTES);
   if (T.note) out.notes.push(T.note);
-  if (T.ap) out.notes.push(T.ap);
+  if (T.ap) out.notes.push(out.warn = T.ap);     // warn: kept in sight beside the folded notes
   out.notes.push(`HUD แสดงความเร็วเป็น KCAS เพราะบัตรไม่มีตาราง IAS–CAS ของแบบนี้ (${bus ? 'VLS' : 'Vref'} ${Math.round(ac.Vref)} KCAS ที่มวล ${Math.round(ac.m).toLocaleString('en-US')} kg)`);
   out.notes.push(`ตัวเลขทุกตัวพร้อมที่มาอยู่ใน aircraft/${id}.json`, MODEL_NOTE);
   out.links.push({ text: `aircraft/${id}.json`, href: `aircraft/${id}.json` });

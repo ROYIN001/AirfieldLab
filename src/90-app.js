@@ -14,6 +14,12 @@ function RE(id, s, t, y) { const E = RWY_END[id]; return [E.thr[1] + E.u[1] * s 
 // runway in use from the surface wind: 03 when the north-easterly gives a headwind on 03, otherwise 21 (19-weather.js)
 const inUse = () => runwayInUse(app.wind);
 const PTS = {};   // filled from the scene data in main()
+// the Thai point of the compass of (e, n) seen from the reference point, one of eight
+function compass(e, n) { return ['ทางเหนือ', 'ทางตะวันออกเฉียงเหนือ', 'ทางตะวันออก', 'ทางตะวันออกเฉียงใต้', 'ทางใต้', 'ทางตะวันตกเฉียงใต้', 'ทางตะวันตก', 'ทางตะวันตกเฉียงเหนือ'][Math.round(wrap360(Math.atan2(e, n) * RAD) / 45) % 8]; }
+// the AD 2.10 obstacle the hotspot shows (the one nearest to the field), and how far an obstacle is from the ARP
+const OBST_SPOT = OBSTACLES.find((o) => o.id === 'mast61');
+const obstKm = (o) => Math.hypot(o.e, o.n) / 1000;
+const portrait = () => { const v = $('#viewport'); return v.clientWidth < v.clientHeight; };   // a card covers the lower part, not the left
 const PRESETS = {
   overview: { name: 'ภาพรวมสนาม', p: () => RE('03L', -1500, -1250, 820), t: () => RE('03L', 1750, 120, 0), fov: 46 },
   approach: { name: 'บนแนวร่อน 3°', p: () => { const id = inUse(); return RE(id, -2600, 0, (2600 + RWY_END[id].aim) * Math.tan(3 * DEG) + 2); }, t: () => RE(inUse(), 450, 0, 0), fov: 36 },
@@ -26,12 +32,14 @@ const PRESETS = {
   tower: { name: 'หอบังคับการบิน TWR-S', p: () => [PTS.tower[0] + 190, PTS.tower[1] - 40, 62], t: () => [PTS.tower[0], PTS.tower[1], 36], fov: 46 },
   ils: { name: 'สายอากาศ Localizer 21R', p: () => RE('21R', RWY_END['21R'].locDist - 170, 60, 22), t: () => RE('21R', RWY_END['21R'].locDist, 0, 2), fov: 46 },
   als: { name: 'ไฟนำร่อน CAT II ทาง 21R', p: () => RE('21R', -1150, -70, 26), t: () => RE('21R', -150, 0, 0), fov: 48 },
-  gs: { name: 'เสา Glide path ทาง 21R', p: () => RE('21R', 230, -190, 16), t: () => RE('21R', 333, -120, 8), fov: 50 },
+  gs: { name: 'เสา Glide path ทาง 21R', p: () => RE('21R', 230, -190, 16), t: () => RE('21R', ...RWY_END['21R'].gpST, 8), fov: 50 },
   sock: { name: 'ถุงลม', p: () => [PTS.sock[0] - 26, PTS.sock[1] - 22, 9], t: () => [PTS.sock[0], PTS.sock[1], 5.5], fov: 46 },
   hold: { name: 'จุดรอก่อนเข้าทางวิ่ง', p: () => [PTS.hold[0] - 40, PTS.hold[1] - 30, 14], t: () => [PTS.hold[0], PTS.hold[1], 0], fov: 48 },
   north: { name: 'บ่อน้ำด้านเหนือ', p: () => RE('21R', -300, -300, 260), t: () => [1150, 1900, 0], fov: 50 },
   mil: { name: 'ลานจอดฝั่งตะวันออก', p: () => RE('03R', 1300, 60, 110), t: () => RE('03R', 1800, 260, 5), fov: 50 },
   cargo: { name: 'คลังสินค้าด้านใต้', p: () => RE('03L', 80, -140, 90), t: () => RE('03L', 480, -430, 6), fov: 50 },
+  obst: { name: 'สิ่งกีดขวางที่ประกาศใน AIP', p: () => [OBST_SPOT.e - 130, OBST_SPOT.n - 110, 72], t: () => (portrait() ? [OBST_SPOT.e - 10, OBST_SPOT.n + 12, 0] : [OBST_SPOT.e - 38, OBST_SPOT.n + 46, 34]), fov: 50 },   // the mast above the card (its pin clear of the view's name), or right of it
+  dvor: { name: 'DVOR/DME BKK', p: () => [DVOR.e - 48, DVOR.n - 40, 24], t: () => [DVOR.e, DVOR.n, 4], fov: 46 },
   bts: { name: 'รถไฟฟ้าบนถนนพหลโยธิน', p: () => [PTS.bts[0] - 250, PTS.bts[1] - 200, 80], t: () => [PTS.bts[0], PTS.bts[1], 12], fov: 50 },
 };
 // the last sentence of the PAPI hotspot, one per siting (setPapiSiting in 20-flight.js; research round 3, task R3-7)
@@ -41,15 +49,15 @@ const PAPI_SPOT_T = {
   ils: 'ตอนนี้วางให้ตรงกับ ILS: แนว 3° ของ PAPI ทับทางที่ตาของเครื่องฝึกผ่านเมื่อสายอากาศอยู่บนแนวร่อน ตามหลักการประสาน PAPI กับ ILS ของ Transport Canada (AC 302-009) ที่เผื่อความสูงของตาเหนือสายอากาศ จึงอยู่เลยจุดกำเนิดแนวร่อนไปราว 11 ม. (FAA วาง PAPI ที่จุดกำเนิดแนวร่อน ±10 ม.) ถ้าบินอยู่บนแนวร่อนจะเห็นขาวสองแดงสองจนถึงหัวทางวิ่ง แต่ไม่ใช่การจัดวางตาม MEHT ที่ AIP ของดอนเมืองประกาศ',
 };
 const SPOTS = [
-  { id: 'rwyL', n: 'ทางวิ่ง 03L/21R', p: () => RE('03L', 1850, 0, 0.5), v: 'overview', t: 'ทางวิ่งฝั่งตะวันตกติดอาคารผู้โดยสาร ยาว 3,700 ม. กว้าง 60 ม. ทิศจริง 029° และ 209° มีไฟกึ่งกลางทุก 30 ม. ตลอดความยาว ปลายทั้งสองด้านเป็นผิวคอนกรีต (217 ม. ด้าน 03L และ 122 ม. ด้าน 21R) ส่วนกลางเป็นแอสฟัลต์', f: ['3,700 × 60 ม.', 'ILS CAT II ทาง 21R', 'ILS CAT I ทาง 03L'] },
+  { id: 'rwyL', n: 'ทางวิ่ง 03L/21R', p: () => RE('03L', 1850, 0, 0.5), v: 'overview', t: `ทางวิ่งฝั่งตะวันตกติดอาคารผู้โดยสาร ยาว 3,700 ม. กว้าง 60 ม. ทิศจริง ${brgText(RWY_END['03L'].hdg, 1)}° และ ${brgText(RWY_END['21R'].hdg, 1)}° (คำนวณจากพิกัดหัวทางวิ่ง) ทิศแม่เหล็ก ${brgText(magHeading(RWY_END['03L'].hdg), 1)}° และ ${brgText(magHeading(RWY_END['21R'].hdg), 1)}° (MAG VAR ${MAGVAR.text} ตาม AIP ปี ${MAGVAR.year}) เลขทางวิ่งและ course ในแผนภูมิใช้ทิศแม่เหล็ก มีไฟกึ่งกลางทุก 30 ม. ตลอดความยาว ปลายทั้งสองด้านเป็นผิวคอนกรีต (217 ม. ด้าน 03L และ 122 ม. ด้าน 21R) ส่วนกลางเป็นแอสฟัลต์`, f: ['3,700 × 60 ม.', 'ILS CAT II ทาง 21R', 'ILS CAT I ทาง 03L'] },
   { id: 'rwyR', n: 'ทางวิ่ง 03R/21L', p: () => RE('03R', 1750, 0, 0.5), v: 'overview', t: 'ทางวิ่งฝั่งตะวันออก ยาว 3,500 ม. กว้าง 45 ม. แนวกลางห่างจากทางวิ่ง 03L/21R ราว 394 ม. (คำนวณจากพิกัดหัวทางวิ่ง) ทาง 21L มี ILS CAT I ส่วนทาง 03R ใช้การร่อนแบบ RNP ทางวิ่งนี้ไม่มีไฟกึ่งกลาง', f: ['3,500 × 45 ม.', 'ILS ทาง 21L', 'RNP ทาง 03R'] },
   { id: 'disp', n: 'หัวทางวิ่ง 21L ที่เลื่อนเข้ามา', p: () => RE('21L', -175, 0, 0.5), v: 'disp', t: 'หัวทางวิ่ง 21L อยู่ลึกจากปลายผิวทาง 350 ม. เครื่องที่ลงทาง 21L จึงมีระยะลงจอด 3,150 ม. ช่วงก่อนหัวทางวิ่งใช้วิ่งขึ้นได้แต่ห้ามแตะพื้น ทาสีลูกศรชี้ไปยังเส้นหัวทางวิ่ง และไฟขอบช่วงนี้เป็นสีแดงเมื่อมองจากทิศที่ร่อนเข้า', f: ['เลื่อน 350 ม.', 'ระยะลงจอด 3,150 ม.', 'ไฟขอบสีแดง'] },
-  { id: 'thr', n: 'เครื่องหมายหัวทางวิ่ง 21R', p: () => RE('21R', 25, 0, 0.5), v: 'runway', t: 'ทางวิ่งกว้าง 60 ม. ใช้แถบหัวทางวิ่ง 16 แถบ (ทางวิ่งกว้าง 45 ม. ใช้ 12 แถบ) ถัดมาเป็นตัวอักษร R ที่บอกว่าเป็นทางวิ่งด้านขวาของคู่ขนาน แล้วจึงเป็นเลข 21 ที่มาจากทิศ 209°', f: ['16 แถบ', 'R = ด้านขวา', 'เลขสูง 9 ม.'] },
+  { id: 'thr', n: 'เครื่องหมายหัวทางวิ่ง 21R', p: () => RE('21R', 25, 0, 0.5), v: 'runway', t: `ทางวิ่งกว้าง 60 ม. ใช้แถบหัวทางวิ่ง 16 แถบ (ทางวิ่งกว้าง 45 ม. ใช้ 12 แถบ) ถัดมาเป็นตัวอักษร R ที่บอกว่าเป็นทางวิ่งด้านขวาของคู่ขนาน แล้วจึงเป็นเลข 21 ที่มาจากทิศแม่เหล็กราว ${brgText(magHeading(RWY_END['21R'].hdg))}° ความสูงหัวทางวิ่งนี้คือ ${RWY_END['21R'].thrElev.toFixed(1)} ม. เหนือระดับน้ำทะเล (${THR_ELEV_SRC}) ส่วนพื้นในฉากเป็นพื้นราบ`, f: ['16 แถบ', 'R = ด้านขวา', 'เลขสูง 9 ม.'] },
   { id: 'aim', n: 'จุดเล็งและพื้นที่แตะพื้น', p: () => RE('21R', 425, -13, 0.5), v: 'runway', t: 'แถบใหญ่สองแถบเริ่มที่ 400 ม. จากหัวทางวิ่ง แถบคู่ทุก 150 ม. ลดจำนวนลง 3-3-2-2-1-1 จนถึง 1,050 ม. ทาง 21R ยังมีไฟฝังพื้นในพื้นที่แตะพื้นยาว 900 ม. ตาม AIP', f: ['จุดเล็ง 400 ม.', '3-3-2-2-1-1', 'ไฟ TDZ 900 ม.'] },
   { id: 'papi', n: 'ไฟ PAPI', p: () => RE('21R', RWY_END['21R'].papi, -58, 1.6), v: 'papi', t: () => 'ไฟ 4 ดวงทั้งสองข้างทางวิ่ง ตั้งมุม 2°30′ 2°50′ 3°10′ 3°30′ เห็นขาวสองแดงสองแปลว่าอยู่บนแนวร่อน 3° สีในภาพคำนวณจากมุมที่กล้องมองจริง AIP ประกาศความสูงตาเหนือหัวทางวิ่ง (MEHT) แต่ไม่ประกาศระยะจากหัวทางวิ่ง ระยะในฉากจึงเป็นค่าประมาณ และเลือกได้สามแบบในหน้าตั้งค่าการฝึก ' + PAPI_SPOT_T[FIELD.papiSiting], f: ['สองข้างทางวิ่ง', 'แนวร่อน 3°', 'MEHT 65.42 ft (21R)'] },
   { id: 'als', n: 'ไฟนำร่อน CAT II', p: () => RE('21R', -450, 0, 6), v: 'als', t: 'ทาง 21R มีไฟนำร่อนยาว 900 ม. แถบไฟขวางที่ 150 และ 300 ม. แถวไฟแดงสองข้างช่วงใกล้หัวทางวิ่ง และไฟกะพริบวิ่งเข้าหาทางวิ่ง ทาง 21L ยาว 900 ม. แบบ CAT I ส่วน 03L และ 03R เป็นแบบสั้น 420 และ 300 ม. ลองตั้งเวลาเป็นกลางคืนเพื่อดู', f: ['900 ม. (21R/21L)', 'ไฟกะพริบนำทาง', 'SALS 420/300 ม.'] },
   { id: 'loc', n: 'Localizer IBKK', p: () => { const l = llToNE(...RWY_END['21R'].appr.loc); return [l[1], l[0], 4]; }, v: 'ils', t: 'แถวสายอากาศ Localizer ของ ILS ทาง 21R ตั้งเลยปลายทางวิ่งด้าน 03L ออกไปราว 300 ม. ส่งสัญญาณแนวกลางทางวิ่งที่ความถี่ 109.3 MHz', f: ['IBKK 109.3 MHz', 'ILS CAT II'] },
-  { id: 'gs', n: 'เสา Glide path 21R', p: () => RE('21R', 333, -120, 15.5), v: 'gs', t: 'เสาสายอากาศแนวร่อน 3° ห่างหัวทางวิ่ง 21R 333 ม. และเยื้องจากแนวกลาง 120 ม. ตาม AIP ความสูงของแนวร่อนเมื่อผ่านหัวทางวิ่ง (RDH) 54 ฟุต', f: ['GP 332.0 MHz', 'RDH 54 ft'] },
+  { id: 'gs', n: 'เสา Glide path 21R', p: () => RE('21R', ...RWY_END['21R'].gpST, 15.5), v: 'gs', t: 'เสาสายอากาศแนวร่อน 3° ห่างหัวทางวิ่ง 21R 333 ม. และเยื้องจากแนวกลาง 120 ม. ตาม AIP (ในฉากวางตามพิกัดสายอากาศใน AIP ซึ่งต่างจากค่านี้ไม่กี่เมตร) ความสูงของแนวร่อนเมื่อผ่านหัวทางวิ่ง (RDH) 54 ฟุต', f: ['GP 332.0 MHz', 'RDH 54 ft'] },
   { id: 'term', n: 'อาคารผู้โดยสาร 1 และ 2', p: () => [PTS.term[0], PTS.term[1], 26], v: 'terminal', t: 'อาคาร 1 (ระหว่างประเทศ) อยู่ด้านเหนือ อาคาร 2 (ในประเทศ) อยู่ด้านใต้ ต่อกันเป็นแนวยาวขนานทางวิ่ง มีอาคารเทียบเครื่องบินยื่นออกไปหาลานจอด เลขหลุมจอดตามเลข pier เช่น 21–26 และ 31–36 ความสูงอาคารในฉากเป็นค่าประมาณ เครื่องบินที่จอดเป็นแบบทั่วไปไม่มีลายสายการบิน', f: ['อาคาร 1 ระหว่างประเทศ', 'อาคาร 2 ในประเทศ'] },
   { id: 'golf', n: 'สนามกอล์ฟกานตรัตน์', p: () => RE('03L', 1500, 197, 2), v: 'golf', t: 'สนามกอล์ฟ 18 หลุมในแถบหญ้าระหว่างทางวิ่งทั้งสอง แฟร์เวย์เรียงยาวขนานทางวิ่ง และไม่มีต้นไม้สูงเพื่อไม่ให้บังสายตาหรือดึงดูดนก', f: ['18 หลุม', 'ระหว่างทางวิ่ง'] },
   { id: 'station', n: 'สถานีดอนเมือง (สายสีแดง)', p: () => [PTS.station[0], PTS.station[1], 26], v: 'rail', t: 'สถานียกระดับยาวเกือบ 600 ม. ชั้นล่างเป็นชานชาลารถไฟทางไกล ชั้นบนเป็นรถไฟฟ้าสายสีแดง มีทางเดินลอยฟ้าข้ามถนนวิภาวดีรังสิตไปอาคารผู้โดยสาร 1', f: ['ยาว ≈ 600 ม.', '8 ชานชาลา'] },
@@ -57,7 +65,9 @@ const SPOTS = [
   { id: 'twr', n: 'หอบังคับการบิน', p: () => [PTS.tower[0], PTS.tower[1], 52], v: 'tower', t: 'แผนผังสนามบินใน AIP มีหอบังคับการบินสองจุด คือ TWR-S ด้านใต้ และ TWR-N บนอาคาร AIS/MET ด้านเหนือ ไฟสัญญาณสนามบินอยู่บนยอด TWR-S กะพริบขาวสลับเขียวทุก 3 วินาที ความสูงของหอในฉากเป็นค่าประมาณ', f: ['หอ 118.1 MHz', 'ภาคพื้น 121.9 MHz', 'TWR-S · TWR-N'] },
   { id: 'north', n: 'บ่อน้ำด้านเหนือ', p: () => [1150, 1900, 3], v: 'north', t: 'บ่อน้ำขนาดใหญ่สามบ่อทางเหนือของปลายทางวิ่ง 21 ตามแผนที่ OpenStreetMap ทางซ้ายมือเป็นพื้นที่ซ่อมบำรุงอากาศยาน', f: ['3 บ่อ'] },
   { id: 'mil', n: 'ลานจอดฝั่งตะวันออก', p: () => RE('03R', 1800, 240, 6), v: 'mil', t: 'แผนผัง AIP ระบุพื้นที่ทางตะวันออกของทางวิ่ง 03R/21L เป็นลานจอดและอาคารของฝ่ายทหาร ในฉากนี้แสดงเป็นอาคารและลานจอดแบบทั่วไปเท่านั้น', f: ['แสดงแบบทั่วไป'] },
-  { id: 'sock', n: 'ถุงลม', p: () => [PTS.sock[0], PTS.sock[1], 7], v: 'sock', t: 'AIP ระบุถุงลมห่างหัวทางวิ่ง 21R 375 ม. และห่างแนวกลาง 179 ม. อยู่ระหว่างทางวิ่งสองเส้น มีไฟส่องตอนกลางคืน ในฉากถุงลมหันตามลมที่ตั้งไว้ในแผงด้านข้าง', f: ['375 ม. จาก THR 21R', 'กางเต็ม ≈ 15 kt'] },
+  { id: 'obst', n: 'สิ่งกีดขวาง AD 2.10', p: () => [OBST_SPOT.e, OBST_SPOT.n, OBST_SPOT.hgt + 3], v: 'obst', t: `AIP AD 2.10 ประกาศสิ่งกีดขวางรอบสนาม ${OBSTACLES.length} รายการ ทุกรายการมีไฟ (ในฉากเป็นไฟสีแดง) ในภาพคือเสาวิทยุ ${OBST_SPOT.hgt} ม. ${compass(OBST_SPOT.e, OBST_SPOT.n)}ของจุดอ้างอิงสนามบิน ${obstKm(OBST_SPOT).toFixed(1)} กม. ที่เหลือห่าง ${[Math.min, Math.max].map((f) => f(...OBSTACLES.filter((o) => o !== OBST_SPOT).map(obstKm)).toFixed(1)).join(' ถึง ')} กม. แนวร่อนเข้าและแนวไต่ออกไม่มีสิ่งกีดขวางประกาศไว้ ตำแหน่งและความสูงมาจาก AIP รูปทรง ความกว้าง และชนิดของไฟเป็นค่าประมาณ`, f: OBSTACLES.map((o) => `${o.type === 'mast' ? 'เสา' : 'อาคาร'} ${o.hgt} ม.`) },
+  { id: 'dvor', n: 'DVOR/DME BKK', p: () => [DVOR.e, DVOR.n, DVOR.antH + 2], v: 'dvor', t: `สถานี DVOR/DME BKK ความถี่ ${DVOR.freq} MHz (CH ${DVOR.ch}) อยู่ก่อนถึงหัวทางวิ่ง 03L ${Math.round(-rwyST(RWY_END['03L'].rwy, DVOR.e, DVOR.n)[0])} ม. ห่างแนวกลางไปทางขวา ${Math.round(rwyST(RWY_END['03L'].rwy, DVOR.e, DVOR.n)[1])} ม. นักบินใช้อ้าง radial (ทิศแม่เหล็กจากสถานี) และระยะ DME เช่น จุดตรวจ VOR ของ AIP ที่จุดรอทางวิ่ง 21R บน TWY B (north) คือ R-023 ระยะ 2.2 NM บนแผงเครื่องวัดของโหมดฝึก radial เป็นค่าประมาณ ต่างจากค่าที่ประกาศได้ 1–2° เพราะ AIP AD 2.19 ไม่ได้ให้ค่า declination ของสถานี รูปทรงและขนาดของสถานีก็เป็นค่าประมาณ`, f: [`${DVOR.freq} MHz`, `CH ${DVOR.ch}`, 'H24'] },
+  { id: 'sock', n: 'ถุงลม', p: () => [PTS.sock[0], PTS.sock[1], 7], v: 'sock', t: `AIP ระบุถุงลมห่างหัวทางวิ่ง ${WDI[0].end} ${WDI[0].s} ม. และห่างแนวกลาง ${WDI[0].left} ม. อยู่ระหว่างทางวิ่งสองเส้น อีกอันอยู่ทางซ้ายของหัวทางวิ่ง ${WDI[1].end} ห่างแนวกลาง ${WDI[1].left} ม. (AIP ไม่บอกระยะตามแนวทางวิ่ง ในฉากวางตรงหัวทางวิ่ง) มีไฟส่องตอนกลางคืน ในฉากถุงลมหันตามลมที่ตั้งไว้ในแผงด้านข้าง`, f: [`${WDI[0].s} ม. จาก THR ${WDI[0].end}`, 'กางเต็ม ≈ 15 kt'] },
   { id: 'hold', n: 'จุดรอก่อนเข้าทางวิ่ง', p: () => [PTS.hold[0], PTS.hold[1], 0.6], v: 'hold', t: 'เส้นเหลืองทึบสองเส้นอยู่ฝั่งทางขับ เส้นประสองเส้นอยู่ฝั่งทางวิ่ง ในฉากวางห่างแนวกลางทางวิ่ง 90 ม. ตามมาตรฐาน ICAO ห้ามล้ำเส้นทึบจนกว่าหอบังคับการบินอนุญาต', f: ['90 ม. (ICAO)', 'Pattern A'] },
   { id: 'cargo', n: 'คลังสินค้า', p: () => RE('03L', 480, -430, 12), v: 'cargo', t: 'อาคารคลังสินค้าและโรงเก็บอยู่ทางใต้ของอาคาร 2 ตามแผนผังสนามบินใน AIP ความสูงอาคารในฉากเป็นค่าประมาณจากขนาดฐาน', f: ['ด้านใต้ของสนาม'] },
   { id: 'bts', n: 'รถไฟฟ้าบนถนนพหลโยธิน', p: () => [PTS.bts[0], PTS.bts[1], 21], v: 'bts', t: 'ทางยกระดับรถไฟฟ้าสายสีเขียววิ่งบนถนนพหลโยธินทางตะวันออกของสนามบิน ในฉากมีสองสถานีใกล้สนาม', f: ['ทางยกระดับ', '2 สถานีในฉาก'] },
@@ -67,10 +77,10 @@ const app = {
   mode: 'explore', q: qualityKey(store.get('afl-quality', null), isTouch),   // a level of QUALITY (28-quality.js)
   view: 'overview', trainCam: 'chase', spot: null,
   wind: { fromDeg: 40, kt: 9 }, visIdx: 5, cloudIdx: 1,
-  train: { state: 'setup', scn: 'xr', dist: 5556, pilot: 'ap', assist: true, autoThr: true, warp: 1, rwy: '03L', type: 'trainer' },
+  train: { state: 'setup', scn: 'xr', dist: 5556, pilot: 'ap', assist: true, autoThr: true, warp: 1, rwy: '03L', type: 'trainer', scene: 'straight' },
   wx: { ...WX_DEFAULT },   // OAT, QNH, dew point of the flights and the briefing (setWeather sets them from app.wxs)
   wxs: null,               // the WeatherState in use (19-weather.js), null = the default day
-  input: { x: 0, y: 0, rud: 0, thr: 0.25, brake: 0 }, keys: new KeyState(), pin: new PilotInput(), padIndex: null,
+  input: { x: 0, y: 0, rud: 0, thr: 0.25, brake: 0, trim: 0 }, keys: new KeyState(), pin: new PilotInput(), padIndex: null,
 };
 // visibility (MOR, m); 500 m to 3 km are the morning fog and haze of research round 4 (§1, §5.7)
 const VIS = [500, 1500, 3000, 5000, 10000, 20000, 40000], VIS_T = ['500 ม.', '1.5 กม.', '3 กม.', '5 กม.', '10 กม.', '20 กม.', '40 กม.'];
@@ -117,6 +127,8 @@ async function main() {
   const loadLiners = () => (linersP ??= loadCards(AIRLINER_TYPES, acFromCard).then((r) => { Object.assign(TYPES, r); return r; }));
   if (app.train.exp) await loadLiners();
   const isLiner = (id) => AIRLINER_TYPES.includes(id);
+  // an airliner is judged by the light aircraft's standard until plan M3 gives it its own: say so wherever the standard is shown
+  const levelNote = () => (isLiner(app.train.type) ? ' · เป็นเกณฑ์ของเครื่องบินเล็ก ใช้กับเครื่องบินโดยสารไปก่อน' : '');
   // the unit of a speed the training screens show (plan C4): an airliner card has no speeds.ias_cas, so its kias() is KCAS
   const spdUnit = (id = app.train.type) => (isLiner(id) ? 'KCAS' : 'KIAS');
   const typeOk = (id) => Object.hasOwn(TYPES, id) && !!TYPES[id].card && (!isLiner(id) || app.train.exp);
@@ -128,6 +140,8 @@ async function main() {
   };
   app.train.type = store.get('afl-type', 'trainer');
   if (!typeOk(app.train.type)) app.train.type = 'trainer';
+  app.train.level = store.get('afl-level', 'ppl');   // the standard the landing is judged by (plan D3)
+  if (!Object.hasOwn(EV_LEVEL, app.train.level)) app.train.level = 'ppl';
   setMsg('กำลังสร้างสนามบินและเมืองรอบสนาม…');
   await new Promise((r) => requestAnimationFrame(r));
   setPapiSiting(store.get('afl-papi', 'aip'));   // where the PAPI stand: the trainee's last choice (training setup)
@@ -188,7 +202,7 @@ async function main() {
   function applyWeather() {
     sky.setWeather({ cloud: cloudNow(), visibility: visNow() });
     $('#outVis').textContent = VIS_T[app.visIdx]; $('#outCloud').textContent = CLOUD_T[app.cloudIdx];
-    $('#outWdir').textContent = `${String(app.wind.fromDeg).padStart(3, '0')}°`; $('#outWkt').textContent = `${app.wind.kt} kt`;
+    $('#outWdir').textContent = `${String(app.wind.fromDeg).padStart(3, '0')}°T`; $('#outWkt').textContent = `${app.wind.kt} kt`;
     const ru = inUse(); $('#roRwy').textContent = `${ru} · ${ru === '03L' ? 'ลมตะวันออกเฉียงเหนือ' : 'ทิศหลัก'}`;
     let vis = app.visIdx, cloud = app.cloudIdx;
     if (app.wxs) {   // the outputs print the state's own values, the sliders stand at the nearest step
@@ -210,13 +224,14 @@ async function main() {
   function setWeather(state, edit = false) {
     if (app.mode === 'train' && app.train.state !== 'setup') return false;
     if (!state && !app.wxs) return true;
-    const T = app.train, was = inUse(), advised = app.wxs && T.rwy === was;   // the training runway is still the one recommended
+    const T = app.train, was = inUse(), sameWay = circuitPick() && (circuitDef() || rwyMoved) && T.rwy.slice(0, 2) === was.slice(0, 2);
+    const advised = app.wxs && (T.rwy === was || sameWay);   // the training runway is still the one recommended, or the end that lands the same way and has the circuit (flown, or refused since)
     if (state && !app.wxs) wxKeep = { wind: app.wind, scn: T.scn, rwy: T.rwy, date: app.date, set: null };
     const back = !state && app.date === wxKeep.set;   // the clock is still the one a state set (its handlers make a new Date)
     app.wxs = state; app.wx = wxAir(state);
     app.wind = state ? { fromDeg: state.wind.fromDeg, kt: state.wind.kt } : wxKeep.wind;
     if (state && !edit) {
-      T.scn = 'wx'; T.rwy = inUse();
+      T.scn = 'wx'; T.rwy = inUse(); rwyMoved = false;
       app.date = wxKeep.set = state.source === 'metar' ? new Date(state.issued ?? Date.now()) : makeDate(localParts(app.date).y, state.month - 1, state.day, state.localMin);
     } else if (state) { if (advised) T.rwy = inUse(); } else {
       if (T.scn === 'wx') T.scn = wxKeep.scn;
@@ -231,7 +246,7 @@ async function main() {
     const blind = state && !edit && state.visibility_m < 2000 && ['overview', 'approach'].includes(app.view);
     if (blind) app.view = 'runway';
     if (app.mode === 'explore' && (blind || (app.view === 'approach' && inUse() !== was))) setView(app.view);
-    if (app.mode === 'train') { setActiveRunway(T.rwy); buildScnCards(); refreshSetup(); previewFlight(); }
+    if (app.mode === 'train') { fitRunway(); refreshSetup(); previewFlight(); }
     return true;
   }
 
@@ -265,10 +280,11 @@ async function main() {
   const trainCamName = (id) => (id === 'cockpit' && app.train.type === 'trainer' ? 'ห้องนักบินหน้า · HUD' : TRAIN_CAM_NAMES[id]);
   function setTrainCam(id) {
     app.trainCam = id; $('#viewName').textContent = trainCamName(id); renderDock();
-    controls.enabled = id === 'free';
+    controls.enabled = id === 'free'; viewport.dataset.cam = id;
     if (id === 'free') { controls.target.copy(ac3.group.position); camera.position.copy(ac3.group.position).add(tmpV.set(-18, 7, 14)); }
-    chase.init = false;
+    chase.init = false; app.camWas = null;
   }
+  function replayOver() { if (app.camWas) setTrainCam(app.camWas); }   // the replay turned from the cockpit to the runway side: back, unless another camera was picked meanwhile
   const chase = { pos: new THREE.Vector3(), init: false };
 
   // ── hotspots: pins in the view + list in the panel + floating card ──
@@ -285,7 +301,7 @@ async function main() {
     const sp = SPOTS.find((x) => x.id === id);
     const card = $('#card');
     if (!sp) { card.hidden = true; return; }
-    $('#cardT').textContent = sp.n; $('#cardP').textContent = spotText(sp);
+    $('#cardT').textContent = sp.n; $('#cardP').textContent = spotText(sp); $('#cardP').scrollTop = 0;
     $('#cardF').innerHTML = sp.f.map((x) => `<span>${x}</span>`).join('');
     card.hidden = false;
     if (fly) setView(sp.v);
@@ -364,7 +380,7 @@ async function main() {
     for (const b of $('#typeList').children) if (isLiner(b.dataset.type)) b.hidden = !app.train.exp;
     if (app.train.exp) { await loadLiners(); for (const b of $('#typeList').children) if (isLiner(b.dataset.type)) fillTypeButton(b); }
     else if (isLiner(app.train.type)) selectType('trainer');
-    refreshSetup();
+    if (app.mode === 'train') refreshSetup();   // the cards may arrive after the user went back to explore, which flies the trainer
   };
   // an airliner's mass and engine rating (OD-RATINGS), offered by its card; a new choice rebuilds the preview flight
   function chooseOpt(key, v) {
@@ -393,18 +409,62 @@ async function main() {
   function selectType(id) {
     if (!typeOk(id) || (app.mode === 'train' && app.train.state !== 'setup')) return false;
     app.train.type = id; store.set('afl-type', id);
-    if (app.mode === 'train') { useType(id); refreshSetup(); previewFlight(); $('#viewName').textContent = trainCamName(app.trainCam); }
+    if (app.mode === 'train') { useType(id); fitRunway(); refreshSetup(); previewFlight(); $('#viewName').textContent = trainCamName(app.trainCam); }
     return true;
   }
   // the type's notes as lines of text, then its links (DOM nodes, not HTML built from card data)
   function writeTypeNote(info) {
     const el = $('#typeNote'); el.replaceChildren();
-    info.notes.forEach((t, i) => { if (i) el.append(document.createElement('br')); el.append(t); });
+    info.notes.forEach((t) => { if (t === info.warn) return; if (el.firstChild) el.append(document.createElement('br')); el.append(t); });   // folded; what the Autopilot does with an airliner stays in sight
+    $('#typeWarn').textContent = info.warn || ''; $('#typeWarn').hidden = !info.warn;
     info.links.forEach((l, i) => {
       el.append(i ? ' · ' : document.createElement('br'));
       const a = document.createElement('a'); a.href = l.href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = l.text; el.append(a);
     });
-    el.hidden = !info.notes.length && !info.links.length;
+    $('#typeMore').hidden = !info.notes.length && !info.links.length;
+  }
+  // The scene (plan D6): a straight-in approach or one of the circuits of 22-circuit.js, which the trainer and the light types
+  // have; an airliner flies straight in whatever was chosen before, and so does every type in a weather state a circuit cannot
+  // be flown in (circuitWhy: IMC, or too much wind). The choice stays when the type or the weather changes.
+  const circuitPick = () => (CIRCUIT_TYPES[app.train.type] && VTBD_CIRCUITS.find((d) => d.id === app.train.scene)) || null;
+  function circuitWhy() {
+    const id = app.train.type; if (!app.wxs || app.wxs.imc) return circuitRefused(id, { imc: !!app.wxs });
+    return circuitRefused(id, { air: circuitAir(new Flight({ wind: scnOf(app.train.scn), ...app.wx }).ac, TYPES[id].card, id) });
+  }
+  const circuitDef = () => (circuitWhy() ? null : circuitPick());
+  // the runway end in use, moved to one the circuit has: in a weather state the one that lands the same way
+  let rwyMoved = false;   // it stands where a circuit put it, not where the viewer or the weather did
+  function fitRunway() {
+    const T = app.train, c = circuitDef(); if (c && !c.ends.includes(T.rwy)) { T.rwy = (app.wxs && c.ends.find((e) => e.slice(0, 2) === T.rwy.slice(0, 2))) || c.ends[0]; rwyMoved = true; }
+    setActiveRunway(T.rwy); buildScnCards();
+  }
+  function pickRunway(id) { app.train.rwy = id; rwyMoved = false; setActiveRunway(id); buildScnCards(); refreshSetup(); previewFlight(); }
+  for (const d of [{ id: 'straight', name: 'ร่อนตรง (straight-in)' }, ...VTBD_CIRCUITS]) {
+    const b = document.createElement('button'); b.type = 'button'; b.dataset.s = d.id;
+    b.innerHTML = `<b>${d.name}</b><em>${d.tag || ''}</em><span></span>`;
+    b.onclick = () => { app.train.scene = d.id; fitRunway(); refreshSetup(); previewFlight(); };
+    $('#sceneList').appendChild(b);
+  }
+  function writeScenes(circ) {
+    const T = CIRCUIT_TYPES[app.train.type], why = circuitWhy(), held = why && circuitPick();
+    for (const b of $('#sceneList').children) {
+      const d = VTBD_CIRCUITS.find((x) => x.id === b.dataset.s);
+      b.setAttribute('aria-pressed', String(b.dataset.s === (circ ? circ.id : 'straight'))); b.disabled = !!d && !!why;
+      b.lastChild.textContent = !d ? 'เริ่มบน final ในแนวร่อน 3°' : why ? (d === VTBD_CIRCUITS[0] ? why : 'บินไม่ได้ตอนนี้ ด้วยเหตุผลเดียวกัน') : `ฝั่งตะวัน${d.side === 'E' ? 'ออก' : 'ตก'}ของสนาม · เริ่มกลาง downwind ที่ ${fmt(CIRCUIT_CLASS[T.cls].hP_ft)} ft`;
+    }
+    for (const b of $('#rwyList').children) b.disabled = !!circ && !circ.ends.includes(b.dataset.r);
+    // a wind this rough is a danger for every type, straight in or round a circuit it still allows (WX_ROUGH_W20)
+    const windy = windW20(scnOf(app.train.scn)) >= WX_ROUGH_W20 && 'ลมปั่นป่วนขนาดนี้ลงจอดเสี่ยง แม้ออโต้ไพลอตก็อาจกระแทกพื้นหรือออกนอกแนว ควรเลือกลมที่เบากว่า (ค่าประมาณจากการลองบินในซิม)';
+    const txt = [circ && 'บิน downwind → base → final แล้วลงจอดเอง แผงมุมขวาบนบอกขา ความสูง ความเร็ว หัว และจุดเลี้ยวถัดไป', held && `เลือก${held.name} ไว้ แต่บินวงจรในอากาศนี้ไม่ได้ เที่ยวนี้จึงร่อนตรงแทน วงจรจะกลับมาเองเมื่ออากาศเปลี่ยน`, windy].filter(Boolean).join(' · ');
+    $('#sceneTxt').textContent = txt; $('#sceneTxt').className = windy ? 'hint alert' : 'hint'; $('#sceneTxt').hidden = !txt; $('#distBlk').hidden = !!circ; $('#pilotTxt').hidden = !circ;
+  }
+  // the brief of the circuit the flight will fly: drawn for the same wind and air
+  function writeCircBrief(circ) {
+    const el = $('#circBrief'); el.hidden = !circ; if (!circ) return;
+    const c = new Flight(flightOpts()).run.c, B = circuitBrief(c), LEG = { abeam: 'ข้างหัวทางวิ่ง' };
+    el.innerHTML = `<h2>${B.title}</h2><svg class="cmap" viewBox="0 0 330 150" role="img" aria-label="แผนที่วงจร ขาร่อนลงไปทางขวา">${circuitSvg(c, 330, 150, 18, { labels: true })}</svg>`
+      + `<table class="legs"><tr><th>ช่วง</th><th>หัว °M</th><th>ft</th><th>KIAS</th><th>แฟลป</th><th>เวลา</th></tr>${B.rows.map((r) => `<tr><td>${LEG[r.k] || r.k}</td><td>${r.hdg}</td><td>${fmt(r.ft)}</td><td>${r.kias}</td><td>${r.flaps}</td><td>${Math.floor(r.t / 60)}:${String(r.t % 60).padStart(2, '0')}</td></tr>`).join('')}</table>`
+      + `<p class="hint">ค่าตอนเริ่มช่วง หัวรวมมุมแก้ลมแล้ว${scnOf(app.train.scn).vary ? ' ตามทิศลมเฉลี่ย ทิศลมจริงแกว่งไปมา ให้บินตามวงกลมบน HUD' : ''}</p><details class="more"><summary>หมายเหตุของวงจร ${B.notes.length} ข้อ</summary><ul>${B.notes.map((n) => `<li>${n}</li>`).join('')}</ul></details>`;
   }
   const RWY_INFO = {
     '21R': ['ILS CAT II · IBKK 109.3', '3,700 × 60 ม. · ไฟกึ่งกลางและ TDZ'],
@@ -415,7 +475,7 @@ async function main() {
   for (const id of ['21R', '21L', '03L', '03R']) {
     const b = document.createElement('button'); b.type = 'button'; b.dataset.r = id;
     b.innerHTML = `<b>ทางวิ่ง ${id}</b><em>${RWY_INFO[id][0]}</em><span>${RWY_INFO[id][1]}</span>`;
-    b.onclick = () => { app.train.rwy = id; setActiveRunway(id); buildScnCards(); refreshSetup(); previewFlight(); };
+    b.onclick = () => pickRunway(id);
     $('#rwyList').appendChild(b);
   }
   // PAPI siting (setPapiSiting in 20-flight.js): the housings, the light sprites, the pin and papiSeen move at once
@@ -439,11 +499,12 @@ async function main() {
   // the training winds: the four fixed scenarios and, while a weather state is in use, its own wind (key wx)
   const scnKeys = Object.keys(SCENARIOS);
   const scnOf = (k) => (k === 'wx' ? { ...wxWind(app.wxs), code: wxWindCode(app.wxs).join('/'), vary: wxWindRange(app.wxs) !== null, vrb: app.wxs.wind.vrb } : SCENARIOS[k]);
-  const windTxt = (sc) => (!sc.kt ? 'สงบ' : sc.code ?? `${String(windFrom(sc)).padStart(3, '0')}°/${sc.kt}`);
+  const windTxt = (sc) => (!sc.kt ? 'สงบ' : sc.code ?? `${String(windFrom(sc)).padStart(3, '0')}°T/${sc.kt}`);
   // turbulence word from W20 against MIL-F-8785C light 15 / moderate 30 / severe 45 kt (01-flight-physics/08-wind.md §8.1,
   // §8.17 item 3): xl's 22 kt is light, not moderate
   const turbWord = (w) => (w >= 45 ? 'ปั่นป่วนรุนแรง' : w >= 30 ? 'ปั่นป่วนปานกลาง' : w > 0 ? 'ปั่นป่วนเล็กน้อย' : '');
   function buildScnCards() {
+    const on = document.activeElement, held = on && on.closest && on.closest('#scnList') ? on.dataset.k : null;   // the keyboard stays on its card
     $('#scnList').innerHTML = '';
     for (const k of app.wxs ? ['wx', ...scnKeys] : scnKeys) {
       const sc = scnOf(k), from = windFrom(sc); const b = document.createElement('button'); b.type = 'button'; b.dataset.k = k;
@@ -452,12 +513,13 @@ async function main() {
       // VRB: the direction wanders 90° to either side (wxWindVar), so the whole wind can come across
       const parts = sc.vrb ? `ลมขวางได้ถึง ${Math.round(sc.kt)} kt` : `${Math.round(hw) < 0 ? 'ลมส่งท้าย' : 'ลมปะทะหน้า'} ${Math.abs(Math.round(hw))} kt · ลมขวาง ${Math.abs(Math.round(xw))} kt`;
       b.innerHTML = `<b>${k === 'wx' ? 'ลมตามสภาพอากาศ' : sc.label}</b><em>${windTxt(sc)}${sc.kt ? ' kt' : ''}</em><span>${sc.kt ? `${parts}${tw ? ' · ' + tw : ''}${sc.vary ? ' · ทิศแปรปรวน' : ''}` : tw ? `ไม่มีลม · ${tw}` : 'ไม่มีลม ไม่มีความปั่นป่วน'}</span>`;
-      b.onclick = () => { app.train.scn = k; refreshSetup(); previewFlight(); };
-      $('#scnList').appendChild(b);
+      b.onclick = () => { app.train.scn = k; const c = circuitDef(); if (c && !c.ends.includes(app.train.rwy)) fitRunway(); refreshSetup(); previewFlight(); };   // a circuit may come back with a weaker wind
+      $('#scnList').appendChild(b); if (k === held) b.focus({ preventScroll: true });
     }
   }
   buildScnCards();
   for (const b of $('#segDist').querySelectorAll('button')) b.onclick = () => { app.train.dist = +b.dataset.d; refreshSetup(); previewFlight(); };
+  for (const b of $('#segLevel').querySelectorAll('button')) b.onclick = () => { app.train.level = b.dataset.level; store.set('afl-level', app.train.level); refreshSetup(); };
   for (const b of $('#segPilot').querySelectorAll('button')) b.onclick = () => { app.train.pilot = b.dataset.p; refreshSetup(); };
   $('#chkAssist').onchange = (e) => { app.train.assist = e.target.checked; if (!app.train.assist) { app.train.autoThr = false; $('#chkAt').checked = false; } refreshSetup(); };
   $('#chkAt').onchange = (e) => { app.train.autoThr = e.target.checked; refreshSetup(); };
@@ -469,34 +531,52 @@ async function main() {
     $('#segTrTime').appendChild(b);
   }
   function refreshSetup() {
-    const info = typeInfoOf(app.train.type);
+    const info = typeInfoOf(app.train.type), circ = circuitDef();
     for (const b of $('#typeList').children) b.setAttribute('aria-pressed', String(b.dataset.type === app.train.type));
-    $('#trLede').textContent = info.lede; writeTypeNote(info); writeExpOpts();
+    writeScenes(circ); writeCircBrief(circ);
+    $('#trLede').textContent = circ ? info.lede.replace(/ เริ่มบนแนวร่อน.*$/, ' เริ่มกลางขา downwind บินระดับและ trim แล้ว') : info.lede; writeTypeNote(info); writeExpOpts();
     for (const b of $('#typeList').children) if (isLiner(b.dataset.type) && b.dataset.type === app.train.type) fillTypeButton(b);   // its mass
     for (const b of $('#scnList').children) b.setAttribute('aria-pressed', String(b.dataset.k === app.train.scn));
     for (const b of $('#rwyList').children) b.setAttribute('aria-pressed', String(b.dataset.r === app.train.rwy));
-    $('#trEyebrow').textContent = `ฝึกร่อนลงจอด · ${FIELD.appr} ทางวิ่ง ${FIELD.rwy} ดอนเมือง`;
+    $('#trEyebrow').textContent = circ ? `${circ.name} · ทางวิ่ง ${FIELD.rwy} ดอนเมือง · ${circ.tag}` : `ฝึกร่อนลงจอด · ${FIELD.appr} ทางวิ่ง ${FIELD.rwy} ดอนเมือง`;
     for (const b of $('#segDist').children) b.setAttribute('aria-pressed', String(+b.dataset.d === app.train.dist));
     for (const b of $('#segPapi').children) b.setAttribute('aria-pressed', String(b.dataset.papi === FIELD.papiSiting));
     $('#papiSiteTxt').textContent = papiSiteText(app.train.rwy);
-    for (const b of $('#segPilot').children) b.setAttribute('aria-pressed', String(b.dataset.p === app.train.pilot));
+    for (const b of $('#segLevel').children) b.setAttribute('aria-pressed', String(b.dataset.level === app.train.level));
+    const L = EV_LEVEL[app.train.level], W = evWindow(FIELD.aim, app.train.level);
+    const man = !!circ || app.train.pilot === 'man';
+    for (const b of $('#segPilot').children) { b.setAttribute('aria-pressed', String((b.dataset.p === 'man') === man)); b.disabled = !!circ && b.dataset.p === 'ap'; }
     const curMin = localParts(app.date).min;
     for (const b of $('#segTrTime').children) b.setAttribute('aria-pressed', String(Math.abs(+b.dataset.min - curMin) < 1));
-    const man = app.train.pilot === 'man';
     $('#chkAssist').disabled = !man; $('#chkAt').disabled = !man || !app.train.assist;
     const sc = scnOf(app.train.scn), wx = app.wx, qnh = wx.qnh ?? P0_HPA;   // no QNH = 1013.25 hPa, as in Flight
     // humid air at the field from QNH (research round 4, 04-weather.md §6.1, ATM-5); the old dry rule read ~420 ft low.
     // QNH is shown as a METAR gives it, rounded down to a whole hPa (ICAO Annex 3 App. 3)
     const da = densityAltitudeFt(airDensity(fieldPressure(qnh, FIELD.elev), wx.oatC, wx.dewC));
+    // the runway as the AIP gives it: course magnetic (MAG VAR of AD 2.2), threshold elevation, declared distances (AD 2.13)
+    const E = RWY_END[FIELD.rwy], D = E.declared;
+    const rwyCells = [['ทางวิ่ง (course)', `${FIELD.rwy} · ${brgText(magHeading(FIELD.rwyHdg))}°M`],
+      [`ความสูงหัวทางวิ่ง (${THR_ELEV_SRC})`, `${E.thrElev.toFixed(1)} ม. (${fmt(E.thrElev / FT)} ft) · ฉากใช้พื้นราบ`, 2],
+      ['ระยะประกาศ (declared distances) ตาม AIP', `TORA ${fmt(D.tora)} · TODA ${fmt(D.toda)} · ASDA ${fmt(D.asda)} · LDA ${fmt(D.lda)} ม.`, 3]];
     // Vref (VLS on an Airbus card) and Vapp as the HUD shows them (plan C3: KIAS from the card's table; plan C5: the speeds the
     // flight will fly at this mass and in this wind, 'fixed' cards the card's own figures); whole knots
-    const V = new Approach({ wind: sc, gust: sc.gust, atOn: app.train.pilot === 'ap' || app.train.autoThr });
-    $('#brief').innerHTML = [['แบบ', info.name, 2], ['มวล (ค่าประมาณ)', `${fmt(AC.m)} kg`], [V.label, `${fmt(V.Vref)} ${spdUnit()}`], [V.kind === 'airbus' ? 'VAPP' : 'Vapp', `${fmt(V.Vapp)} ${spdUnit()}`], ['แนวร่อน', `${FIELD.gs.toFixed(1)}°`], ['ลมผิวพื้น', windTxt(sc)], ['อุณหภูมิ', `${fmt(wx.oatC)}°C`], ['จุดน้ำค้าง', wx.dewC == null ? '—' : `${fmt(wx.dewC)}°C`], ['QNH', `${Math.floor(qnh)} hPa`], ['ความชื้นสัมพัทธ์', wx.dewC == null ? '—' : `${fmt(relHumidity(wx.oatC, wx.dewC))}%`], ['ความสูงความหนาแน่น', `${fmt(Math.round(da / 100) * 100)} ft`]]
+    const V = Approach.brief({ wind: sc, atOn: !man || app.train.autoThr });   // an Airbus: with its ground speed mini at 500 ft
+    const vb = new Evaluator(V, { level: app.train.level }).speedBand(300);   // at the gates, before the speed comes down to Vref
+    rwyCells.unshift([`ช่วงแตะพื้นเต็มคะแนน (${L.name})`, `${fmt(W.from)}–${fmt(W.to)} ม. จากหัวทางวิ่ง`, 2], [V.extra >= 0.5 ? 'ที่ 500 ft (รวม GS mini)' : 'ความเร็วที่จุดตรวจ', `${fmt(vb[0])}–${fmt(vb[1])} ${spdUnit()}`]);
+    $('#brief').innerHTML = [['แบบ', info.name, 2], ['มวล (ค่าประมาณ)', `${fmt(AC.m)} kg`], [V.label, `${fmt(V.Vref)} ${spdUnit()}`], [V.kind === 'airbus' ? 'VAPP' : V.kind === 'fixed' && V.Keep ? 'Vapp (รวม gust)' : 'Vapp', `${fmt(V.Vapp)} ${spdUnit()}`], ['แนวร่อน', `${FIELD.gs.toFixed(1)}°`], ['ลมผิวพื้น (ทิศจริง)', windTxt(sc)], ['อุณหภูมิ', `${fmt(wx.oatC)}°C`], ['จุดน้ำค้าง', wx.dewC == null ? '—' : `${fmt(wx.dewC)}°C`], ['QNH', `${Math.floor(qnh)} hPa`], ['ความชื้นสัมพัทธ์', wx.dewC == null ? '—' : `${fmt(relHumidity(wx.oatC, wx.dewC))}%`], ['ความสูงความหนาแน่น', `${fmt(Math.round(da / 100) * 100)} ft`], ...rwyCells]
       .map(([k, v, span]) => `<div${span ? ` style="grid-column: span ${span}"` : ''}><small>${k}</small><b>${v}</b></div>`).join('') + '<div style="grid-column: 1 / -1"><small>ค่าประมาณของวันทั่วไป: QNH เฉลี่ยทั้งปีและจุดน้ำค้างเฉลี่ยเวลา 11:00 น. จากสถิติ METAR ดอนเมือง 2016–2025 (Iowa Environmental Mesonet) · อุณหภูมิเป็นค่าเริ่มต้นของโปรแกรม</small></div>';
-    if (app.wxs) wxBrief($('#brief'), app.wxs, app.train.rwy, app.train.scn === 'wx');   // visibility, RVR, weather, cloud, source (86-wxui.js)
+    $('#levelTxt').textContent = evLevelTh(app.train.level, V) + levelNote();
+    $('#startTxt').textContent = [info.name, circ ? `${circ.name} ลง ${FIELD.rwy}` : `ร่อนตรง ${FIELD.rwy}`, app.wxs && app.wxs.label + (app.wxs.imc ? ' (IMC)' : ''), visNow() < 5000 && `ทัศนวิสัย ${wxVisTh(visNow())}`, sc.label, man ? (app.train.assist ? 'บินเอง มีระบบช่วย' : 'บินเอง ควบคุมตรง') : 'ออโต้ไพลอต'].filter(Boolean).join(' · ');
+    if (app.wxs) wxBrief($('#brief'), app.wxs, app.train.rwy, app.train.scn === 'wx', app.wxs.imc && startFt());   // visibility, RVR, weather, cloud, source (86-wxui.js)
   }
-  function refreshLive() { for (const b of $('#segWarp').children) b.setAttribute('aria-pressed', String(+b.dataset.w === app.train.warp)); $('#btnTake').textContent = app.flight && app.flight.pilot === 'ap' ? 'รับช่วงบังคับเอง' : 'ให้ออโต้ไพลอตบิน'; }
-  function showTrainPane(which) { $('#trSetup').hidden = which !== 'setup'; $('#trLive').hidden = which !== 'fly'; $('#trResult').hidden = which !== 'result'; }
+  // who flies, and the type flown; for a real type the T-LS-11 (ค) label: a light aircraft at Don Mueang is a made-up scene
+  function writeEyebrow() {
+    if (!app.flight) return; const info = typeInfoOf(app.train.type);
+    $('#liveEyebrow').textContent = (app.flight.pilot === 'ap' ? 'ออโต้ไพลอตกำลังบิน' : (app.flight.opts.assist ? 'บินเอง · มีระบบช่วย' : 'บินเอง · ควบคุมตรง')) + ` · ${info.name}${info.exp ? ' · รุ่นทดลอง' : info.real || app.flight.run ? ' · สถานการณ์สมมติ' : ''}`;
+  }
+  function refreshLive() { writeEyebrow(); for (const b of $('#segWarp').children) b.setAttribute('aria-pressed', String(+b.dataset.w === app.train.warp)); $('#btnTake').textContent = app.flight && app.flight.pilot === 'ap' ? 'รับช่วงบังคับเอง' : 'ให้ออโต้ไพลอตบิน'; }
+  const toTop = () => { $('#panel').scrollTop = 0; window.scrollTo(0, 0); };   // a new pane starts at its heading (on a phone the page scrolls, not the panel)
+  function showTrainPane(which) { $('#trSetup').hidden = which !== 'setup'; $('#trLive').hidden = which !== 'fly'; $('#trResult').hidden = which !== 'result'; toTop(); }
 
   // ── flights ──
   let demoFirst = true;
@@ -507,19 +587,17 @@ async function main() {
     if (app.wxs) wxWindVar(f, app.wxs, seed);
     demoFirst = false; return f;
   }
-  function flightOpts() { const sc = scnOf(app.train.scn); return { wind: sc, dist: app.train.dist, pilot: app.train.pilot, assist: app.train.assist, autoThr: app.train.autoThr, seed: 7 + Math.floor(Math.random() * 1000), oatC: app.wx.oatC, qnh: app.wx.qnh, dewC: app.wx.dewC, dh: app.train.pilot === 'man' ? 12 : 0, dtl: app.train.pilot === 'man' ? 40 : 0 }; }
-  function newTraining() { const o = flightOpts(), f = new Flight(o); if (app.train.scn === 'wx') wxWindVar(f, app.wxs, o.seed); return f; }   // a VRB or nnnVnnn wind wanders
+  function flightOpts() { const sc = scnOf(app.train.scn), circ = circuitDef(); return { wind: sc, imc: !!(app.wxs && app.wxs.imc), circuit: circ ? { type: app.train.type, card: TYPES[app.train.type].card } : false, dist: app.train.dist, pilot: app.train.pilot, assist: app.train.assist, autoThr: app.train.autoThr, seed: 7 + Math.floor(Math.random() * 1000), oatC: app.wx.oatC, qnh: app.wx.qnh, dewC: app.wx.dewC, dh: app.train.pilot === 'man' ? 12 : 0, dtl: app.train.pilot === 'man' ? 40 : 0 }; }
+  function startFt() { const f = new Flight(flightOpts()); f.tick(f.dt); return f.ev.ra0; }   // the wheel height a flight of this setup starts at, ft
+  function newTraining() { const o = flightOpts(), f = new Flight({ ...o, level: app.train.level }); if (app.train.scn === 'wx') wxWindVar(f, app.wxs, o.seed); return f; }   // a VRB or nnnVnnn wind wanders
   function previewFlight() { setActiveRunway(app.train.rwy); app.flight = newTraining(); app.train.state = 'setup'; chase.init = false; }
   function startFlight() {
     if (app.tilt.want && !app.tilt.on) enableTilt();   // the option was kept from an earlier visit; this is a tap
     setActiveRunway(app.train.rwy);
     app.flight = newTraining();
-    Object.assign(app.input, { x: 0, y: 0, rud: 0, thr: app.flight.ac.thr, brake: 0 }); app.pin.reset(); centreTilt(false);
+    Object.assign(app.input, { x: 0, y: 0, rud: 0, thr: app.flight.ac.thr, brake: 0, trim: 0 }); app.pin.reset(); centreTilt(false);
     app.train.state = 'fly'; app.train.warp = 1; app.resultShown = false;
-    showTrainPane('fly'); refreshLive(); chase.init = false;
-    // the type flown, and for a real type the T-LS-11 (ค) label: a light aircraft at Don Mueang is a made-up scene
-    const info = typeInfoOf(app.train.type);
-    $('#liveEyebrow').textContent = (app.flight.pilot === 'ap' ? 'ออโต้ไพลอตกำลังบิน' : (app.flight.opts.assist ? 'บินเอง · มีระบบช่วย' : 'บินเอง · ควบคุมตรง')) + ` · ${info.name}${info.exp ? ' · รุ่นทดลอง' : info.real ? ' · สถานการณ์สมมติ' : ''}`;
+    showTrainPane('fly'); refreshLive(); chase.init = false; replayOver();
     if (app.trainCam === 'free') setTrainCam('chase');
     updateCtlVisibility();
   }
@@ -527,17 +605,20 @@ async function main() {
     const man = app.mode === 'train' && app.train.state === 'fly' && app.flight && app.flight.pilot === 'man';
     $('#stick').classList.toggle('on', man); $('#brk').classList.toggle('on', man);
     $('#thr').classList.toggle('on', man && !(app.flight.opts.assist && app.flight.opts.autoThr));
+    $('#trm').classList.toggle('on', man && !app.flight.opts.assist);   // the trim is the pilot's only in DIRECT
+    trimUp();   // a button hidden while held gets no pointerup
     viewport.classList.toggle('manual', man);
   }
   $('#btnStart').onclick = startFlight;
   $('#btnAgain').onclick = startFlight;
   $('#btnRestart').onclick = startFlight;
-  $('#btnSetup').onclick = () => { showTrainPane('setup'); previewFlight(); updateCtlVisibility(); };
-  $('#btnTake').onclick = () => { if (!app.flight) return; const toMan = app.flight.pilot === 'ap'; if (toMan) { app.flight.opts.assist = app.train.assist; app.flight.opts.autoThr = app.train.assist && app.train.autoThr; } app.flight.setPilot(toMan ? 'man' : 'ap'); app.input.thr = app.flight.ac.thr; if (toMan) centreTilt(false); refreshLive(); updateCtlVisibility(); toast(toMan ? 'คุณบังคับเองแล้ว ตามวงกลมสีชมพูบน HUD เพื่อบินตามแนวร่อน' : 'ออโต้ไพลอตรับช่วงต่อ'); };
+  $('#btnSetup').onclick = $('#btnLeave').onclick = () => { replayOver(); showTrainPane('setup'); previewFlight(); updateCtlVisibility(); };
+  $('#btnTake').onclick = () => { if (!app.flight) return; const toMan = app.flight.pilot === 'ap'; if (!toMan && !app.flight.canAp()) { toast('ออโต้ไพลอตรับช่วงได้เมื่ออยู่บน final และตรงแนวทางวิ่งแล้ว', 3400); return; } if (toMan) { app.flight.opts.assist = app.train.assist; app.flight.opts.autoThr = app.train.assist && app.train.autoThr; } app.flight.setPilot(toMan ? 'man' : 'ap'); app.input.thr = app.flight.ac.thr; if (toMan) centreTilt(false); refreshLive(); updateCtlVisibility(); toast(toMan ? 'คุณบังคับเองแล้ว ตามวงกลมสีชมพูบน HUD เพื่อบินตามแนวร่อน' : 'ออโต้ไพลอตรับช่วงต่อ'); };
   $('#btnReplay').onclick = () => {
     const f = app.flight; if (!f || !f.rec.f.length) return;
+    window.scrollTo(0, 0);   // on a phone the button is far down the page and the picture at its top; the panel of a wide screen stays where it is
     app.train.state = 'replay'; app.replayT = Math.max(0, (f.ev.td ? f.ev.td.t : f.ac.t) - 28); app.replayEnd = f.rec.f[f.rec.f.length - 1].t;
-    if (app.trainCam === 'cockpit' || app.trainCam === 'free') setTrainCam('side'); toast('กำลังเล่นซ้ำ 28 วินาทีสุดท้ายก่อนแตะพื้น');
+    if (app.trainCam === 'cockpit' || app.trainCam === 'free') { const was = app.trainCam; setTrainCam('side'); app.camWas = was; } toast('กำลังเล่นซ้ำ 28 วินาทีสุดท้ายก่อนแตะพื้น');
   };
 
   // ── mode switching ──
@@ -547,9 +628,10 @@ async function main() {
     $('#paneExplore').hidden = m !== 'explore'; $('#paneTrain').hidden = m !== 'train';
     $('#pins').hidden = m !== 'explore'; $('#card').hidden = m !== 'explore' || !app.spot;
     $('#fma').hidden = m !== 'train'; $('#instr').hidden = m !== 'train';
+    toTop(); replayOver();
     if (m === 'explore' && FIELD.rwy !== inUse()) app.demo = null;   // training left another runway active: the demo flight, laid out on the one in use, would steer for it
     if (m === 'explore') { useType('trainer'); controls.enabled = true; ac3.helmets[0].visible = true; setView(app.view === 'overview' || PRESETS[app.view] ? app.view : 'overview'); }
-    else { useType(app.train.type); setActiveRunway(app.train.rwy); buildScnCards(); showTrainPane('setup'); refreshSetup(); previewFlight(); setTrainCam(app.trainCam === 'free' ? 'chase' : app.trainCam); }
+    else { useType(app.train.type); fitRunway(); showTrainPane('setup'); refreshSetup(); previewFlight(); setTrainCam(app.trainCam === 'free' ? 'chase' : app.trainCam); }
     renderDock(); updateCtlVisibility();
   }
   $('#tabExplore').onclick = () => setMode('explore');
@@ -697,9 +779,22 @@ async function main() {
   const bb = $('#btnBrake'); let brakeHeld = false;
   bb.addEventListener('pointerdown', (e) => { brakeHeld = true; bb.classList.add('on'); bb.setPointerCapture(e.pointerId); });
   const brUp = () => { brakeHeld = false; bb.classList.remove('on'); }; bb.addEventListener('pointerup', brUp); bb.addEventListener('pointercancel', brUp);
+  // elevator trim buttons (plan D1): press and hold (Space or Enter on a focused one too), 1 = nose up; the keys and the
+  // D-pad give the same command
+  let trimHeld = 0; const trimBtn = [];
+  const trimUp = () => { trimHeld = 0; for (const b of trimBtn) b.classList.remove('on'); };
+  for (const [id, d] of [['#btnTrimUp', 1], ['#btnTrimDn', -1]]) {
+    const b = $(id), press = () => { trimUp(); trimHeld = d; b.classList.add('on'); }; trimBtn.push(b);
+    b.addEventListener('pointerdown', (e) => { press(); b.setPointerCapture(e.pointerId); });
+    for (const ev of ['pointerup', 'pointercancel', 'blur']) b.addEventListener(ev, trimUp);
+    const key = (go) => (e) => { if (['Space', 'Enter', 'NumpadEnter'].includes(e.code)) { e.preventDefault(); go(); } };   // no other key: a flight key let go must not end a mouse hold
+    b.addEventListener('keydown', key(press)); b.addEventListener('keyup', key(trimUp));
+  }
+  // where the elevator rests with the stick centred: ▲ trailing edge up (nose up), ▼ down
+  const trimText = (de) => { const d = Math.round(-de * RAD * 10) / 10; return `TRIM ${d > 0 ? '▲' : d < 0 ? '▼' : ''}${Math.abs(d).toFixed(1)}°`; };
   // Auto-pause when the tab is hidden (research 01-flight-physics/09-numerics.md §9.4 and task 1 of §9.12; round 1
   // task list item 6): rAF stops while hidden [N9, N10], so stop the flight clock as the P key and the หยุด button
-  // do (warp 0), drop the touch stick, brake button and throttle drag (app.keys.clear above drops the keys), and say
+  // do (warp 0), drop the touch stick, brake and trim buttons and throttle drag (app.keys.clear above drops the keys), and say
   // so in Thai when the tab shows again. Never resumes by itself: P, ×1 or a tap on the message does (touch screens
   // have no P key, and full screen covers ×1). The message stays until the flight runs again or ends (frame()); another
   // message may replace it for its 2.6 s, then frame() puts it back (pauseMsg is the wish, toast._pause what is shown).
@@ -708,7 +803,7 @@ async function main() {
   const showPause = () => { toast(PAUSE_MSG, Infinity); toast._pause = true; $('#toast').classList.add('tap'); };
   document.addEventListener('visibilitychange', () => {
     const flying = app.mode === 'train' && app.train.state === 'fly';
-    if (document.hidden) { stickUp(); brUp(); thrDrag = false; if (flying && app.train.warp) { app.train.warp = 0; refreshLive(); } }
+    if (document.hidden) { stickUp(); brUp(); trimUp(); thrDrag = false; if (flying && app.train.warp) { app.train.warp = 0; refreshLive(); } }
     else if (flying && !app.train.warp) { pauseMsg = true; showPause(); }
   });
   $('#toast').addEventListener('click', () => { if (toast._pause && app.train.state === 'fly' && !app.train.warp) { app.train.warp = 1; refreshLive(); } });
@@ -722,9 +817,9 @@ async function main() {
     const I = app.input, gp = firstPad();
     app.padIndex = gp ? gp.index : null;
     const g = app.tilt.on ? tilt.read(dt) : null;
-    const r = app.pin.update(dt, now / 1000, { keys, pad: gp, touch: touchStick.on ? touchStick : null, tilt: g, thr: I.thr, brake: brakeHeld });
+    const r = app.pin.update(dt, now / 1000, { keys, pad: gp, touch: touchStick.on ? touchStick : null, tilt: g, thr: I.thr, brake: brakeHeld, trim: trimHeld });
     if (g) { const R = stick.clientWidth / 2 - 20; knob.style.transform = `translate(${g.x * R}px, ${g.y * R}px)`; }   // the circle shows the tilt
-    I.x = r.x; I.y = r.y; I.rud = r.rud; I.thr = r.thr; I.brake = r.brake;
+    I.x = r.x; I.y = r.y; I.rud = r.rud; I.thr = r.thr; I.brake = r.brake; I.trim = r.trim;
     for (const ev of r.events) doAction(ev);   // gamepad buttons: take control, camera, pause (gear and flaps wait for the model)
     tknob.style.top = `${(1 - I.thr) * (rail.clientHeight - 26)}px`; $('#thrTxt').textContent = `THR ${Math.round(I.thr * 100)}%`;
   }
@@ -818,43 +913,104 @@ async function main() {
   document.addEventListener('visibilitychange', () => horn.hide(document.hidden));   // rAF stops while hidden: silence it here
   $('#chkHorn').checked = !horn.muted;
   $('#chkHorn').onchange = (e) => horn.mute(!e.target.checked);
+  // the live criteria and the gates the flight passed (500 and 300 ft, 1,000 ft too in IMC; Evaluator.gateFt, plan D3)
+  const mRow = (n, v, i = '') => `<span>${n}</span><em>${v}</em><i>${i}</i>`;
   function gateRows(el, f, live) {
-    const a = f.ac.air, rows = [];
-    const g5 = f.ev.gates.g500, g2 = f.ev.gates.g200;
-    const st = (g) => (g ? (g.ok ? 'ok' : 'bad') : '');
-    if (live) {
+    const a = f.ac.air, rows = [], leg = live && f.run && !f.run.final && !f.ev.td ? f.run : null;
+    if (leg) {   // a leg of a circuit: ±100 ft and ±10 kt of FAA ACS PA.III.B.S5 [LO36], the largest bank it was drawn for
+      const { at, c } = leg, v = f.ac.kias(), dh = a.h - leg.height, bank = Math.abs(a.phi) * RAD;
+      rows.push([`ความสูง ${fmt(leg.height / FT)} ft ±100`, Math.abs(dh) <= 100 * FT ? 'ok' : at.i < 3 && dh < 0 ? '' : 'bad', `${fmt(a.h / FT)} ft`]);
+      rows.push([`ความเร็ว ${fmt(leg.kias)} ±10`, Math.abs(v - leg.kias) <= 10 ? 'ok' : 'bad', `${fmt(v)} ${spdUnit()}`]);
+      rows.push([`เอียงไม่เกิน ${bankLimit(c, at.i)}°`, bank <= bankLimit(c, at.i) + 1 ? 'ok' : 'bad', `${fmt(bank)}°`]);
+      rows.push(['ห่างเส้นวงจร', at.near ? 'ok' : 'bad', `${fmt(at.off)} ม.`]);
+    } else if (live) {
+      const [lo, hi] = f.ev.speedBand(a.hWheel), v = f.ac.kias(), bank = Math.abs(a.phi) * RAD, low = a.hWheel < (f.ev.circuit ? EV_TH.gate_lo_ft : EV_TH.gate_hi_ft) * FT, sink = a.hWheel < EV_TH.sink_low_ft * FT ? f.ev.profile().sinkLow : EV_TH.sink_max_fpm;
       rows.push(['ล้อลงและแฟลปลงจอด', f.ac.gearPos > 0.98 && f.ac.flaps > 0.95 ? 'ok' : 'bad', 'ครบ']);
       rows.push(['แนวกลาง (LOC)', Math.abs(a.locDots) <= 1 ? 'ok' : 'bad', `${a.locDots >= 0 ? '+' : ''}${a.locDots.toFixed(1)} จุด`]);
-      rows.push(['แนวร่อน (G/S)', a.s > FIELD.aim - 50 ? '' : Math.abs(a.gsDots) <= 1 ? 'ok' : 'bad', a.s > FIELD.aim - 50 ? '—' : `${a.gsDots >= 0 ? '+' : ''}${a.gsDots.toFixed(1)} จุด`]);
-      rows.push([`ความเร็ว ${f.appr.label} −5/+20`, Math.abs(f.ac.kias() - f.appr.Vref - 7.5) <= 12.5 ? 'ok' : 'bad', `${fmt(f.ac.kias())} ${spdUnit()}`]);
-      rows.push(['อัตราจม ≤ 1,000 fpm', a.vs / FT * 60 >= -1000 ? 'ok' : 'bad', `${fmt(a.vs / FT * 60)}`]);
+      const past = a.s > FIELD.aim - 50, deg = (d) => `${(FIELD.gs + d * FIELD.gsDot).toFixed(1)}°`;   // in a circuit the band of the PAPI
+      rows.push([f.ev.circuit ? `แนวร่อน ${deg(-f.ev.gsMax)}–${deg(f.ev.gsMax)}` : 'แนวร่อน (G/S)', past ? '' : Math.abs(a.gsDots) <= f.ev.gsMax ? 'ok' : 'bad', past ? '—' : f.ev.circuit ? deg(a.gsDots) : `${a.gsDots >= 0 ? '+' : ''}${a.gsDots.toFixed(1)} จุด`]);
+      rows.push([`ความเร็ว ${fmt(lo)}–${fmt(hi)}`, f.ev.td ? '' : v >= lo && v <= hi ? 'ok' : 'bad', `${fmt(v)} ${spdUnit()}`]);
+      rows.push([`เอียงไม่เกิน ${EV_TH.bank_final_deg}°`, bank <= EV_TH.bank_final_deg ? 'ok' : low ? 'bad' : '', `${fmt(bank)}°`]);
+      rows.push([`อัตราจม ≤ ${fmt(sink)} fpm`, a.vs / FT * 60 >= -sink ? 'ok' : 'bad', fmtVs(a.vs)]);
     }
-    rows.push(['ผ่าน 500 ft แบบเสถียร', st(g5), g5 ? (g5.ok ? 'ผ่าน' : 'ไม่ผ่าน') : 'ยังไม่ถึง']);
-    rows.push(['ผ่าน 200 ft แบบเสถียร', st(g2), g2 ? (g2.ok ? 'ผ่าน' : 'ไม่ผ่าน') : 'ยังไม่ถึง']);
-    el.innerHTML = rows.map(([n, s, v]) => `<div class="gate" data-s="${s}"><span class="dot"></span><span>${n}</span><em>${v}</em></div>`).join('');
+    for (const g of f.ev.gateFt) {
+      const G = f.ev.gates['g' + g], why = G ? Object.keys(G.items).filter((k) => !G.items[k]).map((k) => EV_WHY[k]) : [];
+      rows.push([`ผ่าน ${fmt(g)} ft แบบเสถียร`, G ? (G.ok ? 'ok' : 'bad') : '', !G ? (f.ev.ra0 !== null && f.ev.ra0 < g ? 'ไม่ได้ตรวจ' : live ? 'ยังไม่ถึง' : '—') : G.ok ? 'ผ่าน' : 'ไม่ผ่าน', why.join(' ')]);
+    }
+    el.innerHTML = rows.map(([n, s, v, why]) => `<div class="gate" data-s="${s}"><span class="dot"></span><span>${n}</span><em>${v}</em>${why ? `<small>ผิดเกณฑ์: ${why}</small>` : ''}</div>`).join('');
+  }
+  // The findings of the 41 rules (evDetect), worst first: three with what to do next time, the rest folded, and the rules the
+  // model cannot check yet named (EV_OFF)
+  function showFindings(f, found, scored) {
+    const auto = f.pilot === 'ap' && !f._everMan, { head, rest } = evHead(found), next = auto ? 'ถ้าบินเอง' : 'ครั้งหน้า';
+    const li = (e) => { const x = evText(e), seen = [x.seen, e.h > 0 && !e.gate && ['final', 'base', 'any'].includes(EV_RULES[e.id].phase) ? `ที่ความสูง ${fmt(e.h)} ft` : ''].filter(Boolean).join(' · '); return `<li data-sev="${e.sev}"><b>${x.title}</b><i>${x.ded && scored ? '−' + x.ded : ''}</i>${seen ? `<span>${seen}</span>` : ''}<p>${next}: ${x.fix}</p></li>`; };
+    const ga = f.ev.ga, praise = auto ? '' : evPraise(ga, f.ev.gates, found), none = ga ? 'go-around เรียบร้อย ไม่พบข้อผิดพลาด' : f.crashed ? 'ไม่พบข้อผิดพลาดก่อนกระแทกพื้น' : 'ไม่พบข้อผิดพลาดในเที่ยวนี้';
+    // the rules without a signal, and with the autothrottle on the two of a go-around that need the throttle in the pilot's hand
+    const off = [...Object.entries(EV_OFF).map(([id, o]) => [id, o.need]), ...(f._everMan && f.opts.assist && f.opts.autoThr ? Object.entries(EV_OFF_AT) : [])];
+    $('#findH').textContent = auto ? 'สิ่งที่ตรวจพบ (ออโต้ไพลอตบิน)' : 'สิ่งที่ควรแก้';
+    $('#finds').innerHTML = (praise ? `<p class="note good">${praise}</p>` : '') + (head.length ? `<ul class="finds">${head.map(li).join('')}</ul>` : `<p class="note">${none}</p>`)
+      + (found.length ? `<p class="hint">เกณฑ์บางข้อเป็นค่าประมาณของโปรแกรม ความเร็ว จุดแตะพื้น มุมเอียง และจุดตรวจ ${f.ev.gateFt.map((g) => fmt(g)).join('/')} ft อ้างอิงคู่มือและมาตรฐานสอบบินของ FAA (AFH, ACS)</p>` : '')
+      + (rest.length ? `<details class="more"><summary>อีก ${rest.length} ข้อ</summary><ul class="finds">${rest.map(li).join('')}</ul></details>` : '')
+      + `<details class="more"><summary>สิ่งที่ยังตรวจไม่ได้ ${off.length} ข้อ</summary><ul>${off.map(([id, need]) => `<li>${evText({ id }).title}: ${need}</li>`).join('')}</ul></details>`;
+  }
+  // an event of the flight that no finding tells
+  const eventTh = (e) => ({ stall: 'เกือบ stall: มุมปะทะเข้าใกล้มุม stall', excursion: e.over ? 'เลยปลายทางวิ่ง (overrun)' : 'ออกนอกทางวิ่ง', wingtip: 'ปลายปีกแตะพื้น', crash: evCrash(e) }[e.k] || e.k);
+  // The flown circuit from above and the approaches before the last one (plan D6; Evaluator.passes)
+  function showCircuit(f) {
+    const r = f.run, P = r ? f.ev.passes : []; $('#trackBlk').hidden = !r; $('#passBlk').hidden = !P.length; if (!r) return;
+    $('#track').innerHTML = circuitSvg(r.c, 330, 150, 18, { labels: true, extra: (m) => `<path class="flown" d="${f.rec.f.filter((p, i) => i % 5 === 0).map((p, i) => { const [x, y] = m.at(p); return `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`; }).join('')}"/>` });
+    $('#passes').innerHTML = P.map((p, i) => {
+      const found = f.ev.findings(undefined, p), G = p.gates.g300, praise = evPraise(p.ga, p.gates, found), log = f.ev.events.filter((e) => e.t >= p.t0 && e.t < p.t1);
+      return `<p class="note${praise ? ' good' : ''}"><b>ครั้งที่ ${i + 1}</b>: ${p.ga ? `go-around ที่ ${fmt(p.ga.h)} ft` : 'บินผ่านทางวิ่งโดยไม่แตะพื้น'} · จุดตรวจ 300 ft ${!G ? 'ยังไม่ถึง' : G.ok ? 'ผ่าน' : 'ไม่ผ่าน'}${praise ? `<br>${praise}` : ''}${log.map((e) => `<br>${eventTh(e)}`).join('')}</p>`
+        + (found.length ? `<ul class="finds">${found.map((e) => { const x = evText(e); return `<li data-sev="${e.sev}"><b>${x.title}</b><i></i>${x.seen ? `<span>${x.seen}</span>` : ''}<p>ครั้งหน้า: ${x.fix}</p></li>`; }).join('')}</ul>` : '');
+    }).join('');
+  }
+  // The wheels, the eye and the PAPI over the threshold, for a landing (research round 3 §3.5.8; Evaluator.overThreshold)
+  function showThreshold(f) {
+    const T = f.ev.td && f.ev.thr, m = (v) => `${v.toFixed(1)} ม. (${fmt(v / FT)} ft)`;
+    $('#thrBlk').hidden = !T; if (!T) return;
+    $('#thrRows').innerHTML = mRow('ล้อหลักสูงจากหัวทางวิ่ง', m(T.wheel)) + mRow('ตานักบินสูงจากหัวทางวิ่ง', m(T.eye)) + mRow('PAPI ที่ตาเห็นตรงนั้น', `ขาว ${T.whites} แดง ${4 - T.whites}`)
+      + mRow(`ล้อ ถ้าตาผ่านที่ MEHT ${T.meht.toFixed(1)} ม.`, m(T.wheelAtMeht));
+    $('#thrNote').textContent = `MEHT คือความสูงต่ำสุดของตาตรงนี้ที่ยังเห็น PAPI ไม่ต่ำ (AIP) · ตาอยู่เหนือล้อ ${T.h1.toFixed(1)} ม. (ค่าประมาณ) · เกณฑ์วางตำแหน่ง PAPI ของ ICAO Annex 14 (ไม่ใช่เกณฑ์ของนักบิน): เมื่อตาอยู่ที่ MEHT ล้อควรพ้นหัวทางวิ่ง ${T.need.want} ม. อย่างน้อย ${T.need.min} ม.`;
+    $('#papiLow').hidden = !($('#papiLow').textContent = evPapiTh(f.ev.papiWhy()));   // few whites: the place of the PAPI, or an aircraft that really was low
   }
   function showResult() {
-    const f = app.flight, sc = f.ev.score(), td = f.ev.td;
+    const f = app.flight, ev = f.ev, sc = ev.score(), td = ev.td, L = EV_LEVEL[ev.level], W = evWindow(FIELD.aim, ev.level);
     app.train.state = 'result'; showTrainPane('result'); updateCtlVisibility();
-    if (!sc || !td) {
-      $('#scTotal').textContent = '—'; $('#scGrade').textContent = f.crashed ? 'เครื่องบินกระแทกพื้น' : 'ไม่ได้แตะทางวิ่ง'; $('#scRows').innerHTML = '';
+    $('#scRows').hidden = !sc;
+    $('#scStd').textContent = `เกณฑ์ ${L.name} · ช่วงแตะพื้นเต็มคะแนน ${fmt(W.from)}–${fmt(W.to)} ม. จากหัวทางวิ่ง${levelNote()}`;
+    if (!sc) {
+      $('#scTotal').textContent = '—'; $('#scTotal').style.color = 'var(--dim)';
+      $('#scGrade').textContent = f.crashed ? 'เครื่องบินกระแทกพื้น' : ev.ga ? 'go-around' : 'ไม่ได้แตะทางวิ่ง';
+      const crash = ev.events.find((e) => e.k === 'crash');
+      $('#scSub').textContent = `${crash ? evCrash(crash) + ' · ' : ev.ga && !f.crashed ? `เริ่มที่ ${fmt(ev.ga.h)} ft · ` : ''}ไม่มีคะแนนแตะพื้น`;
     } else {
       $('#scTotal').textContent = sc.total; $('#scTotal').style.color = sc.total >= 75 ? 'var(--good)' : sc.total >= 60 ? 'var(--warn)' : 'var(--bad)';
       $('#scGrade').textContent = f.crashed ? 'เครื่องบินเสียหาย' : sc.grade;
-      $('#scSub').textContent = `จาก 100 คะแนน · ${f.pilot === 'ap' && !f._everMan ? 'ออโต้ไพลอต' : 'บินเอง'} · ${app.wxs ? app.wxs.label + ' · ' : ''}${scnOf(app.train.scn).label} · ${typeInfoOf(app.train.type).name}`;
+      $('#scSub').textContent = `จาก 100 คะแนน · ${f.pilot === 'ap' && !f._everMan ? 'ออโต้ไพลอต' : 'บินเอง'} · ${app.wxs ? app.wxs.label + ' · ' : ''}${scnOf(app.train.scn).label} · ${typeInfoOf(app.train.type).name}${f.run ? ` · ${f.run.c.def.name}` : ''}`;
       const P = Object.fromEntries(sc.parts.map((p) => [p.k, p]));
-      const stop = f.ev.stopS != null ? f.ev.stopS - td.s : null;
+      const stop = ev.stopS != null ? ev.stopS - td.s : null, off = ev.events.find((e) => e.k === 'excursion' && e.t >= ev.t0), dv = Math.round(td.ias - f.appr.Vref);
       const rows = [
         ['อัตราจมตอนแตะพื้น', `${fmt(-td.vsFpm)} fpm`, P.sink],
         ['จุดแตะพื้นจากหัวทางวิ่ง', `${fmt(td.s)} ม.`, P.pos],
         ['ห่างเส้นกลาง', `${Math.abs(td.tl).toFixed(1)} ม. ${td.tl > 0.3 ? 'ขวา' : td.tl < -0.3 ? 'ซ้าย' : ''}`, P.cl],
-        ['ความเร็วตอนแตะพื้น', `${fmt(td.ias)} ${spdUnit()}`, P.spd],
+        ['ความเร็วที่ 50 ft / ตอนแตะพื้น', `${ev.v50 ? fmt(ev.v50.ias) : '—'} / ${fmt(td.ias)} ${spdUnit()}`, P.spd],
         ['เอียง / ปัดหัว / ลอยข้าง', `${Math.abs(td.bank).toFixed(1)}° / ${Math.abs(td.crab).toFixed(1)}° / ${Math.abs(td.drift).toFixed(1)} ม./วิ`, P.att],
       ];
-      $('#scRows').innerHTML = rows.map(([n, v, p]) => `<span>${n}</span><em>${v}</em><i>${Math.max(0, p.pts).toFixed(0)}/${p.max}</i><div class="bar"><div style="width:${Math.max(0, p.pts) / p.max * 100}%"></div></div>`).join('')
-        + (stop != null ? `<span>ระยะวิ่งจนหยุด</span><em>${fmt(stop)} ม.</em><i></i>` : '')
-        + f.ev.events.map((e) => `<span style="color:var(--warn)">${{ stall: 'เกือบ stall: มุมปะทะเข้าใกล้มุม stall', excursion: 'ออกนอกทางวิ่ง', wingtip: 'ปลายปีกแตะพื้น', crash: 'กระแทกพื้นแรงเกินไป' }[e.k] || e.k}</span><em></em><i></i>`).join('');
+      // the points of the findings and the cap after a serious one, so that the rows add up to the total
+      const raw = Math.round(Math.max(0, sc.parts.reduce((q, p) => q + p.pts, 0) - sc.ded));
+      const known = new Set(sc.findings.map((e) => e.id));
+      const S = P.spd, slowTd = td.ias > S.tdMax ? `แตะพื้นเร็วไป เต็มคะแนนต้องไม่เกิน ${fmt(S.tdMax)}` : '', note50 = [S.in50 ? '' : `ที่ 50 ft ควรอยู่ที่ ${fmt(S.lo)}–${fmt(S.hi)}`, slowTd].filter(Boolean).join(' · ');
+      const why = new Map([[S, note50 && `${note50} ${spdUnit()}`], [P.pos, td.s < W.from ? `สั้นกว่าช่วงเต็มคะแนน ${fmt(W.from - td.s)} ม.` : td.s > W.to ? `ยาวกว่าช่วงเต็มคะแนน ${fmt(td.s - W.to)} ม.` : '']]);
+      $('#scRows').innerHTML = rows.map(([n, v, p]) => mRow(n, v, `${evPts(p.pts)}/${p.max}`) + (why.get(p) ? `<small>${why.get(p)}</small>` : '') + `<div class="bar"><div style="width:${Math.max(0, p.pts) / p.max * 100}%"></div></div>`).join('')
+        + (sc.ded ? mRow('หักจากสิ่งที่ตรวจพบ', '', `−${sc.ded}`) : '')
+        + (sc.total < raw ? mRow('มีข้อร้ายแรง จำกัดคะแนนไว้ที่', '', sc.total) : '')
+        + mRow(`ตอนแตะพื้นเทียบ ${f.appr.label}`, `${dv < 0 ? '−' : '+'}${Math.abs(dv)} kt`)
+        + (stop != null ? mRow('ระยะวิ่งจนหยุด', `${fmt(stop)} ม.`) : off ? mRow(off.over ? 'เลยปลายทางวิ่งก่อนหยุด' : 'ออกนอกทางวิ่งก่อนหยุด', off.rest ? `หยุดที่ ${fmt(off.s)} ม.` : `ที่ ${fmt(off.s)} ม. ขณะ ${fmt(off.gs)} kt`) : '')
+        + ev.events.filter((e) => e.t >= ev.t0 && !known.has(e.k)).map((e) => `<span style="color:var(--warn)">${eventTh(e)}</span><em></em><i></i>`).join('');
     }
+    showFindings(f, sc ? sc.findings : ev.findings(), !!sc);
+    showThreshold(f); showCircuit(f);
     gateRows($('#gatesR'), f, false);
     requestAnimationFrame(() => drawDebrief($('#chart'), f));
   }
@@ -882,6 +1038,18 @@ async function main() {
   setMode('explore'); setView('overview', true);
   app.demo = newDemo();
 
+  // The panel of a circuit (plan D6), in place of the ILS and PAPI widget until final: the leg, its height, speed, heading and
+  // flaps, the next turn, and the aircraft on the map
+  let circOf = null, circM = null;
+  function circuitPanel(fl) {
+    const r = fl && fl.run && !fl.ev.done && !fl.crashed ? fl.run : null, p = r && r.panel(fl.ac); $('#circ').hidden = !p; if (!p) return;
+    if (circOf !== r.c) { circOf = r.c; circM = circuitMap(r.c, 184, 62, 7); $('#circMap').innerHTML = circuitSvg(r.c, 184, 62, 7, { extra: () => '<path class="ac" d="M7 0L-5 5L-2 0L-5 -5Z"/>' }); }
+    $('#circMap').lastChild.setAttribute('transform', circuitAcXf(r.c, circM, fl.ac));
+    $('#circLeg').textContent = p.leg; $('#circTgt').innerHTML = p.tgt.map((t) => `<span>${t}</span>`).join(''); $('#circCue').textContent = p.cue; $('#circ').classList.toggle('warn', p.warn);
+  }
+
+  const papiFar = (e) => papiDist(e[0], e[1], e[2]) > visNow();   // in the haze or fog the pilot cannot see the PAPI yet
+
   // ── the loop ──
   let last = performance.now(), t0 = last, frames = 0, uiT = 0, firstFrame = true;
   const shadowFocus = new THREE.Vector3();
@@ -892,6 +1060,7 @@ async function main() {
     const T = (now - t0) / 1000;
     SU.uTime.value = T;
     const keys = app.keys.frame();   // held keys and taps since the last frame, read every frame so no tap goes stale
+    if (app.mode === 'train' && app.train.state === 'fly' && !app.train.warp) pauseMsg = true;   // any pause says so: in full screen nothing else does
     if (pauseMsg && !(app.mode === 'train' && app.train.state === 'fly' && !app.train.warp)) {   // resumed, restarted or left: drop the pause message
       pauseMsg = false; if (toast._pause) { toast._pause = false; $('#toast').classList.remove('on', 'tap'); }
     } else if (pauseMsg && !$('#toast').classList.contains('on')) showPause();   // another message timed out while still paused
@@ -910,18 +1079,19 @@ async function main() {
         fl.advance(dt * app.train.warp);
         if (fl.pilot === 'man') { fl._everMan = true; if (fl.opts.autoThr) app.input.thr = fl.input.thr; }
         if (!prevTd && fl.ev.td) { const td = fl.ev.td; toast(`แตะพื้น ${fmt(-td.vsFpm)} fpm · ห่างหัวทางวิ่ง ${fmt(td.s)} ม.`, 3800); }
-        if (fl.ev.lastCallout && fl.ev.lastCallout !== prevCall && app.trainCam !== 'free') callout(CALL_TXT[fl.ev.lastCallout.v] || fl.ev.lastCallout.v, false, 900);
-        const a = fl.ac.air;
+        if (fl.ev.lastCallout && fl.ev.lastCallout !== prevCall && app.trainCam !== 'free') callout(fl.run ? fl.ev.lastCallout.v : CALL_TXT[fl.ev.lastCallout.v] || fl.ev.lastCallout.v, false, 900);   // a circuit has no minimums
+        const a = fl.ac.air, leg = fl.run && !fl.run.final;
         if (fl.ev.stallHorn) callout('STALL', true, 400);
         else if (!a.onGround && a.h < 300 && a.vs / FT * 60 < -1200) callout('SINK RATE', true, 400);
-        else if (!a.onGround && a.h < 300 && a.h > 15 && a.gsDots < -1.6 && a.s < 0) callout('GLIDESLOPE', true, 400);
+        else if (!a.onGround && a.h < 300 && a.h > 15 && a.gsDots < -1.6 && a.s < 0 && !leg) callout('GLIDESLOPE', true, 400);
         if ((fl.finishedAt != null && fl.ac.t - fl.finishedAt > 2.5) || (fl.crashed && !app.resultShown)) { if (!app.resultShown) { app.resultShown = true; showResult(); } }
       } else if (app.train.state === 'replay') {
         app.replayT += dt; recF = fl.rec.at(app.replayT);
-        if (app.replayT > app.replayEnd + 1.5) { app.train.state = 'result'; toast('จบการเล่นซ้ำ'); }
+        if (app.replayT > app.replayEnd + 1.5) { app.train.state = 'result'; replayOver(); toast('จบการเล่นซ้ำ'); }
       }
       running = !fl.ev.done || fl.ac.thr > 0.06;
     }
+    if (app.mode === 'train') $('#fma').hidden = $('#instr').hidden = app.train.state === 'replay';   // they show the flight as it ended, not the replay
     horn.set(app.mode === 'train' && app.train.state === 'fly' && app.train.warp > 0 && fl && !fl.crashed && fl.ev.stallHorn);
     // aircraft pose
     if (recF) poseFrom([recF.n, recF.e, recF.d], recF.q, { de: recF.de, da: recF.da, dr: recF.dr, flaps: recF.fl, gearPos: recF.gr, steer: 0 }, dt, true);
@@ -1014,41 +1184,48 @@ async function main() {
     hctx.clearRect(0, 0, hud.width, hud.height);
     if (app.mode === 'train' && fl) {
       const showAc = recF ? null : fl;
-      if (showAc && app.trainCam === 'cockpit' && app.train.state !== 'setup') drawHUD(hctx, hud.width, hud.height, dpr, camera, fl, fl.pilot === 'man' ? fl.ap.guidance() : null, $('#dock').offsetTop * dpr);
-      else if (showAc) { const e = fl.ac.air.eye; drawILSWidget(hctx, hud.width - 182 * dpr, 50 * dpr, dpr, fl, papiSeen(e[0], e[1], e[2])); }
+      if (showAc && app.trainCam === 'cockpit' && app.train.state !== 'setup') drawHUD(hctx, hud.width, hud.height, dpr, camera, fl, fl.pilot === 'man' ? fl.cue(fl.guide()) : null, $('#dock').offsetTop * dpr);
+      else if (showAc && !(fl.run && !fl.run.final)) { const e = fl.ac.air.eye; drawILSWidget(hctx, hud.width - 182 * dpr, 50 * dpr, dpr, fl, papiFar(e) ? [-1, -1, -1, -1] : papiSeen(e[0], e[1], e[2])); }
     }
     if (performance.now() > calloutUntil) $('#callout').classList.remove('on');
     // DOM readouts at 10 Hz
     uiT += dt;
+    if (uiT > 0.1) circuitPanel(app.mode === 'train' && !recF && (app.train.state === 'setup' || app.train.state === 'fly') ? fl : null);
     if (uiT > 0.1 && app.mode === 'train' && fl) {
       uiT = 0;
       const a = fl.ac.air, ias = fl.ac.kias(), V = fl.appr;   // KIAS and the flight's approach speeds in the HUD's unit (plan C3, C5)
       const iasEl = $('#iIas'); iasEl.textContent = fmt(ias);
       // the tile's unit follows spdUnit (review of plans C3–C7): an airliner's kias() is KCAS, so its label reads CAS
-      const iasLbl = iasEl.previousElementSibling, iasTxt = spdUnit() === 'KCAS' ? 'CAS kt' : 'IAS kt'; if (iasLbl.textContent !== iasTxt) iasLbl.textContent = iasTxt; iasEl.className = Math.abs(ias - V.cmd) < 8 || (a.hWheel < 15 && ias > V.Vref - 6) ? 'ok' : 'am';
-      $('#iAlt').textContent = fmt(Math.max(0, a.hWheel / FT)); $('#iVs').textContent = `${a.vs >= 0 ? '+' : ''}${fmt(a.vs / FT * 60)}`;
-      $('#iHdg').textContent = String(Math.round(wrap360(a.psi * RAD))).padStart(3, '0');
-      $('#iDist').textContent = a.s < 0 ? `${(-a.s / NM).toFixed(1)} nm` : `+${fmt(a.s)} ม.`;
+      const iasLbl = iasEl.previousElementSibling, iasTxt = spdUnit() === 'KCAS' ? 'CAS kt' : 'IAS kt'; if (iasLbl.textContent !== iasTxt) iasLbl.textContent = iasTxt;
+      // green inside the band the flight is judged by: that of the gates on final, ±10 kt on a leg of a circuit
+      const [lo, hi] = fl.run && !fl.run.final ? [fl.run.kias - 10, fl.run.kias + 10] : fl.ev.speedBand(a.hWheel); iasEl.className = fl.ev.td ? '' : ias >= lo && ias <= hi ? 'ok' : 'am';
+      $('#iAlt').textContent = fmt(Math.max(0, a.hWheel / FT)); $('#iVs').textContent = fmtVs(a.vs);
+      $('#iHdg').textContent = brgText(magHeading(a.psi * RAD));   // magnetic, as the HUD
+      const vor = dvorReadout(fl.ac.x[0], fl.ac.x[1], -fl.ac.x[2]);   // DVOR/DME BKK: radial (°M) and slant distance
+      $('#iVor').textContent = `${radialText(vor.radial)} · DME ${vor.dme.toFixed(1)} NM`;
+      $('#iDist').textContent = fl.run && !fl.run.final ? `${(Math.hypot(a.s, a.t) / NM).toFixed(1)} nm` : a.s < 0 ? `${(-a.s / NM).toFixed(1)} nm` : `+${fmt(a.s)} ม.`;
       const wm = fl.ac.wind.mean(Math.max(a.h, 1)); const wdir = wrap360(Math.atan2(-wm[1], -wm[0]) * RAD), wkt = Math.hypot(wm[0], wm[1]) / KT;
       $('#iWind').textContent = wkt < 0.5 ? 'สงบ' : `${String(Math.round(wdir / 10) * 10 % 360).padStart(3, '0')}/${fmt(wkt)}`;
-      const ph = fl.phase();
+      if (fl.pilot === 'man' && !fl.opts.assist) $('#trmTxt').textContent = trimText(fl.laws.trimDe);
+      const ph = fl.phase(), out = ph === 'DONE' && fl.ev.events.find((e) => e.k === 'excursion' && e.t >= fl.ev.t0);
       const fma = fl.pilot === 'ap'
         ? [['A/P', ''], ph === 'APP' ? ['LOC', ''] : ['', ''], ph === 'APP' ? ['G/S', ''] : ph === 'FLARE' ? ['FLARE', ''] : ['ROLLOUT', ''], ['SPD ' + fmt(V.cmd), 'c']]
         : [['MAN', 'w'], [fl.opts.assist ? 'ASSIST' : 'DIRECT', 'a'], [fl.opts.autoThr ? 'A/THR SPD ' + fmt(V.cmd) : `THR ${Math.round(fl.ac.thr * 100)}%`, fl.opts.autoThr ? 'c' : 'w'], ['FD', 'c']];
       $('#fma').innerHTML = fma.filter(([t]) => t).map(([t, c]) => `<span class="${c}">${t}</span>`).join('');
       if (app.train.state === 'fly') {
-        gateRows($('#gates'), fl, true);
+        gateRows($('#gates'), fl, true); const leg = fl.run && !fl.run.final;
+        $('#gatesH').textContent = leg ? 'เกณฑ์ของขานี้' : 'เกณฑ์แนวร่อนเสถียร';
         const e = a.eye, pw = papiSeen(e[0], e[1], e[2]);
-        const nW = pw.filter((v) => v > 0.5).length;
+        const nW = pw.filter((v) => v > 0.5).length, far = papiFar(e);
         // On the ILS the PAPI of Don Mueang reads low near the threshold: its MEHT (AIP AD 2.14) is 3.3 to 5.1 m above the ILS beam over the threshold, while
         // the trainer's eye is 1.3 m above its glide-slope antenna (research round 3, topic 3.5), each airliner's by its
         // manufacturer's H2 (0.9–2.8 m on the path, plan C7: tools/aircraft/build_airliners.mjs eyeAntenna), and the light
         // aircraft of plan C1 have the antenna at the eye (no source gives its place), so they read lower still. Not with
         // the siting matched to the ILS (it follows the aircraft flown, airliners included: setAircraft re-solves it).
         const onIls = FIELD.papiSiting !== 'ils' && FIELD.appr === 'ILS' && Math.abs(a.gsDots) < 0.5 && Math.abs(a.locDots) < 1 && nW < 2 && a.s > -1500;
-        $('#papiTxt').textContent = pw[0] < 0 ? 'ผ่านตำแหน่ง PAPI แล้ว' : `ขาว ${nW} แดง ${4 - nW} · ${['ต่ำมาก', 'ต่ำเล็กน้อย', 'อยู่บนแนวร่อน', 'สูงเล็กน้อย', 'สูงมาก'][nW]}` + (onIls ? ' · บน ILS ช่วงท้าย PAPI แสดงต่ำได้ ให้ยึด ILS' : '');
-        $('#liveTitle').textContent = { APP: `ร่อนเข้าหาทางวิ่ง ${FIELD.rwy}`, FLARE: 'ถอนคันบังคับก่อนแตะพื้น', ROLLOUT: 'วิ่งบนทางวิ่งและเบรก', DONE: 'หยุดเรียบร้อย', STOP: 'หยุดเรียบร้อย', CRASH: 'เครื่องบินกระแทกพื้น' }[ph] || 'กำลังบิน';
-        $('#liveLede').textContent = fl.pilot === 'ap' ? 'ออโต้ไพลอตบินตามสัญญาณ ILS ถอนคันบังคับที่ราว 20 ฟุต จัดหัวให้ตรงทางวิ่งก่อนแตะพื้น แล้วเบรกจนหยุด' : (app.tilt.on ? `บังคับด้วยการเอียงโทรศัพท์: ${TILT_BANK[app.tilt.stick.grip]} เอียงขอบบนเข้าหาตัวเพื่อเงยหัว ออกจากตัวเพื่อกดหัว กดค้างที่วงกลมเพื่อตั้งศูนย์ใหม่` : isTouch ? 'ลากคันบังคับซ้ายล่าง: ซ้าย/ขวาเพื่อเอียง ลงเพื่อเงยหัว ขึ้นเพื่อกดหัว' : 'ใช้ลูกศรบังคับ ↑ กดหัว ↓ เงยหัว ←/→ เอียง') + ' · พาวงกลมเส้นทางบินไปทับวงกลมสีชมพูในมุมห้องนักบิน';
+        $('#papiTxt').textContent = leg ? 'ดู PAPI เมื่ออยู่บน final' : pw[0] < 0 ? 'ผ่านตำแหน่ง PAPI แล้ว' : far ? `ยังมองไม่เห็น PAPI (ทัศนวิสัย ${wxVisTh(visNow())})` : `ขาว ${nW} แดง ${4 - nW} · ${['ต่ำมาก', 'ต่ำเล็กน้อย', 'อยู่บนแนวร่อน', 'สูงเล็กน้อย', 'สูงมาก'][nW]}` + (onIls ? ' · บน ILS ช่วงท้าย PAPI แสดงต่ำได้ ให้ยึด ILS' : '');
+        $('#liveTitle').textContent = fl.leaving ? 'go-around: ไต่ขึ้นตรงแนวทางวิ่ง' : { CIRCUIT: `วงจรฝึก ทางวิ่ง ${FIELD.rwy}`, APP: `ร่อนเข้าหาทางวิ่ง ${FIELD.rwy}`, FLARE: 'ถอนคันบังคับก่อนแตะพื้น', ROLLOUT: 'วิ่งบนทางวิ่งและเบรก', DONE: out ? eventTh(out) : 'หยุดเรียบร้อย', STOP: 'หยุดเรียบร้อย', CRASH: 'เครื่องบินกระแทกพื้น' }[ph] || 'กำลังบิน';
+        $('#liveLede').textContent = fl.pilot === 'ap' ? 'ออโต้ไพลอตบินตามสัญญาณ ILS ถอนคันบังคับที่ราว 20 ฟุต จัดหัวให้ตรงทางวิ่งก่อนแตะพื้น แล้วเบรกจนหยุด' : (app.tilt.on ? `บังคับด้วยการเอียงโทรศัพท์: ${TILT_BANK[app.tilt.stick.grip]} เอียงขอบบนเข้าหาตัวเพื่อเงยหัว ออกจากตัวเพื่อกดหัว กดค้างที่วงกลมเพื่อตั้งศูนย์ใหม่` : isTouch ? 'ลากคันบังคับซ้ายล่าง: ซ้าย/ขวาเพื่อเอียง ลงเพื่อเงยหัว ขึ้นเพื่อกดหัว' : 'ใช้ลูกศรบังคับ ↑ กดหัว ↓ เงยหัว ←/→ เอียง') + (fl.opts.assist ? '' : ` · ถ้าต้องค้างคันไว้ ให้กด${isTouch ? 'ปุ่ม trim ▲ เงย หรือ ▼ ก้ม' : 'คีย์ trim ( [ = หัวลง, ] = หัวขึ้น )'} ค้างไว้จนปล่อยคันแล้วหัวนิ่ง`) + (fl.opts.assist && fl.opts.autoThr ? '' : isTouch ? ' · คันเร่งคือแถบทางขวา' : ' · คันเร่ง: คีย์ = เพิ่ม, - ลด · Q/E หางเสือ · B เบรก') + ' · พาวงกลมเส้นทางบินไปทับวงกลมสีชมพูในมุมห้องนักบิน';
       }
     }
     if (firstFrame) { firstFrame = false; $('#loading').classList.add('done'); }

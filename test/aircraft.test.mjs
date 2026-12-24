@@ -102,7 +102,7 @@ test('acFromCard: the trainer card gives AC as setAircraft built it; travel, fla
   assert.deepEqual(Iinv, inertiaInverse(a));
   // control travel deg → rad as the literals were (22 * DEG …), and the warning numbers exactly as written
   assert.equal(a.deUp, 22 * DEG); assert.equal(a.deDn, 15 * DEG); assert.equal(a.daMax, 20 * DEG); assert.equal(a.drMax, 25 * DEG);
-  assert.equal(a.aWarnFlap, -3.84); assert.equal(a.aWarn + a.aWarnFlap, 10.71 - 3.84);
+  assert.equal(a.aWarnFlap, -3.25); assert.equal(a.aWarn + a.aWarnFlap, 11.43 - 3.25);   // solved again for trainer_r2's CLmax (plan D2)
   assert.deepEqual(a.engines, [{ pos: [3.5, 0, 0], dir: [1, 0, 0] }]);
   assert.deepEqual([a.eye, a.gsAnt, a.gear.length, a.gear[0].steer, a.gear[1].brake], [[0.95, 0, -1], [2.6, 0, 0.3], 3, true, true]);
   // a fresh object every time: changing it does not reach AC
@@ -123,6 +123,13 @@ test('acFromCard: a missing or non-numeric value throws an Error that names its 
   throwsAt((c) => { c.propulsion.legacy.v.T0 = null; }, /propulsion\.legacy\.T0 is not a number/);
   throwsAt((c) => { c.airframe.weights.training_mass.v = { kg: 'x' }; }, /airframe\.weights\.training_mass\.kg is not a number/);
   throwsAt((c) => { c.controls.surfaces.rudder.v.travel_deg = { left: 25 }; }, /controls\.surfaces\.rudder\.travel_deg\.right is missing/);
+  // plan D1: every surface needs a rate above 0 and a lag of 0 or more
+  throwsAt((c) => delete c.controls.actuators, /controls\.actuators\.elevator\.rate_dps is missing/);
+  throwsAt((c) => { delete c.controls.actuators.v.rudder; }, /controls\.actuators\.rudder\.rate_dps is missing/);
+  throwsAt((c) => { delete c.controls.actuators.v.aileron.tau_s; }, /controls\.actuators\.aileron\.tau_s is missing/);
+  throwsAt((c) => { c.controls.actuators.v.elevator.rate_dps = '70'; }, /controls\.actuators\.elevator\.rate_dps is not a number/);
+  throwsAt((c) => { c.controls.actuators.v.elevator.rate_dps = 0; }, /controls\.actuators\.elevator\.rate_dps must be above 0/);
+  throwsAt((c) => { c.controls.actuators.v.rudder.tau_s = -0.05; }, /controls\.actuators\.rudder\.tau_s must be 0 or more/);
   throwsAt((c) => { c.gear.legacy.v[1].k = '125000'; }, /gear\.legacy\.1\.k is not a number/);
   throwsAt((c) => { c.gear.legacy.v.pop(); }, /gear\.legacy has 2 struts/);
   throwsAt((c) => { c.airframe.geometry.eye_pos_FRD.v = [1, 2]; }, /airframe\.geometry\.eye_pos_FRD is not a vector of 3 numbers/);
@@ -137,6 +144,78 @@ test('acFromCard: a missing or non-numeric value throws an Error that names its 
   throwsAt((c) => { delete c.speeds.VS0_kt.u; }, /speeds\.VS0_kt is in undefined, not kt CAS/);
   const c = card(); delete c.aero.ref.b;
   assert.throws(() => acFromCard(c), (e) => e.path === 'aero.ref.b');
+});
+
+test('AC.act (plan D1): rate (rad/s) and lag (s) of each surface from controls.actuators; not a listed field of AC, follows setAircraft', (t) => {
+  t.after(() => setAircraft(CARD));
+  const want = { de: { rate: 70 * DEG, tau: 0 }, da: { rate: 80 * DEG, tau: 0 }, dr: { rate: 60 * DEG, tau: 0 } };
+  assert.deepEqual(acFromCard(CARD).act, want); assert.deepEqual(AC.act, want);
+  // like AC.kias and AC.spd: the actuators stand outside deriv() and the JSBSim oracle flies surface angles, so AC's
+  // field list, which its fixture records, does not change
+  assert.ok(!Object.keys(AC).includes('act') && !('act' in JSON.parse(JSON.stringify(AC))) && !('act' in { ...AC }));
+  const c = card(); c.controls.actuators.v.aileron = { rate_dps: 40, tau_s: 0.06 };
+  setAircraft(c); assert.deepEqual(AC.act, { ...want, da: { rate: 40 * DEG, tau: 0.06 } });
+  // every card in data/aircraft flies the rates the simulator had before plan D1, with no lag, and says they are estimates
+  for (const f of files) {
+    const k = JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8')), l = k.controls.actuators;
+    assert.deepEqual(acFromCard(k).act, want, f); assert.ok(l.est && /ค่าประมาณ/.test(l.note) && l.u === 'deg/s, s', f);
+  }
+});
+
+// Plan D2 (research round 2 task item 15, 02-light-aircraft/07-turboprop-trainers.md §07.10.2 points 1–5): the trainer card
+// takes the proposal trainer_r2's drag polar, stall angles, power and idle. Points 6–10 (Ixx, elevator travel, wheels) are
+// research item 27; point 11 (beta in flight idle) and 12 (a T/O flap detent's own speeds) are not in item 15.
+test('trainer_r2 (plan D2): the trainer card holds the research proposal points 1–5, and nothing else moved', () => {
+  const R = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs/research/02-light-aircraft/params-light.json'), 'utf8')).trainer_r2;
+  const { aWarn, aWarnFlap, aWarnHyst, aWarnMinOn, ...polar } = CARD.aero.legacy.v;
+  assert.deepEqual(polar, R.aero.legacy.v, 'aero.legacy as proposed (the warning angles are ours)');
+  assert.deepEqual([polar.CD0, polar.K, polar.aStall, polar.aStallFlap], [0.03527, 0.08901, 18.07, -1.94]);
+  assert.deepEqual(CARD.propulsion.legacy.v, R.propulsion.legacy.v);
+  assert.deepEqual(CARD.propulsion.legacy.v, { P: 700000, eta: 1.266, T0: 11500, idle: 0 });
+  assert.deepEqual(CARD.aero.static_long.CLmax_target.v, R.aero.static_long.CLmax_target.v);
+  assert.deepEqual([CARD.speeds.VS0_kt.v, CARD.speeds.VREF_kt.v, CARD.speeds.VAPP_kt.v], [R.speeds.VS0_kt.v, 88, 95]);
+  assert.equal(CARD.speeds.VS0_kt.v, 67.5);
+  for (const [k, l] of [['aero.legacy', CARD.aero.legacy], ['CLmax_target', CARD.aero.static_long.CLmax_target], ['propulsion.legacy', CARD.propulsion.legacy], ['VS0', CARD.speeds.VS0_kt]]) {
+    assert.ok(l.est && l.note.includes('ค่าประมาณ') && l.src.includes('LP27'), k);
+  }
+  // every other leaf is still round 1's (the research's fixture of the old AC), so also what waits for research item 27: the
+  // roll inertia, the elevator travel, the wheels
+  const flat = (o, p = '', out = {}) => { for (const [k, l] of Object.entries(o)) if (isLeaf(l)) out[p + k] = l.v; else if (!k.startsWith('_')) flat(l, `${p}${k}.`, out); return out; };
+  const now = flat(CARD), r1 = flat(JSON.parse(fs.readFileSync(path.join(ROOT, 'docs/research/02-light-aircraft/scripts/lm_fixture_trainer_r1.json'), 'utf8')).trainer_r1);
+  const same = (a, b) => { try { assert.deepEqual(a, b); return true; } catch { return false; } };
+  assert.deepEqual(Object.keys(r1).filter((k) => !same(now[k], r1[k])), ['airframe.identity', 'aero.legacy', 'propulsion.legacy', 'speeds.VS0_kt']);   // identity: "(round 1)" in the name
+  assert.deepEqual([r1['airframe.inertia.Ixx'], r1['controls.surfaces.elevator'].travel_deg.up, r1['gear.legacy'][2].b[1]], [2600, 22, 1.55]);
+});
+
+// Plan D2: the time a full throttle takes to close in the flare is the aircraft's own, AC.thrClose (s). With idle thrust 0
+// and L/D 11.3 the trainer loses speed faster once the throttle closes, so it closes half as fast (5 s; an estimate, our
+// own tuning, no source); a card that does not give one keeps the 2.5 s every type had.
+test('AC.thrClose (plan D2): from afcs.autoland.retard, 2.5 s without it, not a listed field of AC, in both throttle laws', (t) => {
+  t.after(() => setAircraft(CARD));
+  assert.equal(CARD.afcs.autoland.retard.v.close_s, 5);
+  assert.ok(CARD.afcs.autoland.retard.est && CARD.afcs.autoland.retard.note.includes('ค่าประมาณ'));
+  assert.equal(AC.thrClose, 5);
+  assert.ok(!Object.keys(AC).includes('thrClose') && !('thrClose' in JSON.parse(JSON.stringify(AC))));
+  for (const f of files.filter((x) => x !== 'trainer.json')) {
+    const k = JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8'));
+    assert.ok(!k.afcs?.autoland?.retard && acFromCard(k).thrClose === 2.5, f);
+  }
+  for (const [v, re] of [[0, /afcs\.autoland\.retard\.close_s must be above 0/], [-1, /must be above 0/], ['5', /afcs\.autoland\.retard\.close_s is not a number/]]) {
+    const c = card(); c.afcs.autoland.retard.v.close_s = v;
+    assert.throws(() => acFromCard(c), (e) => { assert.match(e.message, re); assert.equal(e.path, 'afcs.autoland.retard.close_s'); return true; });
+  }
+  const c = card(); delete c.afcs; setAircraft(c); assert.equal(AC.thrClose, 2.5);
+  // flown: from the start of the flare the command falls by dt / thrClose per step, with the Autopilot and in ASSIST
+  for (const close of [2.5, 5]) for (const pilot of ['ap', 'man']) {
+    const k = card(); k.afcs.autoland.retard.v.close_s = close; setAircraft(k);
+    const f = new Flight({ wind: SCENARIOS.calm, pilot: 'ap', seed: 5, dist: 1200 }), a = f.ac.air;
+    while (a.hWheel > 5.9 && f.ac.t < 60) f.tick(f.dt);
+    if (pilot === 'man') { f.opts = { assist: true, autoThr: true }; f.setPilot('man'); } else while (f.ap.mode === 'APP' && f.ac.t < 60) f.tick(f.dt);
+    const t0 = f.ac.cmd.thr, n = 12;
+    for (let i = 0; i < n; i++) f.tick(f.dt);
+    const rate = (t0 - f.ac.cmd.thr) / (n * f.dt);
+    assert.ok(Math.abs(rate - 1 / close) < 1e-9, `${pilot}, ${close} s: ${rate}/s from throttle ${t0}, wheels ${a.hWheel.toFixed(2)} m, ${f.ap.mode}`);
+  }
 });
 
 test('acFromCard: training_mass as {kg}, inertia scaled by m/ref_mass, symmetric travel, unit engine axes, other leaves ignored', () => {
