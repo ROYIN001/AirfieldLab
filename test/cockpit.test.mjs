@@ -148,7 +148,7 @@ test('the screens dim with the picture of the file; a printed dial shines a tent
 
 test('the drawers the rows name are all in the registry, in the shape of the glass they are for', async (t) => {
   const kits = fs.readdirSync(new URL('../src/', import.meta.url)).filter((f) => /^8[123]-panel-/.test(f)).sort(); if (!kits.length) return t.skip('no 81-panel-kit.js in this tree');
-  const panels = new Function('clamp', 'lerp', 'DEG', 'RAD', `'use strict';\n${kits.map((f) => read('src/' + f)).join('\n')}\nreturn PANELS;`)(clamp, SIM.lerp, DEG, 1 / DEG);
+  const panels = new Function(...Object.keys(SIM), `'use strict';\n${kits.map((f) => read('src/' + f)).join('\n')}\nreturn PANELS;`)(...Object.values(SIM));
   for (const id of new Set(DRAWN)) assert.ok(panels[id], `${id} is not in PANELS`);
   for (const url of Object.keys(ROWS)) for (const s of (await open(url)).ck.screens) if (typeof s.spec.draw === 'string') near(panels[s.spec.draw].w / panels[s.spec.draw].h, s.aspect, s.aspect * 0.03, `${url} ${s.spec.id}`);
 });
@@ -203,7 +203,7 @@ test('the A321 and the A330 in the A320\'s flight deck: only in the cockpit view
     const frame = (on) => { ac.pose({ flaps: 1, gearPos: 1 }); ac.inCockpit(false); if (on) ac.inCockpit(true); };
     frame(false); assert.ok(!top.visible && ac.root.visible && ac.body.position.y === s.lift && ac.viewScale === 1, `${id} outside: the generic picture`); frame(true); assert.ok(top.visible && !ac.root.visible && !N.pilotF.visible); seat().forEach((v, k) => near(v, [eye[0], -eye[2], eye[1]][k], 1e-6, `${id} seat`));
     frame(false); assert.ok(!top.visible && ac.root.visible); assert.deepEqual([...ac.lights.geometry.attributes.position.array], lamps, 'the lamps stay the generic model\'s');
-    frame(true); ac.fit(spec('a320ceo').spec); assert.ok(top.visible); frame(false); assert.deepEqual([top.position.x, top.position.y, top.position.z].map((v) => v + 0), [0, 0, 0]); assert.ok(top.visible && !ac.root.visible && N.pilotF.visible, 'the A320 itself'); ac.fit(s); frame(false); assert.ok(!top.visible && ac.root.visible); ac.fit(null); frame(true); assert.ok(!top.visible && ac.root.visible, 'and the trainer after it'); assert.deepEqual(r.said, []);
+    frame(true); ac.fit(spec('a320ceo').spec); for (const go of [() => {}, () => frame(false)]) { go(); assert.deepEqual([top.position.x, top.position.y, top.position.z].map((v) => v + 0), [0, 0, 0], 'back at its own place'); } assert.ok(top.visible && !ac.root.visible && N.pilotF.visible, 'the A320 itself'); ac.fit(s); frame(false); assert.ok(!top.visible && ac.root.visible); ac.fit(null); frame(true); assert.ok(!top.visible && ac.root.visible, 'and the trainer after it'); assert.deepEqual(r.said, []);
   }
 });
 
