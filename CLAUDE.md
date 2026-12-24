@@ -8,7 +8,8 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 - All user-facing UI text is Thai. Keep aviation terms (ILS, PAPI, RNP, TDZ, Vref) in English.
 - Real-world facts must come from public sources and be cited in the UI or comments: AIP Thailand for the
   aerodrome, OpenStreetMap for layout (keep the "© OpenStreetMap contributors (ODbL)" credit in the footer).
-- Military content: public sources only, generic depiction. No unit names, emblems or academy names.
+- Military content: public sources only, generic depiction. No unit names, emblems or academy names. The cards of real
+  types and the UI name no military user at all, not even generically (`test/cards.test.mjs`).
 - Estimated values (building and tower heights, parked aircraft) must be labelled as estimates.
 - Licences (research round 5 §11, round 1 §12): the OSM-derived files in `data/` are ODbL and listed in
   `data/LICENSE-DATA.md`. A new data file gets a row there, and a new JSON file in `data/` `source` and `license`
@@ -42,8 +43,8 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 - Tests (Node ≥ 22, no dependencies, `node:test` + `node:assert/strict`): `node --test "test/**/*.test.mjs"`
   (quote the glob: a bare `node --test` would also run `test/shots.mjs`, `test/harness.mjs`, `test/lib/*.mjs` and
   the research scripts under `docs/research/` whose names match Node's default test patterns).
-  One line per file; the comment at the head of each says what it checks, against which source and at which tolerance,
-  and holds its research test ids. Files with no time take 10 s or less:
+  One line per file; what each checks, against which source and at which tolerance, stands in its head comment, its test
+  titles and its assertions, and so do the research test ids (grep the id). Files with no time take 10 s or less:
   - `geo`, `aip` (`RWY_DATA`, the derived geometry and the AIP facts in the UI text against
     `test/fixtures/aip_vtbd_current.json`), `obstacles` (AD 2.10, DVOR/DME), `papi` (the three sitings, ILS and PAPI at the
     antenna and the eye, every type's eye, antenna and wheels), `lights`, `siting` (17 s, the trees and buildings of the
@@ -410,8 +411,8 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   of wheel height (AFH [LH1]), 1,000 ft too with the Flight option `imc` (an IMC weather state), only 300 ft in a circuit
   (below): speed Vapp −5/+10 kt (CPL +5) as the mean of the last
   3 s (estimate: a gust of a moment is not an unstable approach), half the reported gust more on the top on `fixed` cards while the Autopilot or the
-  autothrottle flies (`Approach.target` adds none of it then: change both together, an owner question); the floor for the throttle in hand comes in
-  over 15 s after the pilot takes it (`hand_s`, estimate), sink ≤ 1,000 fpm, bank ≤ 15°, 1 dot,
+  autothrottle flies (`Approach.target` adds none of it then: change both together, an owner question); after a change of hands
+  the band opens to the new speeds at once and closes to them over 15 s (`hand_s`, estimate), sink ≤ 1,000 fpm, bank ≤ 15°, 1 dot,
   gear and flaps. Score as before (sink 40, position 25, centre line 15, speed 10, attitude 10) less the points of the findings,
   at most 40 after a critical one and 35 after a crash; position is full from 30 m (estimate) before the GP origin `FIELD.aim` to 400 ft
   (PPL) or 200 ft (CPL) beyond it (FAA ACS): 21R 284–436 / 284–375 m, 03R 261–413 m; speed is judged at 50 ft, Vref −5 to Vapp +10
@@ -421,10 +422,10 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   plans J1, G3/G5, J2, M4). Two rules differ from the research's: `dir_control`'s 2 m/s counts when moving away, 2 m or more off the centre
   line, and 3 m/s (estimate) on the way back or near it; a go-around is full power held or, at any power, a climb of 100 ft that leaves the path 2 dots above
   (estimates), so it also works with the autothrottle on, the page's default, which leaves `ga_pitch_first` and `ga_no_climb` unjudged and
-  brings the power up slowly (about 10 s; the setup says so). Before those 100 ft `Flight.leaving` (climbing below 500 ft, 30 ft over the lowest point and 1 dot high, estimates)
+  brings the power up slowly (about 10 s; the setup says so). Before those 100 ft `Flight.leaving` (climbing after a lowest point under 500 ft, 30 ft over it and 1 dot high, estimates)
   turns the HUD's cue from the descent to a climb of at most 3° (`Flight.cue`, drawn only: ASSIST and the Autopilot use `guide`). `ev.thr` holds the wheels, eye and white PAPI lights over the threshold and the
-  wheels with the eye at MEHT; `papiWhy` says why the eye saw fewer than 2 white: low on the path, or on it with a PAPI placed by MEHT.
-  A finding tells the furthest it went, not its first sample; a crash gives its cause (`evCrash`) and an excursion no stopping distance. The `'stall'` event (σ (`air.stall`) > 0.25 or α > α_stall(flaps) − 4°) is not scored. `Recorder` (10 Hz) also
+  wheels with the eye at MEHT; `papiWhy` (text `evPapiTh`) says why the eye saw fewer than 2 white: a PAPI placed by MEHT, an aircraft low on the path, or both.
+  A finding is timed and charged from its first sample and tells the furthest of all its times, with the height there; a crash gives its cause (`evCrash`) and an excursion no stopping distance. The `'stall'` event (σ (`air.stall`) > 0.25 or α > α_stall(flaps) − 4°) is not scored. `Recorder` (10 Hz) also
   keeps φ, θ, β, crab, drift, GS, wheels, horn and `ar` (ASSIST moves the rudder: no `skid_turn`).
 - Traffic circuits (plan D6, research round 2 task item 17): the setup's "รูปแบบการฝึก" offers วงจรฝึก 21L/03R and 03L/21R beside the
   straight-in approach (`circuitRefused`: disabled for airliners, `CIRCUIT_NONE`, and in a weather state below). `Flight({ circuit: { type, card } })` starts trimmed and crabbed abeam
@@ -506,7 +507,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 - IMC (`imc`: under 5 km, or a ceiling under 1,500 ft; ICAO Annex 2 §4.2, AIP ENR 1.2) adds the 1,000 ft gate to every training
   flight, with the fixed winds too (not judged when the flight starts lower: from 2 nm, and most airliners on the Autopilot from 3 nm; the brief says so),
   and no circuit is flown (`CIRCUIT_IMC`). Nor is one in a wind that asks for over 45° of crab (`maxCrabDeg`, an estimate: at 48° the
-  robot lost the path): in the default air the DA40s from 30 kt, the C172s 34, the da42_tae125 36. The setup then flies straight in and says why; the choice returns with the weather. A circuit takes the end that lands the way of the runway in use.
+  robot lost the path): in the default air the DA40s from 30 kt, the C172s 34, the da42_tae125 36. The setup then flies straight in and says why; the choice returns with the weather. From W20 30 kt (`WX_ROUGH_W20`, an estimate from autolands in 19-weather.js: measure it again when the Autopilot changes) it calls the landing a danger, whatever is flown. A circuit takes the end that lands the way of the runway in use.
 - W20 (`wxW20`, §6.4; the largest that applies, at most 45 kt): TS or VCTS 30; a reported gust through σu = (G − U) / 3;
   hot afternoon 15 (11–17 LT, 32 °C or more, no ceiling or rain), also in calm air; at most 5 kt of wind in fog or at
   19–08 LT, the wind itself; else max(U10, 5).
@@ -703,8 +704,8 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   per-type cards keyed by type id (`c172s`, `da40ng`, `da42ng`, `pc9m`, `t6a`, ...) with `_inherits` for variants,
   shared with round 3. `params-light.json` is merged by `scripts/lm_merge.mjs`; `scripts/lm_lib.mjs` `loadType(id)`
   resolves a card, and `scripts/lm_card.mjs` `buildAC(card)` / `applyAC(M, ac)` load it into the current sim for tests.
-  The card owns `speeds.VREF_kt` / `VAPP_kt`; handling (08) and procedures (09) quote it. Of its task list, items 10–12,
-  15 (points 1–5), 16, 17 and 23 are done. After editing any JSON block,
+  The card owns `speeds.VREF_kt` / `VAPP_kt`; handling (08) and procedures (09) quote it. Of its task list, items 1–12
+  (9 is `tools/watch`), 15 (points 1–5), 16, 17 and 23 are done and 19 is checked; 7a and 19a are open. After editing any JSON block,
   `node docs/research/02-light-aircraft/scripts/lm_merge.mjs --coverage --dry --strict` must report 0 warnings
   (`--strict` exits 1 on any warning, and on a card with round-1 per-type paths neither filled nor in `_na`); then run
   it without `--dry` to rewrite `params-light.json` and commit it (CI checks that the file is up to date).
@@ -738,10 +739,18 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   follow the approved development plan and go through a pull request (below).
 
 ## Next phase (owner's request): control feel and flight-physics realism
-The development plan orders the work and the task list at the end of `docs/research/01-flight-physics.md` says what each item
-needs, with a Node test before tuning by feel: flap and gear controls and differential brakes; propeller and engine (power,
-advance ratio, spool-up, P-factor and slipstream); control effectiveness and stick force; configuration changes; stall
-behaviour and buffet; ground handling and wet runway; validation against reference numbers and linearised modes.
+The approved development plan (its item codes, E5 or M2, are used here and in the code) orders this work; it is not in the
+repository, so ask the owner for it. The task list at the end of `docs/research/01-flight-physics.md` refines most of the
+list below, and the research reports cite it by number. Each item gets a Node test before tuning by feel in the browser:
+1. Input: flap and gear controls, differential brakes, sensitivity settings (key ramps, gamepad and trim are done).
+2. Propeller/engine: thrust from power and advance ratio with an efficiency curve, turbine spool-up lag,
+   torque, P-factor and slipstream yaw/roll.
+3. Control effectiveness with dynamic pressure and slipstream; trim and stick-force model.
+4. Configuration changes: flap/gear transition time, pitching moments, speed limits.
+5. Stall behaviour: wing drop and departure; buffet cue.
+6. Ground handling: speed-limited nosewheel steering, better tyre model, wet runway.
+7. Validation against reference trainer numbers: stall speeds, best-rate climb, glide ratio, takeoff and landing
+   distances, and the linearised modes (short period, phugoid, Dutch roll, spiral).
 
 ## Data provenance (data/)
 - Runways, lights, navaids: AIP Thailand AD 2 VTBD, AIRAC 29 OCT 2026 (AMDT 11/26, https://aip.caat.or.th). The values

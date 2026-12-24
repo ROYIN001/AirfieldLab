@@ -46,7 +46,22 @@ function drawHUD(ctx, w, h, dpr, cam, fl, guide) {
   // synthetic runway outline
   const W2 = FIELD.rwyWid / 2; const c = [[0, -W2], [FIELD.rwyLen, -W2], [FIELD.rwyLen, W2], [0, W2]].map(([s, t]) => projectPt(cam, rw(s, t, 0), w, h));
   if (c.every(Boolean)) { ctx.globalAlpha = 0.55; ctx.beginPath(); c.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); ctx.stroke(); ctx.globalAlpha = 1; }
-  // flight path marker
+  // speed and altitude boxes with the lines under them, on a dark plate: the horizon and a pale sky do not run through the figures
+  const box = (x, y, txt, under) => {
+    ctx.textAlign = 'center'; const w2 = Math.max(38 * dpr, ...under.map((t) => ctx.measureText(t).width / 2 + 4 * dpr));
+    ctx.save(); ctx.shadowBlur = 0; ctx.fillStyle = 'rgba(4,12,8,0.62)'; ctx.fillRect(x - w2, y - 12 * dpr, 2 * w2, (under.length ? 30 + 18 * under.length : 24) * dpr); ctx.restore();
+    ctx.strokeRect(x - 38 * dpr, y - 12 * dpr, 76 * dpr, 24 * dpr); ctx.fillText(txt, x, y); under.forEach((t, i) => ctx.fillText(t, x, y + (26 + 18 * i) * dpr));
+  };
+  const ias = fl.ac.kias();   // KIAS from the card's IAS–CAS table (plan C3); the trainer has none, KIAS = KCAS
+  // Vref (VLS on an Airbus card) and the approach speed in the HUD's unit, from the flight's Approach (plan C5): the type's
+  // table at the mass flown, the wind additive in the Vapp line (and, on an Airbus card, its ground speed mini); the part of a
+  // gust to keep to the threshold with the throttle in hand stands beside Vref
+  const ap = fl.appr;
+  box(w * 0.24, h * 0.5, fmt(ias), leg ? [`SPD ${fmt(ap.cmd)}`] : [`${ap.label} ${fmt(ap.Vref)}${ap.Keep >= 0.5 ? '+' + fmt(ap.Keep) : ''}`, `${ap.kind === 'airbus' ? 'VAPP' : 'Vapp'} ${fmt(ap.cmd)}`]);
+  const trend = clamp((ias - (fl._iasPrev || ias)) * 10, -30, 30); fl._iasPrev = lerp(fl._iasPrev || ias, ias, 0.1);
+  line([w * 0.24 + 44 * dpr, h * 0.5], [w * 0.24 + 44 * dpr, h * 0.5 - trend * 2 * dpr]);
+  box(w * 0.76, h * 0.5, fmt(a.h / FT), [fmtVs(a.vs), ...(leg ? [`ALT ${fmt(Math.round(fl.run.height / FT / 10) * 10)}`] : [])]);
+  // flight path marker and flight director, over the plates of the boxes: on a narrow screen the crab angle can bring them there
   const v = new THREE.Vector3(ac.x[4], -ac.x[5], -ac.x[3]);
   if (v.length() > 5) {
     const p = projectDir(cam, v.normalize(), w, h);
@@ -63,21 +78,6 @@ function drawHUD(ctx, w, h, dpr, cam, fl, guide) {
       if (a.hWheel / FT < 500 && a.hWheel > 0) { ctx.textAlign = 'center'; ctx.fillText(`R ${fmt(a.hWheel / FT)}`, p[0], p[1] + 30 * dpr); }
     }
   }
-  // speed and altitude boxes with the lines under them, on a dark plate: the horizon and a pale sky do not run through the figures
-  const box = (x, y, txt, under) => {
-    ctx.textAlign = 'center'; const w2 = Math.max(38 * dpr, ...under.map((t) => ctx.measureText(t).width / 2 + 4 * dpr));
-    ctx.save(); ctx.shadowBlur = 0; ctx.fillStyle = 'rgba(4,12,8,0.62)'; ctx.fillRect(x - w2, y - 12 * dpr, 2 * w2, (under.length ? 30 + 18 * under.length : 24) * dpr); ctx.restore();
-    ctx.strokeRect(x - 38 * dpr, y - 12 * dpr, 76 * dpr, 24 * dpr); ctx.fillText(txt, x, y); under.forEach((t, i) => ctx.fillText(t, x, y + (26 + 18 * i) * dpr));
-  };
-  const ias = fl.ac.kias();   // KIAS from the card's IAS–CAS table (plan C3); the trainer has none, KIAS = KCAS
-  // Vref (VLS on an Airbus card) and the approach speed in the HUD's unit, from the flight's Approach (plan C5): the type's
-  // table at the mass flown, the wind additive in the Vapp line (and, on an Airbus card, its ground speed mini); the part of a
-  // gust to keep to the threshold with the throttle in hand stands beside Vref
-  const ap = fl.appr;
-  box(w * 0.24, h * 0.5, fmt(ias), leg ? [`SPD ${fmt(ap.cmd)}`] : [`${ap.label} ${fmt(ap.Vref)}${ap.Keep >= 0.5 ? '+' + fmt(ap.Keep) : ''}`, `${ap.kind === 'airbus' ? 'VAPP' : 'Vapp'} ${fmt(ap.cmd)}`]);
-  const trend = clamp((ias - (fl._iasPrev || ias)) * 10, -30, 30); fl._iasPrev = lerp(fl._iasPrev || ias, ias, 0.1);
-  line([w * 0.24 + 44 * dpr, h * 0.5], [w * 0.24 + 44 * dpr, h * 0.5 - trend * 2 * dpr]);
-  box(w * 0.76, h * 0.5, fmt(a.h / FT), [fmtVs(a.vs), ...(leg ? [`ALT ${fmt(Math.round(fl.run.height / FT / 10) * 10)}`] : [])]);
   // heading tape: magnetic, like the runway designators and the charts (MAG VAR of AD 2.2, 15-geo.js); the physics is true
   const hdg = magHeading(a.psi * RAD);
   const sc = 7 * dpr;

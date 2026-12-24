@@ -1389,23 +1389,27 @@ class Evaluator {
     this.lastRa = Infinity; this.stallWarn = false; this.gaTry = null; this.gaLow = null; this.thrPrev = 0; this.sinkT = -Infinity; this.cross = null; this.ra0 = null;
     this.stallHorn = false; this.hornOnT = 0;   // stall warning, every step (horn + HUD); stallWarn latches the debrief stall event
     this.leg = this.legPrev = 8; this.passes = []; this.t0 = 0;
-    this.now = 0; this.lo = null; this.loOff = 0; this.loT = -Infinity;     // the lower end of the speed band after a hand-over (speeds)
+    this.now = 0; this.was = this.hand = null;     // the speed band after a hand-over (speeds)
   }
   nextPass(t) {
     this.passes.push({ ga: this.ga, gates: this.gates, td: this.td, t0: this.t0, t1: t });
     this.gates = {}; this.callouts = []; this.v50 = this.thr = this.td = this.ga = this.gaTry = this.gaLow = this.cross = null; this.maxT = 0; this.stallWarn = false; this.t0 = t;
   }
-  // the speeds the flight should fly at wheel height h (m), HUD scale: [vlo, vhi] of a sample (19-eval.js). Whoever takes the
-  // throttle in hand in a gust is asked for half of it more than the autothrottle flew: vlo comes up to it over EV_TH.hand_s
+  // the speeds the flight should fly at wheel height h (m), HUD scale: vlo, vhi of a sample (19-eval.js). Who has the throttle
+  // may ask for another speed than the other flew: in a gust a pilot by hand for half of it more, on an Airbus card for the
+  // ground speed mini less. The band opens to the new speed at once and closes on it over EV_TH.hand_s.
   speeds(h) {
-    const V = this.appr || speedsKias(), v = V.Vapp + (V.extra || 0), add = V.kind === 'fixed' && V.atOn ? evGustAdd(V.gust || 0) : 0;
-    return { vlo: this.loRaw(h) - this.loOff * clamp(1 - (this.now - this.loT) / EV_TH.hand_s, 0, 1), vhi: v + add };
+    const r = this.rawSpeeds(h), H = this.hand, u = H ? clamp(1 - (this.now - H.t) / EV_TH.hand_s, 0, 1) : 0;
+    return u ? { vlo: r.vlo - H.lo * u, vhi: r.vhi + H.hi * u } : r;
   }
-  loRaw(h) { const V = this.appr || speedsKias(); return lerp(V.Vref + (V.Keep || 0), V.Vapp + (V.extra || 0), smoothstep(15, 61, h)); }
+  rawSpeeds(h) {
+    const V = this.appr || speedsKias(), v = V.Vapp + (V.extra || 0);
+    return { vlo: lerp(V.Vref + (V.Keep || 0), v, smoothstep(15, 61, h)), vhi: v + (V.kind === 'fixed' && V.atOn ? evGustAdd(V.gust || 0) : 0) };
+  }
   handOver(ac) {
-    const at = this.appr ? this.appr.atOn : null, h = ac.air.hWheel ?? ac.air.h ?? Infinity, raw = this.loRaw(h); this.now = ac.t;
-    if (this.lo && this.lo.at !== at) { this.loOff = Math.max(0, raw - this.lo.raw); this.loT = ac.t; }
-    this.lo = { at, raw };
+    const at = this.appr ? this.appr.atOn : null, raw = this.rawSpeeds(ac.air.hWheel ?? ac.air.h ?? Infinity), was = this.was; this.now = ac.t;
+    if (was && was.at !== at) this.hand = { t: ac.t, lo: Math.max(0, raw.vlo - was.vlo), hi: Math.max(0, was.vhi - raw.vhi) };
+    this.was = { at, ...raw };
   }
   get gsMax() { return this.circuit ? EV_TH.papi_deg / FIELD.gsDot : EV_TH.dots; }   // off the glide path at a gate, dots
   speedBand(h) { return evBand(this.speeds(h), {}, this.level); }   // the band the speed must be in there, kt
@@ -1470,13 +1474,14 @@ class Evaluator {
     const meht = RWY_END[FIELD.rwy].meht, h1 = eyeAboveWheels(AC, this.thTrim * RAD, FIELD.gs);
     this.thr = { t: ac.t, wheel: c.wheel, eye: c.eye, whites: c.whites, meht, h1, wheelAtMeht: meht - h1, need: evEyeWheel(h1) };
   }
-  // Why the eye saw fewer than 2 white over the threshold (null: it saw 2 or more): how far under the glide path the aircraft
-  // came in the last 5 s before it, dots, and meht when it stayed within half a dot (both est, as the live hint) of an ILS
-  // whose PAPI stands where the MEHT of the AIP has it: then it is the place of the PAPI, else the PAPI was right
+  // Why the eye saw fewer than 2 white over the threshold (null: it saw 2 or more). place: the PAPI stands where the MEHT of
+  // the AIP has it, so an eye exactly on the path sees no more there; else it stands on the path of the eye and is right.
+  // under: how far under the glide path the aircraft came in the last 5 s before it (est), dots. low: it was low too: by more
+  // than the debrief allows on the approach (gsMax), or by half a dot (est) where the PAPI is right. evPapiTh says it.
   papiWhy() {
     const T = this.thr; if (!T || T.whites >= 2 || !this.rec) return null;
-    const under = Math.max(0, ...this.rec.f.filter((f) => f.t >= T.t - 5 && f.t <= T.t).map((f) => -f.gsd));
-    return { under, low: under > 0.5, meht: under <= 0.5 && FIELD.appr === 'ILS' && FIELD.papiSiting !== 'ils' };
+    const place = FIELD.papiSiting !== 'ils', under = Math.max(0, ...this.rec.f.filter((f) => f.t >= T.t - 5 && f.t <= T.t).map((f) => -f.gsd));
+    return { under, place, low: under > (place ? this.gsMax : 0.5), ils: FIELD.appr === 'ILS' };
   }
   // A go-around flown by a pilot. With the throttle in hand: it goes through 0.9 below 1,000 ft on the way down (research:
   // under 200 fpm of climb; or descending within the last 5 s, est, since a pilot may pull before the throttle gets there),
@@ -1651,10 +1656,10 @@ class Flight {
   // the guidance the HUD shows: round the circuit to final, then the Autopilot's own
   guide() { return this.run && !this.run.final ? this.run.guide(this.ac) : this.ap.guidance(); }
   // a pilot pulled up on final and climbs away above the glide path: known as a go-around only 100 ft later (Evaluator.goAround),
-  // but below the 500 ft gate, 1 dot high and 30 ft over the lowest point (est) nobody is regaining the path any more
+  // but once down below the 500 ft gate, 1 dot high and 30 ft over the lowest point (est) nobody is regaining the path any more
   get leaving() {
     const a = this.ac.air, E = this.ev, L = E.gaLow; if (this.pilot !== 'man' || a.onGround || (this.run && !this.run.final)) return false;
-    return !!E.ga || (!!L && a.vs > 0 && a.hWheel < EV_TH.gate_hi_ft * FT && a.hWheel / FT >= L.h + 30 && a.gsDots > EV_TH.dots);
+    return !!E.ga || (!!L && a.vs > 0 && L.h < EV_TH.gate_hi_ft && a.hWheel / FT >= L.h + 30 && a.gsDots > EV_TH.dots);
   }
   // the guidance as the HUD draws it: it does not call for the descent any more once the pilot is leaving, but for a shallow
   // climb (at most 3°, est) that lets the speed come back while the power comes up; what the aircraft flies does not change

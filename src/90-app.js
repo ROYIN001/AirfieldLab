@@ -453,9 +453,9 @@ async function main() {
       b.lastChild.textContent = !d ? 'เริ่มบน final ในแนวร่อน 3°' : why ? (d === VTBD_CIRCUITS[0] ? why : 'บินไม่ได้ตอนนี้ ด้วยเหตุผลเดียวกัน') : `ฝั่งตะวัน${d.side === 'E' ? 'ออก' : 'ตก'}ของสนาม · เริ่มกลาง downwind ที่ ${fmt(CIRCUIT_CLASS[T.cls].hP_ft)} ft`;
     }
     for (const b of $('#rwyList').children) b.disabled = !!circ && !circ.ends.includes(b.dataset.r);
-    // a wind too strong for a circuit is a danger straight in too, whatever was picked
-    const windy = why && ![CIRCUIT_IMC, CIRCUIT_NONE].includes(why) && 'ลมแรงขนาดนี้ร่อนตรงก็เสี่ยงสำหรับแบบนี้ ออโต้ไพลอตอาจกระแทกพื้นหรือออกนอกแนว ควรเลือกลมที่เบากว่า';
-    const txt = circ ? 'บิน downwind → base → final แล้วลงจอดเอง แผงมุมขวาบนบอกขา ความสูง ความเร็ว หัว และจุดเลี้ยวถัดไป' : [held && `เลือก${held.name} ไว้ แต่บินวงจรในอากาศนี้ไม่ได้ เที่ยวนี้จึงร่อนตรงแทน วงจรจะกลับมาเองเมื่ออากาศเปลี่ยน`, windy].filter(Boolean).join(' · ');
+    // a wind this rough is a danger for every type, straight in or round a circuit it still allows (WX_ROUGH_W20)
+    const windy = windW20(scnOf(app.train.scn)) >= WX_ROUGH_W20 && 'ลมปั่นป่วนขนาดนี้ลงจอดเสี่ยง แม้ออโต้ไพลอตก็อาจกระแทกพื้นหรือออกนอกแนว ควรเลือกลมที่เบากว่า (ค่าประมาณจากการลองบินในซิม)';
+    const txt = [circ && 'บิน downwind → base → final แล้วลงจอดเอง แผงมุมขวาบนบอกขา ความสูง ความเร็ว หัว และจุดเลี้ยวถัดไป', held && `เลือก${held.name} ไว้ แต่บินวงจรในอากาศนี้ไม่ได้ เที่ยวนี้จึงร่อนตรงแทน วงจรจะกลับมาเองเมื่ออากาศเปลี่ยน`, windy].filter(Boolean).join(' · ');
     $('#sceneTxt').textContent = txt; $('#sceneTxt').className = windy ? 'hint alert' : 'hint'; $('#sceneTxt').hidden = !txt; $('#distBlk').hidden = !!circ; $('#pilotTxt').hidden = !circ;
   }
   // the brief of the circuit the flight will fly: drawn for the same wind and air
@@ -566,7 +566,7 @@ async function main() {
     $('#brief').innerHTML = [['แบบ', info.name, 2], ['มวล (ค่าประมาณ)', `${fmt(AC.m)} kg`], [V.label, `${fmt(V.Vref)} ${spdUnit()}`], [V.kind === 'airbus' ? 'VAPP' : V.kind === 'fixed' && V.Keep ? 'Vapp (รวม gust)' : 'Vapp', `${fmt(V.Vapp)} ${spdUnit()}`], ['แนวร่อน', `${FIELD.gs.toFixed(1)}°`], ['ลมผิวพื้น (ทิศจริง)', windTxt(sc)], ['อุณหภูมิ', `${fmt(wx.oatC)}°C`], ['จุดน้ำค้าง', wx.dewC == null ? '—' : `${fmt(wx.dewC)}°C`], ['QNH', `${Math.floor(qnh)} hPa`], ['ความชื้นสัมพัทธ์', wx.dewC == null ? '—' : `${fmt(relHumidity(wx.oatC, wx.dewC))}%`], ['ความสูงความหนาแน่น', `${fmt(Math.round(da / 100) * 100)} ft`], ...rwyCells]
       .map(([k, v, span]) => `<div${span ? ` style="grid-column: span ${span}"` : ''}><small>${k}</small><b>${v}</b></div>`).join('') + '<div style="grid-column: 1 / -1"><small>ค่าประมาณของวันทั่วไป: QNH เฉลี่ยทั้งปีและจุดน้ำค้างเฉลี่ยเวลา 11:00 น. จากสถิติ METAR ดอนเมือง 2016–2025 (Iowa Environmental Mesonet) · อุณหภูมิเป็นค่าเริ่มต้นของโปรแกรม</small></div>';
     $('#levelTxt').textContent = evLevelTh(app.train.level, V) + levelNote();
-    $('#startTxt').textContent = [info.name, circ ? circ.name : `ร่อนตรง ${FIELD.rwy}`, sc.label, man ? (app.train.assist ? 'บินเอง มีระบบช่วย' : 'บินเอง ควบคุมตรง') : 'ออโต้ไพลอต'].join(' · ');
+    $('#startTxt').textContent = [info.name, circ ? `${circ.name} ลง ${FIELD.rwy}` : `ร่อนตรง ${FIELD.rwy}`, app.wxs && app.wxs.label + (app.wxs.imc ? ' (IMC)' : ''), visNow() < 5000 && `ทัศนวิสัย ${wxVisTh(visNow())}`, sc.label, man ? (app.train.assist ? 'บินเอง มีระบบช่วย' : 'บินเอง ควบคุมตรง') : 'ออโต้ไพลอต'].filter(Boolean).join(' · ');
     if (app.wxs) wxBrief($('#brief'), app.wxs, app.train.rwy, app.train.scn === 'wx', app.wxs.imc && startFt());   // visibility, RVR, weather, cloud, source (86-wxui.js)
   }
   // who flies, and the type flown; for a real type the T-LS-11 (ค) label: a light aircraft at Don Mueang is a made-up scene
@@ -616,6 +616,7 @@ async function main() {
   $('#btnTake').onclick = () => { if (!app.flight) return; const toMan = app.flight.pilot === 'ap'; if (!toMan && !app.flight.canAp()) { toast('ออโต้ไพลอตรับช่วงได้เมื่ออยู่บน final และตรงแนวทางวิ่งแล้ว', 3400); return; } if (toMan) { app.flight.opts.assist = app.train.assist; app.flight.opts.autoThr = app.train.assist && app.train.autoThr; } app.flight.setPilot(toMan ? 'man' : 'ap'); app.input.thr = app.flight.ac.thr; if (toMan) centreTilt(false); refreshLive(); updateCtlVisibility(); toast(toMan ? 'คุณบังคับเองแล้ว ตามวงกลมสีชมพูบน HUD เพื่อบินตามแนวร่อน' : 'ออโต้ไพลอตรับช่วงต่อ'); };
   $('#btnReplay').onclick = () => {
     const f = app.flight; if (!f || !f.rec.f.length) return;
+    window.scrollTo(0, 0);   // on a phone the button is far down the page and the picture at its top; the panel of a wide screen stays where it is
     app.train.state = 'replay'; app.replayT = Math.max(0, (f.ev.td ? f.ev.td.t : f.ac.t) - 28); app.replayEnd = f.rec.f[f.rec.f.length - 1].t;
     if (app.trainCam === 'cockpit' || app.trainCam === 'free') { const was = app.trainCam; setTrainCam('side'); app.camWas = was; } toast('กำลังเล่นซ้ำ 28 วินาทีสุดท้ายก่อนแตะพื้น');
   };
@@ -971,9 +972,7 @@ async function main() {
     $('#thrRows').innerHTML = mRow('ล้อหลักสูงจากหัวทางวิ่ง', m(T.wheel)) + mRow('ตานักบินสูงจากหัวทางวิ่ง', m(T.eye)) + mRow('PAPI ที่ตาเห็นตรงนั้น', `ขาว ${T.whites} แดง ${4 - T.whites}`)
       + mRow(`ล้อ ถ้าตาผ่านที่ MEHT ${T.meht.toFixed(1)} ม.`, m(T.wheelAtMeht));
     $('#thrNote').textContent = `MEHT คือความสูงต่ำสุดของตาตรงนี้ที่ยังเห็น PAPI ไม่ต่ำ (AIP) · ตาอยู่เหนือล้อ ${T.h1.toFixed(1)} ม. (ค่าประมาณ) · เกณฑ์วางตำแหน่ง PAPI ของ ICAO Annex 14 (ไม่ใช่เกณฑ์ของนักบิน): เมื่อตาอยู่ที่ MEHT ล้อควรพ้นหัวทางวิ่ง ${T.need.want} ม. อย่างน้อย ${T.need.min} ม.`;
-    const low = f.ev.papiWhy();     // few whites: the place of the PAPI, or an aircraft that really was low
-    $('#papiLow').textContent = !low ? '' : low.meht ? 'บน ILS ช่วงท้าย PAPI แสดงต่ำได้แม้อยู่ตรงแนวร่อน เพราะ MEHT สูงกว่าแนว ILS ให้ยึด ILS' : `PAPI บอกถูก: ก่อนถึงหัวทางวิ่งเครื่องต่ำกว่าแนวร่อน ${low.under.toFixed(1)} จุด ครั้งหน้าเห็นแดงมากกว่าขาวให้เพิ่มกำลังพร้อมยกหัวเล็กน้อย`;
-    $('#papiLow').hidden = !low || !(low.meht || low.low);
+    $('#papiLow').hidden = !($('#papiLow').textContent = evPapiTh(f.ev.papiWhy()));   // few whites: the place of the PAPI, or an aircraft that really was low
   }
   function showResult() {
     const f = app.flight, ev = f.ev, sc = ev.score(), td = ev.td, L = EV_LEVEL[ev.level], W = evWindow(FIELD.aim, ev.level);
