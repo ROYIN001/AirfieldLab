@@ -47,6 +47,8 @@ and `make_model.py` still produce from the fixture's own numbers. It reports tun
 - `make_model.py` puts the thrust at the CG along body +x. The test checks that `AC.engines` is still that: one
   engine whose axis is +x and whose thrust line passes through the CG (y = z = 0). A card with another thrust line
   or more engines needs `make_model.py` to model them, and a new fixture.
+- The ground-spoiler term of `deriv` is not mirrored: `AC.spoil` is null on the trainer and `Aircraft.spoil` is 0 in the
+  air. The test checks both, since `AC.spoil` is not enumerable and the check for new `AC` fields cannot see it.
 - The negative controls show it catches an Ixz sign error, thrust 2 % high, a missing Cmadot and a CLadot ten times
   too large. This doublet does not resolve CLadot more finely: zero or twice its value still pass.
 - `Aircraft.step` must still converge as RK4 does: the α̇-free case flown at 240 Hz and at 960 Hz agrees to 1e-6

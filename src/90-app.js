@@ -927,7 +927,7 @@ async function main() {
       const [lo, hi] = f.ev.speedBand(a.hWheel), v = f.ac.kias(), bank = Math.abs(a.phi) * RAD, low = a.hWheel < (f.ev.circuit ? EV_TH.gate_lo_ft : EV_TH.gate_hi_ft) * FT, sink = a.hWheel < EV_TH.sink_low_ft * FT ? f.ev.profile().sinkLow : EV_TH.sink_max_fpm;
       rows.push(['ล้อลงและแฟลปลงจอด', f.ac.gearPos > 0.98 && f.ac.flaps > 0.95 ? 'ok' : 'bad', 'ครบ']);
       rows.push(['แนวกลาง (LOC)', Math.abs(a.locDots) <= 1 ? 'ok' : 'bad', `${a.locDots >= 0 ? '+' : ''}${a.locDots.toFixed(1)} จุด`]);
-      const past = a.s > FIELD.aim - 50, deg = (d) => `${(FIELD.gs + d * FIELD.gsDot).toFixed(1)}°`;   // in a circuit the band of the PAPI
+      const past = a.s > FIELD.aim - 50 || (AC.afcs && a.hWheel < f.ap.hFlare), deg = (d) => `${(FIELD.gs + d * FIELD.gsDot).toFixed(1)}°`;   // past: near the aim point, or in the flare of an airliner, which starts before it and leaves the beam; in a circuit the band of the PAPI
       rows.push([f.ev.circuit ? `แนวร่อน ${deg(-f.ev.gsMax)}–${deg(f.ev.gsMax)}` : 'แนวร่อน (G/S)', past ? '' : Math.abs(a.gsDots) <= f.ev.gsMax ? 'ok' : 'bad', past ? '—' : f.ev.circuit ? deg(a.gsDots) : `${a.gsDots >= 0 ? '+' : ''}${a.gsDots.toFixed(1)} จุด`]);
       rows.push([`ความเร็ว ${fmt(lo)}–${fmt(hi)}`, f.ev.td ? '' : v >= lo && v <= hi ? 'ok' : 'bad', `${fmt(v)} ${spdUnit()}`]);
       rows.push([`เอียงไม่เกิน ${EV_TH.bank_final_deg}°`, bank <= EV_TH.bank_final_deg ? 'ok' : low ? 'bad' : '', `${fmt(bank)}°`]);
@@ -1000,7 +1000,7 @@ async function main() {
       // the points of the findings and the cap after a serious one, so that the rows add up to the total
       const raw = Math.round(Math.max(0, sc.parts.reduce((q, p) => q + p.pts, 0) - sc.ded));
       const known = new Set(sc.findings.map((e) => e.id));
-      const S = P.spd, slowTd = td.ias > S.tdMax ? `แตะพื้นเร็วไป เต็มคะแนนต้องไม่เกิน ${fmt(S.tdMax)}` : '', note50 = [S.in50 ? '' : `ที่ 50 ft ควรอยู่ที่ ${fmt(S.lo)}–${fmt(S.hi)}`, slowTd].filter(Boolean).join(' · ');
+      const S = P.spd, d1 = fmt(td.ias) === fmt(S.tdMax) ? 1 : 0, slowTd = td.ias > S.tdMax ? `แตะพื้นเร็วไป${d1 ? ` (${td.ias.toFixed(1)})` : ''} เต็มคะแนนต้องไม่เกิน ${S.tdMax.toFixed(d1)}` : '', note50 = [S.in50 ? '' : `ที่ 50 ft ควรอยู่ที่ ${fmt(S.lo)}–${fmt(S.hi)}`, slowTd].filter(Boolean).join(' · ');
       const why = new Map([[S, note50 && `${note50} ${spdUnit()}`], [P.pos, td.s < W.from ? `สั้นกว่าช่วงเต็มคะแนน ${fmt(W.from - td.s)} ม.` : td.s > W.to ? `ยาวกว่าช่วงเต็มคะแนน ${fmt(td.s - W.to)} ม.` : '']]);
       $('#scRows').innerHTML = rows.map(([n, v, p]) => mRow(n, v, `${evPts(p.pts)}/${p.max}`) + (why.get(p) ? `<small>${why.get(p)}</small>` : '') + `<div class="bar"><div style="width:${Math.max(0, p.pts) / p.max * 100}%"></div></div>`).join('')
         + (sc.ded ? mRow('หักจากสิ่งที่ตรวจพบ', '', `−${sc.ded}`) : '')
@@ -1213,9 +1213,12 @@ async function main() {
         // aircraft of plan C1 have the antenna at the eye (no source gives its place), so they read lower still. Not with
         // the siting matched to the ILS (it follows the aircraft flown, airliners included: setAircraft re-solves it).
         const onIls = FIELD.papiSiting !== 'ils' && FIELD.appr === 'ILS' && Math.abs(a.gsDots) < 0.5 && Math.abs(a.locDots) < 1 && nW < 2 && a.s > -1500;
-        $('#papiTxt').textContent = leg ? 'ดู PAPI เมื่ออยู่บน final' : pw[0] < 0 ? 'ผ่านตำแหน่ง PAPI แล้ว' : far ? `ยังมองไม่เห็น PAPI (ทัศนวิสัย ${wxVisTh(visNow())})` : `ขาว ${nW} แดง ${4 - nW} · ${['ต่ำมาก', 'ต่ำเล็กน้อย', 'อยู่บนแนวร่อน', 'สูงเล็กน้อย', 'สูงมาก'][nW]}` + (onIls ? ' · บน ILS ช่วงท้าย PAPI แสดงต่ำได้ ให้ยึด ILS' : '');
+        // in the flare of an airliner, which starts before the PAPI and leaves the path, the count without a verdict (as the G/S row)
+        $('#papiTxt').textContent = leg ? 'ดู PAPI เมื่ออยู่บน final' : pw[0] < 0 ? 'ผ่านตำแหน่ง PAPI แล้ว' : far ? `ยังมองไม่เห็น PAPI (ทัศนวิสัย ${wxVisTh(visNow())})` : `ขาว ${nW} แดง ${4 - nW}${AC.afcs && a.hWheel < fl.ap.hFlare ? '' : ` · ${['ต่ำมาก', 'ต่ำเล็กน้อย', 'อยู่บนแนวร่อน', 'สูงเล็กน้อย', 'สูงมาก'][nW]}`}` + (onIls ? ' · บน ILS ช่วงท้าย PAPI แสดงต่ำได้ ให้ยึด ILS' : '');
         $('#liveTitle').textContent = fl.leaving ? 'go-around: ไต่ขึ้นตรงแนวทางวิ่ง' : { CIRCUIT: `วงจรฝึก ทางวิ่ง ${FIELD.rwy}`, APP: `ร่อนเข้าหาทางวิ่ง ${FIELD.rwy}`, FLARE: 'ถอนคันบังคับก่อนแตะพื้น', ROLLOUT: 'วิ่งบนทางวิ่งและเบรก', DONE: out ? eventTh(out) : 'หยุดเรียบร้อย', STOP: 'หยุดเรียบร้อย', CRASH: 'เครื่องบินกระแทกพื้น' }[ph] || 'กำลังบิน';
-        $('#liveLede').textContent = fl.pilot === 'ap' ? 'ออโต้ไพลอตบินตามสัญญาณ ILS ถอนคันบังคับที่ราว 20 ฟุต จัดหัวให้ตรงทางวิ่งก่อนแตะพื้น แล้วเบรกจนหยุด' : (app.tilt.on ? `บังคับด้วยการเอียงโทรศัพท์: ${TILT_BANK[app.tilt.stick.grip]} เอียงขอบบนเข้าหาตัวเพื่อเงยหัว ออกจากตัวเพื่อกดหัว กดค้างที่วงกลมเพื่อตั้งศูนย์ใหม่` : isTouch ? 'ลากคันบังคับซ้ายล่าง: ซ้าย/ขวาเพื่อเอียง ลงเพื่อเงยหัว ขึ้นเพื่อกดหัว' : 'ใช้ลูกศรบังคับ ↑ กดหัว ↓ เงยหัว ←/→ เอียง') + (fl.opts.assist ? '' : ` · ถ้าต้องค้างคันไว้ ให้กด${isTouch ? 'ปุ่ม trim ▲ เงย หรือ ▼ ก้ม' : 'คีย์ trim ( [ = หัวลง, ] = หัวขึ้น )'} ค้างไว้จนปล่อยคันแล้วหัวนิ่ง`) + (fl.opts.assist && fl.opts.autoThr ? '' : isTouch ? ' · คันเร่งคือแถบทางขวา' : ' · คันเร่ง: คีย์ = เพิ่ม, - ลด · Q/E หางเสือ · B เบรก') + ' · พาวงกลมเส้นทางบินไปทับวงกลมสีชมพูในมุมห้องนักบิน';
+        // the trainer's law starts its flare at about 20 ft; a type with its own laws at its flare height (30 to 50 ft)
+        const flareFt = AC.afcs ? Math.round(fl.ap.hFlare / FT / 10) * 10 : 20;
+        $('#liveLede').textContent = fl.pilot === 'ap' ? `ออโต้ไพลอตบินตามสัญญาณ ILS ถอนคันบังคับที่ราว ${flareFt} ฟุต จัดหัวให้ตรงทางวิ่งก่อนแตะพื้น แล้วเบรกจนหยุด` : (app.tilt.on ? `บังคับด้วยการเอียงโทรศัพท์: ${TILT_BANK[app.tilt.stick.grip]} เอียงขอบบนเข้าหาตัวเพื่อเงยหัว ออกจากตัวเพื่อกดหัว กดค้างที่วงกลมเพื่อตั้งศูนย์ใหม่` : isTouch ? 'ลากคันบังคับซ้ายล่าง: ซ้าย/ขวาเพื่อเอียง ลงเพื่อเงยหัว ขึ้นเพื่อกดหัว' : 'ใช้ลูกศรบังคับ ↑ กดหัว ↓ เงยหัว ←/→ เอียง') + (fl.opts.assist ? '' : ` · ถ้าต้องค้างคันไว้ ให้กด${isTouch ? 'ปุ่ม trim ▲ เงย หรือ ▼ ก้ม' : 'คีย์ trim ( [ = หัวลง, ] = หัวขึ้น )'} ค้างไว้จนปล่อยคันแล้วหัวนิ่ง`) + (fl.opts.assist && fl.opts.autoThr ? '' : isTouch ? ' · คันเร่งคือแถบทางขวา' : ' · คันเร่ง: คีย์ = เพิ่ม, - ลด · Q/E หางเสือ · B เบรก') + ' · พาวงกลมเส้นทางบินไปทับวงกลมสีชมพูในมุมห้องนักบิน';
       }
     }
     if (firstFrame) { firstFrame = false; $('#loading').classList.add('done'); }
