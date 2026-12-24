@@ -61,7 +61,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
     ASSIST, robustness; its header says what is a known gap), `assist` (a robot pilot in ASSIST and
     DIRECT), `direct` (the pilot's trim, hand-overs, actuators; known gap T-C-12, 0.183 s for 0.10 s through the key ramp),
     `stall`, `modes`, `controls` (nz, ny), `numerics` (time step, interpolation, pause), `trim`, `weather` (air and wind),
-    `levers` (1 min, the flap and gear levers: each card's table and times, limits and warnings, clean starts flown by a robot, a landing without wheels).
+    `levers` (1 min, the flap and gear levers: each card's table and times, limits and warnings, clean starts flown by a robot, a landing without wheels; it also flies every type beside origin/main until main has the levers itself).
   - `aircraft` (reader, leaf format of every card, `Aircraft.step` ≤ 20 µs), `cards` (the six light cards, the generator's
     `--check`, the selector), `kias`, `speeds` (`SPD`, `Approach`), `r3cards` (the airliner cards; `AIRLINER_AUTOLAND`, the
     Autopilot's regression table: no crash, main wheels first; and the Thai notes that follow it), `airliner` (trims; `GAPS` waits for plan K1, `UNREAD` for K4;
@@ -1014,20 +1014,23 @@ render target: anything new of that kind must be added there. The 3D picture is 
   their ICAO Annex 10 coverage. Engine, fuel and temperature figures are estimates from the throttle, with a lag, until plan F3 (`PN_NOTE_TH`, in `#cabHelp` and `#cabEst`);
   the published ends of the scales are cited in `PN_ENG`. No maker's name on a screen (`panel` fails on it). The ATR's marks for what the real one lacks (autothrottle, autoland) are boxed SIM; its display colours are our estimate.
 - **Mode line** (`S.modes`): in a go-around (`Flight.leaving`) SRS and GA TRK (Airbus), TO/GA (Boeing) or GA (others; ATR ค่าประมาณ), and the pitch bar asks for no lower nose than the pilot
-  holds from Vapp − 5 kt up. RETARD (Airbus THR IDLE) stands from where the throttle closes, ROLLOUT only while the Autopilot or ASSIST steers.
+  holds from Vapp − 5 kt up; until `leaving` is set (4 to 8 s after the pull) they still show the approach. In a landing by hand G/S stays lit under 15 m of wheel height
+  (estimate) after its pointer has gone. RETARD (Airbus THR IDLE) stands from where the throttle closes, ROLLOUT only while the Autopilot or ASSIST steers.
 - **Model files** stay as they are (the tests check their SHA-256). A row of `COCKPITS` says which triangles are a screen or a lever; `buildCockpit` cuts them out at load. A part whose
   count of triangles differs stays a picture, with one warning, and fails `cockpit`. Covers hide what some files let into the cabin (struts, wheel roots): check both again with a new
-  model file. Parts with `inside: true` are drawn in the cockpit view only (covers that would show through the skin), with `outside: true` in the others (the back of the pilot's seat). Lever travels are estimates, but for the 172's flap lever (POH section 7). At most two screens are drawn again in a frame (at first all), each at its own rate.
+  model file. Parts with `inside: true` are drawn in the cockpit view only (covers that would show through the skin; `cockpit` sends rays through the slits they close), with `outside: true` in the others (the back of the pilot's seat). Lever travels are estimates, but for the 172's flap lever (POH section 7). `round: true` cuts a round dial out of a square face. At most two screens are drawn again in a frame (at first all), each at its own rate.
 - The A321ceo, A321neo and A330-300 have no model: in the cockpit view they borrow the A320ceo's flight deck (`COCKPIT_GUESTS`, `CAB_GUEST`) with their own values.
 - **Looking round** (`LookAround`): ahead again at a new flight, type or cockpit; each row has its own looks (`home` มองตรงไป; `levers`, on the ATR, 737 and A320 also `gear` คันล้อ, show their lever free)
   and in `look.tall` one of the pilot's own PFD for an upright phone. The near plane goes from 0.12 m to 0.05 m as the head turns, or posts and sills are cut open. The HUD fades as the head turns away (`hudFade`); H switches it off
-  (in a flight and on its result; never stored) and the strip then shows speed, V/S and heading too. The small ILS display is not drawn over a working cockpit.
+  (in a flight and on its result; never stored) and the strip then shows speed, V/S and heading too. The small ILS display is not drawn over a working cockpit. The strip takes no pointer in the cockpit view (it lay, unseen, over levers). On an upright
+  phone turned to the panel the lever buttons stand 50 px from the top, and each `look.tall.panel` starts its PFD below them (`cockpit` reads the place from the template).
 - **Light** (`32-cabin.js`): sky, sun off the walls and the glow of the screens through the real windows, worked out after load in slices of about 5 ms; only the cockpit's materials read it,
   and only while the camera is inside. A new cockpit material needs `model.cabin.light(mat)`. At night there are a panel light (`afl-cab`), a soft floor lamp
   and a landing light, which leaves the cabin dark in the cockpit view; at dusk the lamps shine more (`uCabEmit`). Set by eye (ค่าประมาณ): `CABIN_LOOK`
   (tones, lamps, the displays' glass) and `MODEL_GLOW`.
 - **Replay** moves screens, levers, mode line and stick from the Recorder's samples (`panelReplay`) and sums the fuel from them (`pnBurnt`). Not recorded: gusts, load factor, flight director, brake temperature, the landing light's switch.
-- Known gaps: 737 flaps 30 and Airbus CONF 3 are no landing configuration and the lever has no 1+F; between UP and landing the stall and the speeds come from one lift
+- The live criteria (`gateRows`) wait in grey in a go-around; the strip's speed is green within 10 kt of the HUD's SPD while the flaps are short of landing.
+- Known gaps: a clean start of a C172 from 2 NM in a 5 to 10 kt tail wind can fail the 500 ft gate, and an A321's from 4 NM can pass 1,000 fpm just under 1,000 ft; 737 flaps 30 and Airbus CONF 3 are no landing configuration and the lever has no 1+F; between UP and landing the stall and the speeds come from one lift
   increment and are too high (up to 27 kt over the card tables); the gear gives no pitching moment; no speed brake lever; every other knob, the overhead panel
   and the radios are pictures; no reflection or tint in the windows.
 

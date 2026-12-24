@@ -52,7 +52,7 @@ const SELF = 'tools/aircraft/build_cards.mjs';
 export const TYPE_IDS = ['c172s', 'c172r', 'da42ng', 'da42_tae125', 'da40d', 'da40_180'];
 const TOPIC = { c172s: '04-c172s.md', c172r: '10-c172r.md', da42ng: '06-da42.md', da42_tae125: '06-da42.md', da40d: '05-da40.md', da40_180: '05-da40.md' };
 
-// The leaves copied from the research card (45 paths): what acFromCard reads, the speed table, the flap detents, and
+// The leaves copied from the research card (48 paths): what acFromCard reads, the speed table, the flap detents, and
 // the identity, MTOW, length and gear layout (read by the selector text of src/22-types.js or by round 2's helpers)
 const DER = ['CLq', 'CLadot', 'CLde', 'CYb', 'CYdr', 'CYr', 'Clb', 'Clp', 'Clr', 'Clda', 'Cldr', 'Cmq', 'Cmadot', 'Cmde', 'Cnb', 'Cnp', 'Cnr', 'Cnda', 'Cndr'];
 export const COPIED = [
