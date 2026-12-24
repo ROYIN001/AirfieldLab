@@ -1281,6 +1281,31 @@
     "est": true,
     "note": "ค่าประมาณ: มุม 25° ที่ ≤ 160 kt จากตาราง RTL; อัตรา/tau เลือกเอง"
    }
+  },
+  "actuators": {
+   "v": {
+    "elevator": {
+     "rate_dps": 70,
+     "tau_s": 0
+    },
+    "aileron": {
+     "rate_dps": 80,
+     "tau_s": 0
+    },
+    "rudder": {
+     "rate_dps": 60,
+     "tau_s": 0
+    }
+   },
+   "u": "deg/s, s",
+   "scope": "aircraft",
+   "src": [
+    "R1:V19",
+    "AL:D1"
+   ],
+   "conf": "ต่ำ",
+   "est": true,
+   "note": "ค่าประมาณ: อัตราเคลื่อนสูงสุดของพื้นผิวบังคับที่ซิมใช้กับทุกแบบก่อนแผน D1 (ค่าของเครื่องฝึกรอบที่ 1) และไม่มี lag; ค่าของงานวิจัยคือ elevator 40 deg/s lag 0.06 s, aileron 40 deg/s lag 0.06 s, rudder 40 deg/s lag 0.06 s ซึ่งยังไม่ใช้บิน รอ architecture ต่อแกนของแผน L1 (งานวิจัยรอบที่ 3 ข้อ 17 และ 18); ซิมอ่านเป็น AC.act [AL:D1]"
   }
  },
  "ops": {
@@ -1636,6 +1661,10 @@
     "what": "AirfieldLab plan C7 (research round 3 task item 6, R3-6) and the owner decisions OD-A320-PITCH and OD-A330-VISUAL: the pilot's eye and the glide-slope antenna placed from the manufacturers' approach distances H1 and H2 of research topic 3.5 at a reference approach attitude (this generator's eyeAntenna)",
     "link": "tools/aircraft/build_airliners.mjs"
    },
+   "AL:D1": {
+    "what": "AirfieldLab plan D1 (research round 1 task list item 13): the leaf controls.actuators, the rate limit and first-order lag the simulator gives each control surface; the numbers every type had before the plan, lag 0",
+    "link": "docs/research/01-flight-physics/06-controls.md"
+   },
    "D14": {
     "what": "FAA, Type Certificate Data Sheet A28NM (Airbus A318/A319/A320/A321), Rev 8, 18 มิ.ย. 2003 (สำเนาคลัง govdocs1) (reference [D14] of docs/research/03-airliners/05-airport-geometry.md)",
     "link": "https://corpora.tika.apache.org/base/docs/govdocs1/713/713837.pdf"
@@ -1803,6 +1832,10 @@
    "L9": {
     "what": "Airbus, Safety First #24 (Jul 2017) (สำเนาใน SKYbrary bookshelf) (reference [L9] of docs/research/03-airliners/03-a320-a321.md)",
     "link": "https://skybrary.aero/sites/default/files/bookshelf/4071.pdf"
+   },
+   "R1:V19": {
+    "what": "AirfieldLab, src/20-flight.js, src/10-atmo.js, test/.mjs (commit cabf0f0) และสคริปต์ของหัวข้อนี้ใน scripts/ (v10_modes.mjs, v10_modes_condensed.mjs, v10_timeresp.mjs, v10_perf.mjs, v10_extra.mjs, v10_misc.mjs, v10_jsb_c172.py; สคริปต์ตรวจทาน v10rev_json.mjs, v10rev_snippet.mjs, v10rev_expected.mjs) (reference [V19] of docs/research/01-flight-physics/10-validation.md)",
+    "link": "docs/research/01-flight-physics/10-validation.md"
    },
    "Y24": {
     "what": "KNKT, Aircraft Accident Investigation Report KNKT.14.12.29.04, PT. Indonesia Air Asia Airbus A320-216 PK-AXC, 28 December 2014, Final 2015, สำเนาที่ห้องสมุด Embry-Riddle (reference [Y24] of docs/research/03-airliners/07-flight-controls.md)",

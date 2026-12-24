@@ -92,7 +92,7 @@ function modelTree(glb, mats, parts, title) {
   return { top, byName };
 }
 
-// a reply of fetch() for a model file → { top, byName, mats }
+// the server's reply to a request for a model file → { top, byName, mats }
 async function openModel(reply, M, parts, title) {
   if (!reply.ok) throw new Error(`${title}: ${reply.status}`);
   const bin = atob((await reply.json()).glb), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
@@ -182,7 +182,7 @@ function fitModel(ac, top, N, screen) {
 
 async function dressTrainer(ac) {
   try {
-    const { top, byName, mats } = await openModel(await fetch('models/trainer.json'), ac.M, MODEL_PARTS, 'trainer-model');
+    const { top, byName, mats } = await openModel(await fetch('models/trainer.json', FETCH_OPTS), ac.M, MODEL_PARTS, 'trainer-model');
     fitModel(ac, top, byName, mats.AFL_display);
   } catch (e) { console.warn('trainer model not loaded, the procedural one stays', e); }
   return ac;
@@ -272,7 +272,7 @@ function typeRig(ac, row, { top, byName: N, mats }) {
 function dressTypes(ac) {
   const { pose, spin, fit, inCockpit } = ac, rigs = new Map(); let now = null, wanted = null;
   const load = async (row) => {
-    try { rigs.set(row, typeRig(ac, row, await openModel(await fetch(row.file), ac.M, [...TYPE_PARTS, ...(row.parts || [])], row.file))); }
+    try { rigs.set(row, typeRig(ac, row, await openModel(await fetch(row.file, FETCH_OPTS), ac.M, [...TYPE_PARTS, ...(row.parts || [])], row.file))); }
     catch (e) { console.warn(`${row.file} not loaded, the generic model stays`, e); }
   };
   const loading = new Map(), get = (row) => { if (!loading.has(row)) loading.set(row, load(row).finally(() => loading.delete(row))); return loading.get(row); };

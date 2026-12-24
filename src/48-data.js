@@ -13,6 +13,10 @@ const LAND = {
   out: { e0: -10000, n1: 12000, res: 8, w: 2500, h: 3000 },
 };
 const DATA_FILES = ['vtbd_af.json', 'land_in.png', 'land_out.png', 'city.json', 'aircraft/trainer.json'];
+// GitHub Pages lets the browser keep every file for 10 minutes (cache-control: max-age=600), and a reload asks again
+// only for the page: after a deploy a new page would read the old cards and refuse to start. With 'no-cache' the
+// browser keeps the files but asks each time whether they changed (a short 304 when not).
+const FETCH_OPTS = { cache: 'no-cache' };
 
 // Once one file fails, Promise.all rejects at once and main() shows the error in #loadMsg; the other files still
 // arriving must not overwrite it with the progress text, so progress stops at the first failure. The error names the
@@ -23,7 +27,7 @@ async function loadData(onProgress = () => {}) {
   const get = async (name, kind) => {
     let r = null;
     try {
-      r = await fetch(name);
+      r = await fetch(name, FETCH_OPTS);
       if (r.ok) {
         const v = kind === 'json' ? await r.json() : kind === 'img' ? await createImageBitmap(await r.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }) : await r.arrayBuffer();
         tick(name); return v;
@@ -53,7 +57,7 @@ async function loadCards(ids, check) {
     const name = `aircraft/${id}.json`;
     let r = null, card;
     try {
-      r = await fetch(name);
+      r = await fetch(name, FETCH_OPTS);
       if (!r.ok) return { error: `โหลด ${name} ไม่ได้ (${r.status})` };
       card = await r.json();
     } catch (e) {

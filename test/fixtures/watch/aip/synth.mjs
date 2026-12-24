@@ -85,7 +85,10 @@ function lightsText(s) {
 // opts.marks: amendment marks as the eAIP shows them (inserted values in <ins>, old values in <del> and in elements of
 // class AmdtDeletedAIRAC); opts.extra: {'AD 2.20': 'text'} adds a paragraph; opts.emailKey: Cloudflare email key.
 // AD 2.20 holds one picture (<img src="../../graphics/ID_900001.gif">), as the real sections hold figures.
-export function ad2Html(fx, { marks = false, extra = {}, emailKey = 0x35, effective = '2026-10-29', published = '2026-09-17' } = {}) {
+// opts.layout2027: the layout from AIRAC 21 JAN 2027: slopes as grade and length in turns, an empty fourth slope column
+// "-", and an "ILS/DME RWY x is unavailable ..." remark ahead of each ILS's other remarks. A fixture with tdz_elev_m or
+// thr_geoid_m prints them in AD 2.12.
+export function ad2Html(fx, { marks = false, extra = {}, emailKey = 0x35, effective = '2026-10-29', published = '2026-09-17', layout2027 = false } = {}) {
   uid = 1000;
   const ins = (v) => (marks ? `<ins class=" AmdtInsertedAIRAC" title="Effective date: ${dmy(effective)}. " id="ID_${uid++}">\n   ${v}\n  </ins>` : v);
   const del = (v) => (marks ? `<del class=" AmdtDeletedAIRAC" title="Effective date: ${dmy(effective)}. " id="ID_${uid++}">${v}</del>` : '');
@@ -109,10 +112,15 @@ export function ad2Html(fx, { marks = false, extra = {}, emailKey = 0x35, effect
     const [a, b] = c[2] === e ? [c[1], c[3]] : [c[3], c[1]];
     return `${pcr[0]}<br/>${cap(R.surface.split(/[;,]/)[0])}<br/>${a} m FM THR and<br/>${b} m RWY ends<br/>are ${pcr[1]}<br/>Concrete`;
   };
-  const slope = (s) => { const p = s.split(',').map((x) => x.trim().split(/\s+/)); return `${p.map((x) => x[0]).join(' ')}<br/>(${p.map((x) => `${thou(x[1])}m`).join(' ')})`; };
+  const slope = (s) => {
+    const p = s.split(',').map((x) => x.trim().split(/\s+/));
+    if (layout2027) return `${p.map((x) => `${x[0]}<br/>${x[1]} m`).join('<br/>')}${p.length < 4 ? '<br/>-' : ''}`;
+    return `${p.map((x) => x[0]).join(' ')}<br/>(${p.map((x) => `${thou(x[1])}m`).join(' ')})`;
+  };
+  const thrElev = (E) => `${E.thr_geoid_m === undefined ? '' : `</p><p>${E.thr_geoid_m} m/ -103.0 ft</p><p>`}THR ${E.thr_elev_m} m/${E.thr_elev_ft}${E.tdz_elev_m === undefined ? '' : `<br/>TDZ ${E.tdz_elev_m} m/${E.tdz_elev_ft} ft`}`;
   S[12] = table([td('Designations RWY NR', 'TRUE BRG', 'Dimensions of RWY (m)', 'Strength (PCR) and surface of RWY and SWY', 'THR coordinates', 'THR elevation'),
     td('1', '2', '3', '4', '5', '6'),
-    ...ENDS.map((e) => { const E = fx.ends[e], R = fx.runways[rwOf(e)]; return td(e, `${String(Math.floor(E.true_brg_pub)).padStart(3, '0')}.00°`, `${R.len_m}x${R.wid_m}`, surf(e), sd(E.thr.dms), `THR ${E.thr_elev_m} m/${E.thr_elev_ft}`); }),
+    ...ENDS.map((e) => { const E = fx.ends[e], R = fx.runways[rwOf(e)]; return td(e, `${String(Math.floor(E.true_brg_pub)).padStart(3, '0')}.00°`, `${R.len_m}x${R.wid_m}`, surf(e), sd(E.thr.dms), thrElev(E)); }),
     td('Slope of RWY-SWY', 'SWY dimensions (m)', 'CWY dimensions (m)', 'Strip dimensions (m)', 'RESA dimensions (m)', 'Remarks'), td('7', '8', '9', '10', '11', '14'),
     ...ENDS.map((e) => { const r = rwOf(e), R = fx.runways[r], k = r.split('/').indexOf(e); return td(slope(R.slope[e]), R.swy, `${R.cwy_m[k]}x150`, R.strip_m.join('x'), R.resa_m[e].join('x'), 'NIL'); })]);
   S[13] = table([td('RWY Designator', 'TORA<br/>(m)', 'TODA<br/>(m)', 'ASDA<br/>(m)', 'LDA<br/>(m)', 'Remarks'), td('1', '2', '3', '4', '5', '6'),
@@ -140,7 +148,7 @@ export function ad2Html(fx, { marks = false, extra = {}, emailKey = 0x35, effect
   });
   const I = ENDS.filter((e) => fx.ends[e].approach.kind === 'ILS').map((e) => {
     const A = fx.ends[e].approach, opp = rwOf(e).split('/').find((x) => x !== e), rows = [];
-    const rem = [`Reference Datum Height (RDH) is ${A.rdh_m !== undefined ? `${A.rdh_m} m (${A.rdh_ft} ft)` : `${A.rdh_ft} ft`}.`];
+    const rem = [...(layout2027 ? [`ILS/DME RWY ${e} is unavailable whenever RWY ${e} is closed.`] : []), `Reference Datum Height (RDH) is ${A.rdh_m !== undefined ? `${A.rdh_m} m (${A.rdh_ft} ft)` : `${A.rdh_ft} ft`}.`];
     if (A.remarks) { const m = /coverage (\d+) DME \((\w+)\) up to (\d+) ft (\w+)/.exec(A.remarks), g = /beyond (\d+) deg (\w+)/.exec(A.remarks); rem.push(`Synthetic coverage ${m[1]} DME (${m[2]}), ALT ${m[3]} ft/${m[4]}`, `GP unusable beyond ${g[1]}° ${g[2]} side`); }
     if (A.pub_loc_from_opp_thr_m) rem.push(`LOC ${A.pub_loc_from_opp_thr_m} m. from THR RWY ${opp}, synthetic.`);
     rem.push(`Course width ${A.loc_course_width_deg}°`, `B. Glide Path ${A.gp_deg}°`);
