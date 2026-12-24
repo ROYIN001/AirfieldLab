@@ -311,7 +311,7 @@ function dressTypes(ac) {
   ac.aside = (change) => { if (now) now.hide(); try { change(); } finally { if (now) now.show(wanted); } };
   ac.pose = (state) => { pose(state); if (now || host) (now || host).pose(state); };
   ac.spin = (rad, running) => { spin(rad, running); if (now) now.spin(rad, running); };
-  ac.inCockpit = (on) => { inCockpit(on); if (now) now.inCockpit(on); else if (host) host.guest(on, AC.eye); };
+  ac.inCockpit = (on) => { inCockpit(on); if (now) now.inCockpit(on); else if (host) host.guest(on, AC.eye); ac.cockpit?.inside(on); };
   // the live cockpit of the model shown (84-cockpit.js), null when it has none
   Object.defineProperty(ac, 'cockpit', { get: () => (now || host ? (now || host).cockpit : wanted ? null : ac.modelCockpit || null) });
   ac.fit = (spec) => {

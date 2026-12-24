@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { M as SIM } from './harness.mjs';
-import { read, openFile, checkFile, checkCard, checkRig, wingEdges, triangles } from './lib/model.mjs';
+import { read, openFile, checkFile, checkCard, checkRig, dress, typeNodes, wingEdges, triangles } from './lib/model.mjs';
 
 const FILE = JSON.parse(read('data/models/da40.json')), MODEL = openFile(FILE), { NODES } = MODEL, ROW = read('src/73-model-da40.js');
 const TY = new Function(`'use strict';\n${read('src/22-types.js')}\nreturn { modelSpec };`)(), IDS = ['da40_180', 'da40d'];
@@ -29,11 +29,17 @@ test('the model sits on both cards: span, length, wing area, chord, eye, antenna
 test('what the cards do not give is in place: the hub, the pilots, the lamps, the leading edge', () => {
   const at = (k) => NODES[k].at, near = (a, b, tol, what) => assert.ok(a.every((x, i) => Math.abs(x - b[i]) < tol), `${what}: ${a} for ${b}`);
   near(at('blades'), [2.22, 0.27, 0], 0.02, 'hub'); near(at('spinner'), at('blades'), 1e-3, 'spinner');   // the hub's height is the model's own, not the card's
-  // inCockpit() hides pilotF alone, so that one has to sit at the eye, in the left seat
+  // the one the eye sits in is in the left seat; the row hides the other as well in the cockpit view (next test)
   assert.ok(Math.abs(at('pilotF')[2] - at('DATUM_EYE')[2]) < 0.05 && Math.abs(at('pilotF')[0] - at('DATUM_EYE')[0]) < 0.15, `left pilot at ${at('pilotF')}`); assert.ok(at('pilotR')[2] > 0.1);
   for (const k of ['NAV', 'STROBE']) assert.ok(at(`LT_${k}_L`)[2] < -5 && at(`LT_${k}_R`)[2] > 5, k);
   for (const k of ['LT_LAND_L', 'LT_LAND_R']) assert.ok(at(k)[2] > -5.3 && at(k)[2] < -4.5, `${k}: both lights are in the left wing`);
   assert.ok(Math.abs(wingEdges(MODEL, [1.1])[0].le - 0.277) < 0.03, 'leading edge at the wing joint (2.194 m aft of the maker\'s datum)');
+});
+
+test('the cockpit view hides both pilots, the other views show both', async () => {
+  const { ac } = await dress({ 'models/trainer.json': JSON.parse(read('data/models/trainer.json')), 'models/da40.json': FILE }, { rows: ROW }), c = card('da40_180');
+  ac.fit(TY.modelSpec('da40_180', c, SIM.acFromCard(c))); await ac.typeReady; const { N } = typeNodes(ac, 'models/da40.json'), seen = (on) => { ac.inCockpit(on); return [N.pilotF.visible, N.pilotR.visible]; };
+  assert.deepEqual(seen(true), [false, false]); assert.deepEqual(seen(false), [true, true]);
 });
 
 test('the propeller clears the ground with every leg fully in, which the hub height of the card would not allow', () => {
