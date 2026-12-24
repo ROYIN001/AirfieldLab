@@ -728,7 +728,7 @@ test('wxWindCode, and the wording of an edited state and of a BECMG period', () 
 const cut = (src, a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); assert.ok(i >= 0 && j > i && src.indexOf(a, i + 1) < 0, `90-app.js: "${a}" … "${b}"`); return src.slice(i, j); };
 function pageRig() {
   const A = read('src/90-app.js'), els = {}, $ = (q) => (els[q] ??= new El()), calls = { sky: null, env: 0, rwy: [], preview: 0, view: [] };
-  const parts = [cut(A, 'const TZ', 'const makeDate') + cut(A, 'const makeDate', '\n'), cut(A, 'const inUse', '\n'), cut(A, 'const OVERVIEW_M', '\n}\n') + '\n}\n', cut(A, 'const VIS = ', '\n'), cut(A, 'const CLOUD_AMT = ', 'async function main'),
+  const parts = [read('src/87-flow.js').match(/const startConfig = [^\n]*/)[0], cut(A, 'const TZ', 'const makeDate') + cut(A, 'const makeDate', '\n'), cut(A, 'const inUse', '\n'), cut(A, 'const OVERVIEW_M', '\n}\n') + '\n}\n', cut(A, 'const VIS = ', '\n'), cut(A, 'const CLOUD_AMT = ', 'async function main'),
     "const app = { mode: 'explore', q: 'medium', view: 'overview', wind: { fromDeg: 40, kt: 9 }, visIdx: 5, cloudIdx: 1, cloudBase: 'metar', wx: { ...WX_DEFAULT }, wxs: null, demo: {}, train: { state: 'setup', scn: 'xr', rwy: '03L', dist: 5556, pilot: 'ap', assist: true, autoThr: true, type: 'trainer', scene: 'straight', level: 'ppl' } }; app.date = makeDate(2026, 11, 23, 1000);",
     cut(A, '  // visibility (MOR, m) and cloud cover now', '  // ── camera handling ──'), cut(A, "  $('#inWdir').oninput", '  // the weather panel of each pane'),
     cut(A, '  const circuitPick = ', '  for (const d of ['), cut(A, '  function writeScenes(circ)', '  // the brief of the circuit the flight will fly'),

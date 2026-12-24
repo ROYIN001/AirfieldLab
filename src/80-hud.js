@@ -70,7 +70,7 @@ function drawHUD(ctx, w, h, dpr, cam, fl, guide, floor = h, { box: show = 1, sym
   // table at the mass flown, the wind additive in the Vapp line (and, on an Airbus card, its ground speed mini); the part of a
   // gust to keep to the threshold with the throttle in hand stands beside Vref
   const ap = fl.appr;
-  box(w * 0.24, h * 0.5, fmt(ias), leg ? [`SPD ${fmt(ap.cmd)}`] : [`${ap.label} ${fmt(ap.Vref)}${ap.Keep >= 0.5 ? '+' + fmt(ap.Keep) : ''}`, `${ap.kind === 'airbus' ? 'VAPP' : 'Vapp'} ${fmt(ap.cmd)}`]);
+  box(w * 0.24, h * 0.5, fmt(ias), hudSpeeds(ap, leg));
   const trend = clamp((ias - (fl._iasPrev || ias)) * 10, -30, 30); fl._iasPrev = trendStep(fl._iasPrev || ias, ias, ac.t - (fl._iasT ?? ac.t)); fl._iasT = ac.t;
   line([w * 0.24 + 44 * dpr, h * 0.5], [w * 0.24 + 44 * dpr, h * 0.5 - trend * 2 * dpr]);
   const v = new THREE.Vector3(ac.x[4], -ac.x[5], -ac.x[3]), p = v.length() > 5 ? projectDir(cam, v.normalize(), w, h) : null;

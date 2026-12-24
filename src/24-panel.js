@@ -86,7 +86,7 @@ const PN_ENG = {
   leap1a32: pnJet({ n1: [18, 26, 94], n2: [57, 59, 108], n1Red: 101, n2Red: 116.5, egt: [450, 1000], egtMct: 1025, egtRed: 1060, ff: [0.098, 0.284, 0.869, 1.062] }),
   trent772: pnJet({ tgt: true, n1: [22.7, 30, 95], n2: [62.4, 64, 97], n3: [58, 62, 96], n1Red: 99, n2Red: 103.3, egt: [420, 820], egtMct: 850, egtRed: 900, ff: [0.27, 0.821, 2.53, 3.139] }),
 };
-const PN_NOTE_TH = 'ค่าเครื่องยนต์ เชื้อเพลิง และอุณหภูมิบนจอเป็นค่าประมาณจากตำแหน่งคันเร่ง (ยังไม่มีแบบจำลองเครื่องยนต์)';
+const PN_NOTE_TH = 'ค่าเครื่องยนต์ อุณหภูมิเครื่องยนต์ และเชื้อเพลิงบนจอเป็นค่าประมาณจากตำแหน่งคันเร่ง (ยังไม่มีแบบจำลองเครื่องยนต์)';
 
 // the turning rate, rev/s, of a propeller whose blades stand at a fixed pitch: the engine's torque T (N m) against
 // Cp = CP·(1 − (J / Jz)⁴), J = V / (nD), so n² = x solves x − (V / (D·Jz))⁴ / x = 2πT / (ρD⁵CP); with no torque it windmills at J = Jz
