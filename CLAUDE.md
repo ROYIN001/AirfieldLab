@@ -73,8 +73,8 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
     against its SHA-256 and the card, through the whole loader; a bad file leaves the drawn trainer), `typemodel` (the other types'
     own models, with the trainer's file standing in: legs, change of type, a file that fails; helpers in `test/lib/model.mjs`), `model-c172s` (the 172's own model against both 172
     cards, and its control wheels), `model-da42` (the DA42 NG's own model against its card; the legs inside the skin and clear of the doors), `model-da40`
-    (its file against both DA40 cards and through the rig), `model-a320` (10 s, both A320 models against their cards; folded legs inside the skin,
-    wheels clear of the doors, links and stays in one piece), `licenses`
+    (its file against both DA40 cards and through the rig), `model-a320` (both A320 models against their cards; folded legs inside the skin,
+    no tyre through a door at any point of the travel, links and stays in one piece), `licenses`
     (credits, AIRAC cycle, forbidden sources, GPL guard), `watch`, `register`, `oracle` (below).
   - `quality` (`28-quality.js`, `87-meter.js` and their wiring, on stand-ins for WebGL and the DOM: the level table against
     04-weather.md §7.6, low's city as a subset of medium's, every line of `src/` that reads the quality level: a new one is added

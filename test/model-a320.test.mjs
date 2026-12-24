@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { M as SIM } from './harness.mjs';
-import { read, near, openFile, checkFile, checkCard, checkRig, wingEdges, triangles, placeIn } from './lib/model.mjs';
+import { read, near, openFile, checkFile, checkCard, checkRig, wingEdges, triangles, placeIn, posed, crossings } from './lib/model.mjs';
 
 const ROW = read('src/77-model-a320.js'), step = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const ROWS = new Function('TYPE_MODELS', 'doorStep', `'use strict';\n${ROW}\nreturn TYPE_MODELS;`)([], step), TY = new Function(`'use strict';\n${read('src/22-types.js')}\nreturn { modelSpec };`)();
@@ -54,15 +54,16 @@ for (const { id, file, card, ac: AC, row, model: MODEL, rig } of TYPES) {
     const knees = ['L', 'R'].map((s) => { const A = at(`stay${s}_U`), B = at(`stay${s}_D`), L = hyp(A, B), a = (0.82 ** 2 + L * L - 0.91 ** 2) / (2 * L), h = Math.sqrt(0.82 ** 2 - a * a), u = A.map((v, i) => (B[i] - v) / L), c = NODES.H_mainL.at, x = [Math.cos(7.5 * Math.PI / 180), Math.sin(7.5 * Math.PI / 180), 0], w = [u[1] * x[2] - u[2] * x[1], u[2] * x[0] - u[0] * x[2], u[0] * x[1] - u[1] * x[0]], n = Math.hypot(...w), way = w[1] > 0 ? -1 : 1, K = A.map((v, i) => v + u[i] * a + way * h * w[i] / n); assert.ok(c); return { s, A, up: pin(`stay${s}_U`, K), down: pin(`stay${s}_D`, K), K }; });
     for (const g of [1, 0.9, 0.7, 0.5, 0.3, 0.12, 0]) {
       ac.pose({ gearPos: g }); for (const [k, u, d] of pairs) assert.ok(hyp(u(), d()) < 2e-3, `${k} apart by ${hyp(u(), d())} m, gear ${g}`);
-      for (const { s, A, up, down } of knees) { assert.ok(hyp(up(), down()) < 2e-3, `stay ${s} apart by ${hyp(up(), down())} m at the knee, gear ${g}`); near(at(`stay${s}_U`), A, 1e-6, 'the stay hangs on the wing'); const L = hyp(at(`stay${s}_U`), at(`stay${s}_D`)); assert.ok(L < 0.82 + 0.91 + 1e-6 && L > 0.09, `stay ${s} spans ${L} m, gear ${g}`); assert.equal(N[`stay${s}_U`].visible, g >= 0.1); }
+      for (const { s, A, up, down } of knees) { assert.ok(hyp(up(), down()) < 2e-3, `stay ${s} apart by ${hyp(up(), down())} m at the knee, gear ${g}`); near(at(`stay${s}_U`), A, 1e-6, 'the stay hangs on the wing'); const L = hyp(at(`stay${s}_U`), at(`stay${s}_D`)); assert.ok(L < 0.82 + 0.91 + 1e-6 && L > 0.09, `stay ${s} spans ${L} m, gear ${g}`); assert.equal(N[`stay${s}_U`].visible, g >= 0.2); }
     }
     // the outside cameras stand back for this model only
     assert.equal(ac.viewScale, 2.2); const spec = TY.modelSpec(id, card, AC); ac.fit(null); assert.equal(ac.viewScale, 1); ac.fit(spec); assert.equal(ac.viewScale, 2.2);
     // flaps slide aft and slats forward and down, the inner pairs with the outer ones; the elevator's halves move as one
-    const edge = (k) => { const l = []; N[k].traverse((o) => { if (o.geometry?.attributes.position) l.push(o); }); const o = l[0], a = o.geometry.attributes.position.array; return [a[0], a[1], a[2]]; };
     ac.pose({}); const rest = Object.fromEntries(['flapL', 'flapLi', 'flapR', 'flapRi', 'slatL', 'slatLi', 'slatR', 'slatRi'].map((k) => [k, at(k)]));
     ac.pose({ flaps: 1, de: 0.2 }); for (const [k, was] of Object.entries(rest)) near(at(k).map((v, i) => v - was[i]), k[0] === 'f' ? [-0.36, -0.1, 0] : [0.3, -0.2, 0], 1e-6, k);
-    assert.equal(N.elevR.rotation.z, N.elev.rotation.z); assert.equal(N.flapLi.rotation.z, N.flapL.rotation.z); assert.ok(edge('flapLi')); ac.pose({}); for (const [k, was] of Object.entries(rest)) near(at(k), was, 1e-9, k + ' back in');
+    assert.equal(N.elevR.rotation.z, N.elev.rotation.z); for (const k of ['flapLi', 'flapRi']) assert.equal(N[k].rotation.z, N.flapL.rotation.z, k);
+    for (const k of ['slatL', 'slatLi', 'slatR', 'slatRi']) assert.ok(Math.abs(N[k].rotation.z * 180 / Math.PI + 24) < 1e-9, `${k} droops`);
+    ac.pose({}); for (const [k, was] of Object.entries(rest)) near(at(k), was, 1e-9, k + ' back in');
     // the camera is at the card's eye: the seated pilot's eye comes there in the cockpit view and the model goes back after it
     for (const on of [false, true, true, false]) {
       ac.pose({}); ac.inCockpit(false); if (on) ac.inCockpit(true);
@@ -72,17 +73,20 @@ for (const { id, file, card, ac: AC, row, model: MODEL, rig } of TYPES) {
 
   test(`the ${id} with the gear up: no leg stands out of the skin, the doors are shut, and no wheel meets a door on the way`, async () => {
     const { ac, N } = await rig(); ac.group.position.set(0, 50, 0);
-    const points = (roots) => { const out = [], seen = new Set(); for (const root of roots) N[root].traverse((o) => { if (!o.geometry?.attributes.position) return; const a = o.geometry.attributes.position.array; for (let i = 0; i < a.length; i += 3) { const w = placeIn(o, [a[i], a[i + 1], a[i + 2]], ac.body), key = w.map((v) => Math.round(v * 50)).join(); if (!seen.has(key)) { seen.add(key); out.push(w); } } }); return out; };
+    const points = (roots, keep = () => true) => { const out = [], seen = new Set(); for (const root of roots) N[root].traverse((o) => { if (!o.geometry?.attributes.position || !keep(o)) return; const a = o.geometry.attributes.position.array; for (let i = 0; i < a.length; i += 3) { const w = placeIn(o, [a[i], a[i + 1], a[i + 2]], ac.body), key = w.map((v) => Math.round(v * 50)).join(); if (!seen.has(key)) { seen.add(key); out.push(w); } } }); return out; };
     // the lowest skin under a point, doors shut (the leg's own door is part of the leg and closes the wing)
     const near2 = (t) => t.every((v) => Math.abs(v[2]) < 4.3 && ((v[0] > -2.6 && v[0] < 1) || v[0] > 10)), T = triangles(MODEL, ['wing', 'fuselage', 'doorMainL', 'doorMainR', 'doorNoseL', 'doorNoseR', 'doorAftL', 'doorAftR'], 'AFL_paint').filter(near2);
     const low = (x, z) => { let y = Infinity; for (const [a, b, c] of T) { if ((a[0] < x && b[0] < x && c[0] < x) || (a[0] > x && b[0] > x && c[0] > x)) continue; const d = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]); if (Math.abs(d) < 1e-12) continue; const u = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / d, v = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / d; if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) y = Math.min(y, u * a[1] + v * b[1] + (1 - u - v) * c[1]); } return y; };
     ac.pose({ gearPos: 0 }); for (const k of ['doorMainL', 'doorNoseL', 'doorAftL']) assert.ok(Math.abs(N[k].rotation.x) < 1e-12, k);
     for (const k of ['mainL_wheel', 'mainR_wheel', 'nose_wheel']) for (const [x, y, z] of points([k])) { const s = low(x, z); assert.ok(y > s + 0.02, `${k} at ${[x, y, z].map((v) => v.toFixed(3))}, skin ${s.toFixed(3)}`); }
-    // a wheel against the doors: in the door's own axes no tyre point is behind the door's face within its outline
-    const sheet = (k) => { const o = NODES[k], out = []; for (const p of json.meshes[o.n.mesh].primitives) { const a = glb.accessor(p.attributes.POSITION).array, ix = glb.accessor(p.indices).array; for (let i = 0; i < ix.length; i += 3) out.push([0, 1, 2].map((j) => [...a.slice(ix[i + j] * 3, ix[i + j] * 3 + 3)])); } return out; };
-    for (const [wheel, doors] of [['mainL_wheel', ['doorMainL']], ['mainR_wheel', ['doorMainR']], ['nose_wheel', ['doorNoseL', 'doorNoseR']]]) for (const d of doors) {
-      const F = sheet(d), P0 = (g) => { ac.pose({ gearPos: g }); const o = placeIn(N[d], [0, 0, 0], ac.body), e = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((u) => placeIn(N[d], u, ac.body).map((v, i) => v - o[i])); return points([wheel]).map((p) => { const q = p.map((v, i) => v - o[i]); return e.map((u) => u[0] * q[0] + u[1] * q[1] + u[2] * q[2]); }); };
-      for (const g of [0.02, 0.05, 0.08, 0.12, 0.16, 0.2, 0.3]) for (const p of P0(g)) for (const t of F) if (t.every((v) => Math.abs(v[0] - p[0]) < 0.7)) { const c = [0, 1, 2].map((i) => (t[0][i] + t[1][i] + t[2][i]) / 3); assert.ok(hyp(c, p) > 0.008, `gear ${g}: ${wheel} on ${d} at ${p.map((v) => v.toFixed(3))}`); }
-    }
+    // the rest of the legs is above it too: struts, links and stays; the leg's own door is the skin there
+    T.push(...posed(N, ['mainL', 'mainR'], ac.body, (o) => o.material.map?.anisotropy));
+    for (const leg of ['mainL', 'mainR', 'nose']) { const l = points([leg], (o) => !o.material.map?.anisotropy); assert.ok(l.length > 300, `${leg}: ${l.length} points`); for (const [x, y, z] of l) { const s = low(x, z); assert.ok(y > s - 0.01, `${leg} at ${[x, y, z].map((v) => v.toFixed(3))}, skin ${s.toFixed(3)}`); } }
+    // the doors and the landing lights swing out and down, and are back at the end
+    const lowest = (k) => Math.min(...posed(N, [k], ac.body).flat().map((p) => p[1])), DOORS = ['doorMainL', 'doorMainR', 'doorNoseL', 'doorNoseR', 'doorAftL', 'doorAftR', 'landLtL', 'landLtR'], shut = DOORS.map(lowest);
+    ac.pose({ gearPos: 0.5 }); DOORS.slice(0, 6).forEach((k, i) => assert.ok(lowest(k) < shut[i] - 0.25, `${k} open: ${lowest(k)} from ${shut[i]}`));
+    ac.pose({ gearPos: 1 }); DOORS.slice(0, 4).forEach((k, i) => assert.ok(Math.abs(lowest(k) - shut[i]) < 1e-9, `${k} shut again`)); DOORS.slice(4).forEach((k, i) => assert.ok(lowest(k) < shut[i + 4] - 0.05, `${k} stays out`));
+    // on the way no part of a tyre goes through a door: the triangles of one do not cut those of the other
+    for (let i = 0; i <= 50; i++) { const g = i / 50; ac.pose({ gearPos: g }); for (const [wheel, doors] of [['mainL_wheel', ['doorMainL']], ['mainR_wheel', ['doorMainR']], ['nose_wheel', ['doorNoseL', 'doorNoseR', 'doorAftL', 'doorAftR']]]) { const n = crossings(posed(N, [wheel], ac.body), posed(N, doors, ac.body)); assert.equal(n, 0, `gear ${g.toFixed(2)}: ${wheel} cuts ${doors} in ${n} places`); } }
   });
 }
