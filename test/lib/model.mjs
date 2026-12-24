@@ -160,7 +160,7 @@ export function rig() {
 export async function dress(files, { rows = '', change = () => {}, wait = true } = {}) {
   const said = [], asked = [], ac = rig(), N = {}, mat = (o) => ({ ...o }); change(ac);
   const fetch = async (url) => { asked.push(url); let f = files[url]; if (typeof f === 'function') f = await f(); if (f instanceof Error) throw f; return f ? { ok: true, json: async () => f } : { ok: false, status: 404 }; };
-  const names = { THREE: T3, createImageBitmap: async (b) => b, stdMat: mat, physMat: mat, lin: (h) => h, DEG: Math.PI / 180, clamp: (x, a, b) => Math.min(b, Math.max(a, x)), lerp: (a, b, t) => a + (b - a) * t, fetch, console: { warn: (...a) => said.push(a[1]) }, atob, rig: () => ac };
+  const names = { THREE: T3, createImageBitmap: async (b) => b, stdMat: mat, physMat: mat, lin: (h) => h, DEG: Math.PI / 180, clamp: (x, a, b) => Math.min(b, Math.max(a, x)), lerp: (a, b, t) => a + (b - a) * t, fetch, console: { warn: (...a) => said.push(a[1]) }, atob, rig: () => ac, lightCabin: (m) => m };
   const page = new Function(...Object.keys(names), `'use strict'; let buildAircraft = rig;\n${OPTS}\n${SRC}\n${rows}\nreturn { ac: buildAircraft(), TYPE_MODELS, typeModel };`)(...Object.values(names));
   if (wait) await page.ac.dressed;
   ac.root.traverse((o) => { if (o.name) N[o.name] = o; });

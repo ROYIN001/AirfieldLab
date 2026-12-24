@@ -286,15 +286,17 @@ class SkySystem {
   // changes, and is not timed.
   updateLuts(camera) { if (this.lut) this.lut.update(camera); }
 
-  // per frame: follow the camera, place the shadow box around the focus, drift the clouds
-  frame(camera, focus, shadowR, t) {
+  // per frame: follow the camera, place the shadow box around the focus, drift the clouds. close: the box of a cockpit
+  // (cabinShadow, 32-cabin.js), which is shallow, so that its bias can be millimetres
+  frame(camera, focus, shadowR, t, close = null) {
     this.dome.position.copy(camera.position);
     this.clouds.position.set(camera.position.x, SU.uCloudAlt.value, camera.position.z);
     SU.uCloud.value.z = t * 4.2; SU.uCloud.value.w = t * 1.3;
     const s = this.state.sunDir, L = this.sun;
     const sh = L.shadow, cam = sh.camera;
-    const R = shadowR;
-    if (cam.right !== R) { cam.left = -R; cam.right = R; cam.top = R; cam.bottom = -R; cam.near = 1; cam.far = 8000; cam.updateProjectionMatrix(); }
+    const R = shadowR, near = close ? 4000 - close.depth : 1, far = close ? 4000 + close.depth : 8000;
+    if (cam.right !== R || cam.far !== far) { cam.left = -R; cam.right = R; cam.top = R; cam.bottom = -R; cam.near = near; cam.far = far; cam.updateProjectionMatrix(); }
+    if (close) { const px = 2 * R / sh.mapSize.x; sh.bias = -(0.002 + 0.5 * px) / (far - near); sh.normalBias = 0.001 + 2.3 * px; sh.radius = close.radius; } else { sh.bias = -0.00035; sh.normalBias = 0.04; sh.radius = 2.5; }
     // snap the focus to shadow texels to keep edges steady while the camera moves
     const sunV = new THREE.Vector3(s[0], Math.max(s[1], 0.05), s[2]).normalize();
     const up = Math.abs(sunV.y) > 0.99 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0);

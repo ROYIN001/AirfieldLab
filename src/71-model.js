@@ -100,7 +100,7 @@ async function openModel(reply, M, parts, title) {
   if (!reply.ok) throw new Error(`${title}: ${reply.status}`);
   const bin = atob((await reply.json()).glb), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
   const glb = readGlb(u.buffer), mats = await modelMaterials(glb, M);
-  return { ...modelTree(glb, mats, parts, title), mats };
+  return lightCabin({ ...modelTree(glb, mats, parts, title), mats });   // the light inside its cockpit (32-cabin.js), worked out while the page runs on
 }
 
 // the light sprites of the rig, in the order of the LightSet in buildAircraft; a model marks its lamps with LT_ nodes
