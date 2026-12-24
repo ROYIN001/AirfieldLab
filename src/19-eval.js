@@ -358,6 +358,8 @@ function evPapiTh(w) {
 const evCrash = (e) => ({ sink: `กระแทกพื้นแรงเกินไป ${evN(-e.vsFpm)} fpm`, bank: `เครื่องพลิกบนพื้น เอียง ${evN(Math.abs(e.bank))}°`, nose: `หัวเครื่องทิ่มพื้น ก้ม ${evN(-e.pitch)}°` }[e.why] || 'กระแทกพื้น');
 // The research (§08.7.2) wants a go-around after a failed gate praised: '' unless one was flown, before any touchdown and not late
 const evPraise = (ga, gates, ev) => (ga && !ga.after && Object.values(gates).some((g) => !g.ok) && !ev.some((e) => e.id === 'ga_late') ? 'แนวร่อนยังไม่เสถียรแล้วเลือก go-around คือการตัดสินใจที่ถูกต้อง' : '');
+// a deviation in dots as words: the side, never a sign or -0.0 (locDots + = right of the centre line, gsDots + = above the path)
+function evDev(d, plus, minus) { const n = Math.abs(d).toFixed(1); return n === '0.0' ? 'ตรงแนว' : `${d > 0 ? plus : minus} ${n} จุด`; }
 const EV_COVERS = { continued_unstable: ['unstable_300', 'unstable_500'], unstable_300: ['unstable_500'], near_stall: ['stall_warning', 'slow'], bounce_big: ['bounce'], porpoise: ['bounce', 'bounce_big'], very_hard_landing: ['late_flare'], excursion: ['dir_control'] };
 function evHead(ev, n = 3) {
   const covered = new Set(ev.flatMap((e) => (e.over ? (e.td ? ['long_landing'] : []) : e.td ? ['off_centre'] : EV_COVERS[e.id] || []))), head = ev.filter((e) => !covered.has(e.id)).slice(0, n);

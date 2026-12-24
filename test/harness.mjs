@@ -12,12 +12,12 @@ return { FIELD, AC, setAircraft, acFromCard, table1, table2, toSI, UNIT_SI, pctM
   expoCurve, powCurve, shapeAxis, shapeLever, keyRamp, KeyAxis, keyDir, flapNotch, brakePair, parseGamepadId, padLabel, readPad,
   Arbiter, InputAxis, PilotInput, tiltUp, upOnScreen, tiltRecline, tiltAngles, tiltGrip, pickScreenAngle, tiltAxis, TiltStick, wrap360,
   papiFromMEHT, PAPI_MEHT_ANG, PAPI_SITINGS, eyeAboveBeam, eyeAboveWheels, setPapiSiting,
-  EV_TH, EV_LEVEL, EV_RULES, EV_OFF, EV_OFF_AT, EV_WHY, EV_CAPS, evWindow, evGateList, evGustAdd, evLevelTh, evGateItems, evBand, evTouchdown, evDetect, evScore, evText, evHead, evPraise, evPts, evPapiTh, evCrash, evEyeWheel,
+  EV_TH, EV_LEVEL, EV_RULES, EV_OFF, EV_OFF_AT, EV_WHY, EV_CAPS, evWindow, evGateList, evGustAdd, evLevelTh, evGateItems, evBand, evTouchdown, evDetect, evScore, evText, evHead, evPraise, evDev, evPts, evPapiTh, evCrash, evEyeWheel,
   CIRCUIT_LEGS, CIRCUIT_RULES, CIRCUIT_AIP, CIRCUIT_CLASS, CIRCUIT_TYPES, CIRCUIT_NONE, CIRCUIT_IMC, VTBD_CIRCUITS, turnRadius, turnBank, downwindOffset, pathSink, windLeg, circuitWind,
   makeCircuit, circuitTarget, circuitPoints, legAt, turnCue, circuitFlap, circuitAir, circuitRefused, bankLimit, circuitFor, CircuitRun, CIRCUIT_FLY, circuitMap, circuitBrief,
   parseMetar, metarCeilingFt, metarRvrFor, metarGustSigmaKt, metarRainMmh, metarRunway, metarIssuedMs,
   WX_NORMALS, WX_TS, WX_PM25, WX_HOURLY, WX_MONTHLY, WX_VIS_MEDIAN, WX_COVER, WX_VAR_TAU, WX_SCENES, WX_MONTH_TH, windOnRunway, runwayInUse, hazeBeta, hazeMor, hazePm25, lclM,
-  sceneState, climoState, metarState, readReport, wxEdit, wxW20, WX_ROUGH_W20, wxCeilingFt, wxAir, wxWind, wxWindRange, wxWindVar, wxCover, wxText, wxCodeTh, wxWindTh, wxWindCode, wxClock, wxRvrTh, wxVisTh, wxTimeTh, wxNotDrawn, wxError };`)();
+  sceneState, climoState, metarState, readReport, wxEdit, wxW20, WX_ROUGH_W20, wxCeilingFt, wxAir, wxWind, wxWindRange, wxWindVar, wxCover, WX_AMT_TH, runwayWhy, wxText, wxCodeTh, wxWindTh, wxWindCode, wxClock, wxRvrTh, wxVisTh, wxTimeTh, wxNotDrawn, wxError };`)();
 // setAircraft also re-solves the PAPI siting in use for the new aircraft's eye and antenna (setPapiSiting), so the
 // `ils` siting exists from here on, as in the page.
 M.setAircraft(JSON.parse(fs.readFileSync(AIRCRAFT_CARD, 'utf8')));

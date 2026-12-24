@@ -1603,9 +1603,9 @@ class Recorder {
 // scenario's).
 const SCENARIOS = {
   calm: { label: 'ลมสงบ', rel: 0, kt: 0, W20: 0 },
-  head: { label: 'ลมสวน 10 kt', rel: 0, kt: 10, W20: 0.6 * 10 * W20_PER_KT_LEGACY },
+  head: { label: 'ลมปะทะหน้า 10 kt', rel: 0, kt: 10, W20: 0.6 * 10 * W20_PER_KT_LEGACY },
   xr: { label: 'ลมขวาง 10 kt จากขวา', rel: 90, kt: 10, W20: 0.8 * 10 * W20_PER_KT_LEGACY },
-  xl: { label: 'ลมขวาง 15 kt จากซ้าย + กระโชก', rel: -90, kt: 15, W20: 1.6 * 15 * W20_PER_KT_LEGACY },
+  xl: { label: 'ลมขวาง 15 kt จากซ้าย + ลมปั่นป่วน', rel: -90, kt: 15, W20: 1.6 * 15 * W20_PER_KT_LEGACY },
 };
 const windFrom = (sc) => (sc.fromDeg != null ? sc.fromDeg : Math.round(wrap360(FIELD.rwyHdg + sc.rel)));
 

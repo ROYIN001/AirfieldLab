@@ -62,7 +62,9 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
     once the model has its signal), `circuit` (10 s, geometry, no flight), `circuit_flight` (1 min, a robot flies the HUD's cue
     round every type's circuit; known gap `SHORT`), `circuit_off` (30 s, off the drawn path), `wxstate` (17 s; it cuts functions
     out of `90-app.js` between text marks: move the marks when that code moves), `metar`.
-  - `keys`, `input`, `page` (the assembled script, element ids, what a build and a preview hold), `shots`, `licenses`
+  - `keys`, `input`, `page` (the assembled script, element ids, the pixels of the land-use maps, what a build and a preview hold),
+    `flow` (the page around a flight: `87-flow.js` and the lines of `90-app.js` that use it), `start` (the stop messages, the
+    guard script, errors in the frame loop, a lost WebGL context), `shots`, `licenses`
     (credits, AIRAC cycle, forbidden sources, GPL guard), `watch`, `register`, `oracle` (below).
   Autoland score floors sit at or just under the measured values and are not lowered to get green (plan D3's new rules lowered `xl` of the trainer and three
   light types on purpose, `XL_FLOOR` in `types`; the assist robot's floor is a loose 50); touchdown points and every mode value have regression bands.
@@ -82,8 +84,8 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   so run it before and after such a change and compare (`tools/jsbsim/README.md`).
   `test/harness.mjs` evaluates `10-atmo.js + 15-geo.js + 18-keys.js + 19-eval.js + 19-weather.js + 20-flight.js + 21-metar.js + 22-circuit.js + 25-input.js` with
   `new Function` in strict mode and calls `setAircraft` with `data/aircraft/trainer.json` before any test runs (its `return` line
-  names what `M` holds: add a new function there); other tests evaluate `17-siting.js`, `22-types.js` and `85-shot.js` the same
-  way, so those twelve files must stay DOM-free. `48-data.js`, `60-lights.js` and `86-wxui.js` may use three.js and the DOM
+  names what `M` holds: add a new function there); other tests evaluate `17-siting.js`, `22-types.js`, `85-shot.js` and `87-flow.js`
+  the same way, so those thirteen files must stay DOM-free. `48-data.js`, `60-lights.js` and `86-wxui.js` may use three.js and the DOM
   inside their functions, never at the top level.
   Since plan B3 `AC` is empty until `setAircraft` runs, so a script that evaluates `src/*.js` itself with
   `new Function` instead of importing `test/harness.mjs` (several in `docs/research/01-flight-physics/scripts/`, e.g.
@@ -122,16 +124,16 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 | 15-geo.js | pure: ARP, local projection `llToNE`/`neToLL`, `PAPI_GEOM`, `papiFromMEHT` and `PAPI_MEHT_ANG`, `RWY_DATA` from AIP (with `thrElev`, `declared`, LOC/GP/DME), derived `RUNWAYS` and `RWY_END[id]` (`gpST`: the GP mast), `ARP.pub`, `MAGVAR`/`magHeading`, `brgText`, wind cones `WDI`/`WDI_POS`, `OBSTACLES` (AD 2.10) and `DVOR` with `dvorReadout(n, e, h)` (radial °M, slant DME NM) and `radialText` (R-001…R-360) |
 | 17-siting.js | pure: where something tall may stand: obstacle limitation surfaces `olsHeight(e, n)`, approach light lanes `alsLaneOf`, `ALS` (length and spacing per system), `RWY_PAD`, `TWY_W`, `SiteIndex` (clearances from buildings, decks, aprons, taxiways, water, the DVOR circle; the land-use class under a point), the estimated shapes `OBSTACLE_SIZE`/`obstacleBox` and `DVOR_SIZE`, `STATIONS` and `stationSites(af)`, `mappedSite`, `placeTrees`, `siteBuildings` (`buildingProblem`, `groundShare`); also `rwyST`, `rwyEN`, `onAnyRunway`, `pointInPoly`, `nearestOnLine`, `lineLength`, `pointAlong` |
 | 18-keys.js | pure: `DEFAULT_KEYMAP` (physical key codes), `TOGGLE_ACTIONS`, `resolveKey`, `keymapProblems`, `isToggleEdge`, `KeyState` (held keys + keydown/keyup decisions + `frame()` with sub-frame taps; `app.keys`) |
-| 19-eval.js | pure: the landing evaluation (plan D3): `EV_TH` (thresholds and sources), `EV_LEVEL` (PPL/CPL), `evWindow(aim, level)`, `evLevelTh` (the standard in Thai), `evGateList`, `evGateItems`, `evBand`, `EV_RULES` (the 41 rules with their Thai texts), `EV_OFF` (the rules that wait for a signal, with the plan item), `EV_OFF_AT`, `evDetect`, `evScore`, `evText`, `evHead`, `evPraise` (a go-around after a failed gate), `evEyeWheel` |
-| 19-weather.js | pure: climate tables of VTBD (`WX_NORMALS`, `WX_TS`, `WX_PM25`, `WX_HOURLY`, `WX_MONTHLY`), `windOnRunway`, `runwayInUse`, haze from PM2.5 and humidity (`hazeMor`, `hazePm25`), the weather state from `sceneState(id)` (`WX_SCENES`), `climoState(month, min, { rng })`, `metarState`, `readReport(text)` (the paste box) and `wxEdit`; to the simulator `wxAir`, `wxWind`, `wxW20`, `wxWindVar`, `wxCover`; Thai text `wxText`, `wxNotDrawn`. It stands before 20-flight.js and 21-metar.js, so only its functions use their names, nothing at the top level |
+| 19-eval.js | pure: the landing evaluation (plan D3): `EV_TH` (thresholds and sources), `EV_LEVEL` (PPL/CPL), `evWindow(aim, level)`, `evLevelTh` (the standard in Thai), `evGateList`, `evGateItems`, `evBand`, `EV_RULES` (the 41 rules with their Thai texts), `EV_OFF` (the rules that wait for a signal, with the plan item), `EV_OFF_AT`, `evDetect`, `evScore`, `evText`, `evHead`, `evPraise` (a go-around after a failed gate), `evDev` (a LOC or G/S deviation in words), `evEyeWheel` |
+| 19-weather.js | pure: climate tables of VTBD (`WX_NORMALS`, `WX_TS`, `WX_PM25`, `WX_HOURLY`, `WX_MONTHLY`), `windOnRunway`, `runwayInUse`, `runwayWhy` (its Thai reason), haze from PM2.5 and humidity (`hazeMor`, `hazePm25`), the weather state from `sceneState(id)` (`WX_SCENES`), `climoState(month, min, { rng })`, `metarState`, `readReport(text)` (the paste box) and `wxEdit`; to the simulator `wxAir`, `wxWind`, `wxW20`, `wxWindVar`, `wxCover`; Thai text `wxText`, `wxNotDrawn`. It stands before 20-flight.js and 21-metar.js, so only its functions use their names, nothing at the top level |
 | 20-flight.js | pure: `FIELD` + active-runway frame (`setActiveRunway(id)`), `PAPI` and `papiSeen`, `Wind` (shear + Dryden), `AC` (empty until `setAircraft(card, opts)` fills it from an aircraft card; `acFromCard`, `inertiaInverse`; `AC.K_CL_offset` of the drag polar), `table1`/`table2` (clamped tables), `toSI`/`UNIT_SI` (card units), `pctMAC`/`armAtPctMAC`, `engineLoads`, `eyeAboveBeam`, `eyeAboveWheels`, `PAPI_SITINGS` + `setPapiSiting(mode)` (called by `setAircraft`, so the `ils` siting follows the type flown, airliners included), `SPD` (Vref, VLS, VS1g, V2min, VAPP by mass, configuration and wind; `AC.spd`) and `Approach` (the speeds one flight flies), `Aircraft` (6-DOF), `Autopilot`, `PilotLaws`, `Evaluator`, `Recorder`, `SCENARIOS`, `Flight` |
 | 21-metar.js | pure: METAR/SPECI decoder `parseMetar` (research round 4 §3, OD-METAR: our own decoder; TAF not read), and the helpers `metarCeilingFt`, `metarRvrFor`, `metarGustSigmaKt`, `metarRainMmh`, `metarRunway`, `metarIssuedMs`; `19-weather.js` makes the weather state from its result |
 | 22-circuit.js | pure: traffic circuits (plan D6, research round 2 §09.1–§09.2): `circuitFor(endId, typeId, opt)` for the trainer and the light types on `VTBD_CIRCUITS` (21L/03R east, 03L/21R west, both as the AIP; 800 ft, turboprop 1,000 ft (our reading, ค่าประมาณ); สถานการณ์สมมติ), `makeCircuit`, `circuitTarget` (height, KIAS, flaps, track, heading, bank), `legAt`, `turnCue`, `circuitPoints`, `windLeg`, `circuitAir` (wind and TAS of an `Aircraft`; they size the turns and the downwind offset, so draw, score and brief the one circuit made with them); base where the 3° final starts at 400 ft (`baseRule: 'gate'`); `CircuitRun` leads one flight round it; `circuitMap`, `circuitBrief`; `circuitRefused` (why none can be flown, in Thai); signatures in its header |
-| 22-types.js | pure: `AIRCRAFT_TYPES` (selector order), `AIRLINER_TYPES` (plan C4, behind รุ่นทดลอง), `typeInfo` (Thai card, lede, notes from the card's `thai_fleet`; `airlinerInfo` for the airliners), `EXP_SWITCH`/`EXP_NOTES`, `massOptions`/`ratingOptions`/`ratingName`, `modelSpec` (generic model fit) |
+| 22-types.js | pure: `AIRCRAFT_TYPES` (selector order), `AIRLINER_TYPES` (plan C4, behind รุ่นทดลอง), `typeInfo` (Thai card, lede, notes from the card's `thai_fleet`; `airlinerInfo` for the airliners; `warnShort`, the Autopilot's warning beside the start button), `EXP_SWITCH`/`EXP_NOTES`, `massOptions`/`ratingOptions`/`ratingName`, `modelSpec` (generic model fit) |
 | 25-input.js | pure: `INPUT_CFG` (estimates from research §11), calibration and dead-zone helpers, `shapeAxis` / `shapeLever`, `keyRamp` + `KeyAxis`, `readPad` (W3C standard gamepad), `Arbiter` (last-moved source wins) + `InputAxis` (no jump on a switch), `TiltStick` (phone tilt), `PilotInput` (one frame from keys, pad, touch and tilt; `app.pin`) |
 | 30-render.js | render frame `RW` (follows the active runway through `globalThis.__onRwy`), `W3(e,n,y)`, shared uniforms `SU`, shader patching `enhance()` (fog = MOR haze, `HAZE_GLSL`), `Batch` |
 | 40-sky.js | sky dome, clouds, horizon fog palette, sun light and shadow box |
-| 48-data.js | loads `vtbd_af.json`, `land_in.png`, `land_out.png`, `city.json` and the aircraft card `aircraft/trainer.json` (90-app.js hands it to `setAircraft`); every fetch is `no-cache` (Pages caches files 10 min, so a new page would read old cards); progress stops at the first failed file, whose Thai error names it; `loadCards` (the other types' cards, beside `loadData`; never rejects, a failed card disables its entry; the airliner cards only once รุ่นทดลอง is on) |
+| 48-data.js | loads `vtbd_af.json`, `land_in.png`, `land_out.png`, `city.json` and the aircraft card `aircraft/trainer.json` (90-app.js hands it to `setAircraft`); every fetch is `no-cache` (Pages caches files 10 min, so a new page would read old cards); progress stops at the first failed file, whose Thai error names it; `loadCards` (the other types' cards, beside `loadData`; never rejects, a failed card disables its entry, and one with no answer in `CARD_WAIT_MS` (30 s) has failed; the airliner cards only once รุ่นทดลอง is on); `startErrorTh` (why the page cannot start, in Thai) |
 | 50-airfield.js | land-use bake on the GPU + ground shader, runway marking shader (per runway), taxiways, aprons, hold lines, terminal, towers, navaids, PAPI housings (one group per end, moved by `placePapi`), approach light stands, windsocks, masts, the AD 2.10 obstacles and the DVOR (`drawDeclared`) |
 | 55-city.js | instanced city buildings (those that pass `siteBuildings`), OSM footprints, tollway / SRT viaduct / BTS (`VIADUCT` deck sizes) + stations from `stationSites`, trees from `placeTrees`, parked airliners |
 | 60-lights.js | point-sprite lights with directional colour (`LightSet`); `airfieldLights(field, data)` is the whole lighting layout as data, `alsStands(E)` the approach light stands, `taxiEdgeLights(af)` the places of the taxiway edge lights, `papiOffset(E)` and `papiPlace(pp)` where an end's PAPI housings stand, `papiLightAt(pp)` where a PAPI light stands, `buildAirfieldLights` draws the lights (its `placePapi` moves the PAPI lights) |
@@ -139,7 +141,16 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 | 80-hud.js | conformal HUD, ILS/PAPI widget, debrief charts, the circuit map (`circuitSvg`) |
 | 85-shot.js | pure: `SHOT_CREDIT` and `stampCredit(g, w, h)`, the credit drawn into the PNG snapshot (ODbL 4.3 and 4.6) |
 | 86-wxui.js | the weather panel of both panes (`mountWeather`) and the weather cells of the briefing (`wxBrief`); text nodes only, never HTML |
+| 87-flow.js | pure: the decisions of the page around a flight: `viewScroll`, `ilsWidgetX`, `thrIgnored`, `awake` (screen wake lock), `flightTitle`, `replayText`, `cueTh` |
 | 90-app.js | UI, camera presets and hotspots (Thai), input, training flow, aircraft type selector (AC is switched only by `useType`; explore always flies the trainer), stall-warning horn (Web Audio), frame loop |
+
+`src/template.html` holds a second, classic script before the module, in ES5 so that it runs where the module cannot: it shows
+the one message over the picture (`__step` progress, `__ready` first frame, `__stop` failure, `__resume`; an error of another script shows there only until the module runs), offers a reload after
+25 s or a failure, and keeps the tabs and the panel `inert` until the first frame. No `on*` attribute on any tag. The
+`modulepreload` lines move with the three.js pin (`shots`). A lost WebGL context, or 30 frames in a row that throw, pauses the
+flight and calls `__stop`; when the context comes back `field.rebake()` and `sky.updateEnv(true)` draw again what is drawn once into a
+render target: anything new of that kind must be added there. The 3D picture is not drawn while it is scrolled out of sight
+(phone); the flight, the HUD and the panel go on.
 
 ## Frames and units
 - Physics: NED metres, origin at the ARP (13°54′51.74″N 100°36′20.49″E), d down, ground at d = 0. Body FRD,
@@ -205,7 +216,8 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   OD-SOURCES, OD-RATINGS): the training pane's Thai switch "รุ่นทดลอง" (`#chkExp`, saved per viewer as `afl-exp`, off
   by default) adds the seven airliner cards (`a320ceo`, `b737_800`, `a320neo`, `a330_300`, `a321neo`, `atr72_600`, `a321ceo`)
   to the selector, each labelled รุ่นทดลอง and ค่าประมาณ (OD-SOURCES); the
-  cards load lazily (`loadCards`) the first time it is on. Explore stays on the trainer. OD-RATINGS: a type starts at
+  cards load lazily (`loadCards`) the first time it is on, and failed ones again at the next switch-on (the start waits for them
+  only when the saved type is an airliner). Explore stays on the trainer. OD-RATINGS: a type starts at
   its card's default mass (`training_mass`: the research's `default_sim` MLW, the ATR its maximum MLW 22,350 kg) and
   default engine rating; the setup pane offers the card's `mass_options` and `turbofan.ratings_offered`
   (`setAircraft(card, { mass, rating })`; a rating scales T0 and P by the ratio of its F00 to the default's), with a
@@ -642,15 +654,19 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 ## Controls (current)
 - Keyboard (physical keys, `KeyboardEvent.code`, so a Thai layout works; map in `src/18-keys.js`): W/S or ↑/↓
   pitch, A/D or ←/→ roll, Q/E rudder, = / - (or PageUp/PageDown, Numpad 9/3) throttle, [ / ] (or
-  Home/End, Numpad 7/1) trim nose down/up in DIRECT, B brake, C camera, T take control, P pause, R restart. No Ctrl, Meta or Alt in the map: pressing one releases every held flight key
+  Home/End, Numpad 7/1) trim nose down/up in DIRECT, B brake, C camera, T take control, P pause and go on, R restart. No Ctrl, Meta or Alt in the map: pressing one releases every held flight key
   and keys pressed with one are ignored. Ctrl (the old throttle-down key) with W made Ctrl+W, which closes the
   Chrome tab before the page can block it (research round 1 §11.4.5). On macOS, Cmd's keyup also releases held keys
   (the browser sends no keyup for a key released while Cmd is down). C/T/P/R act once per press (key repeat
-  ignored); while flying, bound keys do not scroll the page; held keys are released when the window loses focus or
+  ignored); while flying, bound keys and Space (which has no job; in a replay too) do not scroll the page; a control clicked with the mouse gives
+  the focus up, so Space and Enter cannot press it again, and one reached by Tab still answers to them; held keys are released when the window loses focus or
   the tab is hidden. Hiding the tab during a training flight also pauses it (warp 0, touch controls released). Every pause shows
   "หยุดชั่วคราว — กด P เพื่อบินต่อ" (touch: "หยุดชั่วคราว — แตะข้อความนี้เพื่อบินต่อ"; a tap on the
-  message resumes, since full screen covers ×1; it sits above the instrument strip) until the flight runs again or
-  ends (another message may replace it for its 2.6 s, then it comes back), and never resumes by itself. Keys ramp
+  message resumes, as the button พัก/บินต่อ on the picture does; it sits above the instrument strip) until the flight runs again or
+  ends (another message may replace it for its 2.6 s, then it comes back), and never resumes by itself. A pause goes on at the speed
+  it had (`app.train.warpRun`); a new flight starts at ×1. Escape closes an open place card, else leaves full screen (not from a box, slider or list, which keep it); `setFs`
+  makes the tabs and the panel `inert` while it is on, and a result or the end of a replay turns it off. The key list is one
+  text (`#keyHelp`), copied into the flight pane. Keys ramp
   linearly with frame time and self-centre (`src/25-input.js`, research round 1
   §11.4.2): pitch 0.5/s up and 2.5/s back, roll 1.0/3.0, rudder 1.0/2.0, faster when the opposite key undoes a
   deflection; Shift held halves the rate and the travel (fine mode); a key pressed and released between two frames
@@ -668,7 +684,9 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   return rate (pitch 2.5/s, roll 3/s, rudder 2/s) before following it.
 - Touch: virtual stick, throttle rail, brake button; in DIRECT also hold-to-trim buttons ▲ เงย / ▼ ก้ม around the trim
   readout (`#trm`, shown on every device; ▲ = elevator trimmed nose up; compact in a window 720 px high or less, where a portrait phone also drops the
-  circuit map above the throttle rail).
+  circuit map above the throttle rail). In a stacked window 480 px high
+  or less (a phone on its side) a finger on the training picture pans the page (`touch-action: pan-y`, not with the orbit camera or
+  in full screen; `.ctl` stays `none`), and explore keeps 44 px of the page in sight.
 - Phone tilt (option "บังคับด้วยการเอียงโทรศัพท์" in the training setup, shown on touch devices in a secure context;
   `TiltStick` in `src/25-input.js`; not in the research report: geometry from the W3C DeviceOrientation Event spec,
   numbers are estimates sourced in the file): replaces the touch stick for roll and pitch, as source 3 of `InputAxis`.
@@ -682,7 +700,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   screen down overhead 'under' (as the tray; pitch runs on through face-down). The edge that goes down is the bank side; the top edge
   toward the player is pull. Full deflection at 30° roll / 20° pitch, dead zone 2°, expo 0.3, smoothing 0.06 s.
   Chrome sends no event while the phone is still, so the last reading is kept (no stale cut-off); a hidden page drops
-  the reading and keeps the centre. A screen wake lock is held while tilt flies. iOS asks permission from the tap
+  the reading and keeps the centre. A screen wake lock is held in every running flight and replay (`awake`), tilt or not. iOS asks permission from the tap
   (Safari remembers a refusal until it is closed); a frame whose Permissions Policy blocks the sensors, or no reading
   within 2 s, turns the option off with a Thai message. Whether the claude.ai artifact viewer allows the sensors has
   not been checked on a phone (it is a cross-origin frame and offers no device-motion capability, so probably not).

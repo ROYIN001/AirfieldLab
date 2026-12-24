@@ -37,6 +37,14 @@ test('every three.js file the page imports is pinned with a SHA-256', () => {
   for (const [f, h] of Object.entries(THREE_FILES)) assert.match(h, /^[0-9a-f]{64}$/, f);
 });
 
+// modulepreload asks for the files the page will import at once; an address that differs from the import map's would be
+// fetched twice, and older browsers ignore an import map that follows a module load
+test('the page preloads exactly the pinned three.js files, after the import map', () => {
+  const { tpl } = assemble(), links = [...tpl.matchAll(/<link rel="modulepreload" href="([^"]+)">/g)];
+  assert.deepEqual(links.map((m) => m[1]).sort(), Object.keys(THREE_FILES).map((f) => THREE_CDN + f).sort());
+  assert.ok(links.every((m) => m.index > tpl.indexOf('<script type="importmap">')), 'after the import map');
+});
+
 test('the CI cache holds both folders the harness reads three.js from', () => {
   const yml = yamlLive('../.github/workflows/shots.yml'), shots = live('./shots.mjs');
   const glob = yml.match(/path: (\S+)\n\s+key: three-\$\{\{ hashFiles\('test\/lib\/three-pin\.mjs'\) \}\}/);

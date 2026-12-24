@@ -393,6 +393,11 @@ test('every airliner is labelled รุ่นทดลอง and ค่าปร
     for (const n of TY.EXP_NOTES) assert.ok(i.notes.includes(n), `${id}: ${n}`);
     assert.ok(i.notes.some((n) => /สายการบินไม่เผยแพร่มวลและ rating/.test(n)), id);
     assert.ok(TY.modelSpec(id, c, acFromCard(c)).retract, `${id}: retractable gear`);
+    // the warning beside the start button: a short line exactly when there is an Autopilot warning, which leads the notes
+    assert.equal(!!i.warnShort, !!i.warn, `${id}: warnShort`);
+    if (i.warn) assert.equal(i.notes[0], i.warn, id);
+    if (i.warn) assert.match(i.warnShort, /^ออโต้ไพลอต/, id);
+    for (const n of i.notes) assert.doesNotMatch(n, /บัตร|legacy|CLmax/, `${id}: developer word`);
   }
   assert.ok(TY.typeInfo('b737_800', card('b737_800'), acFromCard(card('b737_800'))).notes.some((n) => /CFM56-7B 30 °C/.test(n)));
   // the page: the switch fetches the cards, an airliner is chosen only while it is on, and explore flies the trainer

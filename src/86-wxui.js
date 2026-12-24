@@ -92,6 +92,6 @@ function wxBrief(el, s, rwyId, ownWind, startFt) {
   if (rvr) cell(`RVR ทาง ${rwyId}`, wxRvrTh(rvr).replace(/^\S+ (= )?/, ''), pair ? 'span 2' : '1 / -1');   // without the end the report names
   cell('อากาศ', val('wx'), '1 / -1');
   cell('เมฆ', val('cloud'), '1 / -1');
-  cell('VMC/IMC', val('rules') + (!s.imc ? '' : startFt >= 1000 ? ' · เพิ่มจุดตรวจความเสถียรที่ 1,000 ft' : ' · จุดตรวจความเสถียรที่ 1,000 ft จะไม่ได้ตรวจ เพราะเที่ยวนี้เริ่มต่ำกว่านั้น ถ้าต้องการให้เริ่มที่ 4 nm'), '1 / -1');
+  cell('VMC/IMC', val('rules') + (!s.imc ? '' : startFt >= 1000 ? ' · เพิ่มจุดตรวจความเสถียรที่ 1,000 ft' : ' · จุดตรวจความเสถียรที่ 1,000 ft จะไม่ได้ตรวจ เพราะเที่ยวนี้เริ่มต่ำกว่านั้น ถ้าต้องการให้เริ่มที่ 4 NM'), '1 / -1');
   foot.firstElementChild.textContent = `${s.label} · ${val('source')}${ownWind ? '' : ' · ลมมาจากตัวเลือกลม ไม่ใช่ลมของสภาพอากาศนี้'}`;
 }

@@ -11,7 +11,7 @@ import { M, AIRCRAFT_CARD } from './harness.mjs';
 import { circuitFlight, flyCircuit } from './lib/circuit_robot.mjs';
 import * as LH from '../docs/research/02-light-aircraft/scripts/lh_eval.mjs';
 const { Flight, SCENARIOS, KT, FT, DEG, FIELD, AC, RWY_END, Evaluator, Recorder, Approach, setAircraft, setActiveRunway, setPapiSiting, speedsKias, papiSeen, gpHeight,
-  EV_TH, EV_RULES, EV_OFF, EV_OFF_AT, EV_WHY, EV_LEVEL, evWindow, evGateList, evGateItems, evGustAdd, evLevelTh, evTouchdown: evTD, evDetect, evScore, evHead, evText, evPraise, evPts, evPapiTh, evCrash, evEyeWheel, eyeAboveWheels, papiDist, clamp } = M;
+  EV_TH, EV_RULES, EV_OFF, EV_OFF_AT, EV_WHY, EV_LEVEL, evWindow, evGateList, evGateItems, evGustAdd, evLevelTh, evTouchdown: evTD, evDetect, evScore, evHead, evText, evPraise, evDev, evPts, evPapiTh, evCrash, evEyeWheel, eyeAboveWheels, papiDist, clamp } = M;
 const read = (p) => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
 const APP = read('../src/90-app.js'), HTML = read('../src/template.html'), HUD = read('../src/80-hud.js');
 const near = (a, b, tol) => Math.abs(a - b) <= tol;
@@ -562,7 +562,7 @@ test('a go-around with the autothrottle: the cue of the HUD stops calling for th
   });
   // regaining the path from below, however steeply, is not leaving it
   const b = new Flight({ pilot: 'man', wind: SCENARIOS.calm, dist: 2200 }); b.ac.setApproach({ dist: 2200, dh: -20 }); b.tick(b.dt); b.input.y = 0.4; let seen = 0; while (b.ac.air.gsDots < 0.2 && b.ac.t < 20) { b.tick(b.dt); if (b.ac.air.vs > 0.5) { seen++; assert.ok(!b.leaving); assert.equal(b.cue().gammaCmd, b.guide().gammaCmd); } } assert.ok(seen > 100);
-  assert.ok(APP.includes("fl.cue(fl.guide())") && /fl\.leaving \? 'go-around/.test(APP)); assert.match(HTML, /ระบบจะเพิ่มกำลังให้เองตามความเร็วที่ลดลง ซึ่งใช้เวลาราว 10 วินาที/);
+  assert.ok(APP.includes("fl.cue(fl.guide())") && /flightTitle\(\{[^}]*leaving: fl\.leaving/.test(APP)); assert.match(HTML, /ระบบจะเพิ่มกำลังให้เองตามความเร็วที่ลดลง ซึ่งใช้เวลาราว 10 วินาที/);
 });
 test('the PAPI is not to be seen farther than the visibility: the distance from the eye, and the words and grey lights of the page', () => {
   const E = RWY_END[FIELD.rwy], at = (s) => papiDist(E.thr[0] + s * E.u[0], E.thr[1] + s * E.u[1], 40);
@@ -662,6 +662,35 @@ test('debrief: the findings (three first, the rest folded), the speed at 50 ft a
   assert.match(APP, /f\._everMan && f\.opts\.assist && f\.opts\.autoThr \? Object\.entries\(EV_OFF_AT\)/); assert.ok(Object.entries(EV_OFF_AT).every(([k, v]) => EV_RULES[k].phase === 'go_around' && /[ก-๙]/.test(v)));
   assert.match(APP, /evHead\(/); assert.match(APP, /evText\(/); assert.match(APP, /EV_OFF/); assert.match(APP, /ev\.v50/); assert.match(APP, /Vref/);
 });
+test('a deviation in dots is words: the side, never a sign or -0.0', () => {
+  assert.deepEqual([evDev(0.04, 'ขวา', 'ซ้าย'), evDev(-0.04, 'ขวา', 'ซ้าย'), evDev(0.3, 'ขวา', 'ซ้าย'), evDev(-1.25, 'สูง', 'ต่ำ'), evDev(0.3, 'สูง', 'ต่ำ')], ['ตรงแนว', 'ตรงแนว', 'ขวา 0.3 จุด', 'ต่ำ 1.3 จุด', 'สูง 0.3 จุด']);
+});
+test('the live rows of 90-app.js name the side the aircraft is on, and say when the flaps are not set', () => {
+  const src = APP.slice(APP.indexOf('  function gateRows('), APP.indexOf('  // The findings of the 41 rules'));
+  const gateRows = new Function('FT', 'FIELD', 'EV_TH', 'EV_WHY', 'evDev', 'RAD', 'fmt', 'fmtVs', 'spdUnit', `${src}\nreturn gateRows;`)(FT, FIELD, EV_TH, EV_WHY, evDev, 1 / DEG, String, String, () => 'KIAS');
+  const row = (right, up, flaps, name) => {   // the aircraft moved right of the centre line and above the path, m
+    const f = new Flight({ wind: SCENARIOS.calm }), ac = f.ac, E = RWY_END[FIELD.rwy], el = {};
+    ac.x[0] += E.r[0] * right; ac.x[1] += E.r[1] * right; ac.x[2] -= up; ac.flaps = flaps; ac.updateAir(); gateRows(el, f, true);
+    return el.innerHTML.split('<div class="gate"').find((r) => r.includes(name)).match(/data-s="(\w*)".*<em>(.*)<\/em>/).slice(1).join(' ');
+  };
+  assert.match(row(60, 0, 1, 'LOC'), /^ok ขวา 0\.\d จุด$/); assert.match(row(-300, 0, 1, 'LOC'), /^bad ซ้าย \d\.\d จุด$/); assert.equal(row(0, 0, 1, 'LOC'), 'ok ตรงแนว');
+  assert.match(row(0, 20, 1, 'G/S'), /^ok สูง 0\.\d จุด$/); assert.match(row(0, -80, 1, 'G/S'), /^bad ต่ำ \d\.\d จุด$/);
+  assert.deepEqual([row(0, 0, 1, 'แฟลป'), row(0, 0, 0, 'แฟลป')], ['ok ครบ', 'bad ยังไม่ครบ']);
+});
+test('the HUD reads on any background: a dark casing under each line and figure, no glow', () => {
+  const { hudStroke, hudText } = new Function('THREE', `${HUD}\nreturn { hudStroke, hudText };`)({ Vector3: class {} });
+  const log = [], ctx = { strokeStyle: 'green', fillStyle: 'green', lineWidth: 1.6, stroke() { log.push(['stroke', this.strokeStyle, this.lineWidth]); }, strokeText() { log.push(['strokeText', this.strokeStyle]); }, fillText() { log.push(['fillText', this.fillStyle]); }, setLineDash(d) { log.push(['dash', d.length]); } };
+  hudStroke(ctx, 1);
+  assert.deepEqual(log.splice(0), [['stroke', 'rgba(0,16,6,0.6)', 3.6], ['stroke', 'green', 1.6]]);
+  hudText(ctx, 1, '5', 0, 0);
+  assert.deepEqual(log, [['dash', 0], ['strokeText', 'rgba(0,16,6,0.6)'], ['fillText', 'green']]);
+  assert.deepEqual([ctx.strokeStyle, ctx.lineWidth], ['green', 1.6], 'colour and width are put back');
+  assert.doesNotMatch(HUD.slice(HUD.indexOf('function drawHUD'), HUD.indexOf('function diamond')), /shadow/);
+});
+test('the grey small print keeps 4.5:1 on the three inks', () => {
+  const hex = (n) => HTML.match(new RegExp(`--${n}: (#[0-9a-f]{6})`))[1], lum = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((s, c, k) => s + [0.2126, 0.7152, 0.0722][k] * c, 0);
+  for (const ink of ['ink', 'ink-2', 'ink-3']) assert.ok((lum(hex('dim')) + 0.05) / (lum(hex(ink)) + 0.05) >= 4.5, ink);
+});
 test('the page beside the flight: what a learner needs stays in sight and says what is true', () => {
   // the speed tile is green inside the band the flight is judged by
   assert.match(APP, /\[fl\.run\.kias - 10, fl\.run\.kias \+ 10\] : fl\.ev\.speedBand\(a\.hWheel\); iasEl\.className = fl\.ev\.td \? '' : ias >= lo && ias <= hi \? 'ok' : 'am';/); assert.doesNotMatch(APP, /Math\.abs\(ias - V\.cmd\)/);
@@ -677,17 +706,17 @@ test('the page beside the flight: what a learner needs stays in sight and says w
   // a replay hides the instruments of the flight that ended, and gives the camera back
   assert.match(APP, /\$\('#fma'\)\.hidden = \$\('#instr'\)\.hidden = app\.train\.state === 'replay';/); assert.equal((APP.match(/replayOver\(\)/g) || []).length, 5, 'defined, and called at its end, a new flight, the setup and a change of mode');
   // no stopping distance off the runway, and the touchdown point against the window
-  assert.match(APP, /off \? mRow\(off\.over \? 'เลยปลายทางวิ่งก่อนหยุด' : 'ออกนอกทางวิ่งก่อนหยุด', off\.rest \? `หยุดที่/); assert.match(APP, /excursion: e\.over \? 'เลยปลายทางวิ่ง \(overrun\)' : 'ออกนอกทางวิ่ง'/); assert.match(APP, /DONE: out \? eventTh\(out\) : 'หยุดเรียบร้อย'/); assert.match(APP, /สั้นกว่าช่วงเต็มคะแนน/); assert.match(APP, /ยาวกว่าช่วงเต็มคะแนน/);
+  assert.match(APP, /off \? mRow\(off\.over \? 'เลยปลายทางวิ่งก่อนหยุด' : 'ออกนอกทางวิ่งก่อนหยุด', off\.rest \? `หยุดที่/); assert.match(APP, /excursion: e\.over \? 'เลยปลายทางวิ่ง \(overrun\)' : 'ออกนอกทางวิ่ง'/); assert.match(APP, /off: out && eventTh\(out\) \}/); assert.match(APP, /สั้นกว่าช่วงเต็มคะแนน/); assert.match(APP, /ยาวกว่าช่วงเต็มคะแนน/);
   // … and on a phone it brings the picture back into sight: its button is far down the page. The panel of a wide screen stays
-  assert.match(APP, /\$\('#btnReplay'\)\.onclick = \(\) => \{\s*const f = app\.flight; if \([^\n]*\) return;\s*window\.scrollTo\(0, 0\);/);
+  assert.match(APP, /\$\('#btnReplay'\)\.onclick = \(\) => \{\s*const f = app\.flight; if \([^\n]*\) return;(?:(?!\n  \};)[^])*intoSight\(viewport\); toast\(replayText\(f\)\);\n  \};/);
   // the line beside the start button names what tells two flights apart: the end a circuit lands on, the weather in use, a visibility under 5 km
   const start = APP.match(/\$\('#startTxt'\)\.textContent = ([^\n]*);/)[1]; for (const part of ['`${circ.name} ลง ${FIELD.rwy}`', "app.wxs && app.wxs.label + (app.wxs.imc ? ' (IMC)' : '')", 'visNow() < 5000 && `ทัศนวิสัย ${wxVisTh(visNow())}`']) assert.ok(start.includes(part), part);
   // a phone: the trim row and the circuit panel without its map in a short portrait window, the panel left of the throttle rail on its side
   assert.match(HTML, /@media \(max-width: 560px\) and \(max-height: 720px\) \{ \.trm \{ right: 84px; bottom: 120px;/); assert.match(HTML, /@media \(max-width: 560px\) and \(max-height: 720px\) \{ \.viewport:has\(\.thr\.on\) \.circ \.cmap \{ display: none; \} \}/);
   assert.match(HTML, /\.viewport:has\(\.thr\.on\) \.circ \{ right: 80px; \}/); assert.match(HTML, /@media \(max-width: 380px\) \{ \.circ \{ width: 140px; \} \}/); assert.match(HTML, /\.cmap text \{[^}]*font-size: 11px;/);
   // the HUD: figures on a plate, the pitch ladder clear of the heading tape, the flight path marker and flight director over the
-  // plates (in a crosswind they lie behind a box on a narrow screen: a plate drawn after them would hide them)
-  assert.ok(HUD.indexOf('box(w * 0.76') > 0 && HUD.lastIndexOf('box(w * 0.') < HUD.indexOf('projectDir(cam, v.normalize()'));
+  // plates and under the figures (in a crosswind they lie on a box on a narrow screen: a plate drawn after them would hide them, and they the figures)
+  const at = ['box(w * 0.24', 'box(w * 0.76', 'ctx.arc(p[0], p[1]', 'if (ra && !onBox)', 'for (const f of figs) f();'].map((s) => HUD.indexOf(s)); assert.ok(at.every((v, i) => v > (at[i - 1] ?? 0)), `plates, marker, figures: ${at}`);
   assert.match(HUD, /ctx\.rect\(0, hy \+ 40 \* dpr, w, h\); ctx\.clip\(\);/); assert.match(HUD, /ctx\.fillStyle = 'rgba\(4,12,8,0\.62\)'; ctx\.fillRect\(/);
 });
 test('the texts of the debrief: every finding has a title, most a figure, and what to do next time, in Thai with no plan code; three come first, one that only repeats a worse one waits', () => {

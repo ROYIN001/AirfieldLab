@@ -9,9 +9,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { assemble, build, dataFiles, previewHtml } from '../build.mjs';
+import { readGray } from './lib/png.mjs';
 
 const BUILD = fileURLToPath(new URL('../build.mjs', import.meta.url));
 
@@ -41,6 +43,24 @@ test('the import map is valid JSON with three and three/addons/', () => {
   const im = tpl.match(/<script type="importmap">([\s\S]*?)<\/script>/);
   const o = JSON.parse(im[1]);
   assert.ok(o.imports && o.imports.three && o.imports['three/addons/']);
+});
+
+test('the head has one description, the same sharing text and our own icon', () => {
+  const meta = (a, n) => [...tpl.matchAll(new RegExp(`<meta ${a}="${n}" content="([^"]*)">`, 'g'))].map((m) => m[1]);
+  const [d, ...more] = meta('name', 'description');
+  assert.ok(more.length === 0 && d.length >= 50 && d.length <= 160, `description of ${d.length} characters`);
+  assert.deepEqual(meta('property', 'og:description'), [d]);
+  assert.match(tpl, /<link rel="icon" type="image\/svg\+xml" href="data:image\/svg\+xml,[^"]+">/);
+});
+
+// the two maps were re-saved smaller (PNG filter 0, zopfli): the pixels are those of the OSM classes as first packed,
+// and a regeneration that writes the large form again is noticed by the size
+test('the land-use maps keep their pixels and stay small', () => {
+  for (const [f, sha, max] of [['land_in.png', 'c977ecdb8c59a17b071e7f490160f41de9174feb86269cdf6382874c4930ab9a', 1.1e6], ['land_out.png', '3c094dcd6a6be2e2e86d29627b429eaabe08b57a3f0be74127387d8329ca5e27', 0.6e6]]) {
+    const buf = fs.readFileSync(new URL(`../data/${f}`, import.meta.url));
+    assert.equal(crypto.createHash('sha256').update(readGray(buf).data).digest('hex'), sha, f);
+    assert.ok(buf.length <= max, `${f}: ${buf.length} bytes`);
+  }
 });
 
 test('every element id the scripts use exists in the template, none twice', () => {
@@ -90,7 +110,7 @@ test('every fetch of the page asks the server whether the file changed, so a new
   assert.equal(seen.length, 7);
   for (const [name, cache] of seen) assert.equal(cache, 'no-cache', name);
   // no other fetch in the page: a new one must take the same options
-  assert.deepEqual([...js.matchAll(/\bfetch\(([^()]*)\)/g)].map((m) => m[1]), ['name, FETCH_OPTS', 'name, FETCH_OPTS']);
+  assert.deepEqual([...js.matchAll(/\bfetch\([^\n]*/g)].map(([s]) => /^fetch\(name, (?:FETCH_OPTS\)|\{ \.\.\.FETCH_OPTS, signal: )/.test(s)), [true, true]);
 });
 
 test('data files are types and sizes the artifact host serves', () => {

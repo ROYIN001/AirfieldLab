@@ -303,7 +303,7 @@ test('typeInfo: the name, speeds (KIAS, whole knots) and Thai civil-school line 
   const want = {
     trainer: ['เครื่องฝึกสมมติ', `Vref ${Math.round(acFromCard(trainer()).Vref)} · Vapp ${Math.round(acFromCard(trainer()).Vapp)} KIAS`, 'แบบสมมติ ค่าทุกตัวเป็นค่าประมาณ'],
     c172s: ['Cessna 172S Skyhawk SP', 'Vref 61 · Vapp 65 KIAS', 'โรงเรียนการบินพลเรือนในไทย 34 ลำ 6 แห่ง · ใช้มากที่สุด'],
-    c172r: ['Cessna 172R Skyhawk', 'Vref 62 · Vapp 65 KIAS', 'โรงเรียนการบินพลเรือนในไทย 10 ลำ 4 แห่ง'],
+    c172r: ['Cessna 172R Skyhawk', 'Vref 62 · Vapp 65 KIAS', 'โรงเรียนการบินพลเรือนในไทย 10 ลำ 4 แห่ง (172R 5 ลำ, 172M/172N/172P 5 ลำ)'],
     da42ng: ['Diamond DA42 NG', 'Vref 84 · Vapp 84 KIAS', 'โรงเรียนการบินพลเรือนในไทย 5 ลำ 4 แห่ง'],
     da42_tae125: ['Diamond DA42 (TAE 125)', 'Vref 76 · Vapp 82 KIAS', 'โรงเรียนการบินพลเรือนในไทย 5 ลำ 2 แห่ง'],
     da40d: ['Diamond DA40 D', 'Vref 66 · Vapp 66 KIAS', 'โรงเรียนการบินพลเรือนในไทย 9 ลำ 2 แห่ง'],
@@ -329,11 +329,11 @@ test('typeInfo: the setup lede and the notes of each type, from the card\'s thai
   assert.deepEqual(t.notes, ['เครื่องฝึกเทอร์โบพร็อปสองที่นั่งแบบสมมติของ AirfieldLab ไม่ใช่เครื่องบินของผู้ผลิตจริง ค่าทุกตัวเป็นค่าประมาณ', 'โรงเรียนการบินพลเรือนในไทยไม่มีเครื่องฝึกเทอร์โบพร็อป']);
   assert.deepEqual(t.links, []);
   const s = infoOf('c172s');
-  assert.equal(s.lede, 'Cessna 172S เครื่องยนต์ลูกสูบหนึ่งเครื่อง ปีกสูง เริ่มบนแนวร่อน 3° ล้อตายตัว แฟลปลงจอด (30°) แล้ว');
+  assert.equal(s.lede, 'Cessna 172S เครื่องยนต์ลูกสูบหนึ่งเครื่อง ปีกสูง เริ่มบนแนวร่อน 3° ฐานล้อพับไม่ได้ กางแฟลปลงจอด (30°) แล้ว');
   assert.deepEqual(s.notes, [
     'ใช้ฝึกที่ Bangkok Aviation Center (BAC) 21 ลำ ฐานฝึกนครราชสีมา (ค่าประมาณ), Bangkok Air Aviation Training Center (BATC) 7 ลำ ฐานฝึกสุโขทัย (ค่าประมาณ), Asia Aviation and Technology (AAT) 2 ลำ ฐานฝึกชุมพร (ค่าประมาณ), Thai Inter Flying (TIF) 2 ลำ ฐานฝึกพิษณุโลก, Thai Aviation Co. (Thai Aviation Academy) 1 ลำ ฐานฝึกร้อยเอ็ด, D-0507 Flight Training 1 ลำ และชมรมการบิน Phoenix Aero Club 1 ลำ',
     'จำนวนจากทะเบียนอากาศยานของ กพท. ณ 9 ก.ค. 2026 นับเครื่องที่จดทะเบียน ไม่ใช่เครื่องที่บินได้วันนี้',
-    'HUD แสดง KIAS ตามตาราง IAS–CAS ของบัตรที่แฟลปขณะนั้น ซิมบินด้วย KCAS (ลงจอดแฟลปเต็ม Vref 61 KIAS = 64 KCAS, Vapp 65 KIAS = 68 KCAS) และคะแนนวัดเป็น KIAS',
+    'HUD และคะแนนใช้ KIAS เหมือนมาตรวัดจริง ซิมบินด้วย KCAS (แฟลปลงจอด: Vref 61 KIAS = 64 KCAS, Vapp 65 KIAS = 68 KCAS)',
     'ตัวเลขการบินในซิมเป็นค่าประมาณจากเอกสารสาธารณะของผู้ผลิตและหน่วยงาน ดูที่มาทุกค่าใน aircraft/c172s.json',
     'สถานการณ์สมมติ: โรงเรียนการบินในไทยฝึกที่สนามภูมิภาค ไม่ได้ฝึกวงจรที่ดอนเมืองเป็นประจำ',
     'ภาพเครื่องบินในฉากเป็นแบบทั่วไป ไม่ใช่รูปทรงจริงของแบบนี้',
@@ -342,8 +342,8 @@ test('typeInfo: the setup lede and the notes of each type, from the card\'s thai
   assert.deepEqual(s.links, [{ text: 'ทะเบียนอากาศยานของ กพท.', href: card('c172s')._meta.sources.LS1.link }, { text: 'aircraft/c172s.json', href: 'aircraft/c172s.json' }]);
   assert.match(s.links[0].href, /^https:\/\/www\.caat\.or\.th\//);
   assert.equal(infoOf('c172r').notes[0], 'ใช้ฝึกที่ สถาบันการบินพลเรือน (CATC / CATI) 3 ลำ ฐานฝึกหัวหิน, Bangkok Aviation Center (BAC) 3 ลำ (รวมรุ่น 172P) ฐานฝึกนครราชสีมา (ค่าประมาณ), Asia Aviation and Technology (AAT) 2 ลำ (รวมรุ่น 172M, 172N) ฐานฝึกชุมพร (ค่าประมาณ), Thai Inter Flying (TIF) 2 ลำ (รวมรุ่น 172M, 172N) ฐานฝึกพิษณุโลก และชมรมการบิน Thai Flying Club 1 ลำ (รวมรุ่น 172M)');
-  assert.equal(infoOf('da42ng').lede, 'Diamond DA42 NG เครื่องยนต์ดีเซลสองเครื่อง เริ่มบนแนวร่อน 3° ใส่ล้อและแฟลปลงจอด (LDG) แล้ว');
-  assert.equal(infoOf('da40d').lede, 'Diamond DA40 D เครื่องยนต์ดีเซลหนึ่งเครื่อง ปีกต่ำ เริ่มบนแนวร่อน 3° ล้อตายตัว แฟลปลงจอด (LDG) แล้ว');
+  assert.equal(infoOf('da42ng').lede, 'Diamond DA42 NG เครื่องยนต์ดีเซลสองเครื่อง เริ่มบนแนวร่อน 3° กางล้อและแฟลปลงจอด (LDG) แล้ว');
+  assert.equal(infoOf('da40d').lede, 'Diamond DA40 D เครื่องยนต์ดีเซลหนึ่งเครื่อง ปีกต่ำ เริ่มบนแนวร่อน 3° ฐานล้อพับไม่ได้ กางแฟลปลงจอด (LDG) แล้ว');
   for (const id of TYPE_IDS) {
     const i = infoOf(id), c = card(id), tf = c.thai_fleet.v;
     // every school of the card, its count and (when the card gives one) its base
@@ -352,7 +352,7 @@ test('typeInfo: the setup lede and the notes of each type, from the card\'s thai
     const own = id.startsWith('da42') ? ['ซิมยังไม่จำลองเครื่องยนต์ดับข้างเดียว'] : id.startsWith('da40') ? ['โรงเรียนการบินพลเรือนไทยไม่มี DA40 NG'] : [];
     assert.deepEqual(i.notes.slice(2, 2 + own.length), own, id);
     const ac = acFromCard(c), K = ac.kias;
-    assert.equal(i.notes[2 + own.length], `HUD แสดง KIAS ตามตาราง IAS–CAS ของบัตรที่แฟลปขณะนั้น ซิมบินด้วย KCAS (ลงจอดแฟลปเต็ม Vref ${Math.round(K.Vref)} KIAS = ${Math.round(ac.Vref)} KCAS, Vapp ${Math.round(K.Vapp)} KIAS = ${Math.round(ac.Vapp)} KCAS) และคะแนนวัดเป็น KIAS`, id);
+    assert.equal(i.notes[2 + own.length], `HUD และคะแนนใช้ KIAS เหมือนมาตรวัดจริง ซิมบินด้วย KCAS (แฟลปลงจอด: Vref ${Math.round(K.Vref)} KIAS = ${Math.round(ac.Vref)} KCAS, Vapp ${Math.round(K.Vapp)} KIAS = ${Math.round(ac.Vapp)} KCAS)`, id);
     assert.equal(i.notes.length, 7 + own.length - 1, id);
     assert.deepEqual(i.links.map((l) => l.href).slice(1), [`aircraft/${id}.json`], id);
   }
@@ -445,6 +445,23 @@ test('loadCards: { card, ac } for a good card; a Thai error that names the file 
   assert.deepEqual(await l2(['c172s'], acFromCard), { c172s: { error: 'โหลด aircraft/c172s.json ไม่ได้ (เชื่อมต่อไม่ได้)' } });
   const { loadCards: l3 } = new Function('fetch', 'createImageBitmap', 'console', `${src}\nreturn { loadCards };`)(ok(good), null, { error() {} });
   assert.deepEqual(await l3(['c172s'], null), { c172s: { error: 'ข้อมูลเครื่องบินใน aircraft/c172s.json ใช้ไม่ได้' } });
+  // a card that never answers: every fetch carries a time limit, and one that runs out fails only that card
+  const signals = [], late = (name, o) => { signals.push(o.signal); return name.includes('c172r') ? Promise.reject(new DOMException('timed out', 'TimeoutError')) : ok(good)(); };
+  const { loadCards: l4 } = new Function('fetch', 'createImageBitmap', 'console', `${src}\nreturn { loadCards };`)(late, null, { error() {} });
+  const t = await l4(['c172s', 'c172r'], acFromCard);
+  assert.ok(signals.length === 2 && signals.every((x) => x instanceof AbortSignal));
+  assert.deepEqual([t.c172s.card, t.c172r], [good, { error: 'โหลด aircraft/c172r.json ไม่ได้ (เชื่อมต่อไม่ได้)' }]);
+});
+
+// the airliner cards again (src/90-app.js): only a failure is tried again, and it never takes a good card away
+test('loadLiners: one request at a time, tried again after a failure, a good card stays', async () => {
+  const src = APP.slice(APP.indexOf('  let linersP = null;'), APP.indexOf("  if (app.train.exp && AIRLINER_TYPES"));
+  const TYPES = {}, replies = [{ a: { card: 1 }, b: { error: 'x' } }, { a: { error: 'y' }, b: { card: 2 } }];
+  let n = 0;
+  const loadLiners = new Function('loadCards', 'AIRLINER_TYPES', 'acFromCard', 'TYPES', `${src}\nreturn loadLiners;`)(async () => replies[n++], ['a', 'b'], null, TYPES);
+  const [p, q] = [loadLiners(), loadLiners()]; assert.equal(p, q); await p;
+  assert.deepEqual(TYPES, { a: { card: 1 }, b: { error: 'x' } });
+  await loadLiners(); assert.deepEqual(TYPES, { a: { card: 1 }, b: { card: 2 } });
 });
 
 // ───────────────────────── the page's wiring (src/90-app.js, src/80-hud.js) ─────────────────────────

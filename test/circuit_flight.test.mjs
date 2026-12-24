@@ -319,7 +319,7 @@ test('the page: scene cards with the ends that fit, airliners refused in Thai, o
   // a crash on a leg: no score (Evaluator.score), so no landing figures, no deductions and no touchdown on the chart
   assert.match(app, /showFindings\(f, sc \? sc\.findings : ev\.findings\(\), !!sc\)/); assert.match(app, /x\.ded && scored/); assert.match(hud, /fl\.ev\.td\.leg >= 7 \? fl\.ev\.td : null/);
   // a phone held upright, cockpit view: the panel and the strip stand under the heading tape
-  assert.match(app, /viewport\.dataset\.cam = id;/); assert.match(html, /\.viewport\.manual\[data-cam="cockpit"\] :is\(\.instr, \.circ\) \{ top: calc\(12% \+ 38px\); \}/); assert.match(hud, /hy = h \* 0\.12/);
+  assert.match(app, /viewport\.dataset\.cam = id;/); for (const c of ['instr', 'circ']) assert.match(html, new RegExp(`^ *\\.viewport\\.manual\\[data-cam="cockpit"\\] \\.${c} \\{ top: calc\\(12% \\+ 38px\\); \\}`, 'm'), c); assert.match(hud, /hy = h \* 0\.12/);
   assert.match(hud, /const leg = fl\.run && !fl\.run\.final/); assert.match(hud, /a\.s < FIELD\.aim - 50 && !leg/);
   assert.deepEqual(Object.keys(SCENARIOS), ['calm', 'head', 'xr', 'xl']); assert.deepEqual(Object.keys(SCENARIOS.xl), ['label', 'rel', 'kt', 'W20']);
   assert.doesNotMatch(read('src/22-circuit.js'), /does not use this module yet/);
