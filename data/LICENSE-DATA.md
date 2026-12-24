@@ -88,7 +88,9 @@ repository (the research's licence rule, `docs/research/03-airliners.md`).
 | `aircraft/atr72_600.json` | experimental parameters of the ATR 72-600 for the simulator's legacy mode (default mass and the masses offered, inertia, aerodynamic and legacy coefficients, engines and the ratings offered, control travel, gear, reference speeds as kt CAS mass tables, stall-warning angles, eye and glide-slope antenna points (plan C7), CG reference, classification), with the round 1 paths that do not apply (`_na`) or wait for later work (`_deferred`); nearly all estimates, each value with its sources | `node tools/aircraft/build_cards.mjs` (through `tools/aircraft/build_airliners.mjs`) from the research round 3 card `docs/research/03-airliners/params-atr72-600.json` (topic `01-atr72-600.md`) | MIT (`LICENSE`): the repository's own compilation; cited manufacturer, authority, investigation-board and airline figures © their owners; numbers from open simulator models cited as numbers only |
 | `aircraft/a321ceo.json` | experimental parameters of the Airbus A321ceo for the simulator's legacy mode (default mass and the masses offered, inertia, aerodynamic and legacy coefficients, engines and the ratings offered, control travel, gear, reference speeds as kt CAS mass tables, stall-warning angles, eye and glide-slope antenna points (plan C7), CG reference, classification), with the round 1 paths that do not apply (`_na`) or wait for later work (`_deferred`); nearly all estimates, each value with its sources | `node tools/aircraft/build_cards.mjs` (through `tools/aircraft/build_airliners.mjs`) from the research round 3 card `docs/research/03-airliners/params-a321ceo.json` (topic `03-a320-a321.md`) | MIT (`LICENSE`): the repository's own compilation; cited manufacturer, authority, investigation-board and airline figures © their owners; numbers from open simulator models cited as numbers only |
 
-## Aircraft model (MIT)
+## Aircraft models (MIT)
+
+Each row of the table says how its model was made. The next two paragraphs are about the fictional trainer.
 
 The drawn shape of the fictional trainer. It is the repository's own work: no maker's drawing, photo, scan or model was
 used and it carries no maker's mark. The card `aircraft/trainer.json` sets the span, wing area, length, eye, glide-slope
@@ -101,6 +103,7 @@ not fly this fictional aeroplane. Upper-wing markings and exact shades are estim
 
 | file | content | made by | licence |
 |---|---|---|---|
+| `models/da42ng.json` | the DA42 NG's 3D model: the same form as the trainer's file. Lengths and proportions were measured on the drawing and tables of the DA42 NG flight manual (Doc. 7.01.15-E, © Diamond Aircraft) and on photographs, and used as numbers only: no drawing, photo, scan or model is copied and no maker's mark is shown. The paint is drawn anew after photographs of the Royal Thai Air Force's DA42 NG (© Jean Marc Braun, https://abpic.co.uk/pictures/view/1637693) and of a DA42 of the same service, variant not stated (© Sommai Braun, https://abpic.co.uk/pictures/view/1873489), looked at only; the maker's news of 2008 on that service choosing the DA42 is at https://www.diamondaircraft.com/en/about-diamond/newsroom/news/article/royal-thai-air-force-chooses-6-da42-for-its-training-program/. It shows the national roundel, flag, stripes and an invented number, no letters before it, no unit badge, no royal emblem. Stripe positions and shades are estimates. Unofficial: not made, checked or endorsed by the air force or the maker | a Blender 5.3 build script of the project (not kept in this repository), from the dimensions of `aircraft/da42ng.json` and those figures | MIT (`LICENSE`) |
 | `models/trainer.json` | the trainer's 3D model for the page: a glTF 2.0 binary in base64 with its textures, the parts the simulator turns as separate nodes, and the SHA-256 of the binary | a Blender 5.3 build script of the project (not kept in this repository), from the card's dimensions | MIT (`LICENSE`) |
 | `models/c172s.json` | the 172's 3D model, shown for both 172 cards: the same form as the trainer's file. No maker's drawing, photo, scan or model is copied and no maker's mark is shown. The paint is drawn anew after photographs of the Royal Thai Air Force's T-41D (a military 172): national roundel, flag, service title and invented numbers, no unit badge, no royal emblem. Unofficial: not made, checked or endorsed by the air force | a Blender 5.3 build script of the project (not kept in this repository), from the dimensions of `aircraft/c172s.json` and published figures of the type | MIT (`LICENSE`) |
 
@@ -150,6 +153,10 @@ https://www.openstreetmap.org/copyright และผู้ที่เผยแ�
 `atr72_600.json`, `a321ceo.json`; plan C4) สร้างด้วย `tools/aircraft/build_airliners.mjs` จากบัตรวิจัยรอบที่ 3 ห้ามแก้ด้วยมือ
 ใช้สัญญาอนุญาต MIT เช่นกัน หน้าเว็บแสดงเฉพาะเมื่อเปิดสวิตช์ "รุ่นทดลอง" และติดป้ายค่าประมาณ ตัวเลขบางค่ามาจากโมเดลซิมเปิด
 (FlyByWire A32NX, FlightGear, JSBSim) และ OpenAP ตามที่งานวิจัยรอบที่ 3 อ้าง ใช้เป็นตัวเลขพร้อมที่มาเท่านั้น ไม่มีโค้ดหรือไฟล์ของโครงการเหล่านั้นใน repo
+
+โมเดลสามมิติของ DA42 NG `models/da42ng.json` เป็นงานของ repo เอง สร้างใน Blender จากขนาดในบัตร `da42ng.json` และตัวเลขที่วัดจากคู่มือการบินและภาพถ่าย ใช้สัญญาอนุญาต MIT
+ไม่มีตราผู้ผลิต ลายสีวาดขึ้นใหม่โดยดูจากภาพถ่ายเครื่อง DA42 NG ของกองทัพอากาศไทย มีเครื่องหมายวงกลม ธงชาติ และแถบสี หมายเลขเป็นเลขสมมุติ ไม่มีตราหน่วยและไม่มีตราสัญลักษณ์ราชวงศ์
+เป็นงานไม่เป็นทางการ กองทัพอากาศและผู้ผลิตไม่ได้จัดทำ ตรวจ หรือรับรอง
 
 โมเดลสามมิติของเครื่องฝึกสมมติ `models/trainer.json` เป็นงานของ repo เอง สร้างใน Blender จากขนาดในบัตร `trainer.json` ใช้สัญญาอนุญาต MIT
 ไม่ได้ใช้แบบ ภาพ หรือโมเดลของผู้ผลิตรายใด และไม่มีตราผู้ผลิต รูปทรงและรายละเอียดที่บัตรไม่ได้กำหนดเป็นค่าประมาณ
