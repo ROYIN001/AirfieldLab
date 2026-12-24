@@ -62,6 +62,9 @@ async function modelMaterials(glb, M) {
     AFL_paint: physMat({ map: tex.paint_color, roughnessMap: tex.paint_orm, metalnessMap: tex.paint_orm, roughness: 1, metalness: 1, normalMap: tex.paint_normal, normalScale: new THREE.Vector2(1, -1), clearcoat: 0.35, clearcoatMap: tex.paint_orm, clearcoatRoughness: 0.12 }),
     AFL_palette: stdMat({ map: tex.palette_color, roughnessMap: tex.palette_orm, metalnessMap: tex.palette_orm, roughness: 1, metalness: 1 }),
     AFL_display: stdMat({ color: lin(0x050506), roughness: 0.15, emissive: lin(0xffffff), emissiveMap: tex.cockpit, emissiveIntensity: 0.9 }),
+    // printed on the panel, lit by the day where a display is its own light: dials, with a dim light at night (pose() below), and the words on a light panel, without
+    AFL_placard: stdMat({ map: tex.cockpit, roughness: 0.55, emissive: lin(0xffffff), emissiveMap: tex.cockpit, emissiveIntensity: 0 }),
+    AFL_label: stdMat({ map: tex.cockpit, roughness: 0.55 }),
     AFL_glass: M.glass, AFL_lens_white: M.lens, AFL_lens_red: lens(0xff2a1a), AFL_lens_green: lens(0x1aff66),
     // these two flash: the sprites of the rig are their light, so the glass itself never glows
     AFL_lens_beacon: stdMat({ color: lin(0xff2a1a), roughness: 0.15 }), AFL_lens_strobe: stdMat({ color: lin(0xf6f4ec), roughness: 0.15 }),
@@ -193,9 +196,14 @@ async function dressTrainer(ac) {
 // the type needs them, parts: more nodes the model must have; fold: { nose, main } the degrees the legs turn to come up
 // (the nose leg aft, negative forward; the main legs inward); doors(g) → { main, nose } 0…1 with doorDeg: { main, nose };
 // extra(N, state, g, ac) at the end of every pose; inCockpit(N, on) after it in every frame, with false and in the cockpit
-// view once more with true, so it sets and never adds. A model is in the axes of the page with its origin at the card's CG
-// and its wheels at the card's wheel points (legs long), so it stands without the lift of the generic one.
+// view once more with true, so it sets and never adds; viewScale: how many times the trainer's room the outside cameras
+// give the model while it is shown (1 without it): chase and free stand further back, tower and side take a wider lens;
+// fan: true for fans in a duct, whose blades stay in sight where a propeller becomes a blurred disc, and turn at
+// FAN_PACE of the spinner's speed: at the full one a ring of equal blades seems to stand or to turn back. A model is in
+// the axes of the page with its origin at the card's CG and its wheels at the card's wheel points (legs long), so it
+// stands without the lift of the generic one.
 const TYPE_MODELS = [];
+const FAN_PACE = 0.06;
 const typeModel = (id) => TYPE_MODELS.find((r) => r.types.includes(id)) || null;
 
 // Nodes every type's model needs. Hinges are glTF axes: flaps, ailerons and the elevator turn about local z (toward the
@@ -259,9 +267,10 @@ function typeRig(ac, row, { top, byName: N, mats }) {
       }
       roll(down);
       if (mats.AFL_display) mats.AFL_display.emissiveIntensity = lerp(0.9, 0.05, ac.lightMat.uniforms.uNightF.value);
+      if (mats.AFL_placard) mats.AFL_placard.emissiveIntensity = lerp(0, 0.015, ac.lightMat.uniforms.uNightF.value);
       if (row.extra) row.extra(N, state, g, ac);
     },
-    spin(rad, running) { props.forEach((k, i) => { N['blades' + k].rotation.x = N['spinner' + k].rotation.x = rad; N['blades' + k].visible = !running; discs[i].visible = running; }); },
+    spin(rad, running) { props.forEach((k, i) => { const blur = running && !row.fan; N['spinner' + k].rotation.x = rad; N['blades' + k].rotation.x = row.fan ? rad * FAN_PACE : rad; N['blades' + k].visible = !blur; discs[i].visible = blur; }); },
     inCockpit(on) { ac.root.visible = false; N.pilotF.visible = !on; if (row.inCockpit) row.inCockpit(N, on); },
   };
   return rig;
@@ -279,13 +288,14 @@ function dressTypes(ac) {
     catch (e) { console.warn(`${row.file} not loaded, the generic model stays`, e); }
   };
   const loading = new Map(), get = (row) => { if (!loading.has(row)) loading.set(row, load(row).finally(() => loading.delete(row))); return loading.get(row); };
-  const show = (row, spec) => { now = rigs.get(row) || null; if (now) now.show(spec); };
+  ac.viewScale = 1;   // the room the outside cameras of 90-app.js give the model shown
+  const show = (row, spec) => { now = rigs.get(row) || null; if (now) { now.show(spec); ac.viewScale = row.viewScale || 1; } };
   ac.aside = (change) => { if (now) now.hide(); try { change(); } finally { if (now) now.show(wanted); } };
   ac.pose = (state) => { pose(state); if (now) now.pose(state); };
   ac.spin = (rad, running) => { spin(rad, running); if (now) now.spin(rad, running); };
   ac.inCockpit = (on) => { inCockpit(on); if (now) now.inCockpit(on); };
   ac.fit = (spec) => {
-    if (now) { now.hide(); now = null; }
+    if (now) { now.hide(); now = null; ac.viewScale = 1; }
     const out = fit(spec), row = spec && typeModel(spec.id); wanted = spec; ac.typeReady = Promise.resolve(ac);
     if (row && rigs.has(row)) show(row, spec);
     else if (row) ac.typeReady = get(row).then(() => { if (wanted === spec && !now) show(row, spec); return ac; });
