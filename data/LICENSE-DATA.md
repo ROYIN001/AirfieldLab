@@ -112,8 +112,9 @@ so is the propeller hub, which stands 0.32 m above the card's `propulsion.layout
 ground there. The paint is an unofficial rendering of the scheme on the Royal Thai Air Force's DA40 NG (the type's service:
 `docs/research/02-light-aircraft/02-thai-schools.md` 02.3), redrawn from public photos on thaidefense-news and MAphotoSG,
 looked at only: national roundel and flag, no unit badge, no royal emblem. The painted numbers, 60499 and 99/63, lie beyond
-the aircraft delivered (60462 to 60469, as Scramble lists them) and belong to no real aircraft. The cowling, propeller and
-engine levers are the DA40 180's, not those of the NG or the DA40 D. Neither the Royal Thai Air Force nor Diamond Aircraft has made or approved it.
+the aircraft delivered (60462 to 60469, as Scramble lists them) and belong to no real aircraft. The wings are the
+11.94 m ones of the DA40 180 and the DA40 D, not the NG's; the cowling, propeller and engine levers are the DA40 180's, not
+those of the NG or the DA40 D. Neither the Royal Thai Air Force nor Diamond Aircraft has made or approved it.
 
 ## Other sources in the page (not files in this folder)
 
