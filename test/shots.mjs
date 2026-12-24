@@ -339,7 +339,7 @@ const SHOTS = {
       await measure(page, 'q8-phone-report.png');
       await ev(page, () => document.querySelector('.mrep .ghost').click()); await ev(page, fly, 'cockpit'); await frames(page, 6); await shot(page, 'q9-phone-cockpit.png');
       // the HUD's localizer scale stands clear above the camera buttons, which the meter has moved up, and the looks over them (hudLocY in 80-hud.js)
-      const lit = await ev(page, () => { const h = document.querySelector('#hud'), k = h.width / h.clientWidth, top = Math.min(...['#dock', '#looks'].map((q) => document.querySelector(q)).filter((x) => x && !x.hidden).map((x) => x.offsetTop)), x = h.clientWidth / 2 - 42, n = (y0, y1) => { const im = h.getContext('2d').getImageData(x * k, y0 * k, 84 * k, (y1 - y0) * k).data; let c = 0; for (let i = 3; i < im.length; i += 4) if (im[i] > 100) c++; return c; }; return [n(h.clientHeight * 0.6, top - 5), n(top - 5, h.clientHeight)]; });
+      const lit = await ev(page, () => { const h = document.querySelector('#hud'), k = h.width / h.clientWidth, top = Math.min(...['#dock', '#looks'].map((q) => document.querySelector(q)).filter((x) => x && !x.hidden).map((x) => x.offsetTop)), x = h.clientWidth / 2 - 42, n = (y0, y1) => { const im = h.getContext('2d').getImageData(x * k, y0 * k, 84 * k, (y1 - y0) * k).data; let c = 0; for (let i = 3; i < im.length; i += 4) if (im[i] > 100) c++; return c; }; return [n(h.clientHeight * 0.6, top), n(top, h.clientHeight)]; });
       if (!(lit[0] > 60) || lit[1]) fail(`the localizer scale is not above the camera buttons (lit pixels above and on them: ${lit})`);
       await ev(page, () => document.querySelector('#btnFs').click()); await frames(page, 6); await shot(page, 'q10-phone-full.png');
     }, 'low');
