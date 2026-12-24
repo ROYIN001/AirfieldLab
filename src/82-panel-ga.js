@@ -161,7 +161,7 @@ pkPanel('asi', 400, 400, 15, (g, S, mem) => {
     gnTick(q, A(top), 182, 140, 8, PK.red); if (V.vmca) gnTick(q, A(V.vmca), 182, 146, 7, PK.red); if (V.vyse) gnTick(q, A(V.vyse), 182, 146, 7, PK.blue); pkText(q, 'KNOTS', 0, 62, 22); pkText(q, 'IAS', 0, -48, 24);
   });
   pkNeedle(g, 200, 200, A(pkEase(mem, 'v', S.ias, 0.18, S.t)), 160, 13, PK.white, 44); pkDisc(g, 200, 200, 17, '#22262b', '#000', 2);
-});
+}, { dim: false });
 pkPanel('ai', 400, 400, 25, (g, S, mem) => {
   const r = pkEase(mem, 'r', S.roll, 0.05, S.t, true), p = pkEase(mem, 'p', S.pitch, 0.05, S.t);
   pkBox(g, 0, 0, 400, 400, '#050607'); pkDisc(g, 200, 200, 197, '#1a1d21', '#33383e', 3);
@@ -169,7 +169,7 @@ pkPanel('ai', 400, 400, 25, (g, S, mem) => {
   g.save(); g.lineWidth = 27; g.strokeStyle = '#0d0f12'; g.beginPath(); g.arc(200, 200, 171.5, 0, 2 * Math.PI); g.stroke(); g.restore();
   g.save(); g.translate(200, 200); for (const [a, L, w] of [[0, 25, 6], [10, 14, 4], [20, 14, 4], [30, 25, 5], [60, 25, 5], [90, 25, 5]]) for (const k of a ? [-1, 1] : [1]) gnTick(g, a * k, 158, 158 + L, w); g.rotate(-r * pkD); pkPoly(g, [0, -157, 13, -132, -13, -132], PK.orange, '#1b0d00', 1.5); g.restore();
   pkSymbol(g, 200, 200, 104, 'line', PK.orange);
-}, { });
+}, { dim: false });
 // Altimeter with three hands: hundreds (long), thousands (short, broad), ten thousands (a triangle at the rim). The hatched flag shows under 10,000 ft
 pkPanel('altm', 400, 400, 15, (g, S, mem) => {
   const h = pkEase(mem, 'h', S.alt, 0.15, S.t);
@@ -178,7 +178,7 @@ pkPanel('altm', 400, 400, 15, (g, S, mem) => {
   pkBox(g, 232, 182, 88, 36, '#000', '#7a838d', 3); pkText(g, pkInt(S.qnh), 276, 200, 28); pkText(g, 'hPa', 276, 230, 15);
   g.save(); g.translate(200, 200); g.rotate(h / 100000 * 360 * pkD); pkPoly(g, [0, -152, 15, -180, -15, -180], PK.white, '#000', 1.5); pkBox(g, -2, -152, 4, 152, PK.white); g.restore();
   pkNeedle(g, 200, 200, h / 10000 * 360, 96, 15, PK.white, 26, 'arrow'); pkNeedle(g, 200, 200, h / 1000 * 360, 158, 12, PK.white, 46); pkDisc(g, 200, 200, 15, '#22262b', '#000', 2);
-});
+}, { dim: false });
 // The magnetic compass: the card floats with its figures on the far side of the glass, so they run the other way: larger headings stand at the LEFT of the
 // lubber line. deg: how many show; it follows the turn a little late
 function gnCompass(g, S, mem, x, y, w, h, deg, px) {
@@ -186,14 +186,14 @@ function gnCompass(g, S, mem, x, y, w, h, deg, px) {
   for (let a = Math.ceil((c - deg / 2 - 8) / 5) * 5; a <= c + deg / 2 + 8; a += 5) { const X = m - (a - c) * k, big = a % 10 === 0, q = ((a % 360) + 360) % 360; pkLine(g, X, y + h * 0.95, X, y + h * (big ? 0.6 : 0.74), PK.white, px * 0.09); if (a % 30 === 0) pkText(g, q % 90 ? pkInt(q / 10) : 'NESW'[q / 90], X, y + h * 0.3, px); }
   const G = g.createLinearGradient(x, 0, x + w, 0); G.addColorStop(0, 'rgba(0,0,0,0.75)'); G.addColorStop(0.2, 'rgba(0,0,0,0)'); G.addColorStop(0.8, 'rgba(0,0,0,0)'); G.addColorStop(1, 'rgba(0,0,0,0.75)'); pkBox(g, x, y, w, h, G); pkLine(g, m, y, m, y + h, PK.orange, px * 0.1); g.restore();
 }
-pkPanel('compass', 320, 140, 15, (g, S, mem) => gnCompass(g, S, mem, 0, 0, 320, 140, 74, 46));
-pkPanel('compass_s', 220, 150, 15, (g, S, mem) => gnCompass(g, S, mem, 0, 0, 220, 150, 66, 40));
-pkPanel('compass_d', 400, 400, 15, (g, S, mem) => { gnFace(g, mem, 'face', '', () => {}); gnCompass(g, S, mem, 36, 124, 328, 152, 74, 54); pkBox(g, 36, 124, 328, 152, null, '#7a838d', 4); });
+pkPanel('compass', 320, 140, 15, (g, S, mem) => gnCompass(g, S, mem, 0, 0, 320, 140, 74, 46), { dim: false });
+pkPanel('compass_s', 220, 150, 15, (g, S, mem) => gnCompass(g, S, mem, 0, 0, 220, 150, 66, 40), { dim: false });
+pkPanel('compass_d', 400, 400, 15, (g, S, mem) => { gnFace(g, mem, 'face', '', () => {}); gnCompass(g, S, mem, 36, 124, 328, 152, 74, 54); pkBox(g, 36, 124, 328, 152, null, '#7a838d', 4); }, { dim: false });
 // directional gyro: the card turns under a fixed aeroplane
 pkPanel('hi', 400, 400, 15, (g, S, mem) => {
   gnFace(g, mem, 'face', '', () => {}); pkRose(g, 200, 200, 176, pkEase(mem, 'h', S.hdg, 0.12, S.t, true), { px: 38, small: 38, long: 27, short: 16, lw: 4 });
   for (const a of [0, 45, 90, 135, 180, 225, 270, 315]) { g.save(); g.translate(200, 200); g.rotate(a * pkD); pkPoly(g, [0, -176, -7, -192, 7, -192], a ? '#c9d0d6' : PK.orange); g.restore(); } pkOwn(g, 200, 204, 62, 0, PK.orange);
-});
+}, { dim: false });
 // clock: universal time large, local time and the time since the flight began below
 pkPanel('clock', 320, 200, 4, (g, S) => {
   const T = S.time, f = (h) => `${pkPad(h, 2)}:${pkPad(T.m, 2)}`; pkBox(g, 6, 6, 308, 188, '#0c1210', '#39424a', 4); const c = '#ff5a3c';
@@ -207,10 +207,10 @@ function gnFlapLit(C) { const F = C.flaps; if (!C.flapMoving) { let k = 0; F.for
 pkPanel('c172_flap', 112, 262, 15, (g, S) => {
   const F = S.cfg.flaps, top = F[F.length - 1].deg || 30, Y = (d) => 26 + d / top * 210; pkBox(g, 0, 0, 112, 262, '#121417');
   for (const d of F) { pkText(g, d.deg ? pkInt(d.deg) : 'UP', 82, Y(d.deg), 27); pkLine(g, 38, Y(d.deg), 56, Y(d.deg), PK.white, 4); } pkLine(g, 38, Y(0), 38, Y(top), '#5b6673', 2); const y = Y(S.cfg.flapDeg); pkPoly(g, [36, y, 8, y - 11, 8, y + 11], PK.white, '#000', 1.5);
-});
+}, { dim: false });
 pkPanel('da40_flap', 160, 225, 15, (g, S) => {
   const on = gnFlapLit(S.cfg); pkBox(g, 0, 0, 160, 225, '#23282c'); pkText(g, 'FLAPS', 80, 20, 26, '#d7dce0'); const F = S.cfg.flaps, k = Math.min(58, 134 / (F.length - 1)); F.forEach((d, i) => { const y = 66 + i * k; pkLamp(g, 30, y, 13, on.includes(i), i ? '#f6f8ff' : '#38ff6a'); pkText(g, d.name, 150, y, 26, '#d7dce0', 'r', { w: 92 }); });
-});
+}, { dim: false });
 // DA42: three green lamps for legs down and locked, the red one for a gear that is neither up nor down and locked [LT2 §2.13 and §7.8]; beside them the flap lamps.
 // The panel round them is the aircraft's own light grey
 const GN_GREY = '#b4b8ba', GN_INK = '#1c2126';

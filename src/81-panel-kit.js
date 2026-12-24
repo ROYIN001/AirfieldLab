@@ -64,7 +64,7 @@ function pkStill(g, mem, key, x, y, w, h, paint, sig = '') {
   if (L.c) g.drawImage(L.c, x, y, w, h); else { g.save(); g.translate(x, y); paint(g); g.restore(); }
 }
 const PANELS = {};
-// Puts a screen in the registry: paint(g, S, mem) works on a cleared picture; its brightness (S.bright) is laid over it. dim false: a part of the panel, not a lit screen
+// Puts a screen in the registry: paint(g, S, mem) works on a cleared picture; its brightness (S.bright) is laid over it. dim false: a part of the panel lit by the room, not a lit screen
 function pkPanel(id, w, h, hz, paint, { bg = PK.bg, dim = true } = {}) {
   PANELS[id] = { w, h, hz, draw(g, S, mem) {
     g.save(); g.fillStyle = bg; g.fillRect(0, 0, w, h); paint(g, S, mem);
@@ -90,7 +90,7 @@ function pkAttitude(g, x, y, w, h, cx, cy, ppd, pitch, roll, o = {}) {
     g.stroke();
     if (L.px) for (let p = Math.ceil(lo / 10) * 10; p <= hi; p += 10) if (p) { const s = pkInt(Math.abs(p)), Y = (pitch - p) * ppd; pkText(g, s, -L.w10 - L.px * 0.35, Y, L.px, col, 'r'); pkText(g, s, L.w10 + L.px * 0.35, Y, L.px, col, 'l'); }
     // red chevrons point back to the horizon when it is far away
-    for (const p of [35, 50, 65, 80, -25, -40, -55, -70]) { if (p < pitch - L.min - 4 || p > pitch + L.max + 4) continue; const Y = (pitch - p) * ppd, s = p > 0 ? 1 : -1, W = L.w10 * 0.8, H = 5 * ppd; pkPoly(g, [-W, Y - s * H, 0, Y, W, Y - s * H, W * 0.62, Y - s * H, 0, Y - s * H * 0.38, -W * 0.62, Y - s * H], PK.red); }
+    for (const p of [35, 50, 65, 80, -25, -40, -55, -70]) { if (p < pitch - L.min || p > pitch + L.max) continue; const Y = (pitch - p) * ppd, s = p > 0 ? 1 : -1, W = L.w10 * 0.8, H = 5 * ppd; pkPoly(g, [-W, Y - s * H, 0, Y, W, Y - s * H, W * 0.62, Y - s * H, 0, Y - s * H * 0.38, -W * 0.62, Y - s * H], PK.red); }
   }
   g.restore();
 }
@@ -288,7 +288,8 @@ function pkMap(g, S, cx, cy, k, up, o = {}) {
   for (const R of RUNWAYS) { const a = P(R.p0[1], R.p0[0]), b = P(R.p0[1] + R.u[1] * R.len, R.p0[0] + R.u[0] * R.len), w = Math.max(o.minW || 5, R.w * U); pkLine(g, a[0], a[1], b[0], b[1], o.rwyEdge || '#6d7680', w + 3); pkLine(g, a[0], a[1], b[0], b[1], o.rwy || PK.rwy, w); }
   if (o.labels !== false) for (const id in RWY_END) { const R = RWY_END[id], d = -px * 1.1 / U, t = (id[2] === 'L' ? -1 : 1) * px * 0.75 / U, q = P(R.thr[1] + R.u[1] * d + R.r[1] * t, R.thr[0] + R.u[0] * d + R.r[0] * t), on = id === S.nav.id; if (on || k > 90) pkText(g, id, q[0], q[1], px * (on ? 1 : 0.8), on ? PK.white : PK.grey, 'c', { out: 4 }); }
   const v = P(DVOR.e, DVOR.n), z = o.vor || 11, vc = o.vorCol || PK.green; pkPoly(g, [v[0] - z, v[1], v[0] - z / 2, v[1] - z * 0.87, v[0] + z / 2, v[1] - z * 0.87, v[0] + z, v[1], v[0] + z / 2, v[1] + z * 0.87, v[0] - z / 2, v[1] + z * 0.87], null, vc, 2.5); pkDisc(g, v[0], v[1], 2.5, vc);
-  if (o.labels !== false) pkText(g, DVOR.ident, v[0] + z * 1.5, v[1] + px * 0.1, px * 0.85, vc, 'l', { out: 4 });
+  // its name on the far side from the runways, whose own names stand at their ends close by
+  if (o.labels !== false) { const c = P(0, 0), L = Math.hypot(v[0] - c[0], v[1] - c[1]) || 1, d = z + px * 1.35; pkText(g, DVOR.ident, v[0] + (v[0] - c[0]) / L * d, v[1] + (v[1] - c[1]) / L * d, px * 0.85, vc, 'c', { out: 4 }); }
   if (o.own !== false) pkOwn(g, cx, cy, o.size || 17, m.psi - up, o.ownCol || PK.white);
   g.restore(); return P;
 }

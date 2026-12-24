@@ -182,6 +182,7 @@ test('the map lies as the aerodrome does', () => {
   // heading up on final to 21R: the runway ahead, near the vertical; the other runway to its side
   const F = fly('c172s', { t: 1 }), S = F.S, P = (() => { let q; const g = new Ink(); q = K.pkMap(g, S, 500, 500, 60, S.map.psi, {}); return (E) => q(E.thr[1], E.thr[0]); })(), t = P(K.RWY_END['21R']), far = P(K.RWY_END['03L']); near(t[1], 500 - 60 * S.nav.dist, 2, 'the threshold ahead by its distance'); near(t[0], 500, 3, 'on the nose'); assert.ok(far[1] < t[1] - 50, 'the far end beyond');
   const E = K.RWY_END['21L'], l = P(E); assert.ok(l[0] < t[0], '21L on the left of 21R when landing'); const g = draw('g1000_mfd', S); assert.ok(g.has('21R') && g.has(`${S.map.rng}NM`) && g.has(K.DVOR.ident)); assert.ok(K.PN_RANGES.includes(S.map.rng) && S.map.rng > S.nav.dist);
+  const hex = shape(g, PK.green, (m, o) => o.k === 'stroke' && o.path[0].length === 6), B = g.find(K.DVOR.ident); assert.equal(hex.length, 1, 'the DVOR has its sign'); assert.ok(Math.hypot(mid(hex[0].path)[0] - B.x, mid(hex[0].path)[1] - B.y) < 50, 'and its name beside it');
   // the range follows in, with no hunting between two scales
   const seen = []; for (let i = 0; i < 9; i++) { F.run(10); if (seen[seen.length - 1] !== S.map.rng) seen.push(S.map.rng); } assert.ok(seen.every((r, i) => !i || r < seen[i - 1]), 'ranges ' + seen);
 });
@@ -193,7 +194,7 @@ test('the engine strip has the figures of the type, both engines of a twin', () 
 // ── Every screen, every type, every state ──
 const STATES = {
   approach: (F) => F.run(1), parked: (F) => { F.fl.ac.setParked(0, 0, 209 * DEG); return F.see(); }, crashed: (F) => { F.fl.crashed = true; return F.see(); }, 'bank −60°': (F) => pose(F, -60, 8).see(), inverted: (F) => pose(F, 175, -35).see(), 'nose up 85°': (F) => pose(F, 10, 85).see(),
-  'gear up, flaps running': (F) => { const a = F.fl.ac; a.gearPos = 0; a.cmd.gear = 0; if (F.fl.lever) F.fl.lever.gear = 0; a.flaps = 0.3; a.cmd.flaps = 0; return F.see(); }, night: (F) => { F.O.night = 1; return F.see(); }, 'by hand': (F) => { F.fl.setPilot('man'); F.fl.input = { x: -0.7, y: 0.5, rud: 0.6, thr: 1, brake: 0, trim: 0.5 }; F.fl.opts.assist = false; return F.run(1.5); },
+  'gear up, flaps running': (F) => { const a = F.fl.ac; a.gearPos = 0; a.cmd.gear = 0; if (F.fl.lever) F.fl.lever.gear = 0; a.flaps = 0.3; a.cmd.flaps = 0; return F.see(); }, night: (F) => { F.O.night = 1; F.O.bright = 0.2; return F.see(); }, 'by hand': (F) => { F.fl.setPilot('man'); F.fl.input = { x: -0.7, y: 0.5, rud: 0.6, thr: 1, brake: 0, trim: 0.5 }; F.fl.opts.assist = false; return F.run(1.5); },
   'high and far': (F) => { const x = F.fl.ac.x; x[0] += 60000; x[2] = -11000; x[3] = 130; F.fl.ac.updateAir(0); return F.see(); }, 'every warning': (F) => { F.see(); return { ...F.S, warn: ['STALL', 'SINK', 'GS', 'GEAR', 'VFE', 'VLE', 'VLO', 'VNE', 'VMO', 'BANK'] }; }, 'below the sea': (F) => ({ ...F.S, alt: -240, ias: 3, vs: 9000 }),
 };
 test('every screen draws every type in every state: finite figures, colours a canvas knows, save and restore in pairs, nothing written over the edge', () => {
@@ -204,7 +205,7 @@ test('every screen draws every type in every state: finite figures, colours a ca
 });
 test('nothing on a screen names a maker', () => { for (const id in PANELS) for (const t of draw(id, fly('c172s').S).texts) assert.ok(!/garmin|g1000|bendix|king|honeywell|collins|thales|cessna|diamond|lycoming|austro/i.test(t.t), `${id}: ${t.t}`); });
 test('brightness, still layers and the registry', () => {
-  const S = fly('trainer').S, veil = (id, s) => { const q = draw(id, s).ops.pop(); return q.k === 'fill' && /^rgba\(0,0,0/.test(q.col) ? +/([\d.]+)\)$/.exec(q.col)[1] : 0; }; assert.equal(S.bright, 1); assert.equal(fly('trainer', { o: { night: 1 } }).S.bright, 0.38); assert.equal(veil('tr_pfd', S), 0); assert.equal(veil('tr_pfd', { ...S, bright: 0.38 }), 0.62); assert.equal(veil('ga_flapgear', { ...S, bright: 0.38 }), 0, 'a part of the panel is lit by the room');
+  const S = fly('trainer').S, veil = (id, s) => { const q = draw(id, s).ops.pop(); return q.k === 'fill' && /^rgba\(0,0,0/.test(q.col) ? +/([\d.]+)\)$/.exec(q.col)[1] : 0; }; assert.equal(fly('trainer', { o: { night: 1 } }).S.bright, 1, 'the material dims, not the picture'); assert.equal(fly('trainer', { o: { bright: 0.38 } }).S.bright, 0.38); assert.equal(veil('tr_pfd', S), 0); assert.equal(veil('tr_pfd', { ...S, bright: 0.38 }), 0.62); for (const id of ['ga_flapgear', 'asi', 'ai', 'altm', 'compass', 'da40_flap']) assert.equal(veil(id, { ...S, bright: 0.38 }), 0, 'lit by the room: ' + id);
   for (const id in PANELS) { const P = PANELS[id]; assert.ok(/^[a-z0-9_]+$/.test(id) && P.w > 0 && P.h > 0 && P.hz >= 4 && P.hz <= 30 && typeof P.draw === 'function', id); }
   // a layer that stands still is painted once, and again when what it shows or its scale changes
   const g = new Ink(); let n = 0, k = 1; g.getTransform = () => ({ a: k, b: 0 }); g.drawImage = () => {}; globalThis.OffscreenCanvas = class { constructor(w, h) { this.width = w; this.height = h; } getContext() { return new Ink(); } };

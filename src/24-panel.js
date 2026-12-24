@@ -164,7 +164,7 @@ const PN_MEM = new WeakMap();                       // what a flight's instrumen
 const PN_COVER = { loc: [[10, 25], [35, 17]], gs: [8, 10] };
 
 // The state of every instrument at this moment. o: { type (id), card (its card), date (Date or ms at the start of the flight: the
-// clocks), night 0…1, bright 0…1, rng (NM, else by itself) }. The object is the same one at every call for a flight; a paused
+// clocks), night 0…1 (0), bright 0…1 (1: the material that carries a screen dims it at night, so it is not done twice), rng (NM, else by itself) }. The object is the same one at every call for a flight; a paused
 // flight keeps its filters where they are, one that went back in time starts them again.
 function panelState(fl, o = {}) {
   const ac = fl.ac, a = ac.air, id = o.type || 'trainer', T = PN_TYPE[id] || PN_TYPE.trainer; let M = PN_MEM.get(fl);
@@ -248,6 +248,6 @@ function panelState(fl, o = {}) {
   for (const k of G.warn) w.push(String(k).toUpperCase());
   if (V.vne && ias > V.vne) w.push('VNE'); if (V.vmo && ias > V.vmo) w.push('VMO');
   if (!ground && Math.abs(roll) > 40) w.push('BANK');
-  S.night = clamp(o.night ?? 0, 0, 1); S.bright = clamp(o.bright ?? 1 - 0.62 * S.night, 0, 1); S.crashed = !!fl.crashed;
+  S.night = clamp(o.night ?? 0, 0, 1); S.bright = clamp(o.bright ?? 1, 0, 1); S.crashed = !!fl.crashed;
   return S;
 }
