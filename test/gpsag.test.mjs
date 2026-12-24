@@ -4,6 +4,10 @@
 // model [O43]). Inner bands: our own regression pins (estimates, not certification limits: no public source in the research
 // gives a G/S tracking tolerance at a height). Before the fix the antenna sank 0.5 to 1.5 m under the beam over the last
 // 700 m in calm air (trainer 1.48 m, 0.7 dot at the threshold), inside the 1-dot gate, so only the pins catch it.
+// The airliners no longer fly that law: a card with afcs.laws flies Autopilot.updateType, which holds VAPP to its retard
+// height (no bleed) and has its own path loop. They are pinned here too, on the beam up to the flare. The jets start it at 45
+// to 60 ft, before the antenna crosses the threshold, so there is no figure over the threshold for them; the ATR (30 ft)
+// crosses it still in APP.
 // Sources by file: [K1] and [K3] are defined in docs/research/03-airliners/10-fctm-technique.md; [O43] in
 // docs/research/03-airliners/09-afcs-autoland.md (§3.9.4).
 // The second test pins the hand-back reset in Flight.setPilot('ap') (`this.ap.clW = this.ap.vF = null`): without it the
@@ -18,26 +22,39 @@ const card = (id) => JSON.parse(fs.readFileSync(new URL(`../data/aircraft/${id}.
 function fly(id, rwy) {
   setAircraft(card(id)); setActiveRunway(rwy);
   const f = new Flight({ wind: SCENARIOS.calm, pilot: 'ap', seed: 5 });
-  let lo = 0, hi = 0, thr = null, dots = 0;
+  let lo = 0, hi = 0, thr = null, thrMode = null, dots = 0;
   while (f.ac.t < 300 && !f.ev.done && !f.crashed) {
     f.tick(f.dt); const a = f.ac.air, e = a.antH - gpHeight(a.antS);
     if (f.ap.mode === 'APP' && a.s > -700) { lo = Math.min(lo, e); hi = Math.max(hi, e); }   // antenna vs beam, last 700 m
-    if (thr === null && a.antS >= 0) thr = e;                                                  // over the threshold
+    if (thr === null && a.antS >= 0) { thr = e; thrMode = f.ap.mode; }                         // over the threshold
     if (f.ap.mode === 'APP' && a.hWheel > 15 && a.hWheel < 500 * FT) dots = Math.max(dots, Math.abs(a.gsDots));
   }
-  return { lo, hi, thr, dots };
+  return { lo, hi, thr, thrMode, dots };
 }
-test('calm autoland, seed 5: the antenna stays on the beam through the Vapp → Vref bleed (trainer on four ends, every bleeding type on 21R)', (t) => {
+test('calm autoland, seed 5: the antenna stays on the beam through the Vapp → Vref bleed (trainer on four ends, the bleeding light types on 21R)', (t) => {
   try {
     for (const rwy of ['21R', '21L', '03L', '03R']) {
       const r = fly('trainer', rwy);
       t.diagnostic(`trainer ${rwy}: ${r.lo.toFixed(3)} … ${r.hi.toFixed(3)} m, ${r.thr.toFixed(3)} m over THR, max |G/S| ${r.dots.toFixed(3)} dot`);
       assert.ok(r.lo > -0.15 && r.hi < 0.15 && Math.abs(r.thr) < 0.1 && r.dots < 1, `trainer ${rwy}: ${JSON.stringify(r)}`);
     }
-    for (const id of ['c172s', 'c172r', 'da42_tae125', 'b737_800', 'a320ceo', 'a320neo', 'a321ceo', 'a321neo']) {
+    for (const id of ['c172s', 'c172r', 'da42_tae125']) {
       const r = fly(id, '21R');
       t.diagnostic(`${id} 21R: ${r.lo.toFixed(3)} … ${r.hi.toFixed(3)} m, ${r.thr.toFixed(3)} m over THR, max |G/S| ${r.dots.toFixed(3)} dot`);
       assert.ok(r.lo > -0.45 && r.hi < 0.45 && r.dots < 1, `${id} 21R: ${JSON.stringify(r)}`);
+    }
+  } finally { setAircraft(card('trainer')); setActiveRunway('21R'); }
+});
+
+test('calm autoland, seed 5, 21R: every airliner\'s own path loop holds the antenna on the beam up to the flare (APP)', (t) => {
+  try {
+    for (const id of ['a320ceo', 'b737_800', 'a320neo', 'a330_300', 'a321neo', 'atr72_600', 'a321ceo']) {
+      const r = fly(id, '21R'), atr = id === 'atr72_600';
+      t.diagnostic(`${id} 21R: ${r.lo.toFixed(3)} … ${r.hi.toFixed(3)} m, max |G/S| ${r.dots.toFixed(3)} dot${atr ? `, ${r.thr.toFixed(3)} m over THR` : ''}`);
+      // own regression pins (measured −0.02 … +0.29 m, at most 0.11 dot, the A330 the largest)
+      assert.ok(r.lo > -0.1 && r.hi < 0.35 && r.dots < 0.15, `${id} 21R: ${JSON.stringify(r)}`);
+      assert.equal(r.thrMode, atr ? 'APP' : 'FLARE', `${id}: mode over the threshold`);
+      if (atr) assert.ok(Math.abs(r.thr) < 0.1, `${id}: ${r.thr} m over the threshold`);
     }
   } finally { setAircraft(card('trainer')); setActiveRunway('21R'); }
 });

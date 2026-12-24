@@ -662,7 +662,7 @@ test('per-type regression lock: every card at its training mass (V_SR, climb, gl
 // skip, 2.5 m/s sideways in the rollout), da42ng 96 → 84 and da42_tae125 87 → 71 (more than 10° off the heading in the rollout),
 // da40d 93 → 69 (that, and the horn from 931 ft), da40_180 88 → 40 (56.7 KIAS at 926 ft, under VS0 + 5 kt: critical, capped at
 // 40). So the old common floor of 70 no longer holds for three types: it is per type now, just under what an honest score gives.
-// The gust additive of the Autopilot (an open question) and its flare and rollout laws (plans E5, M2) raise it again.
+// The gust additive of the Autopilot (an open question) and its flare and rollout laws (plan E5) raise it again.
 const XL_FLOOR = { c172s: 75, c172r: 45, da42ng: 80, da42_tae125: 70, da40d: 65, da40_180: 40 };
 const AUTOLAND = {
   c172s: { calm: [[100, 314.3], [100, 308.5], [100, 320.2], [100, 291.0]], xl: [76, 306.7, 35] },

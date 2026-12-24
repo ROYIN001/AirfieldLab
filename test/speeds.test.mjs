@@ -313,6 +313,25 @@ test('the Autopilot and the autothrottle fly the flight\'s target speed; the Eva
   setAircraft(trainer()); assert.deepEqual([80, 91].map((v) => pts(new Evaluator(), speedsKias().Vref + 3, v)), [10, 6], 'the trainer: 91 kt over the threshold; a touchdown at 91 kt is over Vapp − 5');
   // the page: the brief, FMA, HUD read it (the strings are pinned in test/cards.test.mjs)
   assert.match(read('src/80-hud.js'), /const ap = fl\.appr;/); assert.match(read('src/90-app.js'), /V = fl\.appr/);
+  // the law of a type with afcs.laws (the airliners) takes no bleed: the far-out target, whatever the height; only the wind
+  // factor of the ATR goes off before the flare, down to Vref + 5 kt
+  assert.match(src, /const P = this\.appr, far = P \? P\.target\(Infinity\) : AC\.Vapp, vc = P && P\.kind === 'atr' \? Math\.min\(far, Math\.max\(P\.target\(h\), P\.vref \+ 5\)\) : far;\s*const err = vc \* KT - this\.vF \* Math\.sqrt\(a\.rho \/ RHO0\);/);
+});
+
+test('calm 21R: an airliner\'s Autopilot holds VAPP down to its retard height (no bleed), and the 737 (T-K-07, 60 t) and the A320ceo (T-K-08) touch down at the research\'s speeds', (t) => {
+  // T-K-07: Vref − 5 … Vref + 2 kt; T-K-08 (64.5 t, the card's default mass): 125 … 131 kt (10-fctm-technique.md)
+  const RUNS = [...AIRLINER_IDS.map((id) => [id]), ['b737_800', 60000]];
+  const band = (id, mass, V) => (id === 'b737_800' && mass === 60000 ? [V.vref - 5, V.vref + 2] : id === 'a320ceo' ? [125, 131] : null);
+  for (const [id, mass] of RUNS) {
+    const f = fly(id, SCENARIOS.calm, { rwy: '21R', card: mass && { mass }, flight: { pilot: 'ap', seed: 5 } });
+    let low = null;
+    while (f.ac.t < 300 && !f.ev.done && !f.crashed) { f.tick(f.dt); if (low === null && f.ac.air.hWheel < 20) low = f.ac.air.ias / KT; }
+    const td = f.ev.td, what = `${id} ${AC.m} kg: VAPP ${f.appr.vapp.toFixed(1)}, ${low?.toFixed(2)} kt at 20 m, ${td?.ias.toFixed(2)} at the touchdown`;
+    t.diagnostic(what);
+    assert.ok(!f.crashed && td, what); near(low, f.appr.vapp, 0.3, what);
+    const b = band(id, mass, f.appr);
+    if (b) assert.ok(td.ias >= b[0] && td.ias <= b[1], `${what}: want ${b}`);
+  }
 });
 
 test('the approach speed shown to the pilot lies inside the band it is judged by: every type, gust, standard and hand on the throttle, at the gates and over the threshold, and a hand flight starts at it', () => {

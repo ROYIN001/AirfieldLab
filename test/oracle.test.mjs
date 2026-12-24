@@ -84,6 +84,14 @@ test("the trainer's one engine is the thrust line make_model.py models: along bo
   assert.deepEqual(L.M.map(Math.abs), [0, 0, 0]);
 });
 
+test('the ground-spoiler term of deriv, which make_model.py does not mirror, is off: no AC.spoil on the trainer, position 0', () => {
+  assert.equal(M.AC.spoil, null);
+  const ac = new M.Aircraft(); ac.setApproach({ dist: 5000 });
+  assert.equal(ac.spoil, 0);
+  for (let i = 0; i < 240; i++) ac.step(1 / 240);
+  assert.equal(ac.spoil, 0, 'in the air');
+});
+
 test('T-S-05 the JSBSim install that made the fixture flew its own c172x as the research measured', () => {
   const e = FX.env_check;
   assert.equal(e.model, 'c172x');
