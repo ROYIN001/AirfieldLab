@@ -20,7 +20,7 @@ function ckCover(K, line, t, z0, z1) {
   });
 }
 {
-  const FONT = '"B612 Mono", ui-monospace, monospace', DARK = [0.1875, 0.5625], WHITE = [0.0625, 0.9375], LINING = [0.5625, 0.6875];   // places in the model's palette
+  const FONT = '"B612 Mono", ui-monospace, monospace', DARK = [0.1875, 0.5625], WHITE = [0.0625, 0.9375], LINING = [0.5625, 0.6875], FLOOR = [0.8125, 0.6875];   // places in the model's palette
   const diesel = (S) => S.type === 'da40d';
   // The quadrant's labels on its aft slope and on the first slope ahead of the levers; cols: [z, name, words at the ends of the slot]
   const COLS = [[-0.0315, 'THROTTLE', ['IDLE', 'MAX']], [0, 'PROP', ['LOW RPM', 'HIGH RPM']], [0.0315, 'MIXTURE', ['LEAN', 'RICH']]], ONE = [[0, 'POWER', ['IDLE', 'MAX']]];
@@ -71,6 +71,8 @@ function ckCover(K, line, t, z0, z1) {
         make(K) { const rib = Array.from({ length: 40 }, (_, i) => { const g = K.box(0.0032, 0.0026, 0.0246, 0, 0.056, 0); g.rotateZ(i / 40 * 2 * Math.PI); return g; }); return [K.paint(K.merge(rib), DARK), K.paint(K.box(0.0036, 0.003, 0.025, 0, 0.0562, 0), WHITE)]; } },
       // the file lets the root of the wing through the side of the cabin, low beside the seats: a ledge 4 mm above it, as the lining runs over the spar's fittings (shape ค่าประมาณ)
       { id: 'ledges', inside: true, pivot: [0, 0, 0], also: [[0, 0, 0]], make: (K, copy) => { const side = copy ? 1 : -1; return [K.paint(K.merge(ckCover(K, [[-0.76, -0.11], [-0.6, -0.074], [-0.5, -0.059], [-0.4, -0.047], [-0.3, -0.037], [-0.1, -0.035], [0, -0.041], [0.1, -0.055], [0.2, -0.077], [0.3, -0.111], [0.36, -0.135]], -0.11, side * 0.457, side * 0.54)), LINING)]; } },
+      // the floor of each footwell ends a centimetre short of the wall at its front corner: a carpet under it, where the ground shone through
+      { id: 'footwells', inside: true, pivot: [0.942, -0.2148, 0], make: (K) => [K.paint(K.merge([-1, 1].map((side) => K.box(0.09, 0.004, 0.1, 0, 0, side * 0.245))), FLOOR)] },
     ],
     hot: [{ id: 'flaps', part: 'flaps', pad: 0.014 }, { id: 'thr', part: 'throttle' }, { id: 'trim', part: 'trim', axis: [-1, 0, 0] }],
     look: {

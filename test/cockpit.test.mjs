@@ -356,6 +356,19 @@ test('the near plane cuts nothing open, wherever the pilot can look: walls, post
   }
 });
 
+test('no daylight through the floor: the files leave slits between floor, walls and firewall, and the page lays covers behind them', async () => {
+  // Points in the slits on the right side (the left is the same). The page draws a triangle from its front only, so the skin of the aircraft
+  // is no wall from inside; the boxes of the stand-in are eight corners in a row each, the first and three more give the frame
+  const facing = (T, a, d) => { for (let i = 0; i < T.length; i += 9) { const t = T.subarray(i, i + 9), [ax, ay, az, bx, by, bz, cx, cy, cz] = t, n = [(by - ay) * (cz - az) - (bz - az) * (cy - ay), (bz - az) * (cx - ax) - (bx - ax) * (cz - az), (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)]; if (n[0] * d[0] + n[1] * d[1] + n[2] * d[2] < 0 && first(t, a, d) < 1.2) return true; } return false; };
+  const inBox = (B, a, d) => { for (let i = 0; i < B.length; i += 24) { const p = (k) => [0, 1, 2].map((j) => B[i + k * 3 + j]), o = p(0); let lo = 0, hi = 1.2; for (const k of [4, 2, 1]) { const e = p(k).map((v, j) => v - o[j]), l = e[0] ** 2 + e[1] ** 2 + e[2] ** 2, s = e.reduce((q, v, j) => q + v * (a[j] - o[j]), 0) / l, v = e.reduce((q, w, j) => q + w * d[j], 0) / l || 1e-12, t = [-s / v, (1 - s) / v].sort((x, y) => x - y); lo = Math.max(lo, t[0]); hi = Math.min(hi, t[1]); } if (lo < hi) return true; } return false; };
+  for (const [url, right, slits] of [['models/c172s.json', 30, [[1.013, -0.63, 0.353], [1.013, -0.616, 0.3675], [1.013, -0.6, 0.383]]], ['models/da40.json', 60, [[0.953, -0.212, 0.2135]]], ['models/b738.json', 60, [[16.7, 0.1025, 1.05], [16.86, 0.1025, 1.009]]]]) {   // right: how far the head turns for the slit on that side
+    const { ck, top, N, ac } = await open(url), L = new LookAround(ck.look), from = seat(N, top); ac.pose({ flaps: 1, gearPos: 1 }); ac.inCockpit(true); ck.update(state(), 9);
+    const made = new Set([...ck.parts.values()].flatMap((p) => p.o.flatMap((o) => o.made))), file = solids(top, N).filter(([m]) => !made.has(m)), covers = [...ck.parts.values()].filter((p) => p.spec.inside).flatMap((p) => p.o.flatMap((o) => o.made)).map((m) => { const a = m.geometry.attributes.position.array; return Array.from({ length: a.length / 3 }, (_, i) => placeIn(m, [...a.slice(i * 3, i * 3 + 3)], top)).flat(); });
+    let slit = 0; for (const p of slits) for (const side of [-1, 1]) { L.aim(side < 0 ? 0 : right, -60); L.settle(); const o = L.offset(), eye = from.map((v, k) => v + o[k]), d = p.map((v, k) => (k === 2 ? side * v : v) - eye[k]); if (!file.some(([, T]) => facing(T, eye, d))) slit++; assert.ok(covers.some((B) => inBox(B, eye, d)), `${url}: nothing behind the slit at ${p}, ${side}`); }
+    assert.ok(slit > 0, `${url}: a wall of the file's own is there now, the cover can go`);
+  }
+});
+
 test('from outside nothing that the page adds to a cockpit comes out through the skin: such covers are there in the cockpit view only', async () => {
   // seen from twelve places round the aircraft, with its glass taken for a wall: what a ray still reaches stands outside
   const far = [[8, 3, 9], [8, 3, -9], [-6, 4, 10], [-6, 4, -10], [0, 14, 3], [0, 14, -3], [3, -9, 6], [3, -9, -6], [14, 1, 0], [-1, 1, 14], [-1, 1, -14], [-3, 8, 12]], covers = {};
@@ -367,7 +380,7 @@ test('from outside nothing that the page adds to a cockpit comes out through the
       return [...names]; };
     ac.inCockpit(false); assert.deepEqual(out(), [], url); ac.inCockpit(true); covers[url] = out().sort(); ac.inCockpit(false); assert.deepEqual(out(), [], `${url}: and gone again`);
   }
-  assert.deepEqual(covers, { 'models/trainer.json': [], 'models/c172s.json': ['rootcovers', 'strutboxes', 'toeboard'], 'models/da40.json': ['ledges'], 'models/da42ng.json': [], 'models/da42_tae125.json': [] }, 'what this test would have found');
+  assert.deepEqual(covers, { 'models/trainer.json': [], 'models/c172s.json': ['rootcovers', 'strutboxes', 'toeboard'], 'models/da40.json': ['footwells', 'ledges'], 'models/da42ng.json': [], 'models/da42_tae125.json': [] }, 'what this test would have found');
 });
 
 test('a phone held upright: the look at the panel shows the whole of the pilot\'s own primary display, and it fills the width', async () => {

@@ -44,6 +44,7 @@
   const lower = live('b_eicas2', 0.126, 0.126, { px: 3600, tilt: -63.43, lit: true }), turn = lower.tick;
   lower.tick = (o, S, P, dt) => { if (!o.placed) { o.placed = true; shift(o, 'ck_pfd', 0.25); shift(o, 'ck_nd', -0.25); shift(o, 'ck_eicas', 0); } turn(o, S, P, dt); };
 
+  const SKIRT = [[16.091, 1.212], [16.27, 1.166], [16.429, 1.122], [16.569, 1.081], [16.808, 1.009], [17.047, 0.931], [17.285, 0.846]];   // the lower edge of the lining seen from above, x forward and z to the side
   COCKPITS['models/b738.json'] = {
     node: 'cabin', atlas: 2048,
     screens: [
@@ -80,6 +81,8 @@
       { id: 'lower', pivot: [16.561, 0.4022, 0], ...lower },
       { id: 'lowerFrame', pivot: [16.561, 0.4, 0], make: (K) => { const b = K.box(0.012, 0.146, 0.146); b.rotateZ(-63.43 * DEG); b.translate(-0.002, -0.006, 0); return [K.paint(b, DARK)]; } },
       { id: 'sill', inside: true, pivot: [15.25, 0.095, 1.428], make: (K) => [K.paint(K.box(0.66, 0.06, 0.012), DARK)] },   // the file leaves a slit between the floor and the lining behind the other seat: daylight in the corner by the door
+      // and the lining ends 4.5 cm over the floor beside both pilots' feet, with nothing outboard of the gap: a skirting board behind its lower edge
+      { id: 'skirts', inside: true, pivot: [0, 0.11, 0], make: (K) => [K.paint(K.merge([-1, 1].flatMap((side) => SKIRT.slice(1).map(([x, z], i) => { const [a, c] = SKIRT[i], g = K.box(Math.hypot(x - a, z - c) + 0.01, 0.06, 0.01); g.rotateY(-side * Math.atan2(z - c, x - a)); g.translate((a + x) / 2, 0, side * ((c + z) / 2 + 0.012)); return g; }))), DARK)] },
       { id: 'flapGauge', pivot: [16.848, 0.655, 0.143], ...live('b_flap', 0.088, 0.21) },
       { id: 'gearPlate', pivot: [16.848, 0.655, 0.2415], ...live('b_gear', 0.09, 0.21) },
     ],
