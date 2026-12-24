@@ -227,6 +227,7 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
 .circ .tgt { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; font-family: var(--f-mono); font-size: 12px; color: var(--cyan); white-space: nowrap; }
 .circ p { margin: 4px 0 0; font-size: 12px; line-height: 1.35; color: var(--text); }
 .circ.warn p { color: var(--warn); }
+.viewport.away .circ .cmap { display: none; }   /* the pilot reads the panel: less of it lies over the screens */
 /* the flap and gear levers of a training flight, in every camera; the circuit panel and the ILS widget stand under them (.lev) */
 .levers { top: 50px; right: 10px; height: 46px; display: flex; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .levers button, .levers div { background: rgba(5, 8, 12, 0.78); border: 0; color: var(--text); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; padding: 0; }
@@ -307,7 +308,7 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
   .looks button { padding: 2px 9px; font-size: 12px; } .looks button::after { inset: -2px 0; }
   .viewport.metered .looks { margin-bottom: 0; }
   .app[data-mode="train"] .viewport:not(.manual, .auto)[data-cam="cockpit"] .instr { top: calc(12% + 38px); }
-  .viewport[data-cam="cockpit"] .toast { top: calc(12% + 38px); }
+  .viewport[data-cam="cockpit"] .toast { top: calc(50px + (12% - 12px) * var(--ahead, 1)); }   /* under the heading tape; under the FMA while the pilot reads the panel */
 }
 @media (min-width: 561px) { .viewport.lev .toast { max-width: calc(100% - 456px); } } @media (min-width: 1001px) { .viewport.lev .toast { max-width: calc(100% - 548px); } }   /* between the strip and the levers, not over them */
 /* a picture in between: the row of looks stands over the camera bar from edge to edge, so the controls of the hands stand over the row */

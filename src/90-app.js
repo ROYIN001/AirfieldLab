@@ -1464,7 +1464,7 @@ async function main() {
     hudOn = app.mode === 'train';
     if (app.mode === 'train' && fl) {
       const showAc = recF ? null : fl, away = inSeat() ? look.away() : 0, left = hudFade(away), step = String(Math.round(left.box * 20) / 20);
-      if (viewport.style.getPropertyValue('--ahead') !== step) viewport.style.setProperty('--ahead', step);   // the strip and the touch controls fade with it (template)
+      if (viewport.style.getPropertyValue('--ahead') !== step) { viewport.style.setProperty('--ahead', step); viewport.classList.toggle('away', left.box < 0.5); }   // the strip and the touch controls fade with it (template)
       if (showAc && inSeat() && app.train.state !== 'setup' && (app.hud || ac3.cockpit)) { if (app.hud && left.sym > 0.01) drawHUD(hctx, hud.width, hud.height, dpr, camera, fl, fl.pilot === 'man' ? fl.cue(fl.guide()) : null, hudFloor() * dpr, { ...left, sill: hudSill() * dpr }); }
       else if (showAc && !(inSeat() && ac3.cockpit) && !(fl.run && !fl.run.final)) { const e = fl.ac.air.eye, over = levers.hidden ? 44 : levers.offsetTop + levers.offsetHeight;   // under the lever buttons; a working panel shows it all itself
         drawILSWidget(hctx, ilsWidgetX(W, H, $('#thr').classList.contains('on')) * dpr, (over + 6) * dpr, dpr, fl, papiFar(e) ? [-1, -1, -1, -1] : papiSeen(e[0], e[1], e[2])); }
