@@ -506,7 +506,7 @@ test('page wiring: cards load with the scene data, AC is switched only by useTyp
   assert.match(APP, /const spdUnit = \(id = app\.train\.type\) => \(isLiner\(id\) \? 'KCAS' : 'KIAS'\);/);
   assert.match(APP, /\['แบบ', info\.name, 2\], \['มวล \(ค่าประมาณ\)', `\$\{fmt\(AC\.m\)\} kg`\], \[V\.label, `\$\{fmt\(V\.Vref\)\} \$\{spdUnit\(\)\}`\], \[V\.kind === 'airbus' \? 'VAPP' : V\.kind === 'fixed' && V\.Keep \? 'Vapp \(รวม gust\)' : 'Vapp', `\$\{fmt\(V\.Vapp\)\} \$\{spdUnit\(\)\}`\]/);
   // (plan D3: the gate row's band is Evaluator.speedBand, from the flight's Approach; the debrief scores the speed at 50 ft)
-  assert.match(APP, /\[lo, hi\] = f\.ev\.speedBand\(a\.hWheel\), v = f\.ac\.kias\(\)[^]{0,1200}\[`ความเร็ว \$\{fmt\(lo\)\}–\$\{fmt\(hi\)\}`, [^\n]*`\$\{fmt\(v\)\} \$\{spdUnit\(\)\}`\]\);/);
+  assert.match(APP, /\[lo, hi\] = f\.ev\.speedBand\(a\.hWheel\), v = f\.ac\.kias\(\)[^]{0,1800}\[`ความเร็ว \$\{fmt\(lo\)\}–\$\{fmt\(hi\)\}`, [^\n]*`\$\{fmt\(v\)\} \$\{spdUnit\(\)\}`\]\);/);
   // the instrument strip's speed tile names the unit spdUnit gives (CAS kt on an airliner, IAS kt otherwise)
   assert.match(APP, /iasTxt = spdUnit\(\) === 'KCAS' \? 'CAS kt' : 'IAS kt'; if \(iasLbl\.textContent !== iasTxt\) iasLbl\.textContent = iasTxt;/);
   assert.match(APP, /\['ความเร็วที่ 50 ft \/ ตอนแตะพื้น', `\$\{ev\.v50 \? fmt\(ev\.v50\.ias\) : '—'\} \/ \$\{fmt\(td\.ias\)\} \$\{spdUnit\(\)\}`, P\.spd\]/);
