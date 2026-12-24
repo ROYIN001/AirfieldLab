@@ -6,11 +6,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { M as SIM } from './harness.mjs';
-import { read, SRC, near, frd, openFile, triangles, taperedArea, rig, edited, dress as dressFiles } from './lib/model.mjs';
+import { read, SRC, OPTS, near, frd, openFile, triangles, taperedArea, rig, edited, dress as dressFiles } from './lib/model.mjs';
 
 const FILE = JSON.parse(read('data/models/trainer.json')), CARD = JSON.parse(read('data/aircraft/trainer.json'));
 // the page's names the file uses stay unbound here: only the pure functions are called, and dressTrainer until its fetch
-const load = (stubs = {}) => new Function('fetch', 'console', 'atob', `'use strict'; let buildAircraft = () => ({ drawn: true });\n${SRC}\nreturn { readGlb, gearDoors, MODEL_PARTS, dressTrainer, buildAircraft };`)(stubs.fetch, stubs.console || console, atob);
+const load = (stubs = {}) => new Function('fetch', 'console', 'atob', `'use strict'; let buildAircraft = () => ({ drawn: true });\n${OPTS}\n${SRC}\nreturn { readGlb, gearDoors, MODEL_PARTS, dressTrainer, buildAircraft };`)(stubs.fetch, stubs.console || console, atob);
 const M = load({ fetch: () => Promise.reject(new Error('no network in this test')), console: { warn() {} } });
 const MODEL = openFile(FILE), { bin, glb, json, NODES } = MODEL;
 const wingArea = () => taperedArea(MODEL, Array.from({ length: 34 }, (_, i) => 1.25 + i * 0.1));
@@ -62,10 +62,11 @@ test('gear doors: shut with the gear up, the main doors shut again with it down,
 });
 
 test('a model that cannot be loaded leaves the procedural trainer and says so only in the console', async () => {
-  const replies = { offline: () => Promise.reject(new TypeError('Failed to fetch')), missing: async () => ({ ok: false, status: 404 }), junk: async () => ({ ok: true, json: async () => ({ glb: btoa('not a model, only text') }) }) };
-  for (const [k, fetch] of Object.entries(replies)) {
-    const said = [], L = load({ fetch, console: { warn: (...a) => said.push(a) } }), ac = L.buildAircraft();
+  const replies = { offline: [() => Promise.reject(new TypeError('Failed to fetch')), /Failed to fetch/], missing: [async () => ({ ok: false, status: 404 }), /404/], junk: [async () => ({ ok: true, json: async () => ({ glb: btoa('not a model, only text') }) }), /GLB/] };
+  for (const [k, [reply, why]] of Object.entries(replies)) {
+    const said = [], asked = [], L = load({ fetch: (...a) => { asked.push(a); return reply(); }, console: { warn: (...a) => said.push(a) } }), ac = L.buildAircraft();
     assert.ok(ac.drawn, k); assert.equal(await ac.dressed, ac, k); assert.equal(ac.model, undefined, k); assert.equal(said.length, 1, k);
+    assert.match(String(said[0][1].message), why, k); assert.deepEqual(asked, [['models/trainer.json', { cache: 'no-cache' }]], k);
   }
 });
 
@@ -135,6 +136,6 @@ test('a damaged file or an error on the way leaves the drawn trainer whole, with
 
 test('the page draws the model through buildAircraft and waits for nothing', () => {
   assert.match(read('src/90-app.js'), /const ac3 = buildAircraft\(\);/);
-  assert.match(SRC, /fetch\('models\/trainer\.json'\)/);
+  assert.match(SRC, /fetch\('models\/trainer\.json', FETCH_OPTS\)/);
   assert.ok(!/THREE\./.test(SRC.slice(0, SRC.indexOf('async function modelMaterials')).replace(/\/\/.*$/gm, '')), 'the reader is pure');
 });

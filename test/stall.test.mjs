@@ -1,5 +1,5 @@
-// 1-g stall: CL(α) sweep for clean and landing flaps (owner's research round 1,
-// docs/research/01-flight-physics/01-aero.md T-A-01; Vs0 71 kt is the design value AC.Vs0),
+// 1-g stall: the CL(α) sweep of the trainer, trimmed, clean and with landing flaps (round 1 T-A-01 with round 2's trainer_r2
+// targets, docs/research/02-light-aircraft/07-turboprop-trainers.md §07.10.2 points 4 and 5, T-LP-43 and T-LP-44; plan D2),
 // and T-A-07 stall-warning margin, 14 CFR 23.207 [A22].
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,33 +7,6 @@ import fs from 'node:fs';
 import { M } from './harness.mjs';
 import { trim } from './lib/fstd.mjs';
 const { Aircraft, Evaluator, aWarnAt, Flight, SCENARIOS, setActiveRunway, AC, DEG, RAD, KT, G0, FT, eulerToQ, qToR, mulR } = M;
-
-function clmax(flaps) {
-  const ac = new Aircraft(); ac.flaps = flaps;
-  let best = { CL: 0, a: 0 };
-  for (let i = 0; i <= 440; i++) {
-    const a = i * 0.05, th = a * DEG, qq = [Math.cos(th / 2), 0, Math.sin(th / 2), 0];
-    ac.x.set([0, 0, -500, 45, 0, 0, qq[0], qq[1], qq[2], qq[3], 0, 0, 0]);   // level flight path: α = θ
-    const d = { wow: [0, 0, 0], load: [0, 0, 0] }; ac.deriv(ac.x, new Float64Array(13), d);
-    if (d.CL > best.CL) best = { CL: d.CL, a };
-  }
-  return { ...best, vs: Math.sqrt(2 * AC.m * G0 / (1.225 * AC.S * best.CL)) / KT };
-}
-
-test('T-A-01 clean: CLmax 1.355 ± 0.02 at α 14.6 ± 1.0°, Vs1 78.5 ± 0.6 kt', () => {
-  const r = clmax(0);
-  assert.ok(Math.abs(r.CL - 1.355) <= 0.02 && Math.abs(r.a - 14.6) <= 1.0 && Math.abs(r.vs - 78.5) <= 0.6, `CLmax ${r.CL.toFixed(3)} at ${r.a.toFixed(2)}°, Vs ${r.vs.toFixed(1)} kt`);
-});
-
-test('T-A-01 landing flaps: CLmax 1.657 ± 0.02 at α 11.6 ± 1.0°, Vs0 71.0 ± 0.5 kt (AC.Vs0)', () => {
-  const r = clmax(1);
-  assert.ok(Math.abs(r.CL - 1.657) <= 0.02 && Math.abs(r.a - 11.6) <= 1.0 && Math.abs(r.vs - AC.Vs0) <= 0.5, `CLmax ${r.CL.toFixed(3)} at ${r.a.toFixed(2)}°, Vs ${r.vs.toFixed(1)} kt (AC.Vs0 ${AC.Vs0})`);
-});
-
-test('flaps lower the stall speed and the stall angle', () => {
-  const c = clmax(0), f = clmax(1);
-  assert.ok(f.vs < c.vs - 5 && f.a < c.a, `clean ${c.vs.toFixed(1)} kt at ${c.a.toFixed(2)}°, flaps ${f.vs.toFixed(1)} kt at ${f.a.toFixed(2)}°`);
-});
 
 // T-A-07 (01-aero.md §1.6, §1.9): the stall warning starts ≥ 5 kt above the stall (14 CFR 23.207(c) [A22]).
 // Static: CL with the elevator trimmed for q̇ = 0 (q = 0, no α̇, level path, h 1,000 m, out of ground effect);
@@ -48,12 +21,44 @@ function clTrim(flaps, aDeg) {
   return d.CL;
 }
 const v1g = (CL) => Math.sqrt(2 * AC.m * G0 / (1.225 * AC.S * CL)) / KT;
-function warnMargin(f) {
+function clmax(f) {
   let pk = { CL: 0, a: 0 };
   for (let i = 0; i <= 2500; i++) { const a = i * 0.01, CL = clTrim(f, a); if (CL > pk.CL) pk = { CL, a }; }
-  const vs = v1g(pk.CL), vw = v1g(clTrim(f, aWarnDeg(f)));
-  return { aw: aWarnDeg(f), aPk: pk.a, vs, vw, dv: vw - vs };
+  return { ...pk, vs: v1g(pk.CL) };
 }
+function warnMargin(f) {
+  const pk = clmax(f), vw = v1g(clTrim(f, aWarnDeg(f)));
+  return { aw: aWarnDeg(f), aPk: pk.a, vs: pk.vs, vw, dv: vw - pk.vs };
+}
+
+// T-A-01 with trainer_r2's targets: V_SR is the trimmed 1-g stall (round 2's definition R2-04), and Vs0 the POH kind of
+// figure, V_SR·√0.95. The CLmax targets are the research's (aero.static_long.CLmax_target of the card, class means [LP2],
+// conf กลาง), T-A-01's ± 0.02, ± 0.6 and ± 0.5 kt kept; the angles are our own regression pins (no source gives them).
+const CLT = JSON.parse(fs.readFileSync(new URL('../data/aircraft/trainer.json', import.meta.url), 'utf8')).aero.static_long.CLmax_target.v;
+const TA01 = [
+  // flaps, CLmax target, V_SR and its tolerance (kt), α of the peak ± 0.5°
+  { name: 'clean', f: 0, CL: 1.3984, vsr: 77.3, tol: 0.6, a: 15.25 },
+  { name: 'landing', f: 1, CL: 1.7414, vsr: 69.25, tol: 0.5, a: 13.03 },
+];
+for (const w of TA01) {
+  test(`T-A-01 ${w.name}: trimmed CLmax ${w.CL} ± 0.02 at α ${w.a} ± 0.5°, V_SR ${w.vsr} ± ${w.tol} kt (trainer_r2)`, () => {
+    const r = clmax(w.f), info = `CLmax ${r.CL.toFixed(4)} at ${r.a.toFixed(2)}°, V_SR ${r.vs.toFixed(2)} kt`;
+    assert.equal(CLT[w.name], w.CL, 'the target on the card');
+    assert.ok(Math.abs(r.CL - w.CL) <= 0.02 && Math.abs(r.a - w.a) <= 0.5 && Math.abs(r.vs - w.vsr) <= w.tol, info);
+  });
+}
+
+test('T-LP-43, T-LP-44: V_SR with landing flaps 69.25 ± 1 kt; AC.Vs0 is V_SR·√0.95 (67.5 kt) and Vref 88 is 1.29–1.4 of it', () => {
+  const vsr = clmax(1).vs, vs0 = vsr * Math.sqrt(0.95), info = `V_SR ${vsr.toFixed(2)} kt, Vs0 ${vs0.toFixed(2)} kt, AC.Vs0 ${AC.Vs0}, Vref/Vs0 ${(AC.Vref / vs0).toFixed(3)}`;
+  assert.ok(Math.abs(vsr - 69.25) <= 1 && Math.abs(vs0 - AC.Vs0) <= 0.1 && AC.Vs0 === 67.5, info);
+  assert.ok(AC.Vref === 88 && AC.Vapp === 95 && AC.Vref / vs0 >= 1.29 && AC.Vref / vs0 <= 1.4, info);
+});
+
+test('flaps lower the stall speed and the stall angle', () => {
+  const c = clmax(0), f = clmax(1);
+  assert.ok(f.vs < c.vs - 5 && f.a < c.a, `clean ${c.vs.toFixed(1)} kt at ${c.a.toFixed(2)}°, flaps ${f.vs.toFixed(1)} kt at ${f.a.toFixed(2)}°`);
+});
+
 for (const f of [0, 0.25, 0.5, 0.75, 1]) {
   test(`T-A-07 static, flaps ${f}: warning ≥ 5 kt above Vs and within 7 ± 1 kt; α_warn below α_CLmax`, () => {
     const r = warnMargin(f), info = `α_warn ${r.aw.toFixed(2)}°, α_CLmax ${r.aPk.toFixed(2)}°, warn ${r.vw.toFixed(2)} kt, Vs ${r.vs.toFixed(2)} kt, margin ${r.dv.toFixed(2)} kt`;
@@ -87,7 +92,7 @@ function decel(f) {
   }
   return { on, off, evIas, pk, dv: on - pk.ias };
 }
-const DYN = { 0: 6.82, 1: 7.31 };   // measured 2026-11-22 (A5), 1-g corrected: 6.82 / 7.31 kt (static 6.83 / 7.31); band ± 0.5 kt
+const DYN = { 0: 7.01, 1: 6.99 };   // measured with plan D2's angles, 1-g corrected (static 7.01 / 6.99); band ± 0.5 kt
 for (const f of [0, 1]) {
   test(`T-A-07 dynamic 1 kt/s, flaps ${f}: the Evaluator warns ≥ 5 kt (${DYN[f]} ± 0.5) above the CL peak and stays on through the stall`, () => {
     const r = decel(f), info = `warn ${r.on && r.on.toFixed(2)} kt, CL peak ${r.pk.CL.toFixed(3)} at ${r.pk.ias.toFixed(2)} kt (α ${r.pk.a.toFixed(2)}°), margin ${r.dv.toFixed(2)} kt, debrief stall event at ${r.evIas && r.evIas.toFixed(2)} kt, went off ${r.off}`;
@@ -128,40 +133,25 @@ test('stall warning release: on at once, held for aWarnMinOn s and within aWarnH
   assert.deepEqual(ev.events, [], 'the debrief stall event keeps its own criterion');
 });
 
-// 23.207(d) [A22] asks for no stall warning on a normal approach. This holds in calm air; in the 15 kt gusty
-// crosswind it does not yet (the autopilot flies Vref with no gust additive), so that half is a regression guard for
-// seed 5 until the owner decides. Autoland, seed 5, all four runway ends. In calm air there is
-// none. In the 15 kt gusty crosswind the autopilot flies Vref with no gust additive, and with seed 5 the horn
-// first sounds in APP mode at about 39–44 ft on every runway end, above the flare height, and the APP onsets span
-// about 23–44 ft (A9 log-law wind, 2026-11-25; A8 before it: first onsets 38–43 ft, APP onsets 25–43 ft, and 21L and
-// 03R added one and two FLARE onsets at 10.8–21.9 ft; dry ISA before A8: first onsets 45–50 ft, all onsets in APP at
-// 29–50 ft; each change moves seed 5's gusts or the wind they ride on). Only 03R reaches the 3 onsets, one of them in
-// FLARE (11.4 ft), so those onsets lay at 11–44 ft (history, before the glide-path fix). Since the glide-path fix
-// (2026-12-01, `test/gpsag.test.mjs`) the first onsets are 43.9–47.9 ft (21R 47.3, 21L 46.3, 03L 47.9, 03R 43.9), the
-// APP onsets span 28.2–47.9 ft, there are two onsets on every end and none in FLARE (03R's 11.4 ft is gone); the highest,
-// 47.9 ft on 03L, is 2.1 ft under the 50 ft guard (before the fix 43.8 ft, a margin of 6.2 ft); it is the same gust at the same moment (111.9 s), met 4.1 ft higher
-// because the antenna is no longer 5.3 ft under the beam; by the beam's wheel path it is 49.1 ft before and after, so the
-// 50 ft guard now sits almost at the beam's own height. Round 2's `stall_warning` check
-// (02-light-aircraft/08-handling.md, any phase above 20 ft) would flag these flights; the threshold stays at the T-A-07
-// design value until the owner chooses (flap α_warn 7.77°, about 5 kt, or a Vref gust additive). The 50 ft limit and
-// the 3 onsets are an A5 regression choice (no source) that holds for seed 5 only.
+// 23.207(d) [A22] asks for no stall warning on a normal approach. This holds in calm air. In the 15 kt gusty crosswind the
+// autopilot flies Vref with no gust additive, so gusts still set it off in some seeds: over seeds 7–206 on 21R 111 of 200
+// flights hear it, 53 above 20 ft and 31 above 50 ft, which round 2's `stall_warning` check (02-light-aircraft/08-handling.md,
+// any phase above 20 ft) would flag; the owner decides on a Vref gust additive. With seed 5 there is none on any runway end
+// since plan D2 (trainer_r2's CLmax puts the warning at about 76 kt with landing flaps, 1 g): a regression pin for one seed.
 for (const id of ['21R', '21L', '03L', '03R']) {
-  test(`${id} autoland, seed 5: no stall warning in calm air (23.207(d)); gusty crosswind regression guard (not yet 23.207(d)): onsets only below 50 ft, at most 3`, () => {
+  test(`${id} autoland, seed 5: no stall warning in calm air (23.207(d)), and none in the gusty crosswind (regression pin for this seed, not 23.207(d))`, () => {
     setActiveRunway(id);
     try {
       for (const key of ['calm', 'xl']) {
         const f = new Flight({ wind: SCENARIOS[key], pilot: 'ap', seed: 5 });
-        let high = 0, any = 0, prev = false;
+        let prev = false;
         const onsets = [];
         while (f.ac.t < 260 && !f.ev.done && !f.crashed) {
           f.tick(f.dt); const h = f.ev.stallHorn;
-          if (h) { any++; if (f.ac.air.hWheel > 50 * FT) high++; if (!prev) onsets.push(`${(f.ac.air.hWheel / FT).toFixed(1)} ft ${f.ap.mode}`); }
+          if (h && !prev) onsets.push(`${(f.ac.air.hWheel / FT).toFixed(1)} ft ${f.ap.mode}`);
           prev = h;
         }
-        const info = `${id} ${key}: horn onsets [${onsets.join('; ')}]`;
-        assert.equal(high, 0, `${info}, ${high} steps above 50 ft`);
-        if (key === 'calm') assert.equal(any, 0, `${info}, ${any} steps`);
-        else assert.ok(onsets.length <= 3, info);
+        assert.deepEqual(onsets, [], `${id} ${key}: horn onsets`);
         assert.deepEqual(f.ev.events.map((e) => e.k), []);
       }
     } finally { setActiveRunway('21R'); }

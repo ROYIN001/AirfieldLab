@@ -50,7 +50,8 @@ research topic files (`docs/research/02-light-aircraft/0x-*.md`, `docs/research/
 each `_meta.sources` entry its text and link; and the simulator itself through `test/harness.mjs`: the stall-warning
 angles are solved on the sim's trimmed lift curve, 7 kt above the 1-g stall. Each card keeps 45 copied leaves with
 their sources (what `acFromCard` reads, the speed table `speeds.ias_cas`, the flap detents, and the identity, MTOW,
-length and gear layout), the generated leaves and the Thai `thai_fleet` leaf of the civil schools and clubs that fly
+length and gear layout), the generated leaves (`controls.actuators` among them, the rate and lag of each control
+surface: plan D1, source code `AL:D1`, `actuatorLeaf`) and the Thai `thai_fleet` leaf of the civil schools and clubs that fly
 the type; `_meta.sources` links every source code. Plan C3: the leaf `speeds.ias_cas` is the research's, with the stall
 pair of `speeds.stall_table` as the first point of a row where that pair is at or below the row's first KIAS
 (`anchorStallRows`, source code `AL:C3`, an estimate: the HUD then reads the stall near the POH's white arc). The output is deterministic (no dates beyond the register's
@@ -76,7 +77,9 @@ lateral derivatives in body axes, the OD-LEMAC fixes), the research's `_na` plus
 speed rule, read by `SPD` in `src/20-flight.js`) and every column of `speeds.VREF_kt` and `speeds.VS0_kt`. Plan C7 adds source code `AL:C7`: `eyeAntenna` sets
 `airframe.geometry.gsAntenna_pos_FRD` on every airliner from the manufacturers' approach distances (H2 under the eye's
 path) and, on the Airbus cards only, refits the eye's z so that H1 matches Airbus at the reference attitude (the 737 and
-ATR eyes and the Airbus eye's x and y stay the research's); it also copies `airframe.geometry.approach_visual` into the cards. `build_airliners.mjs` and `build_cards.mjs` import each other: neither may use the other's
+ATR eyes and the Airbus eye's x and y stay the research's); it also copies `airframe.geometry.approach_visual` into the cards. Plan D1 (`AL:D1`) gives every
+airliner the `controls.actuators` the simulator already flew (70 / 80 / 60 deg/s, no lag) and quotes the research's rates in
+its note, for plan L1. `build_airliners.mjs` and `build_cards.mjs` import each other: neither may use the other's
 bindings at the top level.
 
 ## JSBSim oracle (`jsbsim/`)

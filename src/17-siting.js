@@ -5,7 +5,7 @@
 //      code 4 instrument runway; Thailand files no difference to Annex 14 in AIP Thailand GEN 1.7),
 //   2. the lane of each approach lighting system (Annex 14, 5.3.4: nothing but an ILS antenna may stand above the
 //      plane of the lights within 60 m of their centre line; the page keeps the whole lane clear),
-//   3. buildings, pavements, viaducts, stations and water (SiteIndex), with the clearances of Annex 14 Table 3-1 for
+//   3. buildings, the AD 2.10 obstacles, the DVOR, pavements, viaducts, stations and water (SiteIndex), with the clearances of Annex 14 Table 3-1 for
 //      taxiways; a generated building also keeps off the water and the roads of the land-use map.
 // The ground is flat at the aerodrome level (d = 0), so every surface starts at height 0.
 
@@ -109,7 +109,23 @@ const TREE_SCALE = [0.75, 1.35];
 //             round 5, tw_names.json: most of TWY C is tagged `lane`, Taxilane T `twy`); the 3.5 m between the two
 //             moves one tree
 //   water     one cell of the land-use map (2.5 m) beyond the crown, since the drawn shoreline is only that sharp
-const SITE_GAP = { building: [0, 0.5], deck: [0, 1], apron: [7.5, 1], taxiway: [43.5, 0], taxilane: [40, 0], water: [2.5, 1] };
+//   navaid    a whole crown from the circle kept clear around the DVOR/DME (DVOR_SIZE.clear)
+const SITE_GAP = { building: [0, 0.5], deck: [0, 1], apron: [7.5, 1], taxiway: [43.5, 0], taxilane: [40, 0], water: [2.5, 1], navaid: [0, 1] };
+// The generic shapes at the AD 2.10 obstacles (15-geo.js OBSTACLES). The AIP gives a height and a position only, so the
+// width of a mast and the plan of a building are estimates (ค่าประมาณ; research 5c 8.E7: a mast 2–3 m, a box 30 × 30 m,
+// square to the map). A mast stands on a small base `mastBase` wide that nothing generated may touch.
+const OBSTACLE_SIZE = { mast: 2.5, building: 30, mastBase: 6 };
+// the box an obstacle fills: centre, plan along e (len) and n (wid), height
+function obstacleBox(o) {
+  const w = OBSTACLE_SIZE[o.type === 'mast' ? 'mast' : 'building'];
+  return { e: o.e, n: o.n, len: w, wid: w, h: o.hgt };
+}
+// The DVOR/DME as drawn (50-airfield.js): a generic Doppler VOR, every size an estimate (ค่าประมาณ): a counterpoise disc
+// of `dia` metres `h` above ground, a ring of `n` sideband antennas of radius `ring` on it, the carrier antenna in the
+// middle and the DME antenna on a mast to DVOR.antH. `clear` is the radius kept free of trees and generated buildings
+// (our choice; the AIP notes that obstacles around the station already limit its coverage).
+const DVOR_SIZE = { dia: 30, h: 3.5, ring: 6.75, n: 48, clear: 100 };
+const circleRing = (e, n, r, k = 24) => Array.from({ length: k }, (_, i) => [e + r * Math.cos(2 * Math.PI * i / k), n + r * Math.sin(2 * Math.PI * i / k)]);
 // Every taxiway and stand taxilane is drawn this wide: the narrowest width of AIP AD 2.8 (23 to 50 m; which taxiway
 // has which width is on the ground movement chart, not read), so an estimate for the wider ones (ค่าประมาณ).
 const TWY_W = 23;
@@ -277,7 +293,8 @@ function stationSites(af) {
 }
 
 // The index of everything mapped in the airfield vectors (vtbd_af.json): buildings, aprons, taxiways, water, the
-// viaduct decks given as [[polyline, width], ...] and the stations of stationSites with the footbridge; `cls` and
+// viaduct decks given as [[polyline, width], ...] and the stations of stationSites with the footbridge, plus what
+// AIP AD 2.10 and 2.19 put there (the obstacles and the DVOR's cleared circle, 15-geo.js); `cls` and
 // `land` are the land-use classes of the inner map.
 function mappedSite(af, cls, land, decks, stations = []) {
   const site = new SiteIndex();
@@ -287,6 +304,8 @@ function mappedSite(af, cls, land, decks, stations = []) {
   for (const t of af.tw) site.add(t.k === 'twy' ? 'taxiway' : 'taxilane', t.p, { half: 0 });
   for (const w of af.water) site.add('water', w.o, { holes: w.h || [] });
   for (const [P, w] of decks) site.add('deck', P, { half: w / 2 });
+  for (const o of OBSTACLES) { const b = obstacleBox(o), w = o.type === 'mast' ? OBSTACLE_SIZE.mastBase : b.len; site.box('building', b.e, b.n, w, w, 0); }
+  site.add('navaid', circleRing(DVOR.e, DVOR.n, DVOR_SIZE.clear));
   for (const st of stations) {
     site.box('deck', st.p[0], st.p[1], st.roof[0], st.roof[1], st.yaw);
     if (st.walk) site.add('deck', st.walk, { half: WALK_W / 2 });
