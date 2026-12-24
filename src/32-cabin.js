@@ -136,9 +136,9 @@ function cabinSweep([nx, ny, nz], solid, F, open, sky, [dx, dy, dz], w, M, G) {
 
 // The flood light of the panel: a strip over the pilot's displays, as wide as they are → its two ends
 function cabinLamp(parts, eye) {
-  const Q = []; for (const p of parts) if (p.kind === 'screen') for (let i = 0; i < p.pos.length; i += 3) if (p.pos[i] > eye[0] + 0.2 && p.pos[i] < eye[0] + 1.3 && p.pos[i + 1] < eye[1]) Q.push([p.pos[i], p.pos[i + 1], p.pos[i + 2]]);
-  if (!Q.length) return [[eye[0] + 0.5, eye[1] - 0.2, eye[2] - 0.2], [eye[0] + 0.5, eye[1] - 0.2, eye[2] + 0.2]];
-  const y = Math.max(...Q.map((q) => q[1])), x = Math.min(...Q.filter((q) => q[1] > y - 0.15).map((q) => q[0])) - 0.12, z = Q.map((q) => q[2]);
+  const T = []; for (const p of parts) if (p.kind === 'screen') for (let i = 0; i < p.pos.length; i += 3) if (p.pos[i] > eye[0] + 0.2 && p.pos[i] < eye[0] + 1.3 && p.pos[i + 1] < eye[1]) T.push([p.pos[i], p.pos[i + 1], p.pos[i + 2]]);
+  if (!T.length) return [[eye[0] + 0.5, eye[1] - 0.2, eye[2] - 0.2], [eye[0] + 0.5, eye[1] - 0.2, eye[2] + 0.2]];
+  const y = Math.max(...T.map((q) => q[1])), x = Math.min(...T.filter((q) => q[1] > y - 0.15).map((q) => q[0])) - 0.12, z = T.map((q) => q[2]);
   return [[x, y + 0.05, Math.min(...z)], [x, y + 0.05, Math.max(...z)]];
 }
 
