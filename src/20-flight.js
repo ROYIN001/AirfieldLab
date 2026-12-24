@@ -1794,6 +1794,10 @@ const qNlerp = (a, ia, b, ib, u, out) => {
 // Angles in degrees: phi bank, theta pitch, beta sideslip, crab the heading less the runway's; drift m/s across the runway
 // (+ right), gs kt, wow a sum of bits (1 nose, 2 left, 4 right). Flight adds horn (0 or 1), dtr (elevator off its trimmed
 // rest in DIRECT, deg), fc and gc are where the flap lever (as AC.flaps) and the gear lever stand, ar 1 while ASSIST moves the rudder by itself, in a circuit lg (the piece of the path, Evaluator.leg), in a wind that varies xw (the crosswind then, kt) and vlo, vhi (Evaluator.speeds at that moment, kt: who has the throttle may change in the flight).
+// For the cockpit of a replay (panelReplay, 87-flow.js) also mode (the Autopilot's, or MAN), who (bits: 1 ASSIST and 2 the autothrottle switched on, 4 leaving the
+// approach), vc (the speed commanded, in the HUD's unit), tde (where the elevator rests, rad), sx, sy, sr, sb (the pilot's stick, pedals and toe brakes, 0 while the
+// Autopilot flies) and sp (ground spoilers: 0 no, 1 armed, 2 out). at() takes the fields of REC_HOLD from the sample before, it never mixes them.
+const REC_HOLD = new Set(['wow', 'horn', 'lg', 'ar', 'fc', 'gc', 'who', 'sp', 'mode']);
 class Recorder {
   constructor() { this.f = []; this.next = 0; }
   sample(ac, extra = {}) {
@@ -1815,7 +1819,7 @@ class Recorder {
     while (hi - lo > 1) { const m = (lo + hi) >> 1; if (f[m].t <= t) lo = m; else hi = m; }
     const A = f[lo], B = f[hi], u = (t - A.t) / (B.t - A.t);
     const o = {};
-    for (const k in A) if (typeof A[k] === 'number') o[k] = k === 'wow' || k === 'horn' || k === 'lg' || k === 'ar' || k === 'fc' || k === 'gc' ? A[k] : k === 'phi' || k === 'crab' ? A[k] + wrapPi((B[k] - A[k]) * DEG) * RAD * u : lerp(A[k], B[k], u);
+    for (const k in A) if (REC_HOLD.has(k)) o[k] = A[k]; else if (typeof A[k] === 'number') o[k] = k === 'phi' || k === 'crab' ? A[k] + wrapPi((B[k] - A[k]) * DEG) * RAD * u : lerp(A[k], B[k], u);
     o.q = qNlerp(A.q, 0, B.q, 0, u, [0, 0, 0, 0]);
     return o;
   }
@@ -2059,7 +2063,8 @@ class Flight {
     if (a.h < -0.5) { this.crashed = true; }
     this.ev.update(ac, this.ap, this.pilot === 'man', !(this.opts.assist && this.opts.autoThr));
     if (ac.t >= this.rec.next) this.watchLimits();
-    if (ac.t >= this.rec.next) this.rec.sample(ac, { mode: this.pilot === 'ap' ? this.ap.mode : 'MAN', horn: this.ev.stallHorn ? 1 : 0, dtr: this.pilot === 'man' && !this.opts.assist ? (ac.de - this.laws.trimDe) * RAD : 0, ...this.ev.speeds(a.hWheel), ...(this.pilot === 'man' && this.opts.assist && Math.abs(this.input.rud) < 0.05 ? { ar: 1 } : null), ...(this.run ? { lg: this.run.at.i } : null), ...(this.windVaries ? { xw: this.xwNow() } : null) });
+    const I = this.pilot === 'man' ? this.input : null;
+    if (ac.t >= this.rec.next) this.rec.sample(ac, { mode: I ? 'MAN' : this.ap.mode, who: (this.opts.assist ? 1 : 0) + (this.opts.autoThr ? 2 : 0) + (this.leaving ? 4 : 0), vc: this.appr.cmd, tde: this.laws.trimDe, sx: I ? I.x : 0, sy: I ? I.y : 0, sr: I ? I.rud : 0, sb: I ? I.brake : 0, sp: ac.spOut ? 2 : ac.spArm ? 1 : 0, horn: this.ev.stallHorn ? 1 : 0, dtr: this.pilot === 'man' && !this.opts.assist ? (ac.de - this.laws.trimDe) * RAD : 0, ...this.ev.speeds(a.hWheel), ...(this.pilot === 'man' && this.opts.assist && Math.abs(this.input.rud) < 0.05 ? { ar: 1 } : null), ...(this.run ? { lg: this.run.at.i } : null), ...(this.windVaries ? { xw: this.xwNow() } : null) });
     if (this.ev.done && this.finishedAt == null) this.finishedAt = ac.t;
   }
   phase() {

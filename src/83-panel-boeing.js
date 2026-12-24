@@ -14,7 +14,7 @@
 //  [AC25] FAA AC 25-11B, the colours. The forms no source gives in numbers (angles of the dials, sizes, dashes) are drawn from photographs' general look: ค่าประมาณ.
 // A display unit is 800 × 800 units here. The mode names are the type's words for what the sim does: SPD reads MCP SPD, LOC VOR/LOC, HDG HDG SEL.
 const BX = { sky: '#1a7fd0', gnd: '#7b4c12', tape: '#3e4550', card: '#333a45', face: '#8e9290', edge: '#5d615f', dark: '#17191c', cx: 380, cy: 384, ppd: 9.6, lcd: '#fff3d8', cyan: '#35d3ea' };
-const BX_MODE = { SPD: 'MCP SPD', RETARD: 'RETARD', LOC: 'VOR/LOC', LNAV: 'LNAV', HDG: 'HDG SEL', ROLLOUT: 'ROLLOUT', NAV: 'LNAV', 'G/S': 'G/S', VPATH: 'VNAV PTH', FLARE: 'FLARE', 'V/S': 'V/S', VNAV: 'VNAV PTH' };
+const BX_MODE = { SPD: 'MCP SPD', RETARD: 'RETARD', LOC: 'VOR/LOC', LNAV: 'LNAV', HDG: 'HDG SEL', ROLLOUT: 'ROLLOUT', NAV: 'LNAV', 'G/S': 'G/S', VPATH: 'VNAV PTH', FLARE: 'FLARE', 'V/S': 'V/S', VNAV: 'VNAV PTH', GA: 'TO/GA' };
 const bxMode = (m) => BX_MODE[m] || m || '';
 const bxEng = (S, i) => { const e = S.eng[i] || S.eng[0] || {}; return { n1: e.n1 ?? 0, n2: e.n2 ?? 0, egt: e.egt ?? e.tgt ?? e.itt ?? 0, ff: e.ff ?? 0, oilp: e.oilp ?? 0, oilt: e.oilt ?? 0, oilq: e.oilq ?? 0, vib: e.vib ?? 0 }; };
 // the box x, y, w, h with corners of the radius r as a path (arcs only: a canvas of any age draws them)
@@ -69,9 +69,10 @@ function bxAltitude(g, S, mem) {
     shape: (X, y0, W, H) => [X, y0, X + W * 0.5, y0, X + W, y0 + H * 0.2, X + W, y0 + H * 0.8, X + W * 0.5, y0 + H, X, y0 + H, X, y0 + H * 0.62, X + W * 0.16, y0 + H * 0.57, X + W * 0.16, y0 + H * 0.43, X, y0 + H * 0.38] });
 }
 // The mode line: thrust, roll, pitch, engaged green over armed white, in a green box for 10 s after a change; under it who flies: CMD the Autopilot, FD the pilot
-// with the bars. ASSIST holds the attitude the pilot leaves, which this type calls control wheel steering: CWS in yellow
+// with the bars. ASSIST holds the attitude the pilot leaves, which this type calls control wheel steering: CWS in yellow. In a go-around the pitch column reads
+// TO/GA and the roll column is blank (brainscape.com/flashcards/14358013/packs/21679604, study cards, read 2026-12-24); the autothrottle here keeps the speed, so it stays MCP SPD
 function bxModes(g, S, mem) {
-  const M = S.modes, cols = [[bxMode(M.thr), ''], [bxMode(M.lat), bxMode(M.latArm)], [bxMode(M.vert), bxMode(M.vertArm)]], x0 = 170, w = 140;
+  const M = S.modes, cols = [[bxMode(M.thr), ''], [M.lat === 'GA' ? '' : bxMode(M.lat), bxMode(M.latArm)], [bxMode(M.vert), bxMode(M.vertArm)]], x0 = 170, w = 140;
   for (const i of [1, 2]) pkLine(g, x0 + i * w, 8, x0 + i * w, 72, '#9aa3ad', 2);
   cols.forEach(([on, arm], i) => { const X = x0 + (i + 0.5) * w; if (on) { pkText(g, on, X, 25, 25, PK.green, 'c', { w: w - 10 }); if (bxNew(mem, 'fma' + i, on, S.t)) pkBox(g, X - w / 2 + 5, 9, w - 10, 32, null, PK.green, 2.5); } else bxNew(mem, 'fma' + i, on, S.t); if (arm) pkText(g, arm, X, 57, 21, PK.white, 'c', { w: w - 12 }); });
   const st = M.ap === 'AP' ? 'CMD' : S.fd.on ? 'FD' : '', q = bxNew(mem, 'st', M.ap, S.t); if (st) { pkText(g, st, BX.cx, 104, 36, PK.green); if (q) pkBox(g, BX.cx - 42, 84, 84, 40, null, PK.green, 2.5); }

@@ -1402,7 +1402,7 @@ async function main() {
     }
     // the instruments and levers of the cockpit that is in sight (84-cockpit.js): the flight's, in a replay the recorded moment's
     if (inSeat()) {
-      const o = { type: flownType, card: TYPES[flownType].card, date: app.date, night: sky.state.night };
+      const o = { type: flownType, date: app.date, night: sky.state.night, light: app.landing };
       if (fl && ac3.cockpit) ac3.cockpit.update(recF ? panelReplay(fl, recF, o) : panelState(fl, o), dt);
       camera.updateMatrixWorld(); lightLever();
       if (!app.lookSaid && cabNow() !== 'wait' && !$('#toast').classList.contains('on')) { app.lookSaid = true; toast(lookTh(isTouch, !!ac3.cockpit), 7000); }   // once a visit, when it is known what can be worked

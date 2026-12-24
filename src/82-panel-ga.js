@@ -56,7 +56,7 @@ pkPanel('g1000_pfd', GX.w, GX.h, 20, (g, S, mem) => {
   pkBank(g, cx, cy, 172, roll, { slip: S.slip, size: 14, alert: 45, tri: [45], ptr: PK.white });
   pkSymbol(g, cx, cy, 100); if (S.fd.on) pkFD(g, cx, cy, ppd, S.fd.pitch - pitch, S.fd.roll - roll, { size: 100 });
   // airspeed
-  pkTape(g, 174, y0, 92, H, S.ias, 5.2, { side: 'r', major: 10, minor: 5, px: 24, long: 18, short: 11, min: 20, max: 360, bands: gxBands(V), bugs: V.bugs.concat([{ k: 'REF', v: V.app }]).map((b) => ({ k: b.k, v: b.v, col: b.k === 'REF' ? PK.green : PK.cyan, out: b.k === 'REF' ? 27 : 0 })), bugPx: 17, trend: { v: S.iasTrend, at: 4, w: 5 }, sel: { v: V.cmd, col: PK.cyan, size: 12 } });
+  pkTape(g, 174, y0, 92, H, S.ias, 5.2, { side: 'r', major: 10, minor: 5, px: 24, long: 18, short: 11, min: 20, max: 360, bands: gxBands(V), bugs: V.bugs.concat([{ k: 'REF', v: V.ref }]).map((b) => ({ k: b.k, v: b.v, col: b.k === 'REF' ? PK.green : PK.cyan, out: b.k === 'REF' ? 27 : 0 })), bugPx: 17, trend: { v: S.iasTrend, at: 4, w: 5 }, sel: { v: V.cmd, col: PK.cyan, size: 12 } });
   const sc = gxSpdCol(S); gxBox(g, 174, y0 - 32, 92, 30, `${pkInt(V.cmd)}KT`, 22, PK.cyan);
   pkWindow(g, 166, cy, 82, 42, 'r', { lastW: 27, lastH: 74, tip: 13 }); if (S.ias >= 20) pkRoll(g, 244, cy, S.ias, { px: 36, cw: 25, h: 40, lastH: 70, n: 3, col: sc }); else pkText(g, '---', 207, cy, 32, PK.white);
   gxBox(g, 166, y0 + H + 2, 108, 30, '', 0); pkText(g, 'TAS', 172, y0 + H + 17, 16, PK.white, 'l'); pkText(g, `${pkInt(S.tas)}KT`, 268, y0 + H + 17, 21, PK.white, 'r');
@@ -100,9 +100,10 @@ pkPanel('g1000_pfd', GX.w, GX.h, 20, (g, S, mem) => {
   gxModes(g, S);
 });
 // what the localizer display is good for: terminal area, approach, or the visual circuit's legs
-function gxPhase(S) { return S.modes.lat === 'NAV' ? 'VFR' : S.nav.valid ? 'APR' : 'TERM'; }
+function gxPhase(S) { return S.modes.lat === 'NAV' ? 'VFR' : S.modes.lat === 'GA' ? 'MAPR' : S.nav.valid ? 'APR' : 'TERM'; }
 function gxNeedleIcon(g, x, y) { pkLine(g, x - 14, y, x + 14, y, PK.cyan, 2.5); pkPoly(g, [x + 5, y - 5, x + 14, y, x + 5, y + 5], null, PK.cyan, 2.5, true); }
-// The mode line: armed roll mode (white) and engaged (green) | autopilot | engaged pitch mode, armed (white) | autothrottle
+// The mode line: armed roll mode (white) and engaged (green) | autopilot | engaged pitch mode, armed (white) | autothrottle.
+// GA stands in both fields: a go-around is a coupled pitch and roll mode, annunciated as both (Garmin, www8.garmin.com/manuals/webhelp, "Takeoff and Go Around Modes")
 function gxModes(g, S) {
   const M = S.modes, y = 41, ap = M.ap === 'AP'; pkText(g, M.latArm === 'ROLLOUT' ? '' : M.latArm, 336, y, 17, PK.white, 'c', { w: 58 }); pkText(g, M.lat, 402, y, 19, PK.green, 'c', { w: 66 }); pkLine(g, 440, 30, 440, 52, PK.white, 2);
   pkText(g, ap ? 'AP' : M.ap === 'ASSIST' ? 'FD' : 'MAN', 474, y, 19, ap ? PK.green : PK.white); if (S.fd.on && ap) pkPoly(g, [500, y - 5, 505, y + 5, 495, y + 5], PK.green); pkLine(g, 510, 30, 510, 52, PK.white, 2);
@@ -189,41 +190,13 @@ function gnCompass(g, S, mem, x, y, w, h, deg, px) {
 pkPanel('compass', 320, 140, 15, (g, S, mem) => gnCompass(g, S, mem, 0, 0, 320, 140, 74, 46), { dim: false });
 pkPanel('compass_s', 220, 150, 15, (g, S, mem) => gnCompass(g, S, mem, 0, 0, 220, 150, 66, 40), { dim: false });
 pkPanel('compass_d', 400, 400, 15, (g, S, mem) => { gnFace(g, mem, 'face', '', () => {}); gnCompass(g, S, mem, 36, 124, 328, 152, 74, 54); pkBox(g, 36, 124, 328, 152, null, '#7a838d', 4); }, { dim: false });
-// directional gyro: the card turns under a fixed aeroplane
-pkPanel('hi', 400, 400, 15, (g, S, mem) => {
-  gnFace(g, mem, 'face', '', () => {}); pkRose(g, 200, 200, 176, pkEase(mem, 'h', S.hdg, 0.12, S.t, true), { px: 38, small: 38, long: 27, short: 16, lw: 4 });
-  for (const a of [0, 45, 90, 135, 180, 225, 270, 315]) { g.save(); g.translate(200, 200); g.rotate(a * pkD); pkPoly(g, [0, -176, -7, -192, 7, -192], a ? '#c9d0d6' : PK.orange); g.restore(); } pkOwn(g, 200, 204, 62, 0, PK.orange);
-}, { dim: false });
-// clock: universal time large, local time and the time since the flight began below
-pkPanel('clock', 320, 200, 4, (g, S) => {
-  const T = S.time, f = (h) => `${pkPad(h, 2)}:${pkPad(T.m, 2)}`; pkBox(g, 6, 6, 308, 188, '#0c1210', '#39424a', 4); const c = '#ff5a3c';
-  pkText(g, 'UTC', 24, 32, 20, PK.grey, 'l'); pkText(g, f(T.utc), 24, 78, 62, c, 'l'); pkText(g, pkPad(Math.floor(T.s), 2), 296, 86, 38, c, 'r'); pkText(g, 'LT', 24, 132, 20, PK.grey, 'l'); pkText(g, f(T.h), 24, 164, 34, c, 'l'); pkText(g, 'ET', 300, 132, 20, PK.grey, 'r'); pkText(g, gxDur(T.el), 300, 164, 34, c, 'r');
-});
 
 // ── Flap and gear indicators ──
 // The lamp of each flap detent [LT2 §7.8: UP green, the others white; while the flaps travel the lamps of both ends of the way are lit]. Returns the detents lit
 function gnFlapLit(C) { const F = C.flaps; if (!C.flapMoving) { let k = 0; F.forEach((d, i) => { if (Math.abs(d.deg - C.flapDeg) < Math.abs(F[k].deg - C.flapDeg)) k = i; }); return [k]; } let i = 0; while (i < F.length - 2 && F[i + 1].deg <= C.flapDeg) i++; return [i, i + 1]; }
-// 172: the pointer at the left of the scale stands at the flaps' own position, not the lever's
-pkPanel('c172_flap', 112, 262, 15, (g, S) => {
-  const F = S.cfg.flaps, top = F[F.length - 1].deg || 30, Y = (d) => 26 + d / top * 210; pkBox(g, 0, 0, 112, 262, '#121417');
-  for (const d of F) { pkText(g, d.deg ? pkInt(d.deg) : 'UP', 82, Y(d.deg), 27); pkLine(g, 38, Y(d.deg), 56, Y(d.deg), PK.white, 4); } pkLine(g, 38, Y(0), 38, Y(top), '#5b6673', 2); const y = Y(S.cfg.flapDeg); pkPoly(g, [36, y, 8, y - 11, 8, y + 11], PK.white, '#000', 1.5);
-}, { dim: false });
 pkPanel('da40_flap', 160, 225, 15, (g, S) => {
   const on = gnFlapLit(S.cfg); pkBox(g, 0, 0, 160, 225, '#23282c'); pkText(g, 'FLAPS', 80, 20, 26, '#d7dce0'); const F = S.cfg.flaps, k = Math.min(58, 134 / (F.length - 1)); F.forEach((d, i) => { const y = 66 + i * k; pkLamp(g, 30, y, 13, on.includes(i), i ? '#f6f8ff' : '#38ff6a'); pkText(g, d.name, 150, y, 26, '#d7dce0', 'r', { w: 92 }); });
 }, { dim: false });
-// DA42: three green lamps for legs down and locked, the red one for a gear that is neither up nor down and locked [LT2 §2.13 and §7.8]; beside them the flap lamps.
-// The panel round them is the aircraft's own light grey
-const GN_GREY = '#b4b8ba', GN_INK = '#1c2126';
-function gnGearLamps(g, S, x, y, d, r, names) {
-  const down = S.cfg.gearDown, un = !down && !S.cfg.gearUp, L = [[0, -d * 0.82, 'NOSE'], [-d, d * 0.42, 'LEFT'], [d, d * 0.42, 'RIGHT']];
-  for (const [a, b, n] of L) { pkLamp(g, x + a, y + b, r, down, '#25f05a'); if (names) pkText(g, n, x + a, y + b + r * 1.95, r * 0.85, GN_INK); } return un;
-}
-pkPanel('ga_flapgear', 778, 232, 15, (g, S) => {
-  const C = S.cfg, un = gnGearLamps(g, S, 389, 103, 39, 16, false), on = gnFlapLit(C); pkText(g, 'LANDING GEAR', 156, 17, 25, GN_INK); pkAnn(g, 339, 2, 100, 30, 'UNSAFE', un, PK.red, 21); pkText(g, 'UP', 258, 76, 23, GN_INK); pkText(g, 'DOWN', 258, 193, 23, GN_INK);
-  pkText(g, 'FLAPS', 622, 17, 25, GN_INK); const F = C.flaps, k = Math.min(64, 142 / (F.length - 1)); F.forEach((d, i) => { const y = 66 + i * k; pkLamp(g, 758, y, 11, on.includes(i), i ? '#ffffff' : '#25f05a'); pkText(g, d.name, 738, y, 23, GN_INK, 'r', { w: 110 }); });
-}, { bg: GN_GREY, dim: false });
-pkPanel('da42_gear', 200, 150, 15, (g, S) => { const un = gnGearLamps(g, S, 128, 72, 34, 13, true); pkLamp(g, 34, 98, 13, un, PK.red); pkText(g, 'UNSAFE', 36, 124, 13, GN_INK); }, { bg: GN_GREY, dim: false });
-pkPanel('da42_flap', 130, 170, 15, (g, S) => { const on = gnFlapLit(S.cfg), F = S.cfg.flaps, k = Math.min(52, 116 / (F.length - 1)); F.forEach((d, i) => { const y = 32 + i * k; pkLamp(g, 32, y, 13, on.includes(i), i ? '#ffffff' : '#25f05a'); pkText(g, d.name, 60, y, 22, GN_INK, 'l', { w: 66 }); }); }, { bg: GN_GREY, dim: false });
 
 // ── The trainer's glass ──
 // An own design for the fictional trainer, in the manner of today's military-style trainer cockpits: three upright screens, a small standby one and a lamp
@@ -233,7 +206,7 @@ pkPanel('tr_pfd', TX.w, TX.h, 20, (g, S, mem) => {
   const cx = 320, cy = 252, ppd = 8.4, y0 = 88, H = 328, V = S.spd, N = S.nav, M = S.modes, ils = N.appr === 'ILS', src = ils ? PK.green : PK.magenta, sc = gxSpdCol(S);
   pkAttitude(g, 0, 56, 640, 390, cx, cy, ppd, S.pitch, S.roll, { keep: 160, ladder: { min: 15, max: 13, w10: 58, w5: 34, w2: 15, px: 22, lw: 3 } });
   pkBank(g, cx, cy, 158, S.roll, { slip: S.slip, size: 13, alert: 60, turn: 'pointer', ptr: PK.yellow, zero: 'full' }); pkSymbol(g, cx, cy, 74, 'wings', PK.yellow); if (S.fd.on) pkFD(g, cx, cy, ppd, S.fd.pitch - S.pitch, S.fd.roll - S.roll, { style: 'bars', len: 78, lw: 4.5 });
-  pkTape(g, 10, y0, 96, H, S.ias, 4.1, { side: 'r', major: 20, minor: 10, px: 26, long: 18, short: 11, min: 0, max: 400, bands: gxBands(V, 10), bugs: V.bugs.map((b) => ({ ...b, col: PK.cyan })).concat({ k: 'REF', v: V.app, col: PK.green, out: 0 }), bugPx: 18, trend: { v: S.iasTrend, at: 4, w: 5 }, sel: { v: V.cmd, col: PK.magenta, size: 13 } });
+  pkTape(g, 10, y0, 96, H, S.ias, 4.1, { side: 'r', major: 20, minor: 10, px: 26, long: 18, short: 11, min: 0, max: 400, bands: gxBands(V, 10), bugs: V.bugs.map((b) => ({ ...b, col: PK.cyan })).concat({ k: 'REF', v: V.ref, col: PK.green, out: 0 }), bugPx: 18, trend: { v: S.iasTrend, at: 4, w: 5 }, sel: { v: V.cmd, col: PK.magenta, size: 13 } });
   pkWindow(g, 4, cy, 86, 46, 'r', { lastW: 29, lastH: 80, tip: 13 }); pkRoll(g, 87, cy, Math.max(0, S.ias), { px: 39, cw: 26.5, h: 44, lastH: 76, n: 3, col: sc });
   pkTape(g, 498, y0, 92, H, S.alt, 0.52, { side: 'l', major: 100, minor: 20, px: 24, long: 14, short: 9, trend: { v: S.vs / 10, at: -5, w: 5 }, sel: { v: S.sel.alt, col: PK.cyan, size: 13 }, label: (v) => pkInt(v).replace('-', '−') });
   pkWindow(g, 500, cy, 92, 44, 'l', { lastW: 34, lastH: 76, tip: 11 }); pkRoll(g, 590, cy, S.alt, { px: 29, lastPx: 23, cw: 19.5, h: 42, lastH: 72, step: 20, n: 5 });

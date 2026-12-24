@@ -89,7 +89,7 @@ test('engine figures stay on their scales from idle to full power and meet the p
 });
 const S0 = (F) => F.S.gauges.map((G) => G.k);
 test('clocks, filters and the object itself', () => {
-  const F = fly('trainer', { t: 2, o: { date: NOW } }), T = F.S.time; assert.deepEqual([T.h, T.m, Math.floor(T.s), T.utc], [16, 40, 14, 9], 'UTC + 7'); near(T.el, 2, 0.01, 'elapsed'); assert.ok(draw('clock', F.S).has('09:40') && draw('g1000_pfd', F.S).has('16:40:14'));
+  const F = fly('trainer', { t: 2, o: { date: NOW } }), T = F.S.time; assert.deepEqual([T.h, T.m, Math.floor(T.s), T.utc], [16, 40, 14, 9], 'UTC + 7'); near(T.el, 2, 0.01, 'elapsed'); assert.ok(draw('g1000_pfd', F.S).has('16:40:14'));
   const a = JSON.stringify(F.S); assert.equal(JSON.stringify(F.see()), a, 'a paused flight stands still'); assert.equal(F.see(), F.S, 'one object'); const late = fly('trainer', { o: { date: Date.UTC(2026, 0, 1, 17, 5) } }).S.time; assert.deepEqual([late.h, late.m], [0, 5], 'midnight');
   // flying as before: reading the instruments moves nothing
   const A = fly('trainer', { t: 5, opt: { wind: K.SCENARIOS.xl } }).fl.ac.x.slice(), B = new K.Flight({ seed: 5, dist: 5500, wind: K.SCENARIOS.xl }); for (let i = 0; i < 1200; i++) B.tick(1 / 240); assert.deepEqual(Array.from(A), Array.from(B.ac.x));
@@ -143,7 +143,7 @@ test('the flight director shows where to fly', () => {
 });
 test('compass cards', () => {
   for (const hdg of [2, 90, 209.4, 355]) {
-    const S = { ...fly('trainer').S, hdg }, rose = draw('hi', S), N = rose.texts.find((t) => t.t === 'N'), E = rose.texts.find((t) => t.t === 'E'); near(w180(rot(200, 200, N.x, N.y) + hdg), 0, 1, 'N'); near(w180(rot(200, 200, E.x, E.y) + hdg - 90), 0, 1, 'E');
+    const S = { ...fly('trainer').S, hdg }, rose = new Ink(); K.pkRose(rose, 200, 200, 176, hdg, { px: 38 }); const N = rose.ops.find((t) => t.t === 'N'), E = rose.ops.find((t) => t.t === 'E'); near(w180(rot(200, 200, N.x, N.y) + hdg), 0, 1, 'N'); near(w180(rot(200, 200, E.x, E.y) + hdg - 90), 0, 1, 'E');
     // the magnetic compass is read from behind: higher headings to the left
     const q = draw('compass', S).texts.map((t) => ({ h: 'NESW'.includes(t.t) ? 'NESW'.indexOf(t.t) * 90 : +t.t * 10, x: t.x })); assert.ok(q.length > 1); for (const t of q) near(t.x, 160 - w180(t.h - hdg) * 320 / 74, 0.5, 'compass figure ' + t.h);
   }
@@ -158,21 +158,17 @@ test('needle instruments point at their figures', () => {
   const tri = g.ops.find((o) => o.k === 'fill' && o.col === PK.white && o.path[0].length === 3); near(rot(200, 200, ...mid(tri.path)), 11.7, 0.5, 'the triangle');
 });
 test('flap and gear indicators show where the parts are, not where the levers stand', () => {
-  const F = fly('c172s'), S = F.S, C = S.cfg, F3 = C.flaps, ptr = (deg) => mid(draw('c172_flap', { ...S, cfg: { ...C, flapDeg: deg } }).ops.find((o) => o.k === 'fill' && o.col === PK.white).path)[1]; const y = (n) => draw('c172_flap', S).texts[n].y;
-  near(ptr(0), y(0), 2, 'up'); near(ptr(30), y(F3.length - 1), 2, 'full'); near(ptr(15), (ptr(0) + ptr(30)) / 2, 0.1, 'on the way'); assert.equal(C.flapDeg, 30, 'landing flaps');
-  // lamps: one in a detent, both ends of the way while the flaps run
-  for (const [type, ids] of [['da42ng', ['ga_flapgear', 'da42_flap']], ['da40_180', ['da40_flap']]]) {
-    const s = fly(type).S, D = s.cfg.flaps, on = (cfg, id) => { const g = draw(id, { ...s, cfg: { ...s.cfg, gearDown: false, gearUp: true, ...cfg } }), x = g.texts.filter((t) => D.some((d) => d.name === t.t) && (id !== 'ga_flapgear' || t.x > 600)); return D.map((d, i) => { const t = x[i]; return g.ops.some((o) => o.k === 'fill' && ['#ffffff', '#f6f8ff', '#25f05a', '#38ff6a'].includes(o.col) && o.al === 1 && o.path[0].round && o.path[0].round.r > 9 && Math.abs(mid(o.path)[1] - t.y) < 3 && Math.abs(mid(o.path)[0] - t.x) < 140); }); };
-    for (const id of ids) { for (let i = 0; i < 3; i++) assert.deepEqual(on({ flapMoving: false, flapDeg: D[i].deg }, id), [0, 1, 2].map((k) => k === i), `${id} ${D[i].name}`); assert.deepEqual(on({ flapMoving: true, flapDeg: (D[1].deg + D[2].deg) / 2 }, id), [false, true, true], id + ' running'); }
-    if (type === 'da42ng') for (const id of ['ga_flapgear', 'da42_gear']) for (const [down, up, n, un] of [[true, false, 3, false], [false, true, 0, false], [false, false, 0, true]]) {
-      const g = draw(id, { ...s, cfg: { ...s.cfg, gearDown: down, gearUp: up, flapDeg: 0, flapMoving: false } }), lamps = g.ops.filter((o) => o.k === 'fill' && o.col === '#25f05a' && o.al === 1 && o.path[0].round && mid(o.path)[0] < 500).length, red = g.ops.some((o) => o.k === 'fill' && o.col === PK.red && o.al === 1); assert.deepEqual([lamps, red], [n, un], `${id}: ${down ? 'down' : up ? 'up' : 'on its way'}`);
-    }
+  // lamps: one in a detent, both ends of the way while the flaps run. gnFlapLit lights those of the DA42 (parts of its model), da40_flap draws the DA40's
+  for (const type of ['da42ng', 'da40_180']) {
+    const s = fly(type).S, D = s.cfg.flaps, lit = (cfg) => K.gnFlapLit({ ...s.cfg, ...cfg }), on = (cfg) => { const g = draw('da40_flap', { ...s, cfg: { ...s.cfg, ...cfg } }); return D.map((d) => { const t = g.find(d.name); return g.ops.some((o) => o.k === 'fill' && ['#f6f8ff', '#38ff6a'].includes(o.col) && o.al === 1 && o.path[0].round && o.path[0].round.r > 9 && Math.abs(mid(o.path)[1] - t.y) < 3); }); };
+    for (let i = 0; i < 3; i++) { const cfg = { flapMoving: false, flapDeg: D[i].deg }; assert.deepEqual(lit(cfg), [i], `${type} ${D[i].name}`); assert.deepEqual(on(cfg), [0, 1, 2].map((k) => k === i), `${type} ${D[i].name}`); }
+    const run = { flapMoving: true, flapDeg: (D[1].deg + D[2].deg) / 2 }; assert.deepEqual(lit(run), [1, 2], type + ' running'); assert.deepEqual(on(run), [false, true, true], type + ' running');
   }
   const T = fly('trainer'), st = () => { const g = draw('tr_eng', T.see()); return [g.texts.filter((t) => t.t === 'DN').length, g.texts.filter((t) => t.t === 'UP' && t.y > 680 && t.x < 200).length]; }, ac = T.fl.ac; assert.deepEqual(st(), [3, 0]); ac.gearPos = 0.5; ac.cmd.gear = 0; if (T.fl.lever) T.fl.lever.gear = 0; assert.deepEqual(st(), [0, 0]); ac.gearPos = 0; assert.deepEqual(st(), [0, 3]);
 });
 // the pilot's levers (23-levers.js, Flight.setGear and setFlap): from the hand to the lamp
 test('the levers move the legs and the flaps, and the indicators follow them', { skip: !K.Flight.prototype.setGear && 'no levers in this tree' }, () => {
-  const F = fly('da42ng', { t: 1, opt: { pilot: 'man' } }), L = K.AC.levers, lamps = () => { const g = draw('ga_flapgear', F.S); return [g.ops.filter((o) => o.k === 'fill' && o.col === '#25f05a' && o.al === 1 && o.path[0].round && mid(o.path)[0] < 500).length, g.ops.some((o) => o.k === 'fill' && o.col === PK.red && o.al === 1)]; };
+  const F = fly('da42ng', { t: 1, opt: { pilot: 'man' } }), L = K.AC.levers, lamps = () => { const C = F.see().cfg; return [C.gearDown ? 3 : 0, !C.gearDown && !C.gearUp]; };   // three green, one red [LT2 §2.13]: the lamps are parts of the model, 84-cockpit-da42.js
   assert.deepEqual(lamps(), [3, false]); F.fl.setGear(0); F.run(1); assert.deepEqual(lamps(), [0, true], 'on the way up'); F.run(L.gear.t); assert.deepEqual(lamps(), [0, false], 'up'); assert.ok(F.S.warn.includes('GEAR'), 'landing flaps with the gear up');
   F.fl.setGear(1); F.run(1); assert.deepEqual(lamps(), [0, true], 'on the way down'); F.run(L.gear.t); assert.deepEqual(lamps(), [3, false]); assert.ok(!F.S.warn.includes('GEAR'));
   F.fl.setFlap(0); F.run(1); assert.ok(F.S.cfg.flapMoving && F.S.cfg.flapDeg < 42 && F.S.cfg.flapDeg > 0); const v = F.S.spd.vs; F.run(12); assert.deepEqual([F.S.cfg.flapDeg, F.S.cfg.label, F.S.cfg.flapMoving, F.S.spd.vfe], [0, L.flaps[0].label, false, null]); assert.ok(F.S.spd.vs > v, 'clean, it stalls at a higher speed');
@@ -209,6 +205,63 @@ test('ATR: the mode row says what flies, and marks with SIM what the real one ca
   const lit = (S) => { const g = draw('t_fgcp', S), on = g.ops.filter((o) => o.col === '#2dff56'); return on.map((o) => { const [x, y] = mid(o.path); return g.texts.filter((t) => Math.abs(t.x - x) < 3 && t.y > y && t.y < y + 80).map((t) => t.t)[0]; }).sort(); };
   assert.deepEqual(lit(A), ['AP', 'APP', 'YD']); assert.deepEqual(lit(H), ['APP']); assert.deepEqual(lit(fly('atr72_600', { t: 1, end: '03R', opt: { pilot: 'man' } }).S), ['NAV', 'VNAV'], 'the RNP approach');
 });
+// ── Which way things move ── the same picture drawn for a plus and for a minus value of one figure: whatever stands elsewhere in the two must have moved
+// the right way. Needles and pointers: V/S and the speed trend up for a climb and a gain, the glide path pointer down when the aircraft is above the path,
+// the localizer's to the left when it is right of the centre line, the ball to the right. label: figures of the speed and height scales on that screen
+const WAY = { tr_pfd: ['trainer', '120', '1400'], tr_stby: ['trainer'], g1000_pfd: ['c172s', '120', '1400'], ai: ['c172s'], a_pfd: ['a320ceo', '120', '015'], a_isis: ['a320ceo', '120', '1500'], b_pfd: ['b737_800', '120', '400'], b_stby: ['b737_800', '120', '1400'], t_pfd: ['atr72_600', '120', '1400'], t_stby: ['atr72_600', '120', '1400'] };
+const flat = (id) => ({ ...fly(WAY[id][0], { t: 2 }).S, ias: 120, alt: 1500, vs: 0, pitch: 0, roll: 0, iasTrend: 0, slip: 0 });
+test('needles and pointers move the right way for a plus and for a minus, in every family', () => {
+  const at = (o) => (o.k === 'text' ? [o.x, o.y] : mid(o.path)), nav = (k) => (S, v) => ({ ...S, nav: { ...S.nav, [k]: v } }), put = (k, f) => (S, v) => ({ ...S, [k]: v * f });
+  const T = [['vs', put('vs', 600), 0, -1], ['trend', put('iasTrend', 9), 0, -1], ['gs', nav('gs'), 0, 1], ['loc', nav('loc'), -1, 0], ['slip', put('slip', 0.5), 1, 0]];
+  for (const id of ['tr_pfd', 'g1000_pfd', 'a_pfd', 'b_pfd', 't_pfd']) for (const [name, set, dx, dy] of T) {
+    const S = flat(id), P = draw(id, set(S, 1)).ops, O = draw(id, set(S, 0)).ops, M = draw(id, set(S, -1)).ops; assert.equal(P.length, M.length, id + ' ' + name); assert.notDeepEqual(P.map(at), O.map(at));
+    const go = P.map((o, i) => [at(o), at(M[i])]).map(([p, m]) => [p[0] - m[0], p[1] - m[1]]).filter(([x, y]) => Math.hypot(x, y) > 1); assert.ok(go.length > 0, `${id}: nothing moves with ${name}`);
+    for (const [x, y] of go) { assert.ok(dx ? x * dx > 5 : Math.abs(x) < 2, `${id} ${name}: ${x} to the right`); assert.ok(dy ? y * dy > 5 : Math.abs(y) < 2, `${id} ${name}: ${y} down`); }
+  }
+});
+test('speed and height scales run down as the figure grows; the horizon sinks with the nose up and turns against the bank, in every family', () => {
+  for (const [id, [, v, h]] of Object.entries(WAY)) {
+    const S = flat(id), y = (s, t) => { const l = draw(id, { ...S, ...s }).texts.filter((o) => o.t === t); assert.ok(l.length > 0, `${id}: no ${t}`); return l; };
+    for (const [k, t, a, b] of [['ias', v, 118, 122], ['alt', h, 1480, 1520]]) if (t) { const d = y({ [k]: b }, t)[0].y - y({ [k]: a }, t)[0].y; assert.ok(d > 5 && d < 40, `${id} ${k}: ${d}`); }
+    // the 10° bars of the ladder, the lower pair drawn first
+    assert.ok(y({ pitch: 2 }, '10')[0].y > y({ pitch: -2 }, '10')[0].y + 10, id + ' pitch'); for (const roll of [20, -20]) near(y({ roll }, '10')[0].a * RAD, -roll, 1e-6, id + ' bank to the right turns the horizon to the left');
+  }
+});
+test('the REF flag stands at Vref, which is not the speed the approach is flown at', () => {
+  for (const [id, type, cy] of [['tr_pfd', 'trainer', 252], ['g1000_pfd', 'c172s', 262], ['g1000_pfd', 'da42_tae125', 262]]) { const S = fly(type).S, ref = draw(id, { ...S, ias: S.spd.ref }).find('REF'); assert.ok(S.spd.app > S.spd.ref + 2); near(ref.y, cy, 1, type); assert.equal(ref.col, PK.green); }
+});
+// ── The mode line says what the sim does ──
+// the words over the picture of each family's display; away: the Autopilot down to about 350 ft, then the pilot pulls up with full power
+const PFD = { trainer: 'tr_pfd', c172s: 'g1000_pfd', da42ng: 'g1000_pfd', a320ceo: 'a_pfd', a330_300: 'a_pfd', b737_800: 'b_pfd', atr72_600: 't_pfd' }, said = (id, S) => draw(PFD[id], S).texts.filter((t) => t.y < 112).map((t) => t.t);
+const away = (id, how) => { const F = fly(id, { opt: { dist: 2200 } }); while (F.fl.ac.air.hWheel > 350 * FT) F.run(0.25); F.fl.setPilot('man'); Object.assign(F.fl.opts, how); for (let i = 0; i < 80 && !(F.fl.leaving && F.S.vs > 300); i++) { Object.assign(F.fl.input, { y: F.fl.ac.air.theta < 9 * DEG ? 0.5 : 0, thr: 1 }); F.run(0.25); } assert.ok(F.fl.leaving && F.S.vs > 300, id + ' is on its way up'); return F; };
+test('a go-around: no approach mode stays lit, each family has its own words for it', () => {
+  const words = { trainer: ['GA', 'GA'], c172s: ['GA', 'GA'], da42ng: ['GA', 'GA'], a320ceo: ['GA TRK', 'SRS'], a330_300: ['GA TRK', 'SRS'], b737_800: ['TO/GA'], atr72_600: ['GA', 'GA'] };
+  for (const id of Object.keys(PFD)) for (const how of [{ assist: true, autoThr: true }, { assist: false, autoThr: false }]) {
+    const S = away(id, how).S, t = said(id, S), n = id + JSON.stringify(how); assert.deepEqual(t.filter((x) => /^(GA|GA TRK|SRS|TO\/GA)$/.test(x)).sort(), words[id], n); assert.deepEqual([S.modes.latArm, S.modes.vertArm], ['', ''], n);
+    for (const x of ['G/S', 'GS', 'LOC', 'VOR/LOC', 'LAND', 'FLARE', 'CAT 1', 'ROLLOUT', 'ROLL OUT']) assert.ok(!t.includes(x), `${n} still says ${x}`); assert.equal(t.includes('MAN') && t.includes('TOGA'), S.kind === 'jet' && id !== 'b737_800' && !how.autoThr, n + ' MAN TOGA');
+  }
+});
+test('the thrust mode reads RETARD, THR IDLE, from the height where the throttle is closed, and SPD down to it', () => {
+  for (const [id, ap] of [['trainer', true], ['a320ceo', true], ['b737_800', true], ['atr72_600', true], ['trainer', false], ['b737_800', false]]) {
+    const F = fly(id, { opt: { dist: 900 } }), law = CARDS[id].afcs?.laws?.v ?? CARDS[id].afcs?.laws; if (!ap) F.fl.setPilot('man'); let last = null;
+    while (F.S.modes.thr === 'SPD') { last = F.fl.ac.air.hWheel; F.run(1 / 60); } assert.equal(F.S.modes.thr, 'RETARD'); near(last, ap ? (law ? K.AC.afcs.retard.h : F.fl.ap.hFlare) : 6, 0.1, `${id} ${ap}`); const u = F.fl.ac.cmd.thr; F.run(0.25); assert.ok(F.fl.ac.cmd.thr < u || u === 0, id + ' closes the throttle');
+  }
+  assert.deepEqual([fly('trainer', { opt: { pilot: 'man', assist: false } }).S.modes.at], [false], 'no autothrottle in DIRECT');
+});
+test('ROLLOUT stands on the mode line only while something steers: not in DIRECT, and with ASSIST until the aircraft has stopped', () => {
+  for (const id of Object.keys(PFD)) for (const assist of [true, false]) {
+    const F = fly(id, { opt: { dist: 700 } }); while (!F.fl.ac.air.onGround) F.run(0.25); F.fl.setPilot('man'); Object.assign(F.fl.opts, { assist, autoThr: false }); F.fl.input.thr = 0; F.run(1); const on = (S) => said(id, S).some((t) => /^ROLL ?OUT$/.test(t)); assert.equal(on(F.S), assist, `${id} ${assist}`); assert.equal(F.S.gnd, true);
+    F.fl.input.brake = 1; for (let i = 0; i < 300 && F.S.gs > 3; i++) F.run(0.25); assert.ok(F.S.gs <= 3 && !on(F.S), id + ' has stopped');
+  }
+});
+test('ATR: HDG and MAG stay clear of the rose at every heading', () => {
+  const S = fly('atr72_600', { t: 1, opt: { wind: K.SCENARIOS.xr } }).S;
+  for (let hdg = 0; hdg < 360; hdg += 1.5) { const T = draw('t_nd', { ...S, hdg }).texts.filter((t) => t.y < 160); for (const w of ['HDG', 'MAG']) { const a = T.find((t) => t.t === w); for (const b of T) assert.ok(b === a || b.x1 < a.x0 || b.x0 > a.x1 || Math.abs(a.y - b.y) > 0.37 * (a.px + b.px), `${hdg}: ${b.t} over ${w}`); } }
+});
+test('the speed trend arrow ends at the speed in 10 s on the airliners, in 6 s on the light aircraft and the trainer', () => {
+  const tip = (id, k, n) => { const S = { ...fly(id).S, ias: 140, iasTrend: 12 }, g = draw(PFD[id], S), z = draw(PFD[id], { ...S, iasTrend: 0 }), was = new Set(z.ops.map((o) => JSON.stringify(o.path || o.t))), new_ = g.ops.filter((o) => o.path && !was.has(JSON.stringify(o.path))); assert.ok(new_.length > 0); near((n - Math.min(...new_.flatMap((o) => o.path.flat().map((p) => p[1])))) / k, ['trainer', 'c172s'].includes(id) ? 12 : 20, 0.6, id); };
+  tip('trainer', 4.1, 252); tip('c172s', 5.2, 262); tip('a320ceo', K.ABP.vk, K.ABP.y); tip('b737_800', 4.4, 384); tip('atr72_600', 5.4, 363);
+});
 test('ATR: torque, its bug and its colours; flaps and trim on the engine display', () => {
   const F = fly('atr72_600'), S = F.S, draws = (e, o = {}) => draw('t_ewd', { ...S, ...o, eng: [{ ...S.eng[0], ...e }, S.eng[1]] }), angle = (v) => -135 + 2 * v;   // 0 to 120 % over 240°
   assert.equal(S.set.mode, 'TO'); assert.ok(draws({}).has('TO')); for (const [v, col] of [[45, PK.green], [100, PK.green], [103, PK.amber], [110, PK.red]]) { const g = draws({ trq: v }); assert.equal(g.texts.find((t) => t.t === v.toFixed(1) && t.x < 384).col, col, 'torque ' + v); const p = g.ops.filter((o) => o.k === 'fill' && o.path[0].length === 5 && Math.hypot(mid(o.path)[0] - 146, mid(o.path)[1] - 92) < 45).pop().path[0], tip = p.reduce((a, q) => (Math.hypot(q[0] - 146, q[1] - 92) > Math.hypot(a[0] - 146, a[1] - 92) ? q : a), [146, 92]); near(w180(rot(146, 92, ...tip) - angle(v)), 0, 1, 'needle at ' + v); }
@@ -243,7 +296,7 @@ test('every screen draws every type in every state: finite figures, colours a ca
 });
 test('nothing on a screen names a maker', () => { for (const id in PANELS) for (const t of draw(id, fly('c172s').S).texts) assert.ok(!/garmin|g1000|bendix|king|honeywell|collins|thales|cessna|diamond|lycoming|austro/i.test(t.t), `${id}: ${t.t}`); });
 test('brightness, still layers and the registry', () => {
-  const S = fly('trainer').S, veil = (id, s) => { const q = draw(id, s).ops.pop(); return q.k === 'fill' && /^rgba\(0,0,0/.test(q.col) ? +/([\d.]+)\)$/.exec(q.col)[1] : 0; }; assert.equal(fly('trainer', { o: { night: 1 } }).S.bright, 1, 'the material dims, not the picture'); assert.equal(fly('trainer', { o: { bright: 0.38 } }).S.bright, 0.38); assert.equal(veil('tr_pfd', S), 0); assert.equal(veil('tr_pfd', { ...S, bright: 0.38 }), 0.62); for (const id of ['ga_flapgear', 'asi', 'ai', 'altm', 'compass', 'da40_flap']) assert.equal(veil(id, { ...S, bright: 0.38 }), 0, 'lit by the room: ' + id);
+  const S = fly('trainer').S, veil = (id, s) => { const q = draw(id, s).ops.pop(); return q.k === 'fill' && /^rgba\(0,0,0/.test(q.col) ? +/([\d.]+)\)$/.exec(q.col)[1] : 0; }; assert.equal(fly('trainer', { o: { night: 1 } }).S.bright, 1, 'the material dims, not the picture'); assert.equal(fly('trainer', { o: { bright: 0.38 } }).S.bright, 0.38); assert.equal(veil('tr_pfd', S), 0); assert.equal(veil('tr_pfd', { ...S, bright: 0.38 }), 0.62); for (const id of ['asi', 'ai', 'altm', 'compass', 'da40_flap']) assert.equal(veil(id, { ...S, bright: 0.38 }), 0, 'lit by the room: ' + id);
   for (const id in PANELS) { const P = PANELS[id]; assert.ok(/^[a-z0-9_]+$/.test(id) && P.w > 0 && P.h > 0 && P.hz >= 4 && P.hz <= 30 && typeof P.draw === 'function', id); }
   // a layer that stands still is painted once, and again when what it shows or its scale changes
   const g = new Ink(); let n = 0, k = 1; g.getTransform = () => ({ a: k, b: 0 }); g.drawImage = () => {}; globalThis.OffscreenCanvas = class { constructor(w, h) { this.width = w; this.height = h; } getContext() { return new Ink(); } };
@@ -270,8 +323,9 @@ test('Airbus: the mode panel says what the sim flies, in its column and colour',
   const col = (g, i) => g.texts.filter((t) => t.y < 113 && t.x > [0, 172, 344, 512, 664][i] && t.x < [172, 344, 512, 664, 800][i]).map((t) => t.t), F = onBus('a320ceo', { t: 1 }), pfd = () => draw('a_pfd', F.S);
   let g = pfd(); assert.deepEqual([0, 1, 2, 3, 4].map((i) => col(g, i)), [['SPEED'], ['G/S'], ['LOC'], ['CAT 3', 'DUAL', 'BARO', '220'], ['AP1+2', '1 FD 2', 'A/THR']]); for (const s of ['SPEED', 'G/S', 'LOC']) assert.equal(g.find(s).col, AB.g, s); assert.equal(g.find('220').col, AB.c, 'set by the crew');
   byHand(F); g = pfd(); assert.deepEqual([col(g, 3)[0], col(g, 4).includes('AP1+2')], ['CAT 1', false]); assert.equal(g.find('USE MAN PITCH TRIM').col, AB.a);
-  const L = onBus('a320ceo', { opt: { dist: 2200 } }), seen = []; for (let i = 0; i < 260; i++) { const m = K.abModes(L.run(0.25)), s = [m.thr, m.both || `${m.vert}+${m.lat}`].join(' '); if (seen[seen.length - 1] !== s) seen.push(s); if (s === ' ROLL OUT') break; }
-  assert.deepEqual(seen, ['SPEED G/S+LOC', 'SPEED LAND', 'THR IDLE FLARE', ' FLARE', ' ROLL OUT'], 'the autothrust goes off when the levers come back at RETARD');
+  const L = onBus('a320ceo', { opt: { dist: 2200 } }), seen = [], cap = new Set(); for (let i = 0; i < 520; i++) { const m = K.abModes(L.run(0.125)), s = [m.thr, m.both || `${m.vert}+${m.lat}`].join(' '); if (seen[seen.length - 1] !== s) seen.push(s); cap.add(m.cap.join(' ')); if (s === ' ROLL OUT') break; }
+  assert.deepEqual(seen, ['SPEED G/S+LOC', 'SPEED LAND', 'SPEED FLARE', 'THR IDLE FLARE', ' FLARE', ' ROLL OUT'], 'the autothrust goes off when the levers come back at RETARD');
+  assert.deepEqual([...cap], ['CAT 3 DUAL'], 'an automatic landing is not downgraded on the way'); L.run(60); assert.equal(K.abModes(L.S).both, 'ROLL OUT', 'until the autopilots are off');
   const R = onBus('a330_300', { t: 1, end: '03R' }), m = K.abModes(R.S); assert.deepEqual([m.both, m.ap, m.cap], ['FINAL APP', 'AP1', ['', '']], 'the RNP approach to 03R has no autoland'); assert.ok(draw('a_pfd', R.S).has('V/DEV') === false && draw('a_pfd', R.S).has('490'));
   // off the beam: heading and vertical speed, the ILS armed
   const m2 = K.abModes({ ...F.S, modes: { ...F.S.modes, lat: 'HDG', vert: 'V/S' } }); assert.deepEqual([m2.vert, m2.lat, m2.vArm, m2.lArm], ['V/S', 'HDG', 'G/S', 'LOC']);
@@ -302,6 +356,7 @@ test('Airbus: engines, flaps and gear on the ECAM and the panel, moving and stil
 });
 test('Airbus: the landing memo, the warnings in red and amber, the lights on the glareshield', () => {
   const F = onBus('a320ceo', { t: 0.5 }), S = F.S, words = (s, c) => K.abMemo(s).left.filter((l) => l.col === c).map((l) => l.s.trim()); assert.deepEqual(words(S, AB.g), ['LDG LDG GEAR DN', 'SIGNS ON', 'CABIN READY', 'SPLRS ARM', 'FLAPS FULL']);
+  for (const light of [undefined, true, false]) assert.equal(K.abMemo(onBus('a320ceo', { o: { date: NOW, light } }).S).right.some((l) => l.s === 'LDG LT'), light !== false, 'the landing light as its switch stands');
   const bad = { ...S, bus: { ...S.bus, spl: '' }, cfg: { ...S.cfg, gearDown: false, flap: 2 } }; assert.deepEqual(words(bad, AB.c).map((s) => s.replace(/\.+/, '…')), ['LDG LDG GEAR…DN', 'SPLRS…ARM', 'FLAPS…FULL'], 'what is still to do');
   for (const [w, line] of [['VFE', '-VFE'], ['VLE', '-VLE'], ['VMO', '-VMO/MMO'], ['GEAR', 'L/G GEAR NOT DOWN']]) { const s = { ...S, warn: [w] }, r = words(s, AB.r); assert.ok(r.some((x) => x.startsWith(line)), `${w}: ${r}`); assert.deepEqual([K.abWarn(s).red, K.abWarn(S).red], [true, false], w); }
   assert.ok(K.abWarn({ ...S, ra: 150, nav: { ...S.nav, loc: 0.8, gs: 0 } }).land && !K.abWarn({ ...S, ra: 150, nav: { ...S.nav, loc: 0.1, gs: 0.2 } }).land && !K.abWarn({ ...S, ra: 600, nav: { ...S.nav, loc: 0.8, gs: 0 } }).land, 'AUTOLAND light under 200 ft only');

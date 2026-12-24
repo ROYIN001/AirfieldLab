@@ -58,12 +58,11 @@ length and gear layout), the generated leaves (`controls.actuators` among them, 
 surface: plan D1, source code `AL:D1`, `actuatorLeaf`) and the Thai `thai_fleet` leaf of the civil schools and clubs that fly
 the type; `_meta.sources` links every source code. Plan C3: the leaf `speeds.ias_cas` is the research's, with the stall
 pair of `speeds.stall_table` as the first point of a row where that pair is at or below the row's first KIAS
-(`anchorStallRows`, source code `AL:C3`, an estimate: the HUD then reads the stall near the POH's white arc). Plan G3 (`AL:G3`) adds two
-generated leaves: `controls.flap_lever` (`flapLeverLeaf`: the detents in the order of the lever, the travel time of each step and the speed flown with it) and, on the DA42s,
-`gear.retract` (`retractLeaf`: the time, VLE, VLO and `belly_m`, how far the lowest part of the airframe is under the CG with the gear up). The
-times are estimates. `BELLY`, in this script and in `build_airliners.mjs`, is measured on the 3D models in `data/models/`: measure it again
-when a model changes (`test/levers.test.mjs` checks it). The output is deterministic (no dates beyond the register's
-`as_of`).
+(`anchorStallRows`, source code `AL:C3`, an estimate: the HUD then reads the stall near the POH's white arc). Plan G3 (source code `AL:G3`, all thirteen cards):
+`controls.flap_lever`, the detents the flap lever has and the time the flaps take to each, and, on the types whose gear retracts,
+`gear.retract`, the time of travel, VLE, VLO and `belly_m`, how far the lowest part of the airframe lies under the CG with the gear up. The
+`belly_m` figures are the tables `BELLY` in both generators, measured on the 3D models in `data/models/` (the A330, which has none, from its
+engines): measure again when a model changes (`test/levers.test.mjs` compares them with the models). The output is deterministic (no dates beyond the register's `as_of`).
 
 Regenerate, and commit the cards in the same pull request, after a change to `params-light.json`, to a reference row
 of a research topic file, to `lm_lib.mjs`, `lm_card.mjs` or `lm_inertia.mjs`, to this script, or to physics that moves
