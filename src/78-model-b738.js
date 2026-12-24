@@ -9,7 +9,7 @@ TYPE_MODELS.push({
   file: 'models/b738.json', types: ['b737_800'],
   parts: ['blades1', 'blades2', 'flapL_in', 'flapR_in', 'elevL', 'elevR', 'slatL', 'slatR', 'nose_oleo', 'mainL_oleo', 'mainR_oleo', 'jackL', 'jackL_rod', 'jackR', 'jackR_rod', 'braceN', 'braceN_rod',
     ...B738_LINKS.flatMap(([k]) => [`${k}_lnk1`, `${k}_lnk2`]), 'doorNoseL', 'doorNoseR', 'pilotR', 'DATUM_PILOT_EYE'],
-  fan: true, fold: { nose: -90, main: 90 }, doorDeg: { nose: 88 },
+  viewScale: 2.2, fan: true, fold: { nose: -90, main: 90 }, doorDeg: { nose: 88 },
   doors: (g) => ({ main: 0, nose: doorStep(0, 0.08, g) }),   // they open ahead of the leg and shut after it
   extra(N, { flaps = 0 }) {
     N.elevL.rotation.z = N.elevR.rotation.z = N.elev.rotation.z;

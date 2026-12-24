@@ -181,13 +181,13 @@ export async function checkRig({ rows, file, spec, trainer = JSON.parse(read('da
   ac.fit(spec); assert.ok(ac.root.visible && ac.body.position.y === spec.lift, 'the generic model stands there while the file is on its way');
   await ac.typeReady; assert.deepEqual(said, []);
   const { top, N } = typeNodes(ac, url), P = (k, p) => placeIn(N[k], p, top), far = { x: 0, y: 50, z: 0 };
-  assert.ok(top.visible && !ac.root.visible); assert.equal(ac.body.position.y, 0); const own = TYPE_MODELS.find((r) => r.file === url);
+  assert.ok(top.visible && !ac.root.visible); assert.equal(ac.body.position.y, 0); const own = TYPE_MODELS.find((r) => r.file === url); assert.equal(ac.viewScale, own.viewScale ?? 1, 'the room of the outside cameras');
   // surfaces, by where the trailing edge goes: + de and flaps down, da + right aileron up, dr + the rudder's trailing edge to the left of the nose's turn
   const aft = (k) => { const g = N[k].children.concat(N[k]).find((o) => o.geometry && o.geometry.attributes.position); let best = null; const a = g.geometry.attributes.position.array; for (let i = 0; i < a.length; i += 3) { const p = [a[i], a[i + 1], a[i + 2]], w = P(k, p); if (!best || w[0] < best.w[0]) best = { p, w }; } return best; };
   ac.group.position.set(far.x, far.y, far.z); ac.pose({ flaps: 0 });
-  const rest = Object.fromEntries(['ailL', 'ailR', 'flapL', 'flapR', 'elev', 'rud'].map((k) => [k, aft(k)])), moved = (k, axis) => P(k, rest[k].p)[axis] - rest[k].w[axis];
+  const rest = Object.fromEntries(['ailL', 'ailR', 'flapL', 'flapR', 'elev', 'rud'].map((k) => [k, aft(k)])), moved = (k, axis) => P(k, rest[k].p)[axis] - rest[k].w[axis], hinge = { flapL: P('flapL', [0, 0, 0]), flapR: P('flapR', [0, 0, 0]) }, turned = (k) => moved(k, 1) - (P(k, [0, 0, 0])[1] - hinge[k][1]);   // turned: less the way a flap slides down
   ac.pose({ de: 0.2, da: 0.2, dr: 0.2, flaps: 1 });
-  assert.ok(moved('ailR', 1) > 0.01 && moved('ailL', 1) < -0.01, 'ailerons'); assert.ok(moved('flapR', 1) < -0.05 && moved('flapL', 1) < -0.05, 'flaps'); assert.ok(moved('elev', 1) < -0.01, 'elevator'); assert.ok(Math.abs(moved('rud', 2)) > 0.01 && Math.sign(moved('rud', 2)) === Math.sign(rudderSide()), 'rudder');
+  assert.ok(moved('ailR', 1) > 0.01 && moved('ailL', 1) < -0.01, 'ailerons'); assert.ok(turned('flapR') < -0.05 && turned('flapL') < -0.05, 'flaps'); assert.ok(moved('elev', 1) < -0.01, 'elevator'); assert.ok(Math.abs(moved('rud', 2)) > 0.01 && Math.sign(moved('rud', 2)) === Math.sign(rudderSide()), 'rudder');
   // legs: hanging, a little way in, and past the stroke
   const legs = { nose: spec.stroke.nose, mainL: spec.stroke.main, mainR: spec.stroke.main }, foot = (k) => { const up = NODES[k + '_wheel'].parent; return P(up, NODES['DATUM_CONTACT_' + k].at.map((v, i) => v - NODES[up].at[i])); };   // the wheel point, held by what carries the wheel
   for (const k of Object.keys(legs)) {
