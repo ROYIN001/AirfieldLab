@@ -1,7 +1,7 @@
 import fs from 'fs';
 // The pure (DOM-free) source files, evaluated in build order and in strict mode, as in the page (a
 // <script type="module"> is always strict), so a missing const/let throws here as it would in the browser.
-export const PURE = ['10-atmo.js', '12-skylut.js', '15-geo.js', '18-keys.js', '19-eval.js', '19-weather.js', '20-flight.js', '21-metar.js', '22-circuit.js', '25-input.js', '26-look.js', '28-quality.js'];
+export const PURE = ['10-atmo.js', '12-skylut.js', '15-geo.js', '18-keys.js', '19-eval.js', '19-weather.js', '20-flight.js', '21-metar.js', '22-circuit.js', '24-panel.js', '25-input.js', '26-look.js', '28-quality.js'];
 const src = PURE.map(f => fs.readFileSync(new URL('../src/' + f, import.meta.url), 'utf8')).join('\n');
 // The aircraft flown (plan B3): the page loads data/aircraft/trainer.json and calls setAircraft before any Aircraft
 // exists; here the card is read from disk and set below, so M.AC holds the trainer as soon as this module is loaded.
@@ -23,6 +23,7 @@ return { FIELD, AC, setAircraft, acFromCard, table1, table2, toSI, UNIT_SI, pctM
   SKYLUT, hazeShare, hazeSSA, hazeH, skyAir, skyAlt, skyHorizonMu, skyTopDist, skyGroundDist, skyOzone, skyColumn, skyColU, skyColV, skyColMu, skyColAlt, skyColumns, skyFetch, skyBeer, skySunVis,
   skyPhaseR, skyPhaseM, skySmooth, skyPeak, skyGlowG, skyGlowLow, skyMixB, skyPsiU, skyPsiV, skyPsiSunY, skyPsiAlt, skyPsi, skyPsiMatrix, skyPsiTable, skyLost, skyUp, skyLook, skyMarch, skyRadiance, skyPathT, skyFogColor, skyViewUV, skyViewDir,
   skyDay, skyScale, skyNight, skyClosed, skyAmbient, skyPage, skyViewTexel, skySunLight, skyIrradiance, skyLights,
+  PN_TYPE, PN_ENG, PN_RANGES, PN_NOTE_TH, pnFixedN, pnSpeedAt, pnBugs, panelState,
   QUALITY, QUALITY_BUILT, SKY_PLAIN, qualityKey, runwayGap, thinCity, thinTrees, METER_N, METER_SKIP_MS, METER_RUN_MS, METER_PARTS, METER_LABELS, MeterStats, MeterSet, GPU_POOL, GpuMeter, meterFigures, meterCells, meterReport };`)();
 // setAircraft also re-solves the PAPI siting in use for the new aircraft's eye and antenna (setPapiSiting), so the
 // `ils` siting exists from here on, as in the page.
