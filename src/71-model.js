@@ -195,10 +195,12 @@ async function dressTrainer(ac) {
 // extra(N, state, g, ac) at the end of every pose; inCockpit(N, on) after it in every frame, with false and in the cockpit
 // view once more with true, so it sets and never adds; viewScale: how many times the trainer's room the outside cameras
 // give the model while it is shown (1 without it): chase and free stand further back, tower and side take a wider lens;
-// fan: true for fans in a duct, whose blades stay in sight and turn where a propeller becomes a blurred disc. A model
-// is in the axes of the page with its origin at the card's CG and its wheels at the card's wheel points (legs long), so
-// it stands without the lift of the generic one.
+// fan: true for fans in a duct, whose blades stay in sight where a propeller becomes a blurred disc, and turn at
+// FAN_PACE of the spinner's speed: at the full one a ring of equal blades seems to stand or to turn back. A model is in
+// the axes of the page with its origin at the card's CG and its wheels at the card's wheel points (legs long), so it
+// stands without the lift of the generic one.
 const TYPE_MODELS = [];
+const FAN_PACE = 0.06;
 const typeModel = (id) => TYPE_MODELS.find((r) => r.types.includes(id)) || null;
 
 // Nodes every type's model needs. Hinges are glTF axes: flaps, ailerons and the elevator turn about local z (toward the
@@ -264,7 +266,7 @@ function typeRig(ac, row, { top, byName: N, mats }) {
       if (mats.AFL_display) mats.AFL_display.emissiveIntensity = lerp(0.9, 0.05, ac.lightMat.uniforms.uNightF.value);
       if (row.extra) row.extra(N, state, g, ac);
     },
-    spin(rad, running) { props.forEach((k, i) => { N['blades' + k].rotation.x = N['spinner' + k].rotation.x = rad; const blur = running && !row.fan; N['blades' + k].visible = !blur; discs[i].visible = blur; }); },
+    spin(rad, running) { props.forEach((k, i) => { const blur = running && !row.fan; N['spinner' + k].rotation.x = rad; N['blades' + k].rotation.x = row.fan ? rad * FAN_PACE : rad; N['blades' + k].visible = !blur; discs[i].visible = blur; }); },
     inCockpit(on) { ac.root.visible = false; N.pilotF.visible = !on; if (row.inCockpit) row.inCockpit(N, on); },
   };
   return rig;

@@ -56,7 +56,10 @@ for (const { id, file, card, ac: AC, row, model: MODEL, rig } of TYPES) {
       ac.pose({ gearPos: g }); for (const [k, u, d] of pairs) assert.ok(hyp(u(), d()) < 2e-3, `${k} apart by ${hyp(u(), d())} m, gear ${g}`);
       for (const { s, A, up, down } of knees) { assert.ok(hyp(up(), down()) < 2e-3, `stay ${s} apart by ${hyp(up(), down())} m at the knee, gear ${g}`); near(at(`stay${s}_U`), A, 1e-6, 'the stay hangs on the wing'); const L = hyp(at(`stay${s}_U`), at(`stay${s}_D`)); assert.ok(L < 0.82 + 0.91 + 1e-6 && L > 0.09, `stay ${s} spans ${L} m, gear ${g}`); assert.equal(N[`stay${s}_U`].visible, g >= 0.2); }
     }
-    assert.equal(row.fan, true, 'jet engines: no propeller disc');
+    // the fans, no propeller disc: 36 and 18 equal blades must not seem to stand or turn back, so a frame at 30 a second
+    // (the page turns engines by 31 rad/s) moves them by less than half the way to the next blade
+    assert.equal(row.fan, true); assert.match(read('src/90-app.js'), /propAngle \+= dt \* \(running \? 31 : 0\)/); const fan = (rad) => { ac.spin(rad, true); return N.blades1.rotation.x; }, a0 = fan(100), step30 = fan(100 + 31 / 30) - a0;
+    assert.ok(step30 > 0.02 && step30 < 0.45 * 2 * Math.PI / (neo ? 18 : 36), `a fan turns ${step30} rad in a frame`);
     // the outside cameras stand back for this model only
     assert.equal(ac.viewScale, 2.2); const spec = TY.modelSpec(id, card, AC); ac.fit(null); assert.equal(ac.viewScale, 1); ac.fit(spec); assert.equal(ac.viewScale, 2.2);
     // flaps slide aft and slats forward and down, the inner pairs with the outer ones; the elevator's halves move as one
