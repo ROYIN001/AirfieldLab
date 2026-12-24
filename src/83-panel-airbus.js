@@ -10,7 +10,7 @@
 // computers work out (managed speed, ILS), amber caution, red warning, yellow the aircraft's own marks.
 const AB = { w: '#f4f6f8', g: '#22e83c', c: '#22dcf4', m: '#ff7df0', a: '#ffa41c', r: '#ff2d20', y: '#fff01e', tape: '#56626d', face: '#46545f', key: '#1c252b', lcd: '#ffb768', win: '#0a0d0f' };
 const abPad = (v, n) => pkPad(Math.max(0, v), n), abTo = (v, step) => pkInt(Math.round(v / step) * step);
-const abGnd = (S) => S.modes.lat === 'ROLLOUT';
+const abGnd = (S) => S.gnd;
 const abDirect = (S) => !!S.bus && S.bus.law === 'DIRECT';
 
 // Fixes of the approach flown, [name, east, north (m from the ARP), height ft]: intermediate, final approach point; the runway follows. AIP Thailand AD 2.24,
@@ -22,15 +22,19 @@ const AB_FIX = {
 
 // What the mode panel says about what the sim flies. LAND stands for both axes from 400 ft on an ILS that is held on both ("LAND mode automatically
 // engages when the LOC and G/S modes are engaged, and the aircraft is below 400 ft RA" [O26]); the approach to 03R is a managed RNP approach, FINAL APP. With the
-// levers pulled back the autothrust is off. In DIRECT nothing steers the rollout. cap: what the aircraft can land with [O28][O30]
+// levers pulled back the autothrust is off and leaves its column. In DIRECT nothing steers the rollout. cap: what the aircraft can land with [O28][O30]; an automatic landing keeps
+// it down to the rollout, also after the levers are pulled back at 10 ft (what goes on under the alert height does not lower it any more; no public page found, so ค่าประมาณ). FLARE
+// comes at 40 ft, THR IDLE at 30 ft and ROLL OUT stays to the end: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-advanced-guides/flight-guidance/autoland/ (read 2026-12-24).
+// Away from the runway: SRS and GA TRK, with no capability, and MAN TOGA (man) when the pilot has pushed the levers there himself
 function abModes(S) {
-  const M = S.modes, ils = S.nav.appr === 'ILS', ra = S.ra ?? 9999, at = M.at && !(S.bus && S.bus.lever === 0), o = { at, thr: !at ? '' : M.thr === 'RETARD' ? 'THR IDLE' : 'SPEED', vert: '', lat: '', both: '', vArm: '', lArm: '', cap: ['', ''], ap: M.ap !== 'AP' ? '' : ils ? 'AP1+2' : 'AP1' };
-  if (abGnd(S)) o.both = M.ap === 'MAN' ? '' : 'ROLL OUT';
+  const M = S.modes, ils = S.nav.appr === 'ILS', ra = S.ra ?? 9999, at = M.at && !(S.bus && S.bus.lever === 0), o = { at, man: '', thr: !at ? '' : M.thr === 'RETARD' ? 'THR IDLE' : 'SPEED', vert: '', lat: '', both: '', vArm: '', lArm: '', cap: ['', ''], ap: M.ap !== 'AP' ? '' : ils ? 'AP1+2' : 'AP1' };
+  if (M.lat === 'ROLLOUT') o.both = 'ROLL OUT';
+  else if (M.lat === 'GA') { o.vert = 'SRS'; o.lat = 'GA TRK'; if (!at && S.bus && S.bus.rating === 'TOGA') o.man = 'TOGA'; }
   else if (M.vert === 'FLARE') o.both = 'FLARE';
   else if (M.lat === 'LOC' && M.vert === 'G/S' && ra < 400) o.both = 'LAND';
   else if (M.lat === 'LNAV' && M.vert === 'VPATH') o.both = 'FINAL APP';
   else { o.vert = M.vert; o.lat = M.lat; if (M.vert === 'V/S') o.vArm = ils ? 'G/S' : 'FINAL'; if (M.lat === 'HDG') o.lArm = ils ? 'LOC' : 'APP NAV'; }
-  if (ils && !abGnd(S) && (o.both || (M.lat === 'LOC' && M.vert === 'G/S'))) o.cap = M.ap !== 'AP' ? ['CAT 1', ''] : at ? ['CAT 3', 'DUAL'] : ['CAT 2', ''];
+  if (ils && (!abGnd(S) || M.ap === 'AP') && (o.both || (M.lat === 'LOC' && M.vert === 'G/S'))) o.cap = M.ap !== 'AP' ? ['CAT 1', ''] : M.at ? ['CAT 3', 'DUAL'] : ['CAT 2', ''];
   return o;
 }
 // the vertical speed on the 3° path at this ground speed, what V/S would be set to (to 100 fpm)
@@ -114,7 +118,7 @@ function abFma(g, S, mem) {
     const b = box[key]; if (!b || S.t < b.t0) box[key] = { s, t: -99, t0: S.t }; else if (b.s !== s) { b.s = s; b.t = S.t; } if (box[key].t0 > S.t) box[key].t0 = S.t; put(s, i, j, 0, AB.g); if (s && S.t - box[key].t < 10) pkBox(g, mid(i, j) - s.length * 8.8 - 7, y[0] - 18, s.length * 17.6 + 14, 35, null, AB.w, 3);
   };
   const usePitch = abDirect(S) && !abGnd(S); for (const i of [1, m.both ? 0 : 2, 3, 4]) if (i) pkLine(g, AB_COL[i], 6, AB_COL[i], i === 2 && usePitch ? 78 : 112, AB.w, 3);
-  eng('thr', m.thr, 0, 0); if (m.both) eng('both', m.both, 1, 2); else { eng('vert', m.vert === 'V/S' ? `V/S ${abVs(S) < 0 ? '-' : '+'}${Math.abs(abVs(S))}` : m.vert, 1, 1); eng('lat', m.lat, 2, 2); }
+  eng('thr', m.thr, 0, 0); if (m.man) { put('MAN', 0, 0, 0, AB.w); put(m.man, 0, 0, 1, AB.w); pkBox(g, mid(0) - 45, 8, 90, 72, null, AB.w, 3); } if (m.both) eng('both', m.both, 1, 2); else { eng('vert', m.vert === 'V/S' ? `V/S ${abVs(S) < 0 ? '-' : '+'}${Math.abs(abVs(S))}` : m.vert, 1, 1); eng('lat', m.lat, 2, 2); }
   put(m.vArm, 1, 1, 1, AB.c); put(m.lArm, 2, 2, 1, AB.c); if (usePitch) put('USE MAN PITCH TRIM', 1, 2, 2, AB.a, 26);
   put(m.cap[0], 3, 3, 0, AB.w); put(m.cap[1], 3, 3, 1, AB.w); if (S.sel.min != null && !abGnd(S)) { pkText(g, 'BARO', AB_COL[3] + 12, y[2], 26, AB.w, 'l'); pkText(g, pkInt(S.sel.min), AB_COL[4] - 10, y[2], 28, AB.c, 'r'); }
   put(m.ap, 4, 4, 0, AB.w); put('1 FD 2', 4, 4, 1, AB.w); put(m.at ? 'A/THR' : '', 4, 4, 2, AB.w);

@@ -21,8 +21,9 @@
   // the speed not to pass now: of the flaps, of the gear while it is out or moving, of the airframe
   const topSpeed = (S) => Math.min(S.spd.vfe ?? Infinity, S.cfg.gearUp ? Infinity : S.spd.vle ?? Infinity, S.spd.vmo ?? Infinity);
 
-  // ── The mode row ── what flies, in the type's words: [text, how] for speed, lateral and vertical, above what is armed
-  const LAT = { LOC: 'LOC', LNAV: 'LNAV', NAV: 'LNAV', HDG: 'HDG HOLD', ROLLOUT: 'ROLLOUT' }, VERT = { 'G/S': 'GS', VPATH: 'VNAV', VNAV: 'VNAV', 'V/S': 'VS', FLARE: 'FLARE' }, OURS = new Set(['SPD', 'RETARD', 'FLARE', 'ROLLOUT', 'ASSIST']);
+  // ── The mode row ── what flies, in the type's words: speed, lateral and vertical, above what is armed. GA in both columns while the pilot goes around
+  // (that it also stands in the lateral one is ค่าประมาณ: no public source found)
+  const LAT = { LOC: 'LOC', LNAV: 'LNAV', NAV: 'LNAV', HDG: 'HDG HOLD', ROLLOUT: 'ROLLOUT', GA: 'GA' }, VERT = { 'G/S': 'GS', VPATH: 'VNAV', VNAV: 'VNAV', 'V/S': 'VS', FLARE: 'FLARE', GA: 'GA' }, OURS = new Set(['SPD', 'RETARD', 'FLARE', 'ROLLOUT', 'ASSIST']);
   function fma(g, S, x, y, w) {
     const M = S.modes, c = w / 3, cell = (i, s, row, col) => { if (!s) return; const X = x + c * (i + 0.5), Y = y + (row ? 60 : 25), own = OURS.has(s), long = own && s.length > 4; txt(g, s, own ? X - 25 : X, Y, long ? 20 : 25, col, 'c', { w: own ? 92 : 142 }); if (own) simTag(g, X + (long ? 49 : 32), Y); };
     pkBox(g, x, y, w, 80, null, PK.white, 2); for (const i of [1, 2]) pkLine(g, x + c * i, y, x + c * i, y + 80, PK.white, 2);

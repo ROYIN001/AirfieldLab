@@ -56,7 +56,7 @@ pkPanel('g1000_pfd', GX.w, GX.h, 20, (g, S, mem) => {
   pkBank(g, cx, cy, 172, roll, { slip: S.slip, size: 14, alert: 45, tri: [45], ptr: PK.white });
   pkSymbol(g, cx, cy, 100); if (S.fd.on) pkFD(g, cx, cy, ppd, S.fd.pitch - pitch, S.fd.roll - roll, { size: 100 });
   // airspeed
-  pkTape(g, 174, y0, 92, H, S.ias, 5.2, { side: 'r', major: 10, minor: 5, px: 24, long: 18, short: 11, min: 20, max: 360, bands: gxBands(V), bugs: V.bugs.concat([{ k: 'REF', v: V.app }]).map((b) => ({ k: b.k, v: b.v, col: b.k === 'REF' ? PK.green : PK.cyan, out: b.k === 'REF' ? 27 : 0 })), bugPx: 17, trend: { v: S.iasTrend, at: 4, w: 5 }, sel: { v: V.cmd, col: PK.cyan, size: 12 } });
+  pkTape(g, 174, y0, 92, H, S.ias, 5.2, { side: 'r', major: 10, minor: 5, px: 24, long: 18, short: 11, min: 20, max: 360, bands: gxBands(V), bugs: V.bugs.concat([{ k: 'REF', v: V.ref }]).map((b) => ({ k: b.k, v: b.v, col: b.k === 'REF' ? PK.green : PK.cyan, out: b.k === 'REF' ? 27 : 0 })), bugPx: 17, trend: { v: S.iasTrend, at: 4, w: 5 }, sel: { v: V.cmd, col: PK.cyan, size: 12 } });
   const sc = gxSpdCol(S); gxBox(g, 174, y0 - 32, 92, 30, `${pkInt(V.cmd)}KT`, 22, PK.cyan);
   pkWindow(g, 166, cy, 82, 42, 'r', { lastW: 27, lastH: 74, tip: 13 }); if (S.ias >= 20) pkRoll(g, 244, cy, S.ias, { px: 36, cw: 25, h: 40, lastH: 70, n: 3, col: sc }); else pkText(g, '---', 207, cy, 32, PK.white);
   gxBox(g, 166, y0 + H + 2, 108, 30, '', 0); pkText(g, 'TAS', 172, y0 + H + 17, 16, PK.white, 'l'); pkText(g, `${pkInt(S.tas)}KT`, 268, y0 + H + 17, 21, PK.white, 'r');
@@ -100,9 +100,10 @@ pkPanel('g1000_pfd', GX.w, GX.h, 20, (g, S, mem) => {
   gxModes(g, S);
 });
 // what the localizer display is good for: terminal area, approach, or the visual circuit's legs
-function gxPhase(S) { return S.modes.lat === 'NAV' ? 'VFR' : S.nav.valid ? 'APR' : 'TERM'; }
+function gxPhase(S) { return S.modes.lat === 'NAV' ? 'VFR' : S.modes.lat === 'GA' ? 'MAPR' : S.nav.valid ? 'APR' : 'TERM'; }
 function gxNeedleIcon(g, x, y) { pkLine(g, x - 14, y, x + 14, y, PK.cyan, 2.5); pkPoly(g, [x + 5, y - 5, x + 14, y, x + 5, y + 5], null, PK.cyan, 2.5, true); }
-// The mode line: armed roll mode (white) and engaged (green) | autopilot | engaged pitch mode, armed (white) | autothrottle
+// The mode line: armed roll mode (white) and engaged (green) | autopilot | engaged pitch mode, armed (white) | autothrottle.
+// GA stands in both fields: a go-around is a coupled pitch and roll mode, annunciated as both (Garmin, www8.garmin.com/manuals/webhelp, "Takeoff and Go Around Modes")
 function gxModes(g, S) {
   const M = S.modes, y = 41, ap = M.ap === 'AP'; pkText(g, M.latArm === 'ROLLOUT' ? '' : M.latArm, 336, y, 17, PK.white, 'c', { w: 58 }); pkText(g, M.lat, 402, y, 19, PK.green, 'c', { w: 66 }); pkLine(g, 440, 30, 440, 52, PK.white, 2);
   pkText(g, ap ? 'AP' : M.ap === 'ASSIST' ? 'FD' : 'MAN', 474, y, 19, ap ? PK.green : PK.white); if (S.fd.on && ap) pkPoly(g, [500, y - 5, 505, y + 5, 495, y + 5], PK.green); pkLine(g, 510, 30, 510, 52, PK.white, 2);
@@ -233,7 +234,7 @@ pkPanel('tr_pfd', TX.w, TX.h, 20, (g, S, mem) => {
   const cx = 320, cy = 252, ppd = 8.4, y0 = 88, H = 328, V = S.spd, N = S.nav, M = S.modes, ils = N.appr === 'ILS', src = ils ? PK.green : PK.magenta, sc = gxSpdCol(S);
   pkAttitude(g, 0, 56, 640, 390, cx, cy, ppd, S.pitch, S.roll, { keep: 160, ladder: { min: 15, max: 13, w10: 58, w5: 34, w2: 15, px: 22, lw: 3 } });
   pkBank(g, cx, cy, 158, S.roll, { slip: S.slip, size: 13, alert: 60, turn: 'pointer', ptr: PK.yellow, zero: 'full' }); pkSymbol(g, cx, cy, 74, 'wings', PK.yellow); if (S.fd.on) pkFD(g, cx, cy, ppd, S.fd.pitch - S.pitch, S.fd.roll - S.roll, { style: 'bars', len: 78, lw: 4.5 });
-  pkTape(g, 10, y0, 96, H, S.ias, 4.1, { side: 'r', major: 20, minor: 10, px: 26, long: 18, short: 11, min: 0, max: 400, bands: gxBands(V, 10), bugs: V.bugs.map((b) => ({ ...b, col: PK.cyan })).concat({ k: 'REF', v: V.app, col: PK.green, out: 0 }), bugPx: 18, trend: { v: S.iasTrend, at: 4, w: 5 }, sel: { v: V.cmd, col: PK.magenta, size: 13 } });
+  pkTape(g, 10, y0, 96, H, S.ias, 4.1, { side: 'r', major: 20, minor: 10, px: 26, long: 18, short: 11, min: 0, max: 400, bands: gxBands(V, 10), bugs: V.bugs.map((b) => ({ ...b, col: PK.cyan })).concat({ k: 'REF', v: V.ref, col: PK.green, out: 0 }), bugPx: 18, trend: { v: S.iasTrend, at: 4, w: 5 }, sel: { v: V.cmd, col: PK.magenta, size: 13 } });
   pkWindow(g, 4, cy, 86, 46, 'r', { lastW: 29, lastH: 80, tip: 13 }); pkRoll(g, 87, cy, Math.max(0, S.ias), { px: 39, cw: 26.5, h: 44, lastH: 76, n: 3, col: sc });
   pkTape(g, 498, y0, 92, H, S.alt, 0.52, { side: 'l', major: 100, minor: 20, px: 24, long: 14, short: 9, trend: { v: S.vs / 10, at: -5, w: 5 }, sel: { v: S.sel.alt, col: PK.cyan, size: 13 }, label: (v) => pkInt(v).replace('-', '−') });
   pkWindow(g, 500, cy, 92, 44, 'l', { lastW: 34, lastH: 76, tip: 11 }); pkRoll(g, 590, cy, S.alt, { px: 29, lastPx: 23, cw: 19.5, h: 42, lastH: 72, step: 20, n: 5 });
