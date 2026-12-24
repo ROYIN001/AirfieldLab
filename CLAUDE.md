@@ -416,8 +416,10 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   switch after start (`setAircraft` + `ac3.fit(modelSpec(...))`, then the PAPI housings, lights and pin placed again for
   the `ils` siting), `setMode` puts the trainer back for explore and the
   chosen type for training, and a type changes only in the setup pane, so a Flight only advances under its own type.
-  The 3D model stays the trainer's, fitted (raised to the card's wheels, its landing flap angle, fixed gear, two
-  nacelles on the DA42s) and hidden in the cockpit view of a real type; a Thai note says the picture is generic.
+  A type with a row in `TYPE_MODELS` flies under its own model, which stays visible in the cockpit view with only the
+  left pilot hidden, and its Thai note is `OWN_MODEL_NOTE`. Every other type keeps the trainer's model, fitted (raised
+  to the card's wheels, its landing flap angle, fixed gear, two nacelles on the DA42s) and hidden in the cockpit view
+  of a real type; a Thai note says the picture is generic.
 - Experimental airliners (plan C4, research round 3 R3-1, R3-C5, R3-C6, R3-2, R3-39; owner decisions OD-LEMAC,
   OD-SOURCES, OD-RATINGS): the training pane's Thai switch "รุ่นทดลอง" (`#chkExp`, saved per viewer as `afl-exp`, off
   by default) adds the seven airliner cards to the selector, each labelled รุ่นทดลอง and ค่าประมาณ (OD-SOURCES); the
