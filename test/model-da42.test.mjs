@@ -52,9 +52,11 @@ test('the DA42 NG in the rig: controls, legs, propellers, lamps; the damper and 
     }
   }
   // the camera is at the card's eye: the seated pilot's eye comes there in the cockpit view and the model goes back after it
-  // at once: the page changes the view after the frame's pose
-  ac.pose({}); ac.inCockpit(true); near(placeIn(N.DATUM_PILOT_EYE, [0, 0, 0], ac.body), NODES.DATUM_EYE.at, 1e-6, 'the seat in the cockpit view');
-  ac.pose({}); near(placeIn(N.DATUM_PILOT_EYE, [0, 0, 0], ac.body), NODES.DATUM_EYE.at, 1e-6, 'the seat a frame later'); ac.inCockpit(false); near([top.position.x, top.position.y, top.position.z], [0, 0, 0], 0, 'the model outside');
+  // in the order of the page: every frame poses and leaves the cockpit, then goes into it if that is the view
+  for (const on of [false, false, true, true, false]) {
+    ac.pose({}); ac.inCockpit(false); if (on) ac.inCockpit(true);
+    if (on) near(placeIn(N.DATUM_PILOT_EYE, [0, 0, 0], ac.body), NODES.DATUM_EYE.at, 1e-6, 'the seat in the cockpit view'); else near([top.position.x, top.position.y, top.position.z], [0, 0, 0], 0, 'the model outside');
+  }
 });
 
 // the heights (y) of a skin over a point of the plan view
@@ -66,8 +68,13 @@ test('gear up: every leg is under the upper skin, the main wheels level with the
   const { ac, N, P } = await checkRig({ rows: ROW, file: FILE, spec: SPEC }); ac.group.position.set(0, 50, 0); ac.pose({ gearPos: 0 });
   const points = (root) => { const out = [], seen = new Set(); N[root].traverse((o) => { if (!o.geometry || !o.geometry.attributes.position) return; const a = o.geometry.attributes.position.array; for (let i = 0; i < a.length; i += 3) { const w = placeIn(o, [a[i], a[i + 1], a[i + 2]], ac.body), key = w.map((v) => Math.round(v * 100)).join(); if (!seen.has(key)) { seen.add(key); out.push(w); } } }); return out; };
   for (const k of ['mainL', 'mainR', 'nose']) for (const [x, y, z] of points(k)) { const t = skinTop(x, z); assert.ok(y < t - 0.002, `${k} at ${[x, y, z].map((v) => v.toFixed(3))} under ${t.toFixed(3)}`); }
-  // the main wheels have no door: their outer face closes the well, not more than 3 cm proud of the lower skin there
-  for (const k of ['mainL', 'mainR']) { const low = Math.min(...points(k + '_wheel').map((p) => p[1])); assert.ok(low > -0.32 && low < -0.24, `${k} wheel down to ${low}`); }
+  // the main wheels have no door: their outer face closes the well, within 3 cm of the lower skin beside it all the way round
+  for (const k of ['mainL', 'mainR']) {
+    const c = placeIn(N[k + '_wheel'], [0, 0, 0], ac.body), rim = new Map(); let seen = 0;
+    for (const p of points(k + '_wheel')) { const dx = p[0] - c[0], dz = p[2] - c[2]; if (Math.hypot(dx, dz) < 0.14) continue; const b = Math.round(Math.atan2(dz, dx) * 6 / Math.PI + 12) % 12; rim.set(b, Math.min(rim.get(b) ?? 9, p[1])); }
+    for (const [b, y] of rim) { const a = b * Math.PI / 6, h = heights(SKIN, c[0] + 0.245 * Math.cos(a), c[2] + 0.245 * Math.sin(a)); if (!h.length || Math.min(...h) > -0.2) continue; seen++; assert.ok(Math.abs(y - Math.min(...h)) < 0.03, `${k} wheel at ${b * 30} degrees: ${y.toFixed(3)}, skin ${Math.min(...h).toFixed(3)}`); }
+    assert.ok(seen >= 8, `${k}: skin found at ${seen} of 12 bearings`);
+  }
   // over the door's own skin at each point of the leg, in the door's axes: also while both move
   const sheet = {}; for (const s of ['L', 'R']) { const T = []; for (const p of json.meshes[NODES['doorNose' + s].n.mesh].primitives) { const a = glb.accessor(p.attributes.POSITION).array, ix = glb.accessor(p.indices).array; for (let i = 0; i < ix.length; i += 3) T.push([0, 1, 2].map((j) => [...a.slice(ix[i + j] * 3, ix[i + j] * 3 + 3)])); } sheet[s] = T; }
   assert.equal(N.doorNoseL.rotation.x, 0);

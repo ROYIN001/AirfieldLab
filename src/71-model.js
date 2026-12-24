@@ -192,7 +192,8 @@ async function dressTrainer(ac) {
 // One row per model, added by 72-model-….js and on: { file: 'models/x.json', types: [card ids it stands for] } and, where
 // the type needs them, parts: more nodes the model must have; fold: { nose, main } the degrees the legs turn to come up
 // (the nose leg aft, negative forward; the main legs inward); doors(g) → { main, nose } 0…1 with doorDeg: { main, nose };
-// extra(N, state, g, ac) at the end of every pose; inCockpit(N, on) when the view goes into the cockpit or out. A model is in the axes of the page with its origin at the card's CG
+// extra(N, state, g, ac) at the end of every pose; inCockpit(N, on) after it in every frame, with false and in the cockpit
+// view once more with true, so it sets and never adds. A model is in the axes of the page with its origin at the card's CG
 // and its wheels at the card's wheel points (legs long), so it stands without the lift of the generic one.
 const TYPE_MODELS = [];
 const typeModel = (id) => TYPE_MODELS.find((r) => r.types.includes(id)) || null;
