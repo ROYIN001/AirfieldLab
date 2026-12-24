@@ -88,10 +88,10 @@ const PN_ENG = {
 };
 const PN_NOTE_TH = 'ค่าเครื่องยนต์ เชื้อเพลิง และอุณหภูมิบนจอเป็นค่าประมาณจากตำแหน่งคันเร่ง (ยังไม่มีแบบจำลองเครื่องยนต์)';
 
-// the turning rate, rev/s, of a propeller whose blades stand at a fixed pitch: the engine's torque Q (N m) against
-// Cp = CP·(1 − (J / Jz)⁴), J = V / (nD), so n² = x solves x − (V / (D·Jz))⁴ / x = 2πQ / (ρD⁵CP); with no torque it windmills at J = Jz
-function pnFixedN(E, Q, V, rho) {
-  const K = 2 * Math.PI * Q / (rho * E.D ** 5 * E.CP), a = (Math.max(V, 0) / (E.D * E.Jz)) ** 4;
+// the turning rate, rev/s, of a propeller whose blades stand at a fixed pitch: the engine's torque T (N m) against
+// Cp = CP·(1 − (J / Jz)⁴), J = V / (nD), so n² = x solves x − (V / (D·Jz))⁴ / x = 2πT / (ρD⁵CP); with no torque it windmills at J = Jz
+function pnFixedN(E, trq, V, rho) {
+  const K = 2 * Math.PI * trq / (rho * E.D ** 5 * E.CP), a = (Math.max(V, 0) / (E.D * E.Jz)) ** 4;
   return Math.sqrt((K + Math.sqrt(K * K + 4 * a)) / 2);
 }
 // figures of one engine into e, the slow ones (metal, oil, water) as the values they settle at into w: u the throttle after its lag, 0 (idle) … 1; c: { V (TAS, m/s), rho, p (Pa), ground }
@@ -153,7 +153,10 @@ function pnBugs(T, m) {
   return out;
 }
 
-const PN_RANGES = [2, 3, 5, 7.5, 10, 15, 20, 30];   // NM, the map's scales
+// What a crew sets before the approach (AIP Thailand AD 2.24, AIRAC 29 OCT 2026, read in docs/research/05-airport-city/aip_vtbd_iap_minima.json): the
+// OCA of ILS CAT I, 220 ft MSL, or of the RNP approach to 03R with vertical guidance, 490 ft; and the altitude every missed approach climbs to
+const PN_SEL = { min: { '03L': 220, '21R': 220, '21L': 220, '03R': 490 }, missed: 3000 };
+const PN_RANGES = [2, 4, 6, 8, 12, 16, 20, 40];   // NM, the map's scales; a quarter of each is a round figure for the rings
 const PN_DME = new Map();                           // DME antennas by runway end, [n, e]
 const PN_MEM = new WeakMap();                       // what a flight's instruments remember: lags, filters, the caches of a card
 // Coverage of the ILS (ICAO Annex 10 Vol I, 3.1.3.3 and 3.1.5.3): localizer 25 NM within 10° and 17 NM within 35° of the course,
@@ -166,7 +169,7 @@ const PN_COVER = { loc: [[10, 25], [35, 17]], gs: [8, 10] };
 function panelState(fl, o = {}) {
   const ac = fl.ac, a = ac.air, id = o.type || 'trainer', T = PN_TYPE[id] || PN_TYPE.trainer; let M = PN_MEM.get(fl);
   const fresh = !M || M.type !== id || ac.t < M.t - 0.02;
-  if (fresh) { M = { type: id, t: ac.t, S: { eng: [], spd: {}, nav: { vor: {} }, fd: {}, cfg: {}, map: {}, wind: {}, time: {}, modes: {}, fuel: {} }, vs: new Map() }; PN_MEM.set(fl, M); M.bugs = pnBugs(T, AC.m); M.L = AC.levers || pnLevers(o.card, T); }
+  if (fresh) { M = { type: id, t: ac.t, S: { eng: [], spd: {}, nav: { vor: {} }, fd: {}, cfg: {}, map: {}, wind: {}, time: {}, modes: {}, sel: {}, fuel: {} }, vs: new Map() }; PN_MEM.set(fl, M); M.bugs = pnBugs(T, AC.m); M.L = AC.levers || pnLevers(o.card, T); }
   const dt = fresh ? 0 : ac.t - M.t; M.t = ac.t;
   const lag = (k, x, tau) => (M[k] = fresh || !Number.isFinite(M[k]) ? x : M[k] + (x - M[k]) * (1 - Math.exp(-dt / tau)));
   const S = M.S, P = AC.engines ? AC.engines.length : 1, air = ac.atm(a.h), ground = a.onGround, L = M.L;
@@ -194,9 +197,9 @@ function panelState(fl, o = {}) {
   G.flaps = F; G.land = L.land; G.retract = !!L.gear.retract; G.label = F[i] ? F[i].label : ''; G.f = now;
   S.trim = (fl.pilot === 'man' ? -fl.laws.trimDe : -lag('de', ac.de, 1.5)) * RAD; S.trimN = clamp(S.trim / RAD / (S.trim > 0 ? AC.deUp : AC.deDn), -1, 1); S.brake = ac.brake; S.spoilers = ac.spoil || 0;
   // speeds and their markings
-  const V = S.spd, Q = fl.appr, key = Math.round(now * 40), hud = (v) => (AC.kias ? casToIas(AC.kias, now, v) : v);
+  const V = S.spd, ref = fl.appr, key = Math.round(now * 40), hud = (v) => (AC.kias ? casToIas(AC.kias, now, v) : v);
   if (!M.vs.has(key)) M.vs.set(key, [hud(pnSpeedAt(now, null)), hud(pnSpeedAt(now, aWarnAt(now)))]);
-  [V.vs, V.vsw] = M.vs.get(key); V.ref = Q.Vref; V.app = Q.Vapp; V.cmd = Q.cmd; V.label = Q.label;
+  [V.vs, V.vsw] = M.vs.get(key); V.ref = ref.Vref; V.app = ref.Vapp; V.cmd = ref.cmd; V.label = ref.label;
   const out = F.findIndex((d) => d.f >= now - 0.01), lim = (k) => (F[k] && F[k].vfe) || Infinity, fe = Math.min(lim(i), now > 0.01 ? lim(out) : Infinity);
   V.vfe = fe < Infinity ? fe : null; V.vfeNext = F[i + 1] ? F[i + 1].vfe ?? null : null; V.vno = T.vno ?? null; V.vne = T.vne ?? null; V.vmo = T.vmo ?? null; V.mmo = T.mmo ?? null;
   V.vle = G.retract ? L.gear.vle ?? T.vle ?? null : null; V.vlo = G.retract ? L.gear.vloDn ?? T.vlo ?? null : null; V.vmca = T.vmca ?? null; V.vyse = T.vyse ?? null; V.bugs = M.bugs;
@@ -212,6 +215,7 @@ function panelState(fl, o = {}) {
   N.loc = locOn ? a.locDots : null; N.gs = gsOn ? a.gsDots : null; N.valid = locOn;
   if (ils) { if (!PN_DME.has(FIELD.rwy)) PN_DME.set(FIELD.rwy, llToNE(...E.appr.dme)); const D = PN_DME.get(FIELD.rwy); N.dme = Math.hypot(D[0] - x[0], D[1] - x[1], a.h) / NM; } else N.dme = null;
   const vor = dvorReadout(x[0], x[1], a.h); N.vor.radial = vor.radial; N.vor.dme = vor.dme; N.vor.brg = wrap360(vor.radial + 180);
+  const sel = S.sel; sel.alt = fl.run ? Math.round((fl.run.c.hP + FIELD.elev) / FT / 10) * 10 : PN_SEL.missed; sel.min = fl.run ? null : PN_SEL.min[FIELD.rwy];
   // flight director: the bars show where the nose should go, the guidance the HUD's circle draws; off on the ground
   const cue = fl.cue ? fl.cue() : fl.guide(), ap = fl.pilot === 'ap', mode = fl.ap.mode, legs = !!(fl.run && !fl.run.final), D = S.fd;
   D.on = !ground && !fl.crashed; D.roll = lag('fdr', cue.phiCmd * RAD, 0.25);
