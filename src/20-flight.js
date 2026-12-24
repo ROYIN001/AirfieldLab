@@ -347,7 +347,7 @@ class Approach {
     this.S = AC.spd || { kind: 'fixed' }; this.m = AC.m; this.gust = gust; this.cap = cap;
     this.kind = this.S.kind; this.label = this.kind === 'airbus' ? 'VLS' : 'Vref';
     this.leg = null;   // { kias, cas } on the legs of a circuit (plan D6) and short of the landing flaps (plan G3, Flight.confSpeed), which have speeds of their own
-    this.own = false;  // the pilot has the flap lever (Flight.own): see PilotLaws, the autothrottle
+    this.own = false;  // the flaps come out on the way in, in the pilot's hand (Flight.own) or along a circuit: see PilotLaws, the autothrottle
     this.hwTower = 0; this.gs = this.kind === 'airbus' && this.S.gs ? this.S.gs : null; this.extra = 0; this.tBelow = 0;
     // the headwind of the reported (tower) wind, kt, along the landing direction (negative: tail wind)
     if (wind && this.kind !== 'fixed') this.hwTower = snapZero(wind.kt * Math.cos((windFrom(wind) - FIELD.rwyHdg) * DEG));
@@ -999,7 +999,9 @@ class Aircraft {
     this.da = surf(this.da, clamp(c.da, -AC.daMax, AC.daMax), AC.act.da);
     this.dr = surf(this.dr, clamp(c.dr, -AC.drMax, AC.drMax), AC.act.dr);
     this.flaps = levMove(AC.levers, this.flaps, clamp(c.flaps, 0, 1), dt);
-    const g = rate(this.gearPos, c.gear ? 1 : 0, 1 / (AC.levers.gear.t || LEV.gearS));
+    // Selected up just before the touchdown, a gear still locked stays down while the wheels carry: the safety (squat) switch of
+    // the real one (FAA-H-8083-25C, chapter 7, https://www.faa.gov/regulations_policies/handbooks_manuals/aviation/phak)
+    const held = !c.gear && this.air.onGround && this.gearPos >= LEV.locked, g = held ? this.gearPos : rate(this.gearPos, c.gear ? 1 : 0, 1 / (AC.levers.gear.t || LEV.gearS));
     this.gearPos = c.gear && this.gearPos < LEV.locked && g >= LEV.locked && this.air.hWheel < 0 ? this.gearPos : g;
     this.thr += (Math.max(AC.idle, clamp(c.thr, 0, 1)) - this.thr) * (1 - Math.exp(-dt / 1.0));
     this.brake = rate(this.brake, clamp(c.brake, 0, 1), 2.5);
@@ -1546,8 +1548,8 @@ class PilotLaws {
       } else c.dr = clamp(-1.6 * a.beta - rudUser, -AC.drMax, AC.drMax);
       if (opts.autoThr && !onG && a.hWheel > 6) {
         const err = (this.appr ? this.appr.target(a.hWheel) : lerp(AC.Vref, AC.Vapp, smoothstep(15, 61, a.hWheel))) - a.ias / KT;
-        // with the flaps in the pilot's hand (Approach.own, plan G3) the target drops 20 to 40 kt on the way in: while the speed is well
-        // over it the integral would run to idle and the speed then fall up to 8 kt under Vapp. It follows the throttle that would hold
+        // where the flaps come out on the way in (Approach.own, plan G3) the target drops 10 to 40 kt a step: while the speed is well
+        // over it the integral would run to idle and the speed then fall up to 8 kt under Vapp (in the DA42 NG's circuit 5.5, `slow`). It follows the throttle that would hold
         // the speed as it is instead (from the deceleration, over LEV.need s), so it is right for the drag of the flaps and gear by then
         if (this.appr && this.appr.own && err < -LEV.wait) {
           if (this.vWas !== null) this.spdI += (clamp(ac.thr - (a.V - this.vWas) / dt * AC.m / thrustAvail(a.V), AC.idle, 1) - this.spdI) * dt / LEV.need;
@@ -1647,7 +1649,7 @@ class Evaluator {
   speedBand(h) { return evBand(this.speeds(h), {}, this.level); }   // the band the speed must be in there, kt
   profile() {
     const V = this.appr || speedsKias();
-    return { Vapp: V.Vapp, Vref: V.Vref, VS0: speedsKias().Vs0, aim: FIELD.aim, landFlap: 1, retract: AC.levers.gear.retract, carb: false, sinkLow: V.kind && V.kind !== 'fixed' ? EV_TH.sink_max_fpm : EV_TH.sink_low_fpm };
+    return { Vapp: V.Vapp, Vref: V.Vref, VS0: speedsKias().Vs0, aim: FIELD.aim, landFlap: 1, retract: AC.levers.gear.retract, carb: false, sinkLow: V.kind && V.kind !== 'fixed' ? EV_TH.sink_max_fpm : EV_TH.sink_low_fpm, detent: (f) => AC.levers.flaps[levNear(AC.levers, f)].label };
   }
   gateCheck(ac, name) {
     const a = ac.air, ias = kiasOf(ac), vsFpm = a.vs / FT * 60;
@@ -1765,7 +1767,8 @@ class Evaluator {
   }
   // the findings of the 41 rules, worst first ([] without a Recorder)
   findings(S, p = this) {
-    const F = evDetect(S || this.series(p), this.profile(), { level: this.level, live: p.gates, ga: p.ga, join: this.circuit, gateTop: this.circuit ? EV_TH.gate_lo_ft : EV_TH.gate_hi_ft, gsMax: this.gsMax, degDot: this.circuit ? FIELD.gsDot : 0 });
+    const F = evDetect(S || this.series(p), this.profile(), { level: this.level, live: p.gates, ga: p.ga, join: this.circuit, gateTop: this.circuit ? EV_TH.gate_lo_ft : EV_TH.gate_hi_ft, gsMax: this.gsMax, degDot: this.circuit ? FIELD.gsDot : 0,
+      belly: this.events.find((e) => e.why === 'gear' && e.t >= p.t0 && e.t < (p.t1 ?? Infinity)) });
     // flown into the ground on a leg of a circuit: no flare, landing or roll to judge, only how hard it hit, and that it came
     // down beyond the end of the runway it had flown along
     return p.td && p.td.leg < 7 ? F.filter((e) => /hard_landing$/.test(e.id) || e.over || !['flare', 'landing', 'rollout'].includes(EV_RULES[e.id].phase)) : F;
@@ -1868,7 +1871,7 @@ class Flight {
       if (this.appr.extra > 0) trim = this.ac.setApproach({ dist, dh, dt: dtl, ias: this.appr.vapp + this.appr.extra });
     }
     const thTrim = trim.th, L = AC.levers; this.run = null;
-    this.lever = { flap: L.land, gear: 1 }; this.own = clean; this.over = {};   // the levers; own: the pilot has them (config 'clean', or moved once); over: limits exceeded now (watchLimits)
+    this.lever = { flap: L.land, gear: 1 }; this.own = clean; this.over = {}; this.auto = null;   // the levers; own: the pilot has them (config 'clean', or moved once); over: limits exceeded now (watchLimits)
     if (clean) for (let i = L.start; i < L.land; i++) {
       const f = L.flaps[i].f, v = levHold(L, i, f, this.appr.Vapp), t = this.ac.setApproach({ dist, dh, dt: dtl, ias: iasToCas(AC.kias, f, v), gearDown: !L.gear.retract, flaps: f });
       if (t.ok && !t.limited) { trim = t; this.lever = { flap: i, gear: L.gear.retract ? 0 : 1 }; break; }
@@ -1893,11 +1896,16 @@ class Flight {
     this.xPrev = new Float64Array(13); this.sPrev = new Float64Array(6); this.keepPrev();   // state before the last tick (render interpolation)
   }
   // where in the circuit: the piece of the path, its speed (to the autothrottle and the HUD) and its flaps, which follow the
-  // legs until the pilot moves the lever
+  // legs until the pilot moves the lever. A step down waits until the speed is LEV.auto kt under its VFE, as a pilot waits.
+  // auto: when they last moved by themselves, and which way (flapStep)
   fly() {
     const { run, ac } = this;
     run.update(ac, this.ev); this.appr.leg = this.pilot === 'man' ? this.own ? this.confSpeed() : run.speed(ac) : null;
-    if (!this.own) { ac.cmd.flaps = run.flaps; this.lever.flap = levNear(AC.levers, run.flaps); }
+    if (this.own) return;
+    const L = AC.levers, i = levNear(L, run.flaps), was = this.lever.flap;
+    if (ac.t > 0 && i > was && L.flaps[i].vfe !== null && ac.kias() > L.flaps[i].vfe - LEV.auto) return;
+    if (ac.t > 0 && i !== was) this.auto = { t: ac.t, dir: Math.sign(i - was) };
+    ac.cmd.flaps = run.flaps; this.lever.flap = i;
   }
   // The speed to hold with the flaps the pilot has set (Approach.leg), null once the landing flaps are out: the detent's own
   // (levHold). In a circuit the leg's speed counts, on final no more than base's until then, but never under 1.3 times the
@@ -1923,9 +1931,15 @@ class Flight {
     if (down && d.vfe !== null && this.ac.kias() > d.vfe + LEV.tol) return { ok: true, th: LEV_TH.vfe(d.label, d.vfe, AC.kias ? 'KIAS' : 'KCAS') };
     return { ok: true, th: this.run && !had ? LEV_TH.own : '' };
   }
-  flapStep(s) { return this.setFlap(this.lever.flap + (s > 0 ? 1 : -1)); }
+  // A press just after the flaps of a circuit moved the same way by themselves asks for that step, not for one more:
+  // the lever stays where the step put it, ok is true and own becomes true
+  flapStep(s) {
+    const dir = s > 0 ? 1 : -1, A = this.auto;
+    if (A && !this.own && A.dir === dir && this.ac.t - A.t < LEV.same && !this.leverNo()) { this.own = true; return { ok: true, th: LEV_TH.ownStep(AC.levers.flaps[this.lever.flap].label) }; }
+    return this.setFlap(this.lever.flap + dir);
+  }
   setGear(g) {
-    const G = AC.levers.gear, to = g ? 1 : 0, no = !G.retract ? LEV_TH.fixed : this.leverNo() || (this.ac.air.onGround ? LEV_TH.ground : '');
+    const G = AC.levers.gear, to = g ? 1 : 0, no = !G.retract ? LEV_TH.fixed : this.leverNo() || (!to && this.ac.air.onGround ? LEV_TH.ground : '');
     if (no || to === this.lever.gear) return { ok: false, th: no };
     this.lever.gear = this.ac.cmd.gear = to;
     const v = to ? G.vloDn : G.vloUp;
@@ -1941,7 +1955,7 @@ class Flight {
     const { ac, over } = this, w = this.config().warn, v = ac.kias();
     for (const id in over) if (!w.includes(id) && ac.t - over[id].t1 > 5) delete over[id];
     for (const id of w) {
-      if (id === 'gear') continue;
+      if (id === 'gear' || (id === 'vfe' && this.run && !this.own && this.opts.assist && this.opts.autoThr)) continue;   // flaps and speed both moved by the program: not the pilot's
       const m = levLimit(this, id), O = over[id] && over[id].e.limit === m.v ? over[id] : (over[id] = { t1: ac.t, e: { t: ac.t, k: 'over', lim: id, name: m.name, down: this.lever.gear, limit: m.v, ias: v, h: ac.air.hWheel / FT, s: 0 } });
       if (O.t1 > ac.t - 0.15) O.e.s += ac.t - O.t1;
       O.t1 = ac.t; if (v > O.e.ias) { O.e.ias = v; O.e.h = ac.air.hWheel / FT; }
@@ -2025,7 +2039,7 @@ class Flight {
     if (this.crashed) return;
     this.appr.setAt(this.pilot === 'ap' || this.opts.autoThr);
     this.appr.update(ac, dt);
-    this.appr.own = this.own;
+    this.appr.own = this.own || !!this.run;
     if (this.run) this.fly(); else if (this.own) this.appr.leg = this.pilot === 'man' ? this.confSpeed() : null;
     const apC = this.guide();
     if (this.pilot === 'ap') this.ap.update(dt);
@@ -2041,7 +2055,7 @@ class Flight {
     // with the gear not down and locked no wheel carries: the lowest part of the airframe (AC.levers.gear.belly under the CG, an estimate
     // measured on the 3D models) comes down on the ground
     const belly = AC.levers.gear.belly;
-    if (belly !== null && ac.gearPos < LEV.locked && a.h <= belly * Math.abs(Math.cos(a.phi) * Math.cos(a.theta))) { this.crashed = true; this.ev.events.push({ t: ac.t, k: 'crash', why: 'gear', gearPos: ac.gearPos, vsFpm: a.vs / FT * 60, bank: a.phi * RAD, pitch: a.theta * RAD, s: a.s }); }
+    if (belly !== null && ac.gearPos < LEV.locked && a.h <= belly * Math.abs(Math.cos(a.phi) * Math.cos(a.theta))) { this.crashed = true; this.ev.events.push({ t: ac.t, k: 'crash', why: 'gear', gearPos: ac.gearPos, lever: this.lever.gear, vsFpm: a.vs / FT * 60, bank: a.phi * RAD, pitch: a.theta * RAD, s: a.s }); }
     if (a.h < -0.5) { this.crashed = true; }
     this.ev.update(ac, this.ap, this.pilot === 'man', !(this.opts.assist && this.opts.autoThr));
     if (ac.t >= this.rec.next) this.watchLimits();

@@ -25,6 +25,8 @@ const LEV = {
   tol: 0.5,                             // kt over a limit before it counts, est: half a mark of a round gauge
   warnFt: 500, climb: 1,                // gear warning: below this height, unless climbing faster than this m/s (est: flown away)
   hold: 1,                              // s over a limit before the debrief tells it, est
+  auto: 3,                              // the flaps of a circuit step down by themselves this many kt under the VFE of the detent, est
+  same: 5,                              // s after such a step in which a press the same way takes it over instead of adding one, est
 };
 
 // The simulator's own 1-g stall and stall-warning speeds at flap position f, kt CAS, at the mass flown: the lift curve of
@@ -152,27 +154,32 @@ function levLimit(fl, id) {
   return { v: id === 'vle' ? G.vle : fl.lever.gear ? G.vloDn : G.vloUp, name: null };
 }
 
-// What a lever says (toasts), and why the Autopilot does not take a flight that is not configured
+// What a lever says (toasts), and why the Autopilot does not take a flight that is not configured. ap stands for either lever,
+// so it names none: a fixed gear has no lever
 const LEV_TH = {
-  ap: 'ออโต้ไพลอตบินอยู่ รับช่วงบังคับเองก่อน จึงใช้คันแฟลปและคันล้อได้',
+  ap: 'ออโต้ไพลอตบินอยู่ รับช่วงบังคับเองก่อน จึงขยับคันนี้ได้',
   over: 'เที่ยวบินนี้จบแล้ว',
-  fixed: 'แบบนี้ล้อกางตายตัว ไม่มีคันล้อ',
+  fixed: 'เครื่องแบบนี้ฐานล้อพับไม่ได้ จึงไม่มีคันล้อ',
   ground: 'คันล้อล็อกอยู่ เพราะล้อรับน้ำหนักเครื่องบนพื้น',
   own: 'จากนี้คุณคุมแฟลปเอง แฟลปจะไม่เปลี่ยนตามขาของวงจรแล้ว',
+  ownStep: (label) => `แฟลปกำลังไป ${label} อยู่แล้ว จากนี้คุณคุมแฟลปเอง`,
   up: 'แฟลปเก็บสุดแล้ว', down: 'แฟลปกางสุดแล้ว',
   apFinal: 'ออโต้ไพลอตรับช่วงได้เมื่ออยู่บน final และตรงแนวทางวิ่งแล้ว',
   apGear: 'ออโต้ไพลอตรับช่วงได้เมื่อล้อกางและล็อกแล้ว',
   apFlap: (label) => `ออโต้ไพลอตรับช่วงได้เมื่อแฟลปถึงท่าลงจอด (${label}) แล้ว`,
-  vfe: (label, v, u) => `เร็วเกินไปสำหรับแฟลป ${label} (VFE ${v} ${u})`,
-  vlo: (down, v, u) => `เร็วเกินไปสำหรับ${down ? 'กาง' : 'เก็บ'}ล้อ (VLO ${v} ${u})`,
+  vfe: (label, v, u) => `แฟลปกำลังกางไป ${label} แต่เร็วเกิน VFE (${v} ${u}) ให้ลดความเร็ว`,
+  vlo: (down, v, u) => `ล้อกำลัง${down ? 'กาง' : 'เก็บ'} แต่เร็วเกิน VLO (${v} ${u}) ให้ลดความเร็ว`,
 };
 
-// From how far out (m) a 'clean' flight of the type in AC can be configured and stable at the 500 ft gate, by the robot of
-// test/levers.test.mjs, also when it touches the first lever only after 10 s; shorter starts are refused with the reason, ''
-// when it can be flown
-const LEV_CLEAN_MIN = { fixed: 5556, boeing: 7408, airbus: 7408, atr: 5556 };
-function cleanRefused(dist, circuit = false) {
+// From how many NM out a 'clean' flight of the type in AC can be configured and stable at its first gate: 500 ft, and 1,000 ft
+// in IMC (null: not even from 4 NM, the farthest start of the setup). By the robot of test/levers.test.mjs in calm air and a
+// headwind: with room for a first lever touched only after 10 s (500 ft; 5 s where the gear does not fold, `still`) or 5 s
+// (1,000 ft). Shorter starts are refused with the reason, '' when it can be flown.
+// The A320s alone would just make the 1,000 ft from 4 NM; the 737, the A321s and the A330 do not, so no airliner jet is offered it.
+const LEV_CLEAN_MIN = { still: [2, 4], fixed: [3, 4], atr: [3, 4], boeing: [4, null], airbus: [4, null] };
+function cleanRefused(dist, circuit = false, { imc = false } = {}) {
   if (circuit) return 'วงจรฝึกเริ่มที่ downwind และจัดท่าลงตามขาอยู่แล้ว';
-  const min = LEV_CLEAN_MIN[AC.spd ? AC.spd.kind : 'fixed'];
-  return dist < min - 1 ? `จัดท่าเองระหว่างเข้าต้องเริ่มไกลอย่างน้อย ${Math.round(min / NM)} nm จึงมีเวลากางล้อและแฟลปทันก่อน 500 ft` : '';
+  const folds = AC.levers.gear.retract, nm = LEV_CLEAN_MIN[folds ? (AC.spd ? AC.spd.kind : 'fixed') : 'still'][imc ? 1 : 0], put = folds ? 'กางล้อกับแฟลป' : 'กางแฟลป';
+  if (nm === null) return `อากาศเป็น IMC ต้อง${put}ครบก่อน 1,000 ft ซึ่งแบบนี้เริ่มจาก 4 NM แล้วยังไม่ทัน`;
+  return dist < nm * NM - 1 ? `${imc ? 'อากาศเป็น IMC ' : ''}ต้องเริ่มห่างอย่างน้อย ${nm} NM จึงจะ${put}ทันก่อน ${imc ? '1,000' : '500'} ft` : '';
 }

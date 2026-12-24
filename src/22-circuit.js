@@ -331,7 +331,7 @@ function circuitFor(endId, typeId, { vapp = null, add = 0, ...opt } = {}) {
 // ── One flight round a circuit (plan D6). Flight makes a CircuitRun, moves it before every step and takes from it the leg,
 // the speed, the flaps and the guidance cue; the Evaluator learns the leg from it. The learner flies: the Autopilot has laws
 // for a straight-in approach only and may take over once the aircraft is on final (Flight.canAp). The flaps follow the legs
-// by themselves until the pilot moves the lever (Flight.setFlap, plan G3). A go-around is flown on round the circuit: at the final speed with
+// by themselves until the pilot moves the lever (Flight.setFlap, plan G3); a step down waits for its VFE (Flight.fly). A go-around is flown on round the circuit: at the final speed with
 // the flaps a stage up, then from gaFt on the climb setting and speed (the order of the C172S's published SOP [LO17] and of
 // AFH p. 9-11 [LO4]); once the aircraft is headed back past the runway the next approach starts (Evaluator.nextPass).
 // The cue follows the path from where the pilot turned (legAt, dx). The climb after a go-around goes straight on past the

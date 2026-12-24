@@ -22,7 +22,7 @@ import { openFile } from './lib/model.mjs';
 const { AC, KT, FT, NM, DEG, RAD, LEV, LEV_TH, LEV_CLEAN_MIN, SCENARIOS } = M;
 const read = (p) => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const LIGHT = ['c172s', 'c172r', 'da42ng', 'da42_tae125', 'da40d', 'da40_180'], JETS = ['b737_800', 'a320ceo', 'a320neo', 'a321ceo', 'a321neo', 'a330_300'], BIG = [...JETS, 'atr72_600'];
-const ALL = ['trainer', ...LIGHT, ...BIG], RETRACT = ['trainer', 'da42ng', 'da42_tae125', ...BIG];
+const ALL = ['trainer', ...LIGHT, ...BIG], RETRACT = ['trainer', 'da42ng', 'da42_tae125', ...BIG], FIXED = ALL.filter((id) => !RETRACT.includes(id));
 const CARDS = Object.fromEntries(ALL.map((id) => [id, JSON.parse(id === 'trainer' ? fs.readFileSync(AIRCRAFT_CARD, 'utf8') : read(`data/aircraft/${id}.json`))]));
 const use = (id, o) => { M.setAircraft(structuredClone(CARDS[id]), o); M.setActiveRunway('21R'); return AC.levers; };
 const near = (x, e, tol, what) => assert.ok(Math.abs(x - e) <= tol, `${what}: ${x} against ${e} ± ${tol}`);
@@ -154,14 +154,15 @@ test('a lever does not move while the Autopilot flies, after the flight, past it
   f.crashed = true; assert.deepEqual([f.setFlap(0).th, f.setGear(0).th], [LEV_TH.over, LEV_TH.over]);
   // on the runway: the gear lever is locked, the flaps may come up
   f = hand(); f.ac.setParked(0, 0); f.ac.updateAir?.(); f.tick(f.dt); assert.ok(f.ac.air.onGround); assert.deepEqual(f.setGear(0), { ok: false, th: LEV_TH.ground }); assert.equal(f.ac.cmd.gear, 1); assert.ok(f.setFlap(0).ok);
+  f.lever.gear = 0; assert.deepEqual(f.setGear(1), { ok: true, th: '' }, 'left up in the air, the lever goes back down');
   use('c172s'); f = hand(); assert.deepEqual([f.setGear(0), f.toggleGear()], [{ ok: false, th: LEV_TH.fixed }, { ok: false, th: LEV_TH.fixed }]); assert.equal(f.ac.cmd.gear, 1);
   for (const s of Object.values(LEV_TH)) { const x = typeof s === 'function' ? s('LDG', 91, 'KIAS') : s; assert.ok(thai(x) && x.length < 80, x); }
 });
 test('too fast is told, not prevented: the toast names the VFE or VLO, the unit of the HUD and the detent', () => {
   use('da40_180'); let f = hand({ dist: 20000 }); f.ac.setApproach({ dist: 20000, ias: 125, flaps: 0 }); f.lever.flap = 0; f.ac.cmd.flaps = 0;
-  const v = f.ac.kias(); assert.ok(v > 109, `${v}`); let r = f.setFlap(1); assert.ok(r.ok); assert.equal(r.th, 'เร็วเกินไปสำหรับแฟลป T/O (VFE 108 KIAS)'); assert.equal(f.ac.cmd.flaps, AC.levers.flaps[1].f);
+  const v = f.ac.kias(); assert.ok(v > 109, `${v}`); let r = f.setFlap(1); assert.ok(r.ok); assert.equal(r.th, 'แฟลปกำลังกางไป T/O แต่เร็วเกิน VFE (108 KIAS) ให้ลดความเร็ว'); assert.equal(f.ac.cmd.flaps, AC.levers.flaps[1].f);
   assert.equal(f.setFlap(0).th, '', 'flaps up at the same speed: nothing to say');
-  use('b737_800'); f = hand({ dist: 20000 }); f.ac.setApproach({ dist: 20000, ias: 245, flaps: 0 }); r = f.setGear(0); assert.deepEqual(r, { ok: true, th: 'เร็วเกินไปสำหรับเก็บล้อ (VLO 235 KCAS)' }); assert.deepEqual(f.setGear(1), { ok: true, th: '' });
+  use('b737_800'); f = hand({ dist: 20000 }); f.ac.setApproach({ dist: 20000, ias: 245, flaps: 0 }); r = f.setGear(0); assert.deepEqual(r, { ok: true, th: 'ล้อกำลังเก็บ แต่เร็วเกิน VLO (235 KCAS) ให้ลดความเร็ว' }); assert.deepEqual(f.setGear(1), { ok: true, th: '' });
 });
 
 // ───────────────────────── warnings and limits ─────────────────────────
@@ -225,10 +226,10 @@ test('config clean is for a hand flown straight-in approach: the Autopilot does 
   const a = hand({ circuit: { type: 'c172s', card: c }, config: 'clean' }), b = hand({ circuit: { type: 'c172s', card: c } }); assert.deepEqual([...a.ac.x], [...b.ac.x]); assert.equal(a.own, false);
   use('trainer'); const d = hand(), e = hand({ config: 'land' }); assert.deepEqual([...d.ac.x], [...e.ac.x]); assert.deepEqual([d.lever, d.own], [{ flap: 2, gear: 1 }, false]);
 });
-test('a robot lowers the gear and the flaps under their limits and is stable at 500 and 300 ft from every distance cleanRefused allows (3 NM: trainer, light types, ATR; 4 NM: every type), no crash, no limit exceeded, no gear warning', (t) => {
-  for (const id of ALL) for (const nm of [3, 4]) {
-    use(id); const why = M.cleanRefused(nm * NM);
-    assert.equal(why === '', nm === 4 || !JETS.includes(id), `${id} ${nm} NM`); if (why) { assert.ok(thai(why) && /4 nm/.test(why), why); continue; }
+test('a robot lowers the gear and the flaps under their limits and is stable at 500 and 300 ft from every distance cleanRefused allows (2 NM: the fixed gears; 3 NM: trainer, DA42s, ATR too; 4 NM: every type), no crash, no limit exceeded, no gear warning', (t) => {
+  for (const id of ALL) for (const nm of [2, 3, 4]) {
+    use(id); const why = M.cleanRefused(nm * NM), least = JETS.includes(id) ? 4 : FIXED.includes(id) ? 2 : 3;
+    assert.equal(why === '', nm >= least, `${id} ${nm} NM`); if (why) { assert.ok(thai(why) && why.includes(`${least} NM`) && why.includes('กางล้อกับแฟลป') && why.includes(' 500 ft'), why); continue; }
     for (const k of ['calm', 'head']) {
       if (nm === 4 && k === 'head' && !JETS.includes(id)) continue;   // time
       const f = clean(id, nm * NM, { wind: SCENARIOS[k] }), L = AC.levers, seen = new Set(); let slow = 99;
@@ -242,17 +243,17 @@ test('a robot lowers the gear and the flaps under their limits and is stable at 
     }
   }
 });
-test('the distances have room: a pilot who touches the first lever only after 10 s is still stable at 500 ft from the shortest one allowed', (t) => {
+test('the distances have room: a pilot who touches the first lever only after 10 s (a fixed gear from 2 NM: 5 s) is still stable at 500 ft from the shortest one allowed', (t) => {
   for (const id of ALL) {
-    const nm = JETS.includes(id) ? 4 : 3, f = clean(id, nm * NM), { log } = flyLevers(M, f, { wait: 10, until: (g) => !!g.ev.gates.g300 }), G = f.ev.gates;
+    const nm = JETS.includes(id) ? 4 : FIXED.includes(id) ? 2 : 3, f = clean(id, nm * NM), { log } = flyLevers(M, f, { wait: nm === 2 ? 5 : 10, until: (g) => !!g.ev.gates.g300 }), G = f.ev.gates;
     assert.ok(G.g500.ok && G.g300.ok, `${id}: ${JSON.stringify([G.g500, G.g300])}`); t.diagnostic(`${id} ${nm} NM: set at ${log.find((x) => x.what === 'set').h} ft`);
   }
 });
-test('where cleanRefused says no it is so: from 3 NM the 737 is not configured at 500 ft, nor an A321 whose pilot starts after 10 s; from 2 NM no jet, ATR or trainer is; a circuit is refused with its own reason', () => {
-  for (const [id, nm, wait = 0] of [['b737_800', 3], ['a321ceo', 3, 10], ['a321neo', 3, 10], ['b737_800', 2], ['a320ceo', 2], ['a330_300', 2], ['atr72_600', 2], ['trainer', 2]]) {
+test('where cleanRefused says no it is so: from 3 NM the 737 is not configured at 500 ft, nor an A321 whose pilot starts after 10 s; from 2 NM no jet, ATR, trainer or DA42 is; a circuit is refused with its own reason', () => {
+  for (const [id, nm, wait = 0] of [['b737_800', 3], ['a321ceo', 3, 10], ['a321neo', 3, 10], ['b737_800', 2], ['a320ceo', 2], ['a330_300', 2], ['atr72_600', 2], ['trainer', 2], ['da42ng', 2, 5]]) {
     const f = clean(id, nm * NM); assert.ok(M.cleanRefused(nm * NM), id); flyLevers(M, f, { wait, until: (g) => !!g.ev.gates.g500 }); assert.equal(f.ev.gates.g500.ok, false, `${id} ${nm} NM`);
   }
-  use('trainer'); assert.ok(thai(M.cleanRefused(4 * NM, true))); assert.deepEqual(LEV_CLEAN_MIN, { fixed: 3 * NM, boeing: 4 * NM, airbus: 4 * NM, atr: 3 * NM });
+  use('trainer'); assert.ok(thai(M.cleanRefused(4 * NM, true))); assert.deepEqual(LEV_CLEAN_MIN, { still: [2, 4], fixed: [3, 4], atr: [3, 4], boeing: [4, null], airbus: [4, null] });
   assert.equal(M.cleanRefused(5556), ''); assert.equal(M.cleanRefused(7408), '');   // the distances of the page, whole metres
 });
 test('DIRECT with the throttle in hand: the trainer and light types are configured and stable the same way', () => {
@@ -266,6 +267,19 @@ test('the autothrottle takes the speed down to each detent\'s and to Vapp withou
     const f = clean(id, 4 * NM); let low = 0, tgt = 0, at500 = null;
     flyLevers(M, f, { until: (g) => g.ac.air.hWheel < 62, hook: (g) => { const v = g.appr.target(g.ac.air.hWheel), e = g.ac.air.ias / KT - v; if (e < low) { low = e; tgt = v; } if (at500 === null && g.ac.air.hWheel < 500 * FT) at500 = e; } });
     assert.ok(Math.abs(at500) < 1.5, `${id}: ${at500} kt off at 500 ft`); assert.ok(low > -2.5, `${id}: ${low.toFixed(1)} kt under ${tgt.toFixed(0)} kt`); t.diagnostic(`${id}: ${low.toFixed(1)} kt under ${tgt.toFixed(0)}`);
+  }
+});
+
+test('in IMC the first gate is 1,000 ft: the trainer, the light types and the ATR start from 4 NM, where the robot passes it in calm air and a headwind, also 5 s late; the jets are refused, and most of them fail it from there; nobody passes it from 3 NM', (t) => {
+  // as the page starts a hand flight: 12 m high, 40 m right
+  const at1000 = (id, nm, k, wait) => { const f = clean(id, nm * NM, { wind: SCENARIOS[k], imc: true, dh: 12, dtl: 40 }), { log } = flyLevers(M, f, { wait, until: (g) => !!g.ev.gates.g1000 }); return { G: f.ev.gates.g1000, log }; };
+  for (const id of ALL) {
+    use(id); const no = [2, 3, 4].map((nm) => M.cleanRefused(nm * NM, false, { imc: true })), jet = JETS.includes(id);
+    assert.deepEqual(no.map((s) => s === ''), [false, false, !jet], id); for (const s of no.filter(Boolean)) assert.ok(thai(s) && s.includes('IMC') && s.includes('1,000 ft') && s.includes('4 NM') && (RETRACT.includes(id) || !s.includes('ล้อ')), `${id}: ${s}`);
+    assert.equal(M.cleanRefused(4 * NM, true, { imc: true }), M.cleanRefused(4 * NM, true), 'a circuit keeps its own reason');
+    if (jet) { if (/a320/.test(id)) continue; assert.equal(at1000(id, 4, 'calm', 0).G.ok, false, `${id} from 4 NM`); continue; }
+    for (const [k, wait] of [['calm', 0], ['calm', 5], ['head', 5]]) { const { G } = at1000(id, 4, k, wait); assert.ok(G.ok, `${id} ${k} after ${wait} s: ${JSON.stringify(G)}`); if (k === 'calm' && wait) t.diagnostic(`${id}: ${G.ias.toFixed(0)} kt at 1,000 ft`); }
+    assert.equal(at1000(id, 3, 'calm', 0).G.ok, false, `${id} from 3 NM`);
   }
 });
 
@@ -290,6 +304,15 @@ test('the gear still on its way when the ground comes: the same cause with its o
   use('trainer'); const b = hand(); b.ac.gearPos = 0.97; b.ac.cmd.gear = 1; b.ac.air.hWheel = -0.2; for (let i = 0; i < 240; i++) b.ac.actuators(b.dt); assert.ok(b.ac.gearPos < LEV.locked && b.ac.gearPos > 0.97, String(b.ac.gearPos)); b.ac.air.hWheel = 0.1; for (let i = 0; i < 240; i++) b.ac.actuators(b.dt); assert.equal(b.ac.gearPos, 1);
   // a fixed gear never ends that way
   const c = clean('c172s', 3 * NM); flyLevers(M, c); assert.ok(c.ev.td && !c.crashed);
+});
+
+test('the gear raised just before the touchdown: the crash says so, not that it came down too late, and the debrief holds a finding of it; a gear still locked at the touchdown stays down, whatever the lever says', () => {
+  const raise = (id, ft) => { use(id); const f = hand({ dist: 3704 }); let done = false; flyLevers(M, f, { gear: false, hook: (g) => { if (!done && g.ac.air.hWheel / FT < ft) { done = true; assert.ok(g.setGear(0).ok); } } }); return f; };
+  for (const id of ['trainer', 'da42ng', 'b737_800', 'atr72_600']) {
+    const f = raise(id, 20), e = f.ev.events.find((x) => x.k === 'crash'), x = f.ev.findings().filter((o) => o.id === 'gear_up'); assert.deepEqual([e?.why, e?.lever], ['gear', 0], id); assert.ok(e.gearPos > 0 && f.ev.gates.g500.ok, id);
+    assert.match(M.evCrash(e), /^เก็บล้อก่อนแตะพื้น/, id); assert.equal(x.length, 1, id); const T = M.evText(x[0]); assert.ok(!/500/.test(T.title) && /คันล้ออยู่ที่เก็บ/.test(T.seen) && /คงไว้จนจอด/.test(T.fix), JSON.stringify(T));
+  }
+  const f = raise('trainer', 0.12); assert.ok(f.ev.td && !f.crashed && f.lever.gear === 0 && f.ac.gearPos >= LEV.locked, `${f.crashed} ${f.ac.gearPos}`); assert.ok(!ids(f).includes('gear_up'));
 });
 
 // ───────────────────────── the Autopilot ─────────────────────────
@@ -319,11 +342,41 @@ test('a go-around with the flaps one step at a time and the gear up: no sink, no
   }
 });
 
+test('landing flaps raised after the 300 ft gate are a finding that names the height and the detent; the same landing with the flaps left alone has none', () => {
+  const land = (id, ft, to) => { use(id); const f = hand({ dist: 3704 }); let done = false; flyLevers(M, f, { flaps: false, hook: (g) => { if (ft && !done && g.ac.air.hWheel / FT < ft) { done = true; assert.ok(g.setFlap(to).ok); } } }); return f; };
+  for (const [id, ft, to, name] of [['da40_180', 150, 0, 'UP'], ['da42ng', 150, 1, 'APP'], ['c172s', 60, 0, 'UP'], ['trainer', 30, 0, 'UP'], ['b737_800', 200, 5, '15']]) {
+    const f = land(id, ft, to), a = land(id), x = f.ev.findings().find((e) => e.id === 'unstable_300'); assert.ok(f.ev.td && !f.crashed && f.ev.gates.g300.ok, id); assert.ok(x && Math.abs(x.h - ft) < 5 && x.pts === 10, `${id}: ${JSON.stringify(x)}`);
+    const T = M.evText(x); assert.ok(/ก่อนแตะพื้น/.test(T.title) && T.seen.includes(`${x.h} ft`) && T.seen.endsWith(`แฟลป ${name}`), JSON.stringify(T)); assert.ok(!ids(f).includes('continued_unstable') && !ids(a).includes('unstable_300'), id);
+  }
+});
+
 // ───────────────────────── a circuit with the flaps in the pilot's hand ─────────────────────────
+test('a press just after the flaps of a circuit moved by themselves the same way takes that step over, and says so: one detent on downwind and in a go-around, not two; 5 s later, or the other way, it moves the lever', () => {
+  const press = (id, dir, wait, how = {}) => { const f = circuitFlight(M, CARDS[id], id, '21L'); let r = null, was = null; flyCircuit(M, f, { ...how, hook: (g) => { const A = g.auto; if (!r && A && A.dir === (how.goAt ? -1 : 1) && g.ac.t >= A.t + wait) { was = g.lever.flap; r = g.flapStep(dir); } }, until: (g) => r && g.ac.t > g.auto.t + wait + 3 }); return { f, r, was }; };
+  for (const id of ['trainer', 'c172s', 'da42ng', 'da40_180']) {
+    const P = id === 'da40_180' ? { f: null } : press(id, 1, 1);     // the DA40s fly downwind with the flaps at T/O already
+    if (P.f) { assert.deepEqual(P.r, { ok: true, th: LEV_TH.ownStep(AC.levers.flaps[1].label) }, id); assert.ok(P.was === 1 && P.f.lever.flap === 1 && P.f.own, `${id}: ${P.f.lever.flap}`); }
+    const go = press(id, -1, 1, { goAt: 150 }), L = AC.levers; assert.deepEqual([go.r.ok, go.r.th, go.f.lever.flap, go.f.own], [true, LEV_TH.ownStep(L.flaps[L.land - 1].label), L.land - 1, true], id); assert.ok(!ids(go.f).includes('ga_flaps_dump'), id);
+  }
+  const late = press('trainer', 1, LEV.same + 0.1); assert.deepEqual([late.was, late.f.lever.flap], [1, 2]); const back = press('trainer', -1, 1); assert.deepEqual([back.was, back.f.lever.flap], [1, 0]);
+});
+test('the flaps of a circuit wait for a speed under their VFE, so in a gusty crosswind nobody is told of a limit the program exceeded; the autothrottle comes down to the final speed without falling under the band', (t) => {
+  let held = 0; for (const end of ['21L', '03R']) for (const seed of [1, 2, 3, 4, 5, 6]) {
+    const f = circuitFlight(M, CARDS.c172s, 'c172s', end, { wind: SCENARIOS.xl, seed }), L = AC.levers; flyCircuit(M, f, { until: (g) => g.run.final && g.lever.flap === L.land, hook: (g) => { const i = M.levNear(L, g.run.flaps); if (g.lever.flap < i) { held += g.dt; assert.ok(g.ac.kias() > L.flaps[i].vfe - LEV.auto - 0.5, `${g.ac.kias()}`); } } });
+    assert.deepEqual(f.ev.events.filter((e) => e.k === 'over'), [], `${end} seed ${seed}`); assert.equal(f.own, false);
+  }
+  t.diagnostic(`C172S in xl: the flaps waited ${held.toFixed(0)} s in 12 circuits`); assert.ok(held > 5);
+  // with neither the flaps nor the throttle in his hand an overspeed is not the pilot's; with the throttle it is
+  for (const autoThr of [true, false]) { const f = circuitFlight(M, CARDS.c172s, 'c172s', '21L', { autoThr }); f.config = () => ({ warn: ['vfe'] }); for (let i = 0; i < 240 * 3; i++) f.tick(f.dt); assert.equal(f.ev.events.filter((e) => e.k === 'over').length, autoThr ? 0 : 1); }
+  for (const id of ['da42ng', 'da42_tae125', 'da40d', 'c172r']) {
+    let low = 0; const f = circuitFlight(M, CARDS[id], id, '21L'); flyCircuit(M, f, { until: (g) => g.run.final && g.ac.air.hWheel < 61, hook: (g) => { if (g.run.final) low = Math.min(low, g.ac.kias() - g.appr.Vapp); } });
+    assert.ok(low > -4, `${id}: ${low.toFixed(1)} kt under Vapp`); assert.ok(!ids(f).includes('slow'), id); t.diagnostic(`${id}: at most ${(-low).toFixed(1)} kt under Vapp down to 200 ft`);
+  }
+});
 test('in a circuit the flaps follow the legs until the pilot moves the lever, which is told once; then they stay where he puts them, the speeds stay the legs\' where the flaps allow it, and the circuit is landed as before', (t) => {
   for (const id of ['trainer', 'c172s', 'da42ng', 'da40_180']) {
     const mk = () => circuitFlight(M, CARDS[id], id, '21L'), marg = (g) => (g.ac.air.onGround || g.ac.air.hWheel < 15 ? 99 : g.ac.kias() - M.levAt(AC.levers, g.ac.flaps, 'vw')); let slowA = 99;
-    const a = flyCircuit(M, mk(), { hook: (g) => { slowA = Math.min(slowA, marg(g)); assert.equal(g.lever.flap, M.levNear(AC.levers, g.run.flaps)); } }).f, f = mk(), L = AC.levers, F = L.flaps; let said = '', mine = -1, over = [], slow = 99;
+    const a = flyCircuit(M, mk(), { hook: (g) => { slowA = Math.min(slowA, marg(g)); const i = M.levNear(AC.levers, g.run.flaps); assert.ok(g.lever.flap === i || (g.lever.flap < i && g.ac.kias() > AC.levers.flaps[i].vfe - LEV.auto - 0.5), id); } }).f, f = mk(), L = AC.levers, F = L.flaps; let said = '', mine = -1, over = [], slow = 99;
     assert.equal(a.own, false); assert.equal(a.lever.flap, L.land); assert.ok(F.some((d) => Math.abs(d.f - f.ac.flaps) < 0.02) || f.lever.flap >= 0);
     // he takes the lever on downwind, to a detent the legs would not have there, then sets the others by himself, one at a time where the legs would
     const { max } = flyCircuit(M, f, { hook: (g) => {

@@ -98,7 +98,7 @@ for (const end of ['21L', '03R']) for (const id of ['trainer', 'c172s']) {
   });
 }
 // Calm: all seven types on all four ends are inside (28 of 28; the two here and above, then one end of each other type).
-// Known gap: in 10 kt 17 of the 56 land short, at most 15 m before the window: the robot's flare is made for still air, and the
+// Known gap: in 10 kt 16 of the 56 land short, at most 13 m before the window: the robot's flare is made for still air, and the
 // light cards fly no wind additive (the owner's open question; plan E5 has the flare)
 const SHORT = { 'da40_180 21L head': 269, 'da40d 03R head': 256, 'c172r 03R xr': 258, 'c172s 21L xr': 277 };
 test('the robot in every type and every wind of the page: on the runway with no finding before final; inside the window in calm air, short of it by a few metres in some of the 10 kt winds (known gap)', (t) => {
@@ -212,7 +212,10 @@ test('the Autopilot takes a circuit only on final: refused on the legs, whose sp
     } });
     const c = f.run.c, V = M.CIRCUIT_TYPES[id].V, td = f.ev.td, W = evWindow(FIELD.aim, 'ppl');
     for (const [k, key] of [['downwind', 'downwind'], ['abeam', 'abeam'], ['to-base', 'abeam'], ['base', 'base'], ['to-final', 'base']]) {
-      assert.ok(seen[k].length > 200, `${id} ${k}`); assert.ok(seen[k].every((x) => x[0] === V[key] && x[1] === c.flapF[key]), `${id} ${k}: ${seen[k][0]}`); const x = seen[k].at(-1);
+      assert.ok(seen[k].length > 200, `${id} ${k}`); assert.ok(seen[k].every((x) => x[0] === V[key]), `${id} ${k}: ${seen[k][0]}`); const x = seen[k].at(-1);
+      // a step down waits until the speed is LEV.auto under its VFE
+      const wait = seen[k].findIndex((y) => y[1] === c.flapF[key]), d = M.AC.levers.flaps[M.levNear(M.AC.levers, c.flapF[key])]; assert.ok(wait >= 0 && seen[k].slice(wait).every((y) => y[1] === c.flapF[key]), `${id} ${k}: flaps ${x[1]}`);
+      assert.ok(seen[k].slice(0, wait).every((y) => y[2] > d.vfe - M.LEV.auto - 0.1), `${id} ${k}: waits for its VFE only`);
       near(x[2], V[key], 5, `${id} ${k}: KIAS at the end of the piece`); near(x[3], M.iasToCas(M.AC.kias, x[4], V[key]), 0.2, `${id} ${k}: the autothrottle's CAS`);
     }
     near(f.ac.flaps, 1, 1e-9, `${id} landing flaps`);
