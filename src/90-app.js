@@ -34,10 +34,10 @@ function cloudView(view, y, own, now, were) {
   if (view === 'overview' && !own) return under === 'runway' || Math.abs(overviewY(now) - y) > 1 ? under : null;
   return over(now) && !over(were) ? under : null;
 }
-// The view of the storm of the scene, from the far side of the field, 60 m up: the whole of the first storm from the ground to its top or, where the anvil comes nearer, to the near edge of that, with
-// 7 degrees of ground under the horizon (tall: 12, as the buttons lie over the foot of a phone's picture). fov: up to 74 degrees from edge to edge; a wider one would bend the field
-function stormView([c], tall = false) {
-  const u = [c.e / c.dist_m, c.n / c.dist_m], A = c.anvil, near = c.dist_m + 900 + (A ? A.lean[0] * u[0] + A.lean[1] * u[1] - A.r_m : 0), low = tall ? 12 : 7;
+// The view of the storm of the scene, from the far side of the field, 60 m up: the first storm from the ground to the top of its tower and the middle of its anvil, and to the near edge of the anvil
+// where 74 degrees from edge to edge (fov) hold that: seldom for a TS at the field, whose anvil runs out of the picture. A wider angle would bend the field. low: degrees under the horizon (stormLow)
+function stormView([c], low = 7) {
+  const u = [c.e / c.dist_m, c.n / c.dist_m], A = c.anvil, near = c.dist_m + 900 + (A ? A.lean[0] * u[0] + A.lean[1] * u[1] - A.r_m : 0);
   const fov = clamp(low + 3 + Math.atan2(c.top_m, Math.max(near, 0.35 * c.dist_m)) * RAD, 46, 74);
   return { p: [-900 * u[0], -900 * u[1], 60], t: [-300 * u[0], -300 * u[1], 60 + 600 * Math.tan((fov / 2 - low) * DEG)], fov };
 }
@@ -47,9 +47,12 @@ function compass(e, n) { return ['ทางเหนือ', 'ทางตะว
 const OBST_SPOT = OBSTACLES.find((o) => o.id === 'mast61');
 const obstKm = (o) => Math.hypot(o.e, o.n) / 1000;
 const portrait = () => { const v = $('#viewport'); return v.clientWidth < v.clientHeight; };   // a card covers the lower part, not the left
+// The buttons lie over the foot of the picture, on a phone over a tenth of it and more, up to a fifth on its side: so much more ground stands under a storm there, and the horizon over them. More than
+// 13 degrees would push the top of a tower out
+const stormLow = () => (portrait() ? 12 : $('#viewport').clientHeight <= 480 ? 13 : 7);
 const PRESETS = {
   overview: { name: 'ภาพรวมสนาม', p: () => { const y = overviewY(app.clouds) || OVERVIEW_M, k = Math.max(0.5, y / OVERVIEW_M); return RE('03L', 1750 - 3250 * k, 120 - 1370 * k, y); }, t: () => RE('03L', 1750, 120, 0), fov: 46 },
-  storm: { name: 'พายุ (CB/TCU) ในฉาก', p: () => stormView(app.clouds.cells).p, t: () => stormView(app.clouds.cells, portrait()).t, get fov() { return stormView(app.clouds.cells, portrait()).fov; } },
+  storm: { name: 'พายุ (CB/TCU) ในฉาก', p: () => stormView(app.clouds.cells).p, t: () => stormView(app.clouds.cells, stormLow()).t, get fov() { return stormView(app.clouds.cells, stormLow()).fov; } },
   approach: { name: 'บนแนวร่อน 3°', p: () => { const id = inUse(); return RE(id, -2600, 0, (2600 + RWY_END[id].aim) * Math.tan(3 * DEG) + 2); }, t: () => RE(inUse(), 450, 0, 0), fov: 36 },
   runway: { name: 'หัวทางวิ่ง 21R', p: () => RE('21R', -240, -14, 11), t: () => RE('21R', 900, 0, 0), fov: 46 },
   disp: { name: 'หัวทางวิ่ง 21L ที่เลื่อนเข้ามา', p: () => RE('21L', -520, 30, 30), t: () => RE('21L', 60, 0, 0), fov: 46 },

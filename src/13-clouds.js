@@ -219,7 +219,8 @@ function cbCells(state, storms, seed) {
   let from = [...storms].sort((a, b) => a.cb.localeCompare(b.cb));   // CB before TCU
   // thunder without a CB in the report: the TCU has become one, or a CB at the usual base
   if (ts.length && from[0]?.cb !== 'CB') from = [from.length ? { ...from[0], cb: 'CB' } : { cb: 'CB', amt: 'FEW', base_m: CLOUD_CB_FT * FT, baseEst: true }, ...from.slice(1)];
-  // The storm of the report stands on the side its anvil leans away from the field, any other on the side the seed gives; the second cell on the other side.
+  // The storm of the report stands on the side of the runways the upper wind blows to, any other on the side the seed gives; the second cell on the other side.
+  // So the anvil of a TS at the field leans away from the field; that of a VCTS, whose bearing is freer, somewhat toward it about one time in five (cbUpper).
   // The third shares the side of the first, or that of the second when the first is a TS so near the field that it fills its side: the one of the two stands in
   // the third of the arc between the lanes at one end, the third cell in the sixth at the other end, so that no two towers meet.
   const line = RWY_END['21R'].hdg, to = cbUpper(state.month, rnd()), away = Math.sin((to - line) * DEG) > 0 ? 1 : -1;

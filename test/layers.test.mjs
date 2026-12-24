@@ -106,6 +106,9 @@ test('inside a cloud: its extinction and colour go to everything that stands in 
   const R = read('30-render.js'); assert.match(R, /cldE = clamp\( cameraPosition\.y, uCldIn\.x, uCldIn\.y \)/, 'only the part of the way inside the layer counts'); assert.match(R, /exp\( - uCldIn\.z \* max\( cldL, 0\.0 \) \)/);
   // between the clouds of a FEW layer the air is clear: over 400 places at its middle about as many are in cloud as its share, a little fewer (the tops of small ones are lower)
   const F = report('9999 FEW020'), [f] = F.layers; sys.set(F, 20000); sys.light(0.8, day, 0); let n = 0; for (let i = 0; i < 400; i++) { sys.frame(cam(f.base_m + 100, (i % 20) * 1700, Math.floor(i / 20) * 1700), at3(0), 0); n += In.z > 0; } assert.ok(n / 400 > 0.08 && n / 400 < 0.27, `${n} of 400`);
+  // a storm behind the cloud at the eye, or behind one a km off, does not shine through it, however near it stands; a cloud some km off fades into the storm that stands a few km behind it (over the storm: none of it)
+  const G = rig().CLOUD_FRAG, step = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); }, w = new Function('smoothstep', 'mix', 'at', 'far', `return ${G.match(/cb\.a \* (smoothstep\(.*, at - far\))\); \}/)[1]};`), storm = (at, far) => w(step, (a, b, t) => a + (b - a) * t, at, far);
+  for (const at of [20, 100, 1000]) for (const d of [400, 1100, 2500, 5000]) assert.equal(storm(at, at + d), 0, `cloud ${at} m off, the storm ${d} m behind it`); assert.ok(storm(9000, 11000) > 0.3 && storm(4000, 6000) > 0.2 && storm(9000, 14100) === 0); assert.equal(storm(12000, 11000), 1);
 });
 test('the place kept for Cb and TCU: a group of their own among the clouds, told of every scene and every light', () => {
   const { sys } = rig(), got = []; assert.equal(sys.cells.name, 'cb'); assert.ok(sys.group.kids.includes(sys.cells)); sys.updateCells = (c) => got.push(c.length);

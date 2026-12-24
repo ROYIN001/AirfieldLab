@@ -669,8 +669,9 @@ render target: anything new of that kind must be added there. The 3D picture is 
 - **Camera:** the overview stands 150 m under the lowest layer that would hide the field, at most 820 m up (460 m on the default day);
   under SCT or more with a base below 170 m the page shows the runway view instead. A camera that a new layer shuts off from the field
   comes down under it (`cloudView`). The view `storm`, from the panel's button "หันกล้องไปทาง CB ในฉาก", looks at the first storm with an
-  angle that takes in the top at the near edge of its anvil (`stormView`, 46–74°; the anvil of a TS at the field still runs out of the
-  sides), and a message says how far off it stands and what may hide it (`lookAtStorm`).
+  angle that takes in the top of its tower and the middle of its anvil, and the near edge of the anvil where 74° hold it (`stormView`, 46–74°; it runs
+  out of the picture for nearly every TS at the field and 2 to 4 in 10 other CB), with more ground under it on a phone, whose buttons lie there
+  (`stormLow`), and a message says how far off it stands and what may hide it (`lookAtStorm`).
 - Measured on 2026-12-24 (`ci`, `sky` and `cloud` sets): cloud against its gaps at least 8.3 L* at medium and 11.6 at high (`cloudProbe`); a
   storm 11 km off before the sun's side of the sky at noon 26 L* (foot) to 13 (top) darker than the sky, its foot 8 to 10 L* darker than the
   horizon on the other sides; at noon in 13 km of visibility a CB with no thunder changes 11 % of the view `storm` (7 % under BKN080), a TCU
@@ -685,6 +686,7 @@ render target: anything new of that kind must be added there. The 3D picture is 
     the eye passes them; just over a layer a few near clouds end on a soft but level foot.
   - At high a fold stands on a cloud here and there (07:00, 21R approach); inside a low OVC the brightness steps at the horizon.
   - Between 5 and 15° up SCT hides 4.6 oktas at medium and 5.5 at high, so toward the horizon it reads as BKN.
+  - At night, from over a FEW or SCT and within about 9° of level, up to half of the airfield lights behind a cloud of the picture still show (`cloudClear`).
   - In more than 25 kt of crosswind the trainer's downwind reaches the edge of the storm of a TS at the field (a picture only).
   - The storm of `ts_sep_evening` (11.8 km off, night) shows only in its flashes, and the overview looks the other way.
   - A device without half floats keeps the layers and storms of its level, but draws the aircraft black (the image-based light, older than P7).

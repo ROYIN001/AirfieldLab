@@ -245,8 +245,9 @@ void main() {
   // top and leaves the hollows between them dark. The fine heaps have a side to the sun and one away from it, by their height here and 70 m on toward the sun.
   // Looking down (dn) they count in full, and what lies low between them gets less light.
   float fa = 0.433 * mix(0.6, 1.0, dn); vec2 up2 = o + p.xz * uA.w; ls = lod;
-  // and toward the sun: how much cloud stands over the way there, and does the top face the sun or lean away
-  float ds = min(0.45 * H, 260.0) / max(uSunW.y, 0.3), dh = ds * length(uSunW.xz), tm = cldLitTop(x0), t0 = cldLitTop(x0 + fa * (heap - 0.5));
+  // and toward the sun: how much cloud stands over the way there, and does the top face the sun or lean away. With the sun over 69 degrees up the two places are close together, and what the reading
+  // there (t1) and the curve of the walk here (tm) differ by for other reasons counted for a steep slope, dark blotches and bright veins on the deck: so dh has a least
+  float ds = min(0.45 * H, 260.0) / max(uSunW.y, 0.3), dh = ds * max(length(uSunW.xz), 0.35), tm = cldLitTop(x0), t0 = cldLitTop(x0 + fa * (heap - 0.5));
   float t1 = cldLitTop(cldX(up2 + uSunW.xz * ds * uA.w, wm, ls)), g = mix(1.0, 1.3, dn) * (t1 - tm) * H / max(dh, 1.0) + (cldLitTop(x0 + fa * (heap1 - 0.5)) - t0) * H / mix(300.0, 140.0, dn);
   float up = max(mix(top, t0, mix(0.85, 0.4, dn)) - hp, 0.0), to = mix(up, max(t1 - hp - 0.25 * ds * uSunW.y / H, 0.0), mix(0.5, 0.25, dn)) * H * uD.z;
   up *= H * uD.z * mix(1.0, 0.6 + 0.8 * heap, uD.y > 0.0 ? 0.45 : 1.0);     // the hollows of the heaps get less light
@@ -289,7 +290,9 @@ void main() {
   col = mix(col, F, max(1.0 - exp(-hazeDepth(uBetaSky, cameraPosition.y, p) - pow(at / 24000.0, 2.0)), uFogged * (1.0 - below)));
   #endif
   if (uCbFl.w > 0.0) col += cbGlow(d) * (0.6 + 0.4 * Th);
-  if (uCbOn.z > 0.5) { float far; vec4 cb = cbPixel(d, far); col = mix(col, cb.rgb, cb.a * smoothstep(-5000.0, 400.0, at - far)); }   // a storm stands before this layer; and what is a few km before the storm fades into it, for the air between stands in its shade too (ค่าประมาณ): clear of it, it cut the dark foot into scraps
+  if (uCbOn.z > 0.5) { float far; vec4 cb = cbPixel(d, far); col = mix(col, cb.rgb, cb.a * smoothstep(-mix(400.0, 5000.0, smoothstep(1000.0, 5000.0, at)), 400.0, at - far)); }
+  // (a storm stands before this layer; and what is itself some km off and a few km before the storm fades into it, for the air between stands in its shade too (ค่าประมาณ): clear of it, it cut the
+  // dark foot into scraps. A cloud near the eye, or round it, hides the storm)
   gl_FragColor = vec4(col, min(1.0, 1.02 * a) * (1.0 - smoothstep(48000.0, 58000.0, at * length(d.xz))));
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

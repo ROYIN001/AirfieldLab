@@ -122,7 +122,9 @@ float cloudClear(vec3 p, vec3 eye) {
     if (float(i) >= uCldN.x || max(p.y, eye.y) <= A.y || min(p.y, eye.y) >= A.z) continue;
     float a = 0.0, b = 1.0;                             // the part of the way inside the layer
     if (abs(v.y) > 1e-3) { float m = (A.y - eye.y) / v.y, n = (A.z - eye.y) / v.y; a = clamp(min(m, n), 0.0, 1.0); b = clamp(max(m, n), 0.0, 1.0); }
-    float lod = clamp(log2(${cldF(0.0875 * CLOUD_NOISE.size)} * (b - a) * r * A.w + 1e-6), 1.0, 5.0);   // averages as wide as the steps, as the picture has them: a cloud between two of them is not missed
+    // averages as wide as the steps, so that a cloud between two of them counts. A wide one is flatter than C.w, the norm of the finest, allows for: on a look within 9 degrees of level
+    // through FEW or SCT up to half of the lights behind the clouds of the picture still show
+    float lod = clamp(log2(${cldF(0.0875 * CLOUD_NOISE.size)} * (b - a) * r * A.w + 1e-6), 1.0, 5.0);
     for (int j = 0; j < 8; j++) {
       vec3 q = eye + v * mix(a, b, (float(j) + 0.5) / 8.0);
       t += 0.125 * (b - a) * r * D.z * cloudRho(A, B, D, cloudX(A, B, C, q.xz * A.w + B.xy, lod), (q.y - A.y) / (A.z - A.y));
