@@ -99,7 +99,7 @@ function sunPosition(date, lat, lon) {
     const corr = elev > 5 ? 58.1 / te - 0.07 / te ** 3 + 0.000086 / te ** 5
       : 1735 + elev * (-518.2 + elev * (103.4 + elev * (-12.79 + elev * 0.711)));
     elev += corr / 3600;
-  }
+  } else elev += -20.772 / Math.tan(elev * DEG) / 3600;   // and below it NOAA's last branch: without it the sun fell 0.8° in one minute at sunset
   let az = Math.atan2(Math.sin(haR), Math.cos(haR) * Math.sin(latR) - Math.tan(decl) * Math.cos(latR)) / DEG + 180;
   return { elev, az: wrap360(az), decl: decl / DEG };
 }
@@ -206,7 +206,8 @@ const LN20 = Math.log(20), LN50 = Math.log(50);
 const morBeta = (visM) => LN20 / visM;
 // Optical depth from height h0 along the world vector v = [x, y, z] (m), for extinction beta at the ground that falls
 // off as exp(−h / H): beta · |v| · exp(−h0 / H) · (1 − e^−k) / k with k = v.y / H, the exact mean of exp(−h / H) over
-// the straight path. H is the haze scale height (SU.uHazeH, 1,600 m: an estimate with no source yet, research §7.4).
+// the straight path. H is the haze scale height, SU.uHazeH on the page: 1,600 m in 8 km visibility or more, less in denser haze,
+// down to 700 m (hazeH, 12-skylut.js, which has its source; an estimate, ค่าประมาณ).
 // hazeDepth in HAZE_GLSL (30-render.js) is the same formula for the shaders.
 function hazeDepth(beta, h0, v, H) {
   const k = v[1] / H;

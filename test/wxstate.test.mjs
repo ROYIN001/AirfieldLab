@@ -481,6 +481,7 @@ test('sky cover: the threshold hides 1.5/8, 3.5/8, 6/8 and 8/8 of the sky on the
   const R = read('src/30-render.js'), K = read('src/40-sky.js');
   assert.match(R, /vec2 p = \(xz \+ uCloud\.zw\) \* uCloud\.y;\s*float n = texture2D\(uNoise, p\)\.r \* 0\.62 \+ texture2D\(uNoise, p \* 3\.1 \+ 0\.37\)\.g \* 0\.38;\s*return smoothstep\(1\.0 - uCloud\.x, 1\.0 - uCloud\.x \+ 0\.2, n\);/);
   assert.match(K, /clamp\(d \* 1\.25, 0\.0, 0\.96\)/);
+  assert.match(K, /0\.96 \* smoothstep\(0\.1, 0\.7, d\)/, 'the clouds of the physical sky: half opaque at the same density 0.4 (0.48; 0.5 at 0.408)');
   const rng = /function makeRng[\s\S]*?\n}/.exec(read('src/20-flight.js'))[0], tex = R.slice(R.indexOf('function makeNoiseTexture'), R.indexOf('return tex;', R.indexOf('function makeNoiseTexture'))) + 'return tex;\n}';
   const T = new Function('THREE', 'lerp', `${rng}\n${tex}\nreturn makeNoiseTexture(256);`)({ DataTexture: class { constructor(d) { this.data = d; } } }, (a, b, t) => a + (b - a) * t).data, S = 256;
   const smp = (u, v, c) => { const x = u * S - 0.5, y = v * S - 0.5, i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, g = (a, b) => T[((((b % S) + S) % S) * S + (((a % S) + S) % S)) * 4 + c] / 255;
@@ -699,7 +700,7 @@ function pageRig() {
     cut(A, '  // visibility (MOR, m) and cloud cover now', '  // ── camera handling ──'), cut(A, "  $('#inWdir').oninput", '  // the weather panel of each pane'),
     cut(A, '  const circuitPick = ', '  for (const d of ['), cut(A, '  function writeScenes(circ)', '  // the brief of the circuit the flight will fly'),
     cut(A, '  const scnKeys', '  function buildScnCards'), cut(A, '  function buildScnCards', '  buildScnCards();\n').replace('function buildScnCards', 'function windCards'), 'let demoFirst = true;', cut(A, '  function newDemo()', '  function previewFlight()')];
-  const sky = { state: { night: 0 }, setWeather: (w) => { calls.sky = w; } }, spy = (k) => () => { calls[k] = (calls[k] ?? 0) + 1; };
+  const sky = { state: { night: 0 }, setWeather: ({ relight, ...w }) => { calls.sky = w; calls.light = (calls.light ?? 0) + relight; } }, spy = (k) => () => { calls[k] = (calls[k] ?? 0) + 1; };
   const R = new Function('$', 'document', 'setView', 'sky', 'LIGHTS_DAY_VIS_M', 'applyTime', 'buildScnCards', 'refreshSetup', 'previewFlight', 'setActiveRunway', 'TYPES', 'fmt', ...names.filter((n) => n !== 'setActiveRunway'),
     `'use strict'; ${parts.join('\n')}\nreturn { startFt, pickRunway, app, setWeather, applyWeather, visNow, cloudNow, lightsOnF, scnOf, windTxt, flightOpts, newTraining, newDemo, localParts, wxPanels, windCards, circuitDef, circuitWhy, fitRunway, writeScenes };`)(
     $, DOC, (v) => { R.app.view = v; calls.view.push(v); }, sky, 8046.72, spy('env'), spy('cards'), spy('setup'), spy('preview'), (r) => { calls.rwy.push(r); setActiveRunway(r); }, CARDS, (x) => x.toLocaleString('en-US'), ...names.filter((n) => n !== 'setActiveRunway').map((n) => M[n]));
@@ -721,13 +722,13 @@ test('the page: a state sets sky, lights, wind, runway, air, clock and training 
   R.slide('#inWkt', 11); R.slide('#inCloud', 2); const before = JSON.stringify([app.wind, app.wx, app.visIdx, app.cloudIdx, T, R.out(), R.pos(), R.calls.sky, R.flightOpts().wind]), date = app.date;
   const EXP = { cool_jan_morning_haze: [['060°T', '3 kt', '4,000 ม.', 'ไม่มี'], [60, 3, 3, 0], 1], fog_feb_dawn: [['110°T', '3 kt', '500 ม.', 'บางส่วน'], [110, 3, 0, 1], 1], ts_sep_evening: [['230°T', '15 kt', '9 กม.', 'มาก'], [230, 15, 4, 2], 0], hot_apr_afternoon: [['180°T', '8 kt', '10 กม.', 'เล็กน้อย'], [180, 8, 4, 1], 0] };
   for (const [id, [out, pos, lights]] of Object.entries(EXP)) {
-    const s = sceneState(id); app.demo = {}; R.calls.env = 0; assert.equal(R.setWeather(s), true);
+    const s = sceneState(id); app.demo = {}; R.calls.env = R.calls.light = 0; assert.equal(R.setWeather(s), true);
     assert.deepEqual([R.out().slice(0, 4), R.pos(), R.lightsOnF()], [out, pos, lights], id); assert.deepEqual(R.calls.sky, { cloud: wxCover(s), visibility: s.visibility_m });
-    assert.deepEqual([app.wind, app.wx, T.scn, T.rwy, R.clock(), app.demo], [{ fromDeg: s.wind.fromDeg, kt: s.wind.kt }, wxAir(s), 'wx', '21R', [s.month, s.day, s.localMin], null]); assert.equal(R.calls.env, 1, 'the sun moves once');
+    assert.deepEqual([app.wind, app.wx, T.scn, T.rwy, R.clock(), app.demo], [{ fromDeg: s.wind.fromDeg, kt: s.wind.kt }, wxAir(s), 'wx', '21R', [s.month, s.day, s.localMin], null]); assert.deepEqual([R.calls.env, R.calls.light], [1, 0], 'the sun moves once, and the light is made with it, not before it too');
     // a screen reader hears what is printed beside each slider, not its step number
     for (const [i, o] of [['#inWdir', '#outWdir'], ['#inWkt', '#outWkt'], ['#inVis', '#outVis'], ['#inCloud', '#outCloud']]) assert.equal(R.$(i).attrs['aria-valuetext'], R.$(o).textContent, `${id} ${i}`);
   }
-  R.calls.env = 0; assert.equal(R.setWeather(null), true); assert.equal(app.date, date, 'the date and hour from before the first scene'); assert.equal(R.calls.env, 1); assert.equal(JSON.stringify([app.wind, app.wx, app.visIdx, app.cloudIdx, T, R.out(), R.pos(), R.calls.sky, R.flightOpts().wind]), before); assert.equal(R.scnOf(T.scn), SCENARIOS.xr);
+  R.calls.env = R.calls.light = 0; assert.equal(R.setWeather(null), true); assert.equal(app.date, date, 'the date and hour from before the first scene'); assert.deepEqual([R.calls.env, R.calls.light], [1, 0]); assert.equal(JSON.stringify([app.wind, app.wx, app.visIdx, app.cloudIdx, T, R.out(), R.pos(), R.calls.sky, R.flightOpts().wind]), before); assert.equal(R.scnOf(T.scn), SCENARIOS.xr);
   // a training wind or a runway chosen under the scene is the viewer's own, and stays
   R.setWeather(sceneState('fog_feb_dawn')); T.scn = 'head'; T.rwy = '03R'; R.setWeather(null); assert.deepEqual([T.scn, T.rwy], ['head', '03R']);
   // and so is a clock moved under it (the handlers of the time and the date make a new Date)
@@ -755,7 +756,7 @@ test('the page: the wind cards: headwind or tailwind in words, and for VRB the m
 });
 test('the page: a slider edits the state in use and leaves the viewer\'s own values, the clock and the training wind alone', () => {
   const R = pageRig(), { app } = R; R.setWeather(sceneState('ts_sep_evening')); const clock = R.clock(); app.train.scn = 'xl'; app.demo = {};
-  R.calls.panels = 0; R.slide('#inVis', 3); assert.equal(R.calls.panels, 1, 'the panels follow an edit'); R.slide('#inCloud', 0); assert.ok(app.demo, 'same runway: the demo flight goes on'); R.slide('#inWdir', 40);
+  R.calls.panels = R.calls.light = R.calls.env = 0; R.slide('#inVis', 3); assert.deepEqual([R.calls.panels, R.calls.light, R.calls.env], [1, 1, 0], 'the panels follow an edit, and so does the light, with the sun where it is'); R.slide('#inCloud', 0); assert.ok(app.demo, 'same runway: the demo flight goes on'); R.slide('#inWdir', 40);
   assert.deepEqual([R.out(), R.pos(), app.demo], [['040°T', '15 kt', '5 กม.', 'ไม่มี', '03L · ลมปะทะหน้า 15 kt'], [40, 15, 3, 0], null]); assert.deepEqual([app.wxs.id, app.wxs.edited, app.wxs.visibility_m, app.wxs.clouds], ['ts_sep_evening', true, 5000, []]);
   assert.deepEqual([app.visIdx, app.cloudIdx, R.clock(), app.train.scn, app.train.rwy], [5, 1, clock, 'xl', '03L']);
   assert.deepEqual(['#inWdir', '#inWkt', '#inVis', '#inCloud'].map((q) => R.$(q).attrs['aria-valuetext']), R.out().slice(0, 4), 'after a slider too');

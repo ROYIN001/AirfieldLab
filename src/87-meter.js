@@ -5,11 +5,11 @@
 // stays in the page: the report is text for the viewer to copy. Text nodes only, never HTML.
 
 // viewport: the picture's element. meshes: { label: mesh } of the weather parts, timed around their own draw. level: key of
-// QUALITY. boxes: the check boxes that switch it (both panes). store: { get, set } of the page (afl-meter). key(): what
-// makes the scene (view, mode, size, time of day, weather, flight), a list of fixed length whose items are compared one by
-// one; place(): the scene in Thai for the report. flying(): a training flight is under way, so the report waits for a press.
-// toast(text): the page's message line.
-function mountMeter(viewport, { renderer, meshes, level, boxes, store, key, place, flying, toast }) {
+// QUALITY; note: what the report adds to it, or ''. boxes: the check boxes that switch it (both panes). store: { get, set } of
+// the page (afl-meter). key(): what makes the scene (view, mode, size, time of day, weather, flight), a list of fixed length
+// whose items are compared one by one; place(): the scene in Thai for the report. flying(): a training flight is under way, so
+// the report waits for a press. toast(text): the page's message line.
+function mountMeter(viewport, { renderer, meshes, level, note = '', boxes, store, key, place, flying, toast }) {
   const btn = (cls, text, fn) => { const b = wxEl('button', cls, text); b.type = 'button'; b.onclick = fn; return b; };
   const bar = wxEl('div', 'ov meter'), cells = wxEl('div', 'cells'), go = btn('', '', press);
   bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'ตัววัดความลื่น'); bar.append(cells, go);
@@ -64,7 +64,7 @@ function mountMeter(viewport, { renderer, meshes, level, boxes, store, key, plac
   function finish() {
     const seconds = run.ms / 1000, gl = renderer.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info');
     const gpuName = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '');
-    report = meterReport(meterFigures(run.set, where(), gpu.supported), { place: place(), gpuName, seconds });
+    report = meterReport(meterFigures(run.set, where(), gpu.supported), { place: place(), gpuName, seconds, note });
     run = null;
     const wait = flying(); toast('วัดความลื่นเสร็จแล้ว' + (wait ? ' กด "ดูรายงาน" ที่แถบด้านล่างของภาพ' : ''));   // read out too: #toast is a status
     if (!wait) openReport(false);
@@ -134,6 +134,6 @@ function mountMeter(viewport, { renderer, meshes, level, boxes, store, key, plac
       if (now - drawn > 500) { drawn = now; show(); }
     },
     begin: (label) => gpu.begin(label), end: (label) => gpu.end(label),
-    done() { if (!on || dead) return; const ms = performance.now() - t0; live.script.push(ms); run?.set.script.push(ms); },   // last thing in the frame
+    done() { if (!on || dead) return; gpu.close(); const ms = performance.now() - t0; live.script.push(ms); run?.set.script.push(ms); },   // last thing in the frame
   };
 }

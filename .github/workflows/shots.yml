@@ -3,7 +3,8 @@ name: Screenshots
 # Renders the page of a pull request and of its base (main) with test/shots.mjs, set ci, and keeps both sets of
 # PNGs as the Actions artifact shots-pr-<n> (before/ and after/), so a change can be compared by eye (plan B8).
 # Chrome draws with SwiftShader on the CPU: the images are for looking at, never for timing. The check fails when
-# the PR's page does not load, throws, logs an error or misses a file; a broken base only shows in the log.
+# the PR's page does not load, throws, logs an error or misses a file, or when the shaders of its sky and haze do not
+# give what src/12-skylut.js gives; a broken base only shows in the log.
 # A push to main that changes the three.js pin only downloads the pinned files, so the cache lives in main's scope,
 # which every pull request can read (a cache saved by a pull request is visible to that pull request alone).
 on:
@@ -14,6 +15,8 @@ on:
       - 'data/**'
       - 'build.mjs'
       - 'test/shots.mjs'
+      - 'test/harness.mjs'
+      - 'test/lib/skymc.mjs'
       - 'test/lib/three-pin.mjs'
       - '.github/workflows/shots.yml'
   push:
