@@ -107,7 +107,7 @@ async function main() {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(48, 1, 0.5, 80000);
   SU.uNoise.value = makeNoiseTexture(256);
-  const sky = new SkySystem(renderer, scene);
+  const sky = new SkySystem(renderer, scene, Q), skyPlain = Q.sky === 'lut' && !sky.lut;   // skyPlain: this device cannot draw the sky of its level
   sky.sun.shadow.mapSize.set(Q.shadow, Q.shadow);
   const setMsg = window.__step;
   // the other aircraft types of the training pane (plan C1), fetched beside the scene data and checked at once; this
@@ -208,8 +208,8 @@ async function main() {
   // visibility (MOR, m) and cloud cover now: the weather state's, else the viewer's sliders
   const visNow = () => (app.wxs ? app.wxs.visibility_m : VIS[app.visIdx]);
   const cloudNow = () => (app.wxs ? wxCover(app.wxs) : CLOUD[app.cloudIdx]);
-  function applyWeather() {
-    sky.setWeather({ cloud: cloudNow(), visibility: visNow() });
+  function applyWeather(relight = true) {   // false before applyTime, which makes the light itself (3 to 50 ms)
+    sky.setWeather({ cloud: cloudNow(), visibility: visNow(), relight });
     $('#outVis').textContent = VIS_T[app.visIdx]; $('#outCloud').textContent = CLOUD_T[app.cloudIdx];
     $('#outWdir').textContent = `${String(app.wind.fromDeg).padStart(3, '0')}°T`; $('#outWkt').textContent = `${app.wind.kt} kt`;
     $('#roRwy').textContent = runwayWhy(app.wxs ? app.wxs.wind : app.wind);
@@ -248,8 +248,8 @@ async function main() {
       if (advised) T.rwy = wxKeep.rwy;
       if (back) app.date = wxKeep.date;
     }
-    applyWeather();
-    if ((state && !edit) || back) applyTime(); else refreshWx();
+    const clock = (state && !edit) || back;
+    applyWeather(!clock); if (clock) applyTime(); else refreshWx();
     if (!edit || inUse() !== was) app.demo = null;   // the next frame of explore builds one
     // from high up or far out the field is lost in fog (an empty picture): look from the runway, as the wx screenshots do; and
     // the approach view follows the runway in use to its other end
@@ -350,7 +350,7 @@ async function main() {
     b.title = QUALITY[b.dataset.q].hint;
     b.onclick = () => { if (b.dataset.q === app.q) return; store.set('afl-quality', b.dataset.q); toast('กำลังโหลดใหม่ตามคุณภาพที่เลือก…'); setTimeout(() => location.reload(), 300); };
   }
-  $('#qHint').textContent = Q.hint;
+  $('#qHint').textContent = Q.hint + (skyPlain ? ` · แต่${SKY_PLAIN}` : '');
   // snapshot via the downloads capability (button appears only where saving is possible)
   (async () => {
     try {
@@ -1076,14 +1076,14 @@ async function main() {
   // ── the frame meter (87-meter.js), off until switched on in either pane ──
   const FLY_TXT = { setup: 'ก่อนเริ่มบิน', fly: 'กำลังบิน', result: 'หลังลงจอด', replay: 'เล่นซ้ำ' };
   const meter = mountMeter(viewport, {
-    renderer, meshes: { sky: sky.dome, clouds: sky.clouds }, level: app.q, boxes: [$('#chkMeter'), $('#chkMeterT')], store, toast,
+    renderer, meshes: { sky: sky.dome, clouds: sky.clouds }, level: app.q, note: skyPlain ? SKY_PLAIN : '', boxes: [$('#chkMeter'), $('#chkMeterT')], store, toast,
     key: () => [app.mode, app.view, app.trainCam, app.train.state, app.train.warp, app.flight, canvas.width, canvas.height, +app.date, app.visIdx, app.cloudIdx, app.wxs, app.looks],
     place: () => `${app.mode === 'explore' ? `สำรวจ · ${PRESETS[app.view].name}` : `ฝึกบิน (${app.train.state === 'fly' && !app.train.warp ? 'หยุดชั่วคราว' : FLY_TXT[app.train.state]}) · ${trainCamName(app.trainCam)}`} · เวลาในฉาก ${hhmm(localParts(app.date).min)} · ทัศนวิสัย ${wxVisTh(visNow())}`,
     flying: () => app.mode === 'train' && app.train.state === 'fly',
   });
 
   // ── initial state ──
-  applyWeather(); applyTime();
+  applyWeather(false); applyTime();
   setMode('explore'); setView('overview', true);
   app.demo = newDemo();
 
@@ -1246,7 +1246,9 @@ async function main() {
       }
       setText($('#roLights'), onAF ? 'เปิด' : 'ปิด (กลางวัน)');
     }
-    if (draw) { meter.begin('frame'); renderer.render(scene, camera); meter.end('frame'); }
+    // the tables of the physical sky for the camera as it is drawn (39-skylut.js), then the picture; the meter adds the tables to
+    // the dome inside the picture (one part a frame is timed, so of the two begins only one starts a query)
+    if (draw) { meter.begin('frame'); meter.begin('sky'); sky.updateLuts(camera); meter.end('sky'); renderer.render(scene, camera); meter.end('frame'); }
     // HUD layer
     if (app.mode === 'train' || hudOn) hctx.clearRect(0, 0, hud.width, hud.height);
     hudOn = app.mode === 'train';
