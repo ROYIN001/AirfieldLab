@@ -379,7 +379,7 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
   /* the pilot reads the panel (away): the levers right under the view buttons, clear of the PFD's mode line and altitude; beside them the circuit in a narrow column, a message under both */
   .viewport.lev.away[data-cam="cockpit"] .levers { top: 50px; }
   .viewport.lev.away[data-cam="cockpit"] .circ.circ { top: 50px; right: 206px; line-height: 14px; } .viewport.away[data-cam="cockpit"] .circ .tgt.tgt { display: contents; } .viewport.away[data-cam="cockpit"] .circ :is(b, p) { line-height: 14px; }
-  .viewport.lev.away[data-cam="cockpit"] .toast.toast { top: 102px; } .viewport.lev.away[data-cam="cockpit"]:has(.circ:not([hidden])) .toast.toast { top: 120px; }
+  .viewport.away[data-cam="cockpit"] .toast.toast { top: 50px; } .viewport.lev.away[data-cam="cockpit"] .toast.toast { top: 102px; } .viewport.lev.away[data-cam="cockpit"]:has(.circ:not([hidden])) .toast.toast { top: 120px; }
   .viewport.manual .looks { left: 140px; right: 4px; transform: none; max-width: none; } .looks button { padding-inline: 9px; font-size: 12px; }
   .viewport[data-cam="cockpit"] .ctl:not(.stick) { bottom: 102px; } .viewport[data-cam="cockpit"] .trm { bottom: 152px; } .viewport[data-cam="cockpit"] .thr .rail { height: 104px; }
   .viewport.lev:not([data-cam="cockpit"]) .toast { top: 102px; }   /* a lever's answer beside the levers, not over them */

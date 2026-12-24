@@ -1405,7 +1405,7 @@ async function main() {
       const o = { type: flownType, date: app.date, night: sky.state.night, light: app.landing };
       if (fl && ac3.cockpit) ac3.cockpit.update(recF ? panelReplay(fl, recF, o) : panelState(fl, o), dt);
       camera.updateMatrixWorld(); lightLever();
-      if (!app.lookSaid && cabNow() !== 'wait' && !$('#toast').classList.contains('on')) { app.lookSaid = true; toast(lookTh(isTouch, !!ac3.cockpit), 7000); }   // once a visit, when it is known what can be worked
+      if (!app.lookSaid && app.train.state === 'fly' && cabNow() !== 'wait' && !$('#toast').classList.contains('on')) { app.lookSaid = true; toast(lookTh(isTouch, !!ac3.cockpit), 7000); }   // once a visit, in a flight (the levers answer in no other state), when it is known what can be worked
     }
     // shadows around what the camera looks at
     let R;

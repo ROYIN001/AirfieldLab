@@ -150,7 +150,7 @@ test('the looks: the presets a cockpit has, in one order, each with a name; to t
   assert.match(P.lookTh(false, true), /^ลากเมาส์.*คลิกหรือลากคัน/); assert.match(P.lookTh(true, false), /^ลากนิ้ว/); assert.doesNotMatch(P.lookTh(true, false), /เมาส์|คลิก|คัน/);
   for (const t of [P.lookTh(false, true), P.lookTh(true, true)]) assert.ok(t.length <= 60, `one line beside the levers: ${t}`);
   assert.doesNotMatch(APP + HTML + JSON.stringify(P.LOOK_NAMES), /มองหน้า/, 'that is to look somebody in the face');
-  assert.ok(Object.values(P.LOOK_ACT).every((id) => P.LOOK_NAMES[id])); assert.match(APP, /if \(LOOK_ACT\[act\] && inSeat\(\)\) lookTo\(LOOK_ACT\[act\]\);/); assert.match(APP, /toast\(lookTh\(isTouch, !!ac3\.cockpit\), 7000\)/);
+  assert.ok(Object.values(P.LOOK_ACT).every((id) => P.LOOK_NAMES[id])); assert.match(APP, /if \(LOOK_ACT\[act\] && inSeat\(\)\) lookTo\(LOOK_ACT\[act\]\);/); assert.match(APP, /toast\(lookTh\(isTouch, !!ac3\.cockpit\), 7000\)/); assert.ok(APP.includes("if (!app.lookSaid && app.train.state === 'fly' && cabNow() !== 'wait'"), 'not in a replay, where the levers it offers do not answer');
 });
 
 test('hudFade: whole looking ahead, the boxes gone before the symbols, nothing left looking away', () => {
