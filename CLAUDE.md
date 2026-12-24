@@ -51,7 +51,10 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
     real data), `visibility`, `skylut` (9 s, plan P6: the sky's numbers, tables, uniforms and fallback against published values
     and the Monte Carlo reference of `test/lib/skymc.mjs`, whose fixture `test/fixtures/sky_reference.json` holds the
     coefficients it was made with: after a change to them `node test/lib/skymc.mjs`, 4 threads, about 8 min. It runs no shader:
-    the `ci` and `sky` screenshot sets do).
+    the `ci` and `sky` screenshot sets do), `clouds` (plan P7, the scene as data: every report printed in `04-weather.md`, bases,
+    amounts as shares of the pattern, storms clear of the runway lanes and of every type's circuit, at most three flashes a second), `layers` and `cb`
+    (`CloudSystem` and `CbTowers` on a stand-in for three.js: what the shaders get, the draw order, the texture readings of a pixel,
+    the flash gate; no shader runs: the `ci` and `cloud` screenshot sets measure the picture).
   - `flight` (start trim, `setParked` of every card, the trainer's autoland in each wind on 21R), `runways` (calm and `xl` on
     the four ends), `gpsag` (the antenna on the beam: through the Vapp → Vref bleed, and on the airliners up to the flare),
     `autoland` (1 min, the airliners' own laws and ground spoilers: research T-O-*, sampled winds, limits, bounce, hand-overs,
@@ -99,11 +102,11 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   `ORACLE_AC_FROZEN=1` also compares `AC` with the fixture's numbers, for a change that should keep them; since plan D2 it
   fails by design on the nine the trainer took from trainer_r2 (CD0, K, aStall, aStallFlap, aWarn, aWarnFlap, eta, idle, Vs0),
   so run it before and after such a change and compare (`tools/jsbsim/README.md`).
-  `test/harness.mjs` evaluates `10-atmo.js + 12-skylut.js + 15-geo.js + 18-keys.js + 19-eval.js + 19-weather.js + 20-flight.js + 21-metar.js + 22-circuit.js + 25-input.js +
+  `test/harness.mjs` evaluates `10-atmo.js + 12-skylut.js + 13-clouds.js + 15-geo.js + 18-keys.js + 19-eval.js + 19-weather.js + 20-flight.js + 21-metar.js + 22-circuit.js + 25-input.js +
   28-quality.js` with
   `new Function` in strict mode and calls `setAircraft` with `data/aircraft/trainer.json` before any test runs (its `return` line
   names what `M` holds: add a new function there); other tests evaluate `17-siting.js`, `22-types.js`, `85-shot.js` and `87-flow.js`
-  the same way, so those fifteen files must stay DOM-free. `39-skylut.js`, `40-sky.js`, `48-data.js`, `60-lights.js`, `86-wxui.js` and `87-meter.js` may use three.js and
+  the same way, so those sixteen files must stay DOM-free. `39-skylut.js`, `40-sky.js`, `41-clouds.js`, `42-cb.js`, `48-data.js`, `60-lights.js`, `86-wxui.js` and `87-meter.js` may use three.js and
   the DOM inside their functions, never at the top level; `80-hud.js` makes one `THREE.Vector3` there and may use nothing else.
   Since plan B3 `AC` is empty until `setAircraft` runs, so a script that evaluates `src/*.js` itself with
   `new Function` instead of importing `test/harness.mjs` (several in `docs/research/01-flight-physics/scripts/`, e.g.
@@ -115,8 +118,10 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   weather panel and scenes), `quality` (20 images, about 5 min: the three quality levels by day and night, then the frame
   meter and its report on a desktop and on a phone upright and on its side; only this set starts Chromium with
   `--enable-webgl-developer-extensions`, which SwiftShader needs for the GPU timer; the harness still stores `balanced`
-  unless told otherwise, so it can drive a build from before plan P1), `sky` (29 images, about 5 min: the physical sky
-  by hour and visibility, after the checks below at medium and high), `all`). It builds the
+  unless told otherwise, so it can drive a build from before plan P1), `sky` (29 images, about 8 min: the physical sky
+  by hour and visibility, after the checks below at medium and high), `cloud` (33 images, about 12 min: the base of the clouds
+  measured at every level, the four scenes, a closed layer from below, inside and above, a CB by day and night, a device without
+  half floats), `all`). It builds the
   working tree into `.cache/shots-dist` unless `--dist` is given, writes PNGs to `shots/`, and serves three.js from
   `.cache/three-<version>` (downloaded once by `test/lib/three-pin.mjs`, through `HTTPS_PROXY` when set, and checked
   against pinned SHA-256s; `--pin` adds another build's pin). Math.random is seeded and starts again at each flight
@@ -126,9 +131,13 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   Google Chrome. It exits 1 if the page does not load, throws, logs an error, misses a file or asks for an unpinned
   three.js file. The `sky` set, and the `ci` set unless `--dist` is given, also run the shaders of the sky and exit 1
   when they differ from `src/12-skylut.js` (the tables read back, within 1.2 %; pixels of the dome and of hazed objects
-  toward and away from a low sun), when the clouds of the covers มาก and ครึ้ม differ from their gaps by less than 6.5 L*
-  (low over the runway both ways, 20 km, at 12:00, 15:00 and 17:30 of 15 February; `cloudProbe`), or when the page drew the
-  analytic sky (on 2026-12-24: tables at most 0.80 %, dome 1.7 %, haze 0.6 %, screen 2.4 %, clouds at least 7.0 L*).
+  toward and away from a low sun), when the clouds FEW, SCT and BKN differ from the sky in their gaps by 7 L* or less
+  (2 to 32° up in eight directions, 20 km, at 12:00, 15:00 and 17:30 of 15 February; `cloudProbe`), or when the page drew the
+  analytic sky (on 2026-12-24: tables at most 0.80 %, dome 1.7 %, haze 0.6 %, screen 2.3 %, clouds at least 8.3 L*). The `ci` set
+  (again without `--dist`) and the `cloud` set also exit 1 when a layer hangs more than 100 ft from the base of its report in the
+  picture (`cloudBase`: `ci` OVC008 and FEW018 at medium, `cloud` eight skies), and `cloud` when the aircraft vanishes over a closed deck,
+  a line crosses the picture, a storm stands at the wrong distance, does not stand out from the sky, has a foot less than 6 L* darker than the horizon on
+  any side, or shows too little in its own view (`stormShare`), or its flash does not show or fills the view.
   `.github/workflows/shots.yml` runs the `ci` set (5 images, about 3 min) on the PR and on its base
   (with the base's pin) for pull requests that touch `src/`, `data/`, `build.mjs` or the harness (`test/harness.mjs` and
   `test/lib/skymc.mjs` included), and keeps them as the Actions
@@ -150,20 +159,23 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 | 00-head.js | three.js imports (OrbitControls, BufferGeometryUtils) |
 | 10-atmo.js | pure: constants (KT, FT, NM, DEG, RAD, G0), USSA-1976 `atmosphere(h, isaDev, qnh, dewC, hDew)`, humid air (`satVap`, `relHumidity`, `dewPoint`, `fieldPressure`, `airDensity`, `densityAltitudeFt(ρ)`, `pressureAltitudeFt`; old rule `densityAltitudeDryFt`), NOAA sun position (refraction to its last branch), the analytic sky's radiance, MOR visibility (`morBeta`, `hazeDepth`, `hazeDepthUp`, `skyHazeBeta`, `sunHazeT`) |
 | 12-skylut.js | pure: the physical sky (plan P6): constants and sources (`SKYLUT`), the haze of a visibility (`skyAir`, `hazeH`), ray march and tables, exposure and white of the eye (`skyDay`), late dusk (`skyNight`), closed overcast (`skyClosed`), sunlight and sky light (`skyLights`); the JavaScript twins of the GLSL of 39-skylut.js (marked `[GLSL]`) |
+| 13-clouds.js | pure: the clouds of a weather state as data (plan P7): `cloudScene(state, opts)` (layers, CB and TCU cells, what is left out), `cloudBaseFt` (the base no report gives), `cloudReported`, `cloudPick`, the runway lanes and distances of the storms (`CB`, `cbCells`), their body (`cbBody`, `cbNoise`), the pattern of the layers (`cloudNoise`, `cloudZ`, `cloudShape`, `cloudRho`) and their light (`cloudLight`), `cloudPack` (arrays for the shaders), the lightning (`cbFlash`, `CbFlashGate`); sources in its header. It stands before 15-geo.js, 19-weather.js and 20-flight.js: their names inside functions only |
 | 15-geo.js | pure: ARP, local projection `llToNE`/`neToLL`, `PAPI_GEOM`, `papiFromMEHT` and `PAPI_MEHT_ANG`, `RWY_DATA` from AIP (with `thrElev`, `declared`, LOC/GP/DME), derived `RUNWAYS` and `RWY_END[id]` (`gpST`: the GP mast), `ARP.pub`, `MAGVAR`/`magHeading`, `brgText`, wind cones `WDI`/`WDI_POS`, `OBSTACLES` (AD 2.10) and `DVOR` with `dvorReadout(n, e, h)` (radial °M, slant DME NM) and `radialText` (R-001…R-360) |
 | 17-siting.js | pure: where something tall may stand: obstacle limitation surfaces `olsHeight(e, n)`, approach light lanes `alsLaneOf`, `ALS` (length and spacing per system), `RWY_PAD`, `TWY_W`, `SiteIndex` (clearances from buildings, decks, aprons, taxiways, water, the DVOR circle; the land-use class under a point), the estimated shapes `OBSTACLE_SIZE`/`obstacleBox` and `DVOR_SIZE`, `STATIONS` and `stationSites(af)`, `mappedSite`, `placeTrees`, `siteBuildings` (`buildingProblem`, `groundShare`); also `rwyST`, `rwyEN`, `onAnyRunway`, `pointInPoly`, `nearestOnLine`, `lineLength`, `pointAlong` |
 | 18-keys.js | pure: `DEFAULT_KEYMAP` (physical key codes), `TOGGLE_ACTIONS`, `resolveKey`, `keymapProblems`, `isToggleEdge`, `KeyState` (held keys + keydown/keyup decisions + `frame()` with sub-frame taps; `app.keys`) |
 | 19-eval.js | pure: the landing evaluation (plan D3): `EV_TH` (thresholds and sources), `EV_LEVEL` (PPL/CPL), `evWindow(aim, level)`, `evLevelTh` (the standard in Thai), `evGateList`, `evGateItems`, `evBand`, `EV_RULES` (the 41 rules with their Thai texts), `EV_OFF` (the rules that wait for a signal, with the plan item), `EV_OFF_AT`, `evDetect`, `evScore`, `evText`, `evHead`, `evPraise` (a go-around after a failed gate), `evDev` (a LOC or G/S deviation in words), `evEyeWheel` |
-| 19-weather.js | pure: climate tables of VTBD (`WX_NORMALS`, `WX_TS`, `WX_PM25`, `WX_HOURLY`, `WX_MONTHLY`), `windOnRunway`, `runwayInUse`, `runwayWhy` (its Thai reason), haze from PM2.5 and humidity (`hazeMor`, `hazePm25`), the weather state from `sceneState(id)` (`WX_SCENES`), `climoState(month, min, { rng })`, `metarState`, `readReport(text)` (the paste box) and `wxEdit`; to the simulator `wxAir`, `wxWind`, `wxW20`, `wxWindVar`, `wxCover`; Thai text `wxText`, `wxNotDrawn`. It stands before 20-flight.js and 21-metar.js, so only its functions use their names, nothing at the top level |
+| 19-weather.js | pure: climate tables of VTBD (`WX_NORMALS`, `WX_TS`, `WX_PM25`, `WX_HOURLY`, `WX_MONTHLY`), `windOnRunway`, `runwayInUse`, `runwayWhy` (its Thai reason), haze from PM2.5 and humidity (`hazeMor`, `hazePm25`), the weather state from `sceneState(id)` (`WX_SCENES`), `climoState(month, min, { rng })`, `metarState`, `readReport(text)` (the paste box) and `wxEdit`; to the simulator `wxAir`, `wxWind`, `wxW20`, `wxWindVar`, `wxImc(s, rule)`; the amounts of cloud `WX_COVER`; Thai text `wxText`, `wxSkyTh`, `wxCellsTh`, `wxAmtTh`, `wxNotDrawn`. It stands before 20-flight.js and 21-metar.js, so only its functions use their names, nothing at the top level |
 | 20-flight.js | pure: `FIELD` + active-runway frame (`setActiveRunway(id)`), `PAPI` and `papiSeen`, `Wind` (shear + Dryden), `AC` (empty until `setAircraft(card, opts)` fills it from an aircraft card; `acFromCard`, `inertiaInverse`; `AC.K_CL_offset` of the drag polar), `table1`/`table2` (clamped tables), `toSI`/`UNIT_SI` (card units), `pctMAC`/`armAtPctMAC`, `engineLoads`, `eyeAboveBeam`, `eyeAboveWheels`, `PAPI_SITINGS` + `setPapiSiting(mode)` (called by `setAircraft`, so the `ils` siting follows the type flown, airliners included), `SPD` (Vref, VLS, VS1g, V2min, VAPP by mass, configuration and wind; `AC.spd`) and `Approach` (the speeds one flight flies), `Aircraft` (6-DOF), `Autopilot`, `PilotLaws`, `Evaluator`, `Recorder`, `SCENARIOS`, `Flight` |
 | 21-metar.js | pure: METAR/SPECI decoder `parseMetar` (research round 4 §3, OD-METAR: our own decoder; TAF not read), and the helpers `metarCeilingFt`, `metarRvrFor`, `metarGustSigmaKt`, `metarRainMmh`, `metarRunway`, `metarIssuedMs`; `19-weather.js` makes the weather state from its result |
 | 22-circuit.js | pure: traffic circuits (plan D6, research round 2 §09.1–§09.2): `circuitFor(endId, typeId, opt)` for the trainer and the light types on `VTBD_CIRCUITS` (21L/03R east, 03L/21R west, both as the AIP; 800 ft, turboprop 1,000 ft (our reading, ค่าประมาณ); สถานการณ์สมมติ), `makeCircuit`, `circuitTarget` (height, KIAS, flaps, track, heading, bank), `legAt`, `turnCue`, `circuitPoints`, `windLeg`, `circuitAir` (wind and TAS of an `Aircraft`; they size the turns and the downwind offset, so draw, score and brief the one circuit made with them); base where the 3° final starts at 400 ft (`baseRule: 'gate'`); `CircuitRun` leads one flight round it; `circuitMap`, `circuitBrief`; `circuitRefused` (why none can be flown, in Thai); signatures in its header |
 | 22-types.js | pure: `AIRCRAFT_TYPES` (selector order), `AIRLINER_TYPES` (plan C4, behind รุ่นทดลอง), `typeInfo` (Thai card, lede, notes from the card's `thai_fleet`; `airlinerInfo` for the airliners), `EXP_SWITCH`/`EXP_NOTES`, `massOptions`/`ratingOptions`/`ratingName`, `modelSpec` (generic model fit) |
 | 25-input.js | pure: `INPUT_CFG` (estimates from research §11), calibration and dead-zone helpers, `shapeAxis` / `shapeLever`, `keyRamp` + `KeyAxis`, `readPad` (W3C standard gamepad), `Arbiter` (last-moved source wins) + `InputAxis` (no jump on a switch), `TiltStick` (phone tilt), `PilotInput` (one frame from keys, pad, touch and tilt; `app.pin`) |
 | 28-quality.js | pure: the quality table `QUALITY` (low, medium, high), `QUALITY_BUILT`, `qualityKey`, the thinning of low's city and trees (`thinCity`, `thinTrees`, `runwayGap`); of the frame meter: `MeterStats`, `MeterSet`, `GpuMeter`, `meterFigures`, `meterCells`, `meterReport` |
-| 30-render.js | render frame `RW` (follows the active runway through `globalThis.__onRwy`), `W3(e,n,y)`, shared uniforms `SU`, shader patching `enhance()` (fog = MOR haze, `HAZE_GLSL`; `SKY_PRELUDE`, where the physical sky puts its own haze), `Batch` |
+| 30-render.js | render frame `RW` (follows the active runway through `globalThis.__onRwy`), `W3(e,n,y)`, shared uniforms `SU`, shader patching `enhance()` (fog = MOR haze, `HAZE_GLSL`; `SKY_PRELUDE`, where the physical sky puts its own haze), what clouds do to everything else (`CLOUD_GLSL`: shadows `cloudShadowW` and `cbSun`, the lights they hide `cloudClear` and `cbClear`, the cloud round the eye `uCldIn`; one uniform array `uCld`), `Batch` |
 | 39-skylut.js | the physical sky on the GPU (`SkyLut`): the tables, the GLSL twins, the dome, the haze chunk of every surface and its own sky for the image-based light; three.js inside functions only |
-| 40-sky.js | `SkySystem`: the analytic sky or the tables of 39-skylut.js (by quality level), clouds, the analytic sky's horizon fog palette, sun light, image-based light and shadow box |
+| 40-sky.js | `SkySystem`: the analytic sky or the tables of 39-skylut.js (by quality level), the analytic sky's horizon fog palette, sun light, image-based light and shadow box; it owns the `CloudSystem` and gives each layer the light at its height |
+| 41-clouds.js | `CloudSystem`: the layers drawn, one slab each (`CLOUD_STEPS`: the steps of each quality level, with the texture readings they cost in its header), their light from the top down, the draw order round the aircraft; three.js inside functions only |
+| 42-cb.js | `CbTowers`: CB and TCU ray marched into a small picture of their own that is laid on the page's, with anvil, rain curtain and lightning; three.js inside functions only |
 | 48-data.js | loads `vtbd_af.json`, `land_in.png`, `land_out.png`, `city.json` and the aircraft card `aircraft/trainer.json` (90-app.js hands it to `setAircraft`); every fetch is `no-cache` (Pages caches files 10 min, so a new page would read old cards); progress stops at the first failed file, whose Thai error names it; `loadCards` (the other types' cards, beside `loadData`; never rejects, a failed card disables its entry, and one with no answer in `CARD_WAIT_MS` (30 s) has failed; the airliner cards only once รุ่นทดลอง is on); `startErrorTh` (why the page cannot start, in Thai) |
 | 50-airfield.js | land-use bake on the GPU + ground shader, runway marking shader (per runway), taxiways, aprons, hold lines, terminal, towers, navaids, PAPI housings (one group per end, moved by `placePapi`), approach light stands, windsocks, masts, the AD 2.10 obstacles and the DVOR (`drawDeclared`) |
 | 55-city.js | instanced city buildings (those that pass `siteBuildings`), OSM footprints, tollway / SRT viaduct / BTS (`VIADUCT` deck sizes) + stations from `stationSites`, trees from `placeTrees`, parked airliners |
@@ -178,7 +190,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 | 78-model-b738.js | the 737-800's row of `TYPE_MODELS` (`data/models/b738.json`; `viewScale: 2.2`: room for the outside cameras; `fan: true`: its fans stay in sight where a propeller becomes a disc): the inner flaps, both elevators, the slats, the torque links and the drag strut of the nose leg, and the cockpit view as on the DA42 NG |
 | 80-hud.js | conformal HUD, ILS/PAPI widget, debrief charts, the circuit map (`circuitSvg`) |
 | 85-shot.js | pure: `SHOT_CREDIT` and `stampCredit(g, w, h)`, the credit drawn into the PNG snapshot (ODbL 4.3 and 4.6) |
-| 86-wxui.js | the weather panel of both panes (`mountWeather`) and the weather cells of the briefing (`wxBrief`); text nodes only, never HTML |
+| 86-wxui.js | the weather panel of both panes (`mountWeather`), with the choice of the cloud base and, in explore, the button that turns the camera to the storm, and the weather cells of the briefing (`wxBrief`); text nodes only, never HTML |
 | 87-flow.js | pure: the decisions of the page around a flight: `viewScroll`, `ilsWidgetX`, `thrIgnored`, `awake` (screen wake lock), `flightTitle`, `replayText`, `cueTh`, `startCam`, `cueEdge` |
 | 87-meter.js | the frame meter's bar, its two switches and the 10 s measurement with its report (`mountMeter`); text nodes only |
 | 90-app.js | UI, camera presets and hotspots (Thai), input, training flow, aircraft type selector (AC is switched only by `useType`; explore always flies the trainer), stall-warning horn (Web Audio), frame loop |
@@ -590,23 +602,20 @@ render target: anything new of that kind must be added there. The 3D picture is 
     (`skyGlare`, from 0.5, by the brightest colour; ค่าประมาณ) acts on sky, haze, sun's disc and mirrored sky only.
   - **Night** is the analytic sky's floor and city glow. Its late dusk comes in from −3.3° to −8° (`skyNight`; no bright
     band opposite the sun).
-  - **Closed overcast** (`WX_COVER.OVC` only, not at night; `skyClosed`, `uSkyShut`): haze and horizon under the layer take
-    the grey of its underside and the sun's disc is gone, in rain and haze of 1,500 m and more as well as in clear air; it
-    goes out from 1,500 m down to 800 m, because fog and a VV sky are white already. From above the clouds the sky is clear.
-  - **Clouds** (still the one flat layer; all estimates, ค่าประมาณ): sunlight at cloud height, and shade on the haze below
-    them. What lies above the layer is looked up nearer to the eye, so the tops are white and the undersides grey from every
-    side, not only with the sun behind. `skyBesideK`: a cloud takes the shoulder of the sky behind it, and before a bright sky
-    its contrast to that sky is raised before the tone curve, whose flat end pressed the two into one white (`SKY_BESIDE`;
-    less for a coloured cloud, so that sunset clouds stay peach; nothing before a dark sky). The hazy sky itself is right: 12
-    to 40° up at 15:00 and 17:30 of 15 January it is 0.92–1.06 of the Monte Carlo reference, so the clouds were changed and
-    the sky was not. Measured (5th to 95th percentile of picture less empty sky, more than 4° up; 9:00, 12:00, 15:00, 17:30 of
-    15 January, April and September; covers 0.5, 0.68 and, over its few cloud pixels alone, 0.32; runway and approach view; 20
-    and 40 km; medium and high within 0.3): 7.6 to 32 L* in all 144 cases; before, 15 were under 7, the least 4.0.
+  - **Closed overcast** (the lowest OVC layer, VV included, not at night; `skyClosed`, `uSkyShut`): haze and horizon under its base
+    take the grey of its underside and the sun's disc is gone, in rain and haze of 1,500 m and more as well as in clear air; it
+    goes out from 1,500 m down to 800 m, because fog and a VV sky are white already. From above the clouds the sky is clear. The
+    image-based light turns as grey by 0.8 of the share of the sky that all layers hide, and keeps its strength.
+  - **Clouds against the sky** (`skyBesideK`; estimates, ค่าประมาณ): a cloud takes the shoulder of the sky behind it, and before a bright
+    sky its contrast to that sky is raised before the tone curve, whose flat end pressed the two into one white (`SKY_BESIDE`;
+    less for a coloured cloud, so that sunset clouds stay peach), and it keeps no more of its colour than the tone curve leaves that sky
+    (`skyBleach`; else undersides turn olive). Before a dark sky and the ground it has a shoulder of its own (`cloudLook`, 41-clouds.js). The hazy sky itself is right: 12 to 40° up at 15:00 and 17:30 of 15 January it is 0.92–1.06 of the
+    Monte Carlo reference. The clouds themselves are in "Clouds and storms".
   - **Tables:** column 128×64 and Ψ 64×32 (32-bit float, made in JavaScript: a few ms in Node, 15 ms once per haze
     height); sky view 200×100 (medium 96×50), redrawn when sun or haze change or the camera's height by more than 0.5 %
     (at least 1 m); haze atlas 32×32×32 (medium 32×32×16) to 60 km, redrawn when the camera moves, running into the dome
     over 46–59 km; a 96×50 sky view from the ground for the image-based light. A new or renamed function changes both
-    12-skylut.js and its GLSL twin. A lost context redraws them (own listeners in 39-skylut.js and 40-sky.js); the
+    12-skylut.js and its GLSL twin. A lost context redraws them (own listeners in 39-skylut.js, 40-sky.js and, for the storms' picture, 42-cb.js); the
     page's handler then bakes the ground again and makes the image-based light.
 - Against the Monte Carlo reference (`skylut` prints it, 2026-12-24; rms of ln ratio, high / low sun): sky 0.037 / 0.074 at
   40 km, 0.046 / 0.063 at 20 km, 0.075 / 0.075 at 5 km, 0.097 / 0.152 at 3 km, 0.13–0.17 at 1 km and less; a sun of 18°
@@ -615,11 +624,9 @@ render target: anything new of that kind must be added there. The 3D picture is 
 - Known gaps: at dusk in 20 km the sky 2° up is 15–28 % too dark; red toward a 2.5° sun is about a third low in 1–3 km;
   the sides of 500 m–1 km fog are 1.4–1.5 times too bright; the light in 200 m fog is about a quarter low; the late dusk is
   later than the reference by choice (away from the sun, 40 and 20 km: 1.6–2.8 times at −7°, 2.8–4.7 at −8°); at 40 km the
-  glow over the set sun brightens again by about 4 L* between −0.5° and −6°, where it should only fade; an overcast is one
-  even grey and the ground under it keeps full exposure (plan P7). Clouds: the cover มาก toward the afternoon sun along 21R
-  stays the faintest (7.6 L* in January at 15:00, 20 km); lower than about 4° they go under in the haze; being one flat layer
-  they draw out into streaks toward the horizon, and dark ones before a low sun are olive-brown, up to 25 L* under the sky at
-  40 km (plan P7). No GPU time is measured on a real device.
+  glow over the set sun brightens again by about 4 L* between −0.5° and −6°, where it should only fade; the
+  exposure knows nothing of clouds, so the ground under an overcast is darker by its shadow only; fog with the sun at −4° is one even
+  blue. No GPU time is measured on a real device.
 - three.js applies fog after tone mapping and the sRGB encode, so either haze is put in front of `colorspace_fragment`
   instead: it mixes in display-linear light (a black object at V keeps its contrast on screen) with a tone-mapped haze
   colour (full haze matches the sky behind).
@@ -627,6 +634,66 @@ render target: anything new of that kind must be added there. The 3D picture is 
 - Airfield lights are on at night and by day at 5 statute miles or less: the FAA rule for approach lights by day
   (JO 7110.65BB para 3-4-5), used for all airfield lights because no Thai or ICAO day threshold was found in a public
   source.
+
+## Clouds and storms (current)
+- Plan P7 (research R4-11, `04-weather.md` §2.5, §5.2, §7.2, §7.6, §8.2). A picture only: no wind, turbulence or score comes from a
+  cloud, and only IMC goes by the base drawn (`wxImc`, "Weather state"). `cloudScene` (`13-clouds.js`) makes plain data of a weather
+  state or of the default day's slider, the same for the same input; `41-clouds.js` and `42-cb.js` draw it.
+- **What each level draws:** low the lowest layer; medium and high up to three layers and three CB or TCU. Of more layers the lowest
+  one and the ceiling stay, then what lies under the ceiling (`cloudPick`). The panel names in Thai what is left out (`wxNotDrawn`).
+- **Bases:** as reported (a METAR's height is above the aerodrome, the ground is y = 0); in the picture within 14 ft (24 bases at the
+  three levels, 2026-12-24; `cloudBase`, limit 100 ft). Where no report gives a base (owner decision OD-CLOUDBASE) the panel's choice
+  "ฐานเมฆเมื่อไม่มีรายงาน" does, stored as `afl-cloudbase`, both rules ค่าประมาณ: `metar` (สถิติสนาม, the default), VTBD's medians by
+  T − Td, 2,000 ft under 12 °C, 2,500 ft under 15, else 3,000 ft; `lcl`, 125 m for each °C, at least 100 ft. The default day has 2,000
+  or 3,363 ft. The same under both rules: a CB with no base 1,800 ft, VV/// 100 ft, and the storm, rain and fog of a random day.
+- **Amounts:** the slider has the steps of a METAR, ไม่มี / FEW / SCT / BKN / OVC, on the default day (it starts at FEW, the usual
+  lowest layer of VTBD) and on a weather state. `WX_COVER` hides 1.5, 3, 6 and 8 oktas straight up; an observer sees the sides of the
+  clouds too, so more than 5° up the picture has (low / medium / high) FEW 1.7 / 1.9 / 2.2, SCT 3.0 / 3.5 / 3.8, BKN 5.5 / 6.1 / 6.3
+  (base 2,000 ft, mean over the sky and ten skies, 2026-12-24).
+- **Layers:** a slab by kind (st 200 m thick, sc 600, cu 700, ac 400), drifting with the reported wind, lit by the sun and sky at its
+  height less what the layers above it take, by the sky on the sun's side (`uWest`), and at night by Bangkok from below (`uCity`, 20 km off on
+  200°). The lowest two shade the ground, a third dims the sunlight. A layer hides what is behind it, the airfield lights too, and an eye
+  inside a cloud sees 55 to 100 m. A pixel with cloud costs 7 / 13 / 18 texture readings a layer (low / medium / high; `layers` holds the
+  count). At medium and high the steps lie on shells round the eye, and one of the readings (`CLOUD_RING_M`) stands for everything beyond
+  the last of them; the heaps push the surface out more than in (`cldHeap`), or they cut holes; tops stop at `CLOUD_ROOM` of the
+  thickness, or the lid of the slab cuts them flat; from inside a broken layer the clouds of that one reading are blurred, paler and soft at
+  the foot (`LOOSE`), or they boil as the eye moves.
+- **CB and TCU:** one for FEW, two for SCT, three for BKN and OVC. Where they stand and how high they go no report says (ค่าประมาณ, and the
+  panel's row "CB/TCU ในฉาก" says so): the middle of the storm of a TS 7.5–8 km from the ARP, of a VCTS up to 14 km with the whole tower
+  beyond 8 (ICAO Annex 3: 8–16 km), of any other CB 11.5–15.5 km, of a TCU 9–12 km; tops 11–15 km, a TCU 4.5–6.5 km. The middle stands at
+  least 30° off the runway axis, and tower and rain keep off 2.5 km either side of every extended centre line (3.3 km for a TS at the
+  field, which clears the circuit of every type in up to 25 kt of crosswind); an anvil (1.9–2.3 tower radii) may reach over it. The place
+  comes from a hash of the report: no slider moves a storm or takes it away (`cb` of the state).
+- **Lightning** only with a TS or VCTS in the report or a TS in its TREND, about four flashes a minute, at most three in any second
+  (WCAG 2.3.1; `CbFlashGate` holds it on the clock of the wall, whatever that clock does), none with `prefers-reduced-motion`.
+- **Camera:** the overview stands 150 m under the lowest layer that would hide the field, at most 820 m up (460 m on the default day);
+  under SCT or more with a base below 170 m the page shows the runway view instead. A camera that a new layer shuts off from the field
+  comes down under it (`cloudView`). The view `storm`, from the panel's button "หันกล้องไปทาง CB ในฉาก", looks at the first storm with an
+  angle that takes in the top of its tower and the middle of its anvil, and the near edge of the anvil where 74° hold it (`stormView`, 46–74°; it runs
+  out of the picture for nearly every TS at the field and 2 to 4 in 10 other CB), with more ground under it on a phone, whose buttons lie there
+  (`stormLow`), and a message says how far off it stands and what may hide it (`lookAtStorm`).
+- Measured on 2026-12-24 (`ci`, `sky` and `cloud` sets): cloud against its gaps at least 8.3 L* at medium and 11.6 at high (`cloudProbe`); a
+  storm 11 km off before the sun's side of the sky at noon 26 L* (foot) to 13 (top) darker than the sky, its foot 8 to 10 L* darker than the
+  horizon on the other sides; at noon in 13 km of visibility a CB with no thunder changes 11 % of the view `storm` (7 % under BKN080), a TCU
+  4 %; a flash of the evening scene's storm changes 14 % of the view `storm` and 9 % of the approach view; going down into a closed deck
+  the chase view keeps at least 71 % of the aircraft.
+- Known gaps:
+  - Front-lit storms are one flat white, with little shape in the body.
+  - Under a BKN or OVC at medium distance the foot of a storm shows only in scraps between the near clouds and reads as a rain shaft; in
+    10 km of visibility it is faint. A near cumulus of the report's own FEW can hide a storm for minutes.
+  - Small clouds far off are still flat pads, at low all of them; from inside a layer low ends them at 3 km (`CLOUD_WAY_M`).
+  - From inside a broken layer a thin light or dark line follows a near cloud's edge over the far ones, and clouds still change a little as
+    the eye passes them; just over a layer a few near clouds end on a soft but level foot.
+  - At high a fold stands on a cloud here and there (07:00, 21R approach); inside a low OVC the brightness steps at the horizon.
+  - Between 5 and 15° up SCT hides 4.6 oktas at medium and 5.5 at high, so toward the horizon it reads as BKN.
+  - At night, from over a FEW or SCT and within about 9° of level, up to half of the airfield lights behind a cloud of the picture still show (`cloudClear`).
+  - In more than 25 kt of crosswind the trainer's downwind reaches the edge of the storm of a TS at the field (a picture only).
+  - The storm of `ts_sep_evening` (11.8 km off, night) shows only in its flashes, and the overview looks the other way.
+  - A device without half floats keeps the layers and storms of its level, but draws the aircraft black (the image-based light, older than P7).
+  - One wind for all heights; no cirrus of its own (it is drawn as ac).
+- Estimates (ค่าประมาณ): thickness, size, pattern and light of the clouds, their speed aloft and the shade they give; the number, shape, rain and
+  light of the storms, their lean (toward 230–270° from May to October, else 50–90°) and the rate of the lightning. The header of `13-clouds.js`
+  has the sources of the ranges.
 
 ## Weather state (current)
 - Plans B10 and B11 (research round 4, `04-weather.md` §2, §3, §6.4, §6.8, §8, §9). `app.wxs` in 90-app.js is the one
@@ -640,12 +707,12 @@ render target: anything new of that kind must be added there. The 3D picture is 
   - `ts_sep_evening`: METAR of 1 Sep 2024 21:00 LT, 230°/15 kt, 9 km -RA, CB, W20 15 kt. 93 at 341.3 m; 89–100, median 97.
   - `hot_apr_afternoon`: 15 Apr 15:00, 180°/8 kt, 10 km, 35.8 °C, DA 2,902 ft, W20 15 kt. 97 at 321.9 m; 85–100, median 99.
 - It sets the air of every flight and the briefing (`wxAir`), the wind (`wxWind`: direction, mean, W20, gust above the
-  mean), the visibility and cloud cover (`WX_COVER`), the airfield lights, the scene clock, the runway in use
+  mean), the visibility and the clouds (`cloudScene`, "Clouds and storms"), the airfield lights, the scene clock, the runway in use
   (`runwayInUse`, the old rule) and a fifth training wind "ลมตามสภาพอากาศ" (key `wx`, chosen at once; read a wind by
   `scnOf(key)`, not `SCENARIOS[key]`). The four fixed winds then fly in the state's air. A VRB or nnnVnnn direction
   wanders (`wxWindVar`): once per physics step, 45 s time constant, own generator, so the turbulence draws do not change; each
   recorded sample keeps its crosswind (`windVaries`), and a circuit keeps the headings and banks of the mean direction.
-- IMC (`imc`: under 5 km, or a ceiling under 1,500 ft; ICAO Annex 2 §4.2, AIP ENR 1.2) adds the 1,000 ft gate to every training
+- IMC (`wxImc(s, rule)`: under 5 km, or a ceiling under 1,500 ft at the base drawn, so also that of an LCL; the state's own `imc` is the one of the rule `metar`; ICAO Annex 2 §4.2, AIP ENR 1.2) adds the 1,000 ft gate to every training
   flight, with the fixed winds too (not judged when the flight starts lower: from 2 nm, and most airliners on the Autopilot from 3 nm; the brief says so),
   and no circuit is flown (`CIRCUIT_IMC`). Nor is one in a wind that asks for over 45° of crab (`maxCrabDeg`, an estimate: at 48° the
   robot lost the path): in the default air the DA40s from 30 kt, the C172s 34, the da42_tae125 36. The setup then flies straight in and says why; the choice returns with the weather. From W20 30 kt (`WX_ROUGH_W20`, an estimate from autolands in 19-weather.js: measure it again when the Autopilot changes) it calls the landing a danger, whatever is flown. A circuit takes the end that lands the way of the runway in use.
@@ -661,9 +728,10 @@ render target: anything new of that kind must be added there. The 3D picture is 
   Never commit raw archive METARs: tests quote those printed in 04-weather.md or invented ones.
 - UI: refused while a training flight or its result is on; a slider edits a copy (`wxEdit`) and never `visIdx` or
   `cloudIdx`; "วันทั่วไป" gives back the viewer's wind, visibility, cloud, training wind, runway and clock (the last three
-  unless changed since). A new state under 2,000 m moves the overview and approach views to the runway view.
-- Stored and said in Thai (`wxNotDrawn`), not simulated: cloud bases and CB (plan P7), rain (P8), braking by RWYCC (E3),
-  TREND, fog top. Always 0 or null: thermal (H4), microburst (H1). H6 replaces `runwayInUse`.
+  unless changed since). A new state under 2,000 m, or with a layer too low for the overview, moves the overview and approach views to the
+  runway view. A change of the cloud base makes the setup's flight again: it may be IMC now.
+- Stored and said in Thai (`wxNotDrawn`), not simulated: rain (P8; only the curtain under a CB is drawn), braking by RWYCC (E3),
+  TREND (but for the lightning of a TS in it), fog top; and by quality level the clouds that are not drawn. Always 0 or null: thermal (H4), microburst (H1). H6 replaces `runwayInUse`.
 - Estimates: W20, the haze constants, the limits above, the 45 s, ± 90° for VRB, the spreads and wet-bulb rule of a random
   day, and most values of the two scenes with no METAR. Sources, credited in both footers: IEM METARs 2016–2025, WMO
   normals 1991–2020 (station 48456), PM2.5 of Fold et al. 2020 (CC BY 4.0).
@@ -673,7 +741,7 @@ render target: anything new of that kind must be added there. The 3D picture is 
   (ต่ำ / กลาง / สูง, hint line under it; a choice reloads the page) and stored as `afl-quality`; where the browser keeps nothing
   for the page (storage blocked) the address carries it over the reload (`#q=low`). `qualityKey`: a stored
   `balanced` (the name of medium before P1) reads as medium; with nothing valid stored, medium on touch devices and high
-  elsewhere, as before. But for the sky and haze (plan P6), medium draws what `balanced` drew and high what `high` drew.
+  elsewhere, as before. But for the sky and haze (plan P6) and the clouds (P7), medium draws what `balanced` drew and high what `high` drew.
   `resize()` takes the screen's pixel ratio up to the level's cap, also after a zoom or a move to another screen
   (`drawFrame` asks in every frame).
 
@@ -681,6 +749,7 @@ render target: anything new of that kind must be added there. The 3D picture is 
   |---|---|---|---|
   | pixel ratio cap | 1 | 1.25 | 2 |
   | sky and haze | analytic | physical: sky 96×50, haze 32²×16 | physical: 200×100, 32³ |
+  | clouds | the lowest layer | up to 3 layers, CB and TCU | the same, finer |
   | shadow map | 1024 | 2048 | 4096 |
   | land-use bake, inner / outer | 0.5 / 0.6 | 0.5 / 0.6 | 1 / 1 |
   | apron flood lights (the mast lamps stay) | 2 | 4 | 4 |
@@ -692,10 +761,11 @@ render target: anything new of that kind must be added there. The 3D picture is 
   level removes runways and their markings, airfield lights, PAPI, windsocks, taxiways, the terminal, mapped buildings,
   viaducts, stations or the HUD. The medium/high difference in density stays in `placeTrees` and `buildCity`.
 - **Not built yet:** the table also holds the weather features of §7.6 for later plan items; `QUALITY_BUILT` names what
-  each level draws (low the analytic sky, medium and high the LUT sky with aerial perspective; one flat cloud layer at
-  every level), and the UI and documents name no other. `aerial` is no switch of its own: it comes with the LUT sky.
-  Missing: cloud layers, Cb and ray-marched clouds (plan P7), rain, drops on the glass and the wet runway's reflections
-  (P8), and light shafts. `budgetMs` (1 / 3 / 6 ms of GPU time a frame for those
+  each level draws (low the analytic sky and one layer of cloud, `clouds:flat`; medium and high the LUT sky with aerial perspective and
+  `clouds:layers`), and the UI and documents name no other. `aerial` is no switch of its own: it comes with the LUT sky.
+  Missing: volumetric clouds (`volume` of high in the table: until its ray marching is built high draws medium's layers in finer steps; the CB
+  and TCU are ray marched already), rain but for the curtain under a CB, drops on the glass and the wet runway's reflections (P8), and
+  light shafts. `budgetMs` (1 / 3 / 6 ms of GPU time a frame for those
   features, ค่าประมาณ) is what the meter holds today's sky and clouds against. No level's budget or frame rate has been
   measured on a real GPU or phone, and SwiftShader timings say nothing about one: never pin or quote them.
 - Frame meter ("แสดงตัววัดความลื่น", `#chkMeter` in the explore pane and `#chkMeterT` at the bottom of the training pane,
@@ -709,8 +779,8 @@ render target: anything new of that kind must be added there. The 3D picture is 
   missed vsyncs). Frames over 1 s are not counted.
 - GPU time comes from `EXT_disjoint_timer_query_webgl2`, one label a frame in turn (`frame`, `sky`, `clouds`, so a later
   part adds its key to `METER_PARTS` and its mesh). `sky` is two queries in one frame, the tables before the picture and
-  the dome inside it, summed (at most 8 queries alive); reading the haze in other surfaces is in `frame` only, and the
-  image-based light's table is not timed. By the browsers' own source (read 2026-12-23, cited in
+  the dome inside it, summed, and `clouds` one for the storms' own picture and one for each cloud mesh (at most 24 queries alive); reading the haze and
+  the cloud shadows in other surfaces is in `frame` only, and the image-based light's table is not timed. By the browsers' own source (read 2026-12-23, cited in
   `28-quality.js`) only Chrome and Edge on computers report it by default; elsewhere the meter shows frame and script
   time and says so in Thai.
 - "วัด 10 วินาที" gives a plain Thai report (smoothness first, then the budget; level, size, GPU name when the browser
@@ -718,7 +788,7 @@ render target: anything new of that kind must be added there. The 3D picture is 
   blocked, and the box does not hold the flight keys. Nothing is sent anywhere. It opens by itself except during a
   flight, where the button reads "ดูรายงาน" (a flight starting under an open report puts it back there); Escape closes it.
   A change of mode, view, training state or camera, pause or time warp, flight, picture size, time of day, visibility,
-  cloud or weather starts the 10 s again; a hidden tab ends it; it also ends after 30 s of wall time.
+  cloud, cloud base or weather starts the 10 s again; a hidden tab ends it; it also ends after 30 s of wall time.
 
 ## Siting and airfield lights (current)
 - Trees (from land-use classes) and generated city buildings know nothing about the airport, so `17-siting.js` drops

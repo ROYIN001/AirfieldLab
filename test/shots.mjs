@@ -1,12 +1,14 @@
 // Screenshots of the built page in headless Chrome with SwiftShader WebGL2.
 //   node test/shots.mjs <set> [views] [--dist <dir>] [--out <dir>] [--pin <three-pin.mjs>]
-//   sets: ci (the small set CI runs on every pull request, with the tables and pixels of the sky as in sky), explore, train,
-//         layout, phone, final,
+//   sets: ci (the small set CI runs on every pull request, with the tables and pixels of the sky as in sky and the base of the
+//         clouds as in cloud), explore, train, layout, phone, final,
 //         vtbd [overview,terminal,...], vis (visibility by day and night), wx (weather scenes, pasted METAR, the
 //         weather in the training setup, a flight in fog, phone width), quality (the three quality levels by day and night,
 //         the frame meter in explore, in a flight and on a phone), sky (the physical sky: its tables on the GPU and the pixels
 //         drawn from them against the functions of src/12-skylut.js, which fails the run, and the views by hour and
-//         visibility), all (explore + train + phone)
+//         visibility), cloud (the clouds of a report: their base measured in the picture at every quality level, which fails
+//         the run, then the scenes, a low layer from below, inside and above, a CB (how it stands out from the sky, foot and all, and what storms with no thunder change of the view of them), the
+//         aircraft over the tops of a deck and a device without half floats), all (explore + train + phone)
 // Builds the working tree into .cache/shots-dist unless --dist names a built page (for example a build of main, to
 // compare before and after). PNGs go to shots/ unless --out says otherwise. three.js is served from
 // .cache/three-<version> (test/lib/three-pin.mjs downloads it once and checks its SHA-256), so a run does not depend on
@@ -32,7 +34,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const argv = process.argv.slice(2), opt = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv.splice(i, 2)[1] : null; };
 const distArg = opt('--dist'), outArg = opt('--out'), pinArg = opt('--pin');
 const [set = 'explore', views] = argv;
-const SETS = ['ci', 'explore', 'train', 'layout', 'phone', 'final', 'vtbd', 'vis', 'wx', 'quality', 'sky', 'all'];
+const SETS = ['ci', 'explore', 'train', 'layout', 'phone', 'final', 'vtbd', 'vis', 'wx', 'quality', 'sky', 'cloud', 'all'];
 if (!SETS.includes(set)) { console.error(`unknown set "${set}"; sets: ${SETS.join(', ')}`); process.exit(2); }
 
 const DIST = distArg ? path.resolve(distArg) : path.join(ROOT, '.cache/shots-dist');
@@ -51,9 +53,10 @@ let failed = false;
 const fail = (msg) => { failed = true; logs.push('FAIL ' + msg); };
 const TYPES = { '.html': 'text/html', '.json': 'application/json', '.png': 'image/png', '.js': 'text/javascript' };
 
-async function open(browser, vp, quality = 'balanced') {   // the old name of medium: a build from before plan P1 (the base of a pull request) knows only this one
+async function open(browser, vp, quality = 'balanced', init = null) {   // the old name of medium: a build from before plan P1 (the base of a pull request) knows only this one
   const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: 1, hasTouch: vp.width < 700, isMobile: false });
   await ctx.addInitScript((q) => { try { localStorage.setItem('afl-quality', q); } catch (e) {} }, quality);
+  if (init) await ctx.addInitScript(init);
   // a seeded generator (mulberry32) in place of Math.random, the same sequence in every run; __shotsSeed() starts it again
   await ctx.addInitScript(() => {
     const SEED = 20261122;
@@ -86,7 +89,7 @@ async function open(browser, vp, quality = 'balanced') {   // the old name of me
   const page = await ctx.newPage();
   page.on('console', (m) => {
     const t = m.type(), s = `[${t}] ${m.text().slice(0, 400)}`;
-    if (t === 'error') fail(s); else if (t === 'warning' && !/GPU stall|GL Driver Message/.test(s)) logs.push(s);
+    if (t === 'error') fail(s); else if (t === 'warning' && !/GPU stall|GL Driver Message/.test(s) && !logs.includes(s)) logs.push(s);   // each warning once
   });
   page.on('pageerror', (e) => fail('[pageerror] ' + e.message));
   const t0 = Date.now();
@@ -108,7 +111,7 @@ async function shot(page, name, full = false) {
 }
 const ev = (page, fn, arg) => page.evaluate(fn, arg);
 // one page per viewport; its context is closed afterwards so an idle page does not keep rendering on the CPU
-async function withPage(browser, vp, fn, quality) { const page = await open(browser, vp, quality); try { await fn(page); } finally { await page.context().close(); } }
+async function withPage(browser, vp, fn, quality, init) { const page = await open(browser, vp, quality, init); try { await fn(page); } finally { await page.context().close(); } }
 const evening = () => { const a = __app; const lp = a.localParts(a.app.date); a.app.date = a.makeDate(lp.y, lp.m, lp.d, 19 * 60 + 40); a.applyTime(); };
 // picks the visibility whose label the panel shows (e.g. '5 กม.'), so one script drives builds with different choices;
 // false if this build does not offer it
@@ -210,28 +213,160 @@ async function skyProbe(page, tag) {
   }
 }
 
-// Clouds against the sky in their gaps, on the screen in 20 km at noon, 15:00 and 17:30 of 15 February, at the covers 'มาก' and 'ครึ้ม' of the slider:
-// the spread of the lightness L* (CIE 1976) that the clouds add to or take from the dome behind them, from the 5th to the 95th of a hundred pixels.
-// Seen low over the runway, where the sky is palest. CLOUD_TONE is ours (ค่าประมาณ), just under the least measured, 7.0 along 21R (medium at 15:00 and
-// the small picture of high at 17:30, both 'มาก'); along 03L 14 to 22. Before skyBesideK (39-skylut.js) raised
-// the contrast against a bright sky, 'มาก' gave about 4 along 21R at 15:00 and 2.5 at 17:30: a sky that looked empty all afternoon.
-const CLOUD_TONE = 6.5;
+// Clouds against the sky in their gaps, on the screen in 20 km at noon, 15:00 and 17:30 of 15 February, for the steps FEW, SCT and BKN of the
+// slider: the spread of the lightness L* (CIE 1976) that the clouds add to or take from the sky behind them, from the 5th to the 95th of
+// a hundred pixels, 2 to 32 degrees up in eight directions. A view counts when clouds hide 20 to 80 % of it; the worst of those is printed and held.
+// With fewer clouds (a row of far ones along the horizon) the spread from the 5th to the 95th pixel is mostly that of the empty sky.
+// CLOUD_TONE is ours (ค่าประมาณ). A sky whose clouds are nearer than about 5 to it looks empty (test/shots.mjs before plan P7: 2.5 to 4).
+const CLOUD_TONE = 7;
 async function cloudProbe(page, tag) {
-  const { dirOf } = await import('./lib/skymc.mjs'), got = [];
+  const { dirOf } = await import('./lib/skymc.mjs'), got = [], names = ['FEW', 'SCT', 'BKN'];
   for (const [time, el, az] of [['12:00', 62, 173], ['15:00', 44.7, 236], ['17:30', 11.5, 254]]) got.push(...await ev(page, async ({ sun, views }) => {
-    const THREE = await import('three'), { sky, camera, renderer } = __app, gl = renderer.getContext(), U = sky.cloudMat.uniforms.uCloud.value, was = [sky.visibility, sky.cloudCover, sky.state.sunDir, renderer.toneMappingExposure, U.z, U.w, renderer.getRenderTarget(), renderer.shadowMap.autoUpdate], cam = camera.clone(), s = new THREE.Scene();
-    sky.setWeather({ visibility: 20000 }); sky.setSunDir(sun); renderer.toneMappingExposure = sky.state.exposure; renderer.shadowMap.autoUpdate = false; U.z = U.w = 0;
-    const { x: w, y: h } = renderer.getDrawingBufferSize(new THREE.Vector2()), dome = new THREE.Mesh(sky.dome.geometry, sky.mat), clouds = new THREE.Mesh(sky.clouds.geometry, sky.cloudMat);
-    dome.scale.setScalar(4000); dome.renderOrder = -1; clouds.rotation.x = -Math.PI / 2; clouds.position.y = 1700; dome.frustumCulled = clouds.frustumCulled = false;
-    cam.clearViewOffset(); cam.position.set(0, 2, 0); cam.fov = 20; cam.aspect = w / h; cam.near = 1; cam.far = 1e5; cam.updateProjectionMatrix();
+    const THREE = await import('three'), { app, sky, scene, camera, renderer, cloudScene } = __app, gl = renderer.getContext(), was = [sky.visibility, sky.state.sunDir, renderer.toneMappingExposure, renderer.getRenderTarget(), renderer.shadowMap.autoUpdate], port = renderer.getViewport(new THREE.Vector4()), cam = camera.clone(), s = new THREE.Scene();
+    const w = 320, h = 200, dome = new THREE.Mesh(sky.dome.geometry, sky.mat), C = sky.clouds; dome.scale.setScalar(4000); dome.renderOrder = -1; dome.frustumCulled = false; s.add(dome, C.group);
+    renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(null); const r = renderer.getPixelRatio(); renderer.setViewport(0, 0, w / r, h / r);
+    cam.clearViewOffset(); cam.position.set(0, 2, 0); cam.fov = 30; cam.aspect = w / h; cam.near = 1; cam.far = 1e5; cam.updateProjectionMatrix();
     const lin = (b) => { const v = b / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }, L = (d, i) => { const Y = 0.2126 * lin(d[i]) + 0.7152 * lin(d[i + 1]) + 0.0722 * lin(d[i + 2]); return Y > 0.008856 ? 116 * Math.cbrt(Y) - 16 : 903.3 * Y; };
-    const draw = (...o) => { s.clear(); s.add(...o); renderer.setRenderTarget(null); renderer.render(s, cam); const d = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, d); return d; };
-    const out = views.flatMap((f) => { cam.lookAt(f[0], f[1] + 2, f[2]); sky.lut.update(cam); const a = draw(dome); return [0.5, 0.68].map((cloud) => { sky.setWeather({ cloud }); const b = draw(dome, clouds), q = []; for (let i = 0; i < a.length; i += 4 * 7) q.push(L(b, i) - L(a, i)); q.sort((x, y) => x - y); return q[Math.floor(0.95 * q.length)] - q[Math.floor(0.05 * q.length)]; }); });
-    s.clear(); [, , , renderer.toneMappingExposure, U.z, U.w] = was; renderer.setRenderTarget(was[6]); renderer.shadowMap.autoUpdate = was[7]; sky.setWeather({ visibility: was[0], cloud: was[1] }); sky.setSunDir(was[2]);
+    const draw = (on) => { C.group.visible = on; renderer.render(s, cam); const d = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, d); return d; };
+    const out = ['FEW', 'SCT', 'BKN'].map((cover) => {
+      sky.setWeather({ clouds: cloudScene(null, { cover }), visibility: 20000 }); sky.setSunDir(sun); renderer.toneMappingExposure = sky.state.exposure; const all = [];
+      for (const f of views) {
+        cam.lookAt(f[0], f[1] + 2, f[2]); sky.lut.update(cam); C.frame(cam, new THREE.Vector3(), 0); const a = draw(false), b = draw(true), q = []; let n = 0;
+        for (let i = 0; i < a.length; i += 4 * 7) { const x = L(b, i) - L(a, i); q.push(x); n += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 5; }
+        n /= q.length; q.sort((x, y) => x - y); if (n > 0.2 && n < 0.8) all.push(q[Math.floor(0.95 * q.length)] - q[Math.floor(0.05 * q.length)]);
+      }
+      return [all.length, Math.min(...all)];
+    });
+    scene.add(C.group); C.group.visible = true; renderer.toneMappingExposure = was[2]; renderer.setViewport(port); renderer.setRenderTarget(was[3]); renderer.shadowMap.autoUpdate = was[4]; sky.setWeather({ clouds: app.clouds, visibility: was[0] }); sky.setSunDir(was[1]);
     return out;
-  }, { sun: dirOf(el, az), views: [dirOf(12, 207), dirOf(12, 27)] }).then((q) => [0, 1].map((i) => [`${time} ${['มาก', 'ครึ้ม'][i]}`, q[i], q[i + 2]])));
-  const msg = `${tag}, L* between cloud and gap along 21R / 03L: ${got.map(([what, ...x]) => `${what} ${x.map((x) => x.toFixed(1)).join(' / ')}`).join(', ')}`;
-  if (got.every(([, ...x]) => x.every((x) => x > CLOUD_TONE))) logs.push(msg); else fail(msg);
+  }, { sun: dirOf(el, az), views: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => dirOf(17, 27 + 45 * i)) }).then((q) => q.map((x, i) => [`${time} ${names[i]}`, ...x])));
+  const msg = `${tag}, least L* between cloud and gap (views counted of 8): ${got.map(([what, n, x]) => `${what} ${n ? x.toFixed(1) : '–'} (${n})`).join(', ')}`;
+  if (got.every(([, n, x]) => !n || x > CLOUD_TONE) && got.filter(([, n]) => n > 1).length > 6) logs.push(msg); else fail(msg);
+}
+
+// The height of the clouds in the picture. A report goes into the paste box of the page; a level eye stands 30 m over the middle of the field, inside a bright wall that
+// stands round it 6 km off, with no haze on it; the wall shows up to where a cloud over it begins. So the angle at which it goes from sight in a column of the picture
+// is the height of the base there: eye + 6 km × tangent. A cloud whose edge lies before the wall hides it higher up, so with gaps between the clouds the base is where
+// most of the columns agree (within 100 ft). Every reported base has to be found within BASE_TOL of the report (plan P7: ± 100 ft), in at least 12 columns, and in four of five
+// under a closed layer. A base that the report does not give is that of the rule chosen: 2,000 ft or 125 m for each °C of T − Td (04-weather.md §2.5).
+const BASE_TOL = 100;
+async function cloudBase(page, tag, cases) {
+  for (const [sky, want, rule = 'metar'] of cases) for (const base of want) {
+    const closed = /OVC|VV/.test(sky) && want.length === 1;
+    const { ft, columns } = await ev(page, async ({ sky, rule, base, looks }) => {
+      const THREE = await import('three'), a = __app, { app, scene, renderer } = a, $ = (s) => document.querySelector('#wxExplore ' + s), box = $('textarea');
+      $(`[data-base="${rule}"]`).click(); box.value = `VTBD 100500Z 21008KT ${sky} 31/23 Q1009`; box.closest('details').querySelector('button').click();
+      if (!app.wxs) throw new Error('the page did not take the report ' + sky);
+      const D = 6000, eye = 30, wall = new THREE.Mesh(new THREE.CylinderGeometry(D, D, 9000, 256, 1, true), new THREE.MeshBasicMaterial({ color: 0xff00ff, side: THREE.BackSide, fog: false, toneMapped: false })); wall.position.y = 4400; scene.add(wall);
+      const cam = a.camera.clone(), gl = renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, t = Math.max(0.12, (1.3 * base * 0.3048) / D), was = [renderer.toneMappingExposure, renderer.shadowMap.autoUpdate], out = { ft: [], columns: 0 };
+      cam.clearViewOffset(); cam.near = 0.5; cam.far = 80000; cam.fov = (2 * Math.atan(t) * 180) / Math.PI; cam.aspect = w / h; cam.updateProjectionMatrix(); cam.position.set(0, eye, 0);
+      renderer.toneMappingExposure = a.sky.state.exposure; renderer.shadowMap.autoUpdate = false;
+      for (let k = 0; k < looks; k++) {
+        const az = (30 + 90 * k) * Math.PI / 180; cam.lookAt(Math.sin(az) * 1000, eye, -Math.cos(az) * 1000); cam.updateMatrixWorld();
+        a.sky.frame(cam, new THREE.Vector3(), 200, 0, new THREE.Vector3()); a.sky.updateLuts(cam); a.sky.clouds.draw(cam, 0); renderer.render(scene, cam);
+        const d = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, d);
+        const seen = (x, y) => { const i = 4 * (y * w + x); return (Math.min(d[i], d[i + 2]) - d[i + 1]) / 255 > 0.5; };      // magenta by half and more
+        for (let x = 2; x < w; x += 4) {
+          const at = (y) => (eye + (D * ((2 * y) / h - 1) * t) / Math.hypot(1, ((2 * (x + 0.5)) / w - 1) * t * (w / h))) / 0.3048; if (at(h) < base + 300) continue;      // the wall leaves the picture before the base
+          out.columns++; for (let y = h >> 1; y + 1 < h; y++) if (seen(x, y) && !seen(x, y + 1)) out.ft.push(at(y + 1));
+        }
+      }
+      scene.remove(wall); wall.geometry.dispose(); wall.material.dispose(); [renderer.toneMappingExposure, renderer.shadowMap.autoUpdate] = was;
+      return out;
+    }, { sky, rule, base, looks: closed ? 1 : 4 });
+    const near = ft.filter((x) => Math.abs(x - base) < 500).sort((a, b) => a - b);
+    let best = [];      // the most columns within 100 ft of each other
+    for (let i = 0, j = 0; i < near.length; i++) { while (near[i] - near[j] > 100) j++; if (i - j + 1 > best.length) best = near.slice(j, i + 1); }
+    const got = best.length ? best[best.length >> 1] : NaN, msg = `${tag}, ${sky}${rule === 'lcl' ? ' (LCL)' : ''}: base ${Math.round(got)} ft in the picture, ${base} ft wanted (${best.length} of ${columns} columns)`;
+    if (Math.abs(got - base) <= BASE_TOL && best.length >= (closed ? 0.8 * columns : 12)) logs.push(msg); else fail(msg);
+  }
+  await ev(page, () => { document.querySelector('#wxExplore [data-base="metar"]').click(); __app.setWeather(null); });
+}
+const CB_FAR = +fs.readFileSync(path.join(ROOT, 'src/30-render.js'), 'utf8').match(/const float CB_FAR = ([\d.]+);/)?.[1];
+const LCL_FT = Math.round((125 * 8) / 0.3048), BASES = [['9999 OVC008', [800]], ['9999 OVC020', [2000]], ['9999 OVC080', [8000]], ['0800 FG VV004', [400]], ['9999 FEW018 SCT040 BKN080', [1800, 4000, 8000]], ['6000 FEW010 SCT030 BKN060', [1000, 3000, 6000]], ['9999 OVC///', [2000]], ['9999 OVC///', [LCL_FT], 'lcl']];
+
+// The aircraft on its way down into a closed deck, in the chase view: while there is no cloud round it or the eye it has to stay in the picture. The least share of
+// its pixels that still change the picture with the clouds drawn (before the layer was drawn behind it: 2 %). In the same pictures no row may stand out from the rows two over and
+// two under it in a third of its pixels: the clouds near the horizon once had such lines across the whole picture
+async function chaseShown(page, tag) {
+  const got = await ev(page, () => {
+    const a = __app, { app, sky, renderer, scene, camera, ac3 } = a, gl = renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, out = [];
+    a.setMode('train'); app.train.dist = 9260; a.startFlight(); app.train.warp = 0; const f = app.flight, { base_m, thick_m } = app.clouds.layers[0], top = base_m + thick_m;
+    const draw = (on, craft) => { sky.clouds.group.visible = on; ac3.group.visible = craft; renderer.render(scene, camera); const d = new Uint8Array(4 * w * h); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, d); return d; }, off = (p, q, i) => Math.abs(p[i] - q[i]) + Math.abs(p[i + 1] - q[i + 1]) + Math.abs(p[i + 2] - q[i + 2]) > 30;
+    return (async () => {
+      for (let y = top + 1; y > top - 9; y -= 1.5) {
+        while (f.ac.air.h > y && f.ac.t < 300) f.tick(f.dt);
+        a.setTrainCam('tower'); a.setTrainCam('chase'); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); renderer.toneMappingExposure = sky.state.exposure; sky.updateLuts(camera);
+        const p = draw(true, true), q = draw(true, false), r = draw(false, true), s = draw(false, false); let all = 0, on = 0; for (let i = 0; i < p.length; i += 4) if (off(r, s, i)) { all++; on += off(p, q, i); }
+        let lines = 0; const g = (x, k) => q[4 * (k * w + x) + 1]; for (let k = 3; k < h - 3; k++) { let n = 0; for (let x = 0; x < w; x += 4) { const a = g(x, k) - g(x, k + 2), c = g(x, k) - g(x, k - 2); n += a * c > 0 && Math.min(Math.abs(a), Math.abs(c)) >= 6; } lines += n > (0.3 * w) / 4; }
+        if (sky.clouds.veil(20) > 0.95) out.push([Math.round(ac3.group.position.y - top), on / all, lines]);
+      }
+      sky.clouds.group.visible = ac3.group.visible = true; a.setMode('explore'); return out;
+    })();
+  });
+  const least = Math.min(...got.map((g) => g[1])), msg = `${tag}, the aircraft over the lower tops of a closed deck, chase view: at least ${Math.round(100 * least)} % of it in the picture (${got.length} heights, ${got[0]?.[0]} to ${got.at(-1)?.[0]} m from the highest top), ${got.filter((g) => g[2]).length} with a line across it`;
+  if (got.length >= 4 && least > 0.4 && got.every((g) => !g[2])) logs.push(msg); else fail(msg);
+}
+// The distance of a storm as the page's shaders read it, where a picture can be drawn in half floats and where only in bytes: the middle of its pixels within a third of
+// the distance of the cell (a storm at 1 m stands before the houses, the layers and the lights)
+const NO_HALF = () => { const P = WebGL2RenderingContext.prototype, get = P.getExtension, sup = P.getSupportedExtensions, bad = /EXT_color_buffer_(half_)?float/; P.getExtension = function (n) { return bad.test(n) ? null : get.call(this, n); }; P.getSupportedExtensions = function () { return sup.call(this).filter((n) => !bad.test(n)); }; };
+async function stormFar(page, tag, far) {
+  const [got, want, bytes] = await ev(page, async (far) => {
+    const THREE = await import('three'), a = __app, T = a.sky.clouds.cb.target, half = T.texture.type === THREE.HalfFloatType, d = new (half ? Uint16Array : Uint8Array)(T.width * T.height * 4), D = [], v = (x) => (half ? THREE.DataUtils.fromHalfFloat(x) : x / 255);
+    a.renderer.readRenderTargetPixels(T, 0, 0, T.width, T.height, d, undefined, 1); for (let i = 0; i < d.length; i += 4) if (v(d[i + 3]) > 0.9) D.push((v(d[i]) / v(d[i + 3])) ** 2 * far);
+    return [D.sort((p, q) => p - q)[D.length >> 1] ?? NaN, a.app.clouds.cells[0].dist_m, !half];
+  }, far);
+  const msg = `${tag}: the storm ${Math.round(want)} m off is drawn ${Math.round(got)} m off${bytes ? ' (bytes)' : ''}`; if (Math.abs(got / want - 1) < 0.33) logs.push(msg); else fail(msg);
+}
+
+// A storm by day, 11 km off with nothing before it, `off` degrees round from the sun: its tower against the sky beside it, in L*, by the picture with it and without it; the middle
+// of a strip up its axis, at each of `at` (a share of the picture's height, or metres over the ground). Its anvil blows away from the sun and shades none of it
+const stormStrip = (page, off, at) => ev(page, async ([off, at]) => {
+  const a = __app, { app, sky, renderer, scene, camera, controls, ac3 } = a, gl = renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, cl = structuredClone(app.clouds), c = cl.cells[0], az = ((sky.sunPos.az + off) * Math.PI) / 180;
+  Object.assign(c, { dist_m: 11000, e: 11000 * Math.sin(az), n: 11000 * Math.cos(az) }); const lean = Math.hypot(...c.anvil.lean), sun = (sky.sunPos.az * Math.PI) / 180; c.anvil.lean = [-lean * Math.sin(sun), -lean * Math.cos(sun)]; cl.layers = []; cl.cells = [c]; ac3.group.visible = false;
+  a.setView('runway', true); controls.enableDamping = false; controls.maxPolarAngle = Math.PI; camera.position.set(0, 40, 0); controls.target.set(c.e, 3340, -c.n); camera.fov = 62; camera.updateProjectionMatrix();
+  const lin = (b) => { const v = b / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }, L = (d, i) => { const Y = 0.2126 * lin(d[i]) + 0.7152 * lin(d[i + 1]) + 0.0722 * lin(d[i + 2]); return Y > 0.008856 ? 116 * Math.cbrt(Y) - 16 : 903.3 * Y; };
+  const draw = async (cells) => { sky.setWeather({ clouds: { ...cl, cells }, visibility: app.wxs.visibility_m }); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); renderer.toneMappingExposure = sky.state.exposure; sky.updateLuts(camera); sky.clouds.draw(camera, 0); renderer.render(scene, camera); const d = new Uint8Array(4 * w * h); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, d); return d; };
+  const p = await draw([c]), q = await draw([]), up = (m) => camera.position.clone().set(c.e, m, -c.n).project(camera).y * 0.5 + 0.5, out = [];
+  for (const k of at) { const y = Math.round(h * (k > 1 ? up(k) : k)), s = []; for (let x = Math.round(0.45 * w); x < 0.55 * w; x++) { const i = 4 * (y * w + x); s.push(L(p, i) - L(q, i)); } out.push(s.sort((a, b) => a - b)[s.length >> 1]); }
+  ac3.group.visible = true; return out;
+}, [off, at]);
+// Before the sun's side of the sky it stands as far from it as the clouds of a layer have to (CLOUD_TONE; it was a pale ghost, 2 to 5). On every side the rain and the foot of the cloud
+// are darker than the horizon, so that base and ground hang together and the tower stands on no pale band (the rain was 3 to 4 darker; STORM_FOOT is ours, ค่าประมาณ)
+const STORM_FOOT = 6;
+async function stormSeen(page, tag) {
+  const got = await stormStrip(page, 0, [0, 1, 2, 3, 4, 5, 6, 7].map((k) => 0.41 + 0.07 * k)), f = (a) => a.map((x) => x.toFixed(1)).join(', ');
+  const msg = `${tag}, a storm before the sun's side of the sky at noon, L* from foot to top: ${f(got)}`; if (got.every((x) => Math.abs(x) > CLOUD_TONE)) logs.push(msg); else fail(msg);
+  for (const [name, off] of [['toward the sun', 0], ['across', 90], ['away from it', 180]]) {
+    const foot = await stormStrip(page, off, [150, 300, 750]), m = `${tag}, the foot of a storm at noon ${name}, L* of the rain at 150 and 300 m and of the cloud over its base: ${f(foot)}`; if (foot.every((x) => x < -STORM_FOOT)) logs.push(m); else fail(m);
+  }
+}
+// What a storm that no thunder brings near changes of the view "storm" by more than 3 L*, at noon in 13 km of visibility: a CB under a closed layer, a CB and a TCU alone. The few
+// clouds of the storm's own group are left out: one of them may pass before it at any time. Measured on 2026-12-24 in the wide picture of this window: 6.7, 11.3 and 3.8 %;
+// 0.8, 6.9 and 0.1 % while they stood 20 to 30 km off. The limits are no goal: a storm that fills the view is as wrong
+async function stormShare(page, report, tag) {
+  for (const [clouds, least] of [['FEW018CB BKN080', 5], ['FEW018CB', 9], ['FEW020TCU', 1.2]]) {
+    await report(page, `21008KT 9999 ${clouds} 31/24 Q1009`, 720);
+    const [got, km] = await ev(page, async () => {
+      const a = __app, { sky, renderer, scene, camera, ac3 } = a, wait = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); a.setWeather({ ...a.app.wxs, visibility_m: 13000 }); a.setView('storm', true); await wait(); ac3.group.visible = false;
+      const gl = renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, cb = sky.clouds.cb, cells = cb.cells, few = sky.clouds.layers[0].mesh, lin = Float64Array.from({ length: 256 }, (_, b) => (b / 255 <= 0.04045 ? b / 255 / 12.92 : ((b / 255 + 0.055) / 1.055) ** 2.4)), L = (d, i) => { const Y = 0.2126 * lin[d[i]] + 0.7152 * lin[d[i + 1]] + 0.0722 * lin[d[i + 2]]; return Y > 0.008856 ? 116 * Math.cbrt(Y) - 16 : 903.3 * Y; };
+      few.visible = false; const [p, q] = [cells, []].map((c) => { cb.set(c); renderer.toneMappingExposure = sky.state.exposure; sky.updateLuts(camera); sky.clouds.draw(camera, 0); renderer.render(scene, camera); const d = new Uint8Array(4 * w * h); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, d); return d; }); cb.set(cells); few.visible = ac3.group.visible = true;
+      let n = 0; for (let i = 0; i < p.length; i += 4) n += Math.abs(L(p, i) - L(q, i)) > 3; return [(400 * n) / p.length, cells[0].dist_m / 1000];
+    });
+    const msg = `${tag}, ${clouds} at noon in 13 km: the storm, ${km.toFixed(1)} km off, changes ${got.toFixed(1)} % of the view of it`; if (got > least && got < 60) logs.push(msg); else fail(msg);
+  }
+}
+// The storm of the evening scene stands 12 km off behind two layers and the haze, in the dark: its lightning has to show, from the button that looks at the storm and from the approach, and may
+// not fill the picture. The share of the pixels that a flash at its brightest changes by more than 8 levels (it was 0.1 %)
+async function flashSeen(page, tag) {
+  for (const v of ['storm', 'approach']) {
+    const got = await ev(page, async (v) => {
+      __app.setView(v, true); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); const { sky, renderer, scene, camera } = __app, gate = sky.clouds.cb.gate, gl = renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, out = [];
+      for (const k of [0, 1]) { gate.at = () => ({ k, x: 0.2, y: 0.35 }); sky.updateLuts(camera); sky.clouds.draw(camera); renderer.render(scene, camera); const d = new Uint8Array(4 * w * h); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, d); out.push(d); }
+      delete gate.at; let n = 0; for (let i = 0; i < out[0].length; i += 4) n += Math.max(...[0, 1, 2].map((k) => Math.abs(out[0][i + k] - out[1][i + k]))) > 8; return n / (w * h);
+    }, v);
+    const msg = `${tag}, a flash of the storm of the evening scene lights ${(100 * got).toFixed(1)} % of the view ${v}`; if (got > 0.02 && got < 0.5) logs.push(msg); else fail(msg);
+  }
 }
 
 async function skyChecks(page, tag) {
@@ -243,6 +378,7 @@ const SHOTS = {
     await withPage(b, { width: 960, height: 600 }, async (page) => {
       // the shaders of the sky against its functions in this tree: not on the build of another one (--dist, the base of a pull request)
       if (!distArg) await skyChecks(page, 'medium');
+      if (!distArg) await cloudBase(page, 'medium', [['9999 OVC008', [800]], ['9999 FEW018 SCT040 BKN080', [1800]]]);
       await shot(page, 'c1-overview.png');
       await ev(page, () => { __app.setView('runway', true); }); await shot(page, 'c2-runway.png');
       await ev(page, () => { __app.setMode('train'); __app.startFlight(); const f = __app.app.flight; while (f.ac.t < 92) f.tick(f.dt); __app.setTrainCam('chase'); });
@@ -304,6 +440,52 @@ const SHOTS = {
       await go('20 กม.', 1116, VIEWS, '20km-dusk');
     });
     await withPage(b, { width: 640, height: 400 }, async (page) => { if (await ev(page, () => 'lut' in __app.sky)) await skyChecks(page, 'high'); }, 'high');
+  },
+  // the clouds of a report (plan P7): their base measured in the picture at every level, then what a trainee sees
+  async cloud(b) {
+    const has = (page) => ev(page, () => !!__app.controls && !!document.querySelector('[data-base]')), settle = (page) => ev(page, () => { __app.renderer.toneMappingExposure = __app.sky.state.exposure; });
+    const size = { width: 960, height: 600 }, snap = async (page, name) => { await frames(page, 4); await settle(page); await shot(page, name + '.png'); };
+    const scene = (page, id) => ev(page, (id) => document.querySelector(`#wxExplore [data-scene="${id}"]`).click(), id), view = (page, v) => ev(page, (v) => __app.setView(v, true), v);
+    const report = (page, text, min) => ev(page, ([text, min]) => { const a = __app; a.setWeather(a.readReport('VTBD 150500Z ' + text).state); if (min != null) { a.app.date = a.makeDate(2026, 1, 15, min); a.applyTime(); } }, [text, min]);
+    const stand = (page, p, t, fov = 50) => ev(page, ([p, t, fov]) => { const { camera, controls } = __app; __app.setView('runway', true); controls.maxPolarAngle = Math.PI; camera.position.set(...p); controls.target.set(...t); camera.fov = fov; camera.updateProjectionMatrix(); }, [p, t, fov]);
+    // the cockpit on the way down through `ft` of height, the aircraft held there
+    const cockpit = (page, ft) => ev(page, (ft) => { const a = __app; a.setMode('train'); a.app.train.dist = 9260; a.startFlight(); const f = a.app.flight; while (f.ac.air.h > ft * 0.3048 && f.ac.t < 300) f.tick(f.dt); a.app.train.warp = 0; a.setTrainCam('cockpit'); }, ft);
+    const back = (page) => ev(page, () => { __app.setMode('explore'); });
+    let ok = true;
+    for (const q of ['low', 'high', 'medium']) await withPage(b, size, async (page) => {
+      if (!(ok = await has(page))) { if (q === 'low') logs.push('skip the bases: this build has no cloud layers of a report'); return; }
+      await cloudBase(page, q, q === 'low' ? BASES.map(([sky, [low], rule]) => [sky, [low], rule]) : q === 'high' ? BASES.slice(3, 5) : BASES);
+      if (q === 'medium') return;
+      await snap(page, `k-${q}-default`);
+      await report(page, '21008KT 9999 FEW018 SCT040 BKN080 31/23 Q1009', 720); await view(page, 'runway'); await snap(page, `k-${q}-3layers`);
+      await report(page, '21008KT 9999 TS FEW018CB SCT030 31/24 Q1009', 720); await view(page, 'approach'); await snap(page, `k-${q}-cb`);
+    }, q);
+    if (!ok) return;
+    await withPage(b, size, async (page) => {
+      for (const v of ['overview', 'approach', 'runway']) { await view(page, v); await snap(page, `k1-default-${v}`); }
+      for (const [i, id] of ['cool_jan_morning_haze', 'fog_feb_dawn', 'ts_sep_evening', 'hot_apr_afternoon'].entries()) {
+        await scene(page, id); for (const v of ['overview', 'approach']) { await view(page, v); await snap(page, `k${i + 2}-${id}-${v}`); }
+        await cockpit(page, 1000); await snap(page, `k${i + 2}-${id}-cockpit-1000ft`); await back(page);
+      }
+      await report(page, '21008KT 9999 OVC008 27/25 Q1009', 720);
+      for (const [name, y] of [['below', 60], ['in', 300], ['above', 900]]) { await stand(page, [0, y, 1500], [0, y - 60, -1500], 60); await snap(page, `k6-ovc008-${name}`); }
+      await cockpit(page, 780); await snap(page, 'k6-ovc008-cockpit-780ft'); await back(page); if (!distArg) await chaseShown(page, 'medium');
+      await report(page, '21008KT 9999 FEW018 SCT040 BKN080 31/23 Q1009', 720);
+      for (const v of ['overview', 'approach', 'runway']) { await view(page, v); await snap(page, `k7-3layers-${v}`); }
+      // toward the storm, from 60 m up: noon, a sun of 4 degrees, night, and night in a flash
+      for (const [name, min] of [['noon', 720], ['dusk', 1080], ['night', 1260]]) {
+        await report(page, '21008KT 9999 VCTS FEW018CB FEW040 31/24 Q1009', min);
+        const c = await ev(page, () => __app.app.clouds.cells[0]); if (!c) { fail('no CB in the scene of FEW018CB'); break; }
+        await stand(page, [0, 60, 0], [c.e, 0.4 * c.top_m, -c.n], 60); await snap(page, `k8-cb-${name}`); if (name === 'noon' && !distArg) await stormFar(page, 'medium', CB_FAR);
+      }
+      await ev(page, () => { const g = __app.sky.clouds.cb.gate; g.at = () => ({ k: 0.8, x: 0.2, y: 0.45 }); }); await snap(page, 'k8-cb-night-flash');
+      if (!distArg) { await ev(page, () => { delete __app.sky.clouds.cb.gate.at; }); await report(page, '21008KT 9999 VCTS FEW018CB 31/24 Q1009', 720); await stormSeen(page, 'medium'); await stormShare(page, report, 'medium'); await scene(page, 'ts_sep_evening'); await flashSeen(page, 'medium'); }
+    });
+    // a device that draws into no half floats: the analytic sky, and the storms in bytes
+    if (!distArg) await withPage(b, size, async (page) => {
+      if (await ev(page, () => !!__app.sky.lut)) return fail('the physical sky without half floats');
+      await report(page, '21008KT 9999 VCTS FEW018CB FEW040 31/24 Q1009', 720); const c = await ev(page, () => __app.app.clouds.cells[0]); await stand(page, [0, 60, 0], [c.e, 0.4 * c.top_m, -c.n], 60); await snap(page, 'k9-bytes-cb'); await stormFar(page, 'no half floats', CB_FAR);
+    }, 'medium', NO_HALF);
   },
   // plan P1: each quality level at the same views by day and at night, then the frame meter where space is short. The meter's
   // own numbers are SwiftShader's, so they say nothing about a real machine: these images are for the layout

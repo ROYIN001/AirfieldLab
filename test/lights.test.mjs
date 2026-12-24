@@ -281,7 +281,7 @@ test('T-B03 every AD 2.10 obstacle has red lights at its top (≥ HGT − 1 m), 
 // three.js stand-in (with a stand-in material); every place is read back in the end's own frame, worked out here.
 test('PAPI siting: the housings and the PAPI lights of every end move together, the light 0.55 m before its housing, no other light', () => {
   const THREE2 = { ...THREE_STUB, ShaderMaterial: class { constructor(o) { Object.assign(this, o); } }, AdditiveBlending: 2 };
-  const W = new Function('plSample', 'THREE', 'SU', 'HAZE_GLSL', `"use strict";\n${PURE}\nreturn { ${NAMES}, setPapiSiting, setAircraft };`)(() => {}, THREE2, { uBeta: {}, uHazeH: {} }, '');
+  const W = new Function('plSample', 'THREE', 'SU', 'HAZE_GLSL', 'CLOUD_GLSL', `"use strict";\n${PURE}\nreturn { ${NAMES}, setPapiSiting, setAircraft };`)(() => {}, THREE2, { uBeta: {}, uHazeH: {} }, '', '');
   // AC is empty until setAircraft (plan B3, PR #21), and the ils siting needs the eye and antenna: the trainer, as the
   // page loads it before buildAirfield (setAircraft also applies the siting in use, aip)
   W.setAircraft(JSON.parse(fs.readFileSync(new URL('../data/aircraft/trainer.json', import.meta.url), 'utf8')));

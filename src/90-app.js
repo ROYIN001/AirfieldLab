@@ -17,14 +17,42 @@ function RE(id, s, t, y) { const E = RWY_END[id]; return [E.thr[1] + E.u[1] * s 
 // runway in use from the surface wind: 03 when the north-easterly gives a headwind on 03, otherwise 21 (19-weather.js)
 const inUse = () => runwayInUse(app.wind);
 const PTS = {};   // filled from the scene data in main()
+// Height of the overview, m: 820, or 150 m under the lowest layer that would hide the field from there (nearer to the field then; from just under it every base
+// stands on one line), 50 m at the least under a low one. A few clouds lower than that hide little and are looked over; 0: more than that, so low that there
+// is no overview (setWeather and cloudView show the runway)
+const OVERVIEW_M = 820, OVERVIEW_MIN_M = 120;
+function overviewY(clouds) {
+  const L = clouds?.layers.find((l) => { const k = cloudShare(l.cover); return k > (l.base_m - 50 < OVERVIEW_MIN_M ? 0.3 : 0.1); });
+  return !L ? OVERVIEW_M : L.base_m - 50 < OVERVIEW_MIN_M ? 0 : clamp(L.base_m - 150, OVERVIEW_MIN_M, OVERVIEW_M);
+}
+// The view of explore after the clouds changed from `were` to `now`: null = stay, else the name of the view to go to. y: the height of the camera; own: it is
+// where the viewer took it, not where the view put it. A camera that finds itself over a closed or half-closed layer it was not over before sees nothing of
+// the field any more; one that was over the cloud already is there because the viewer wants it.
+function cloudView(view, y, own, now, were) {
+  const under = overviewY(now) ? 'overview' : 'runway', over = (c) => !!c?.layers.some((l) => cloudShare(l.cover) > 0.3 && y > l.base_m);
+  if (view === 'storm') return !now?.cells.length ? under : now.cells[0].e === were?.cells[0]?.e ? null : view;
+  if (view === 'overview' && !own) return under === 'runway' || Math.abs(overviewY(now) - y) > 1 ? under : null;
+  return over(now) && !over(were) ? under : null;
+}
+// The view of the storm of the scene, from the far side of the field, 60 m up: the first storm from the ground to the top of its tower and the middle of its anvil, and to the near edge of the anvil
+// where 74 degrees from edge to edge (fov) hold that: seldom for a TS at the field, whose anvil runs out of the picture. A wider angle would bend the field. low: degrees under the horizon (stormLow)
+function stormView([c], low = 7) {
+  const u = [c.e / c.dist_m, c.n / c.dist_m], A = c.anvil, near = c.dist_m + 900 + (A ? A.lean[0] * u[0] + A.lean[1] * u[1] - A.r_m : 0);
+  const fov = clamp(low + 3 + Math.atan2(c.top_m, Math.max(near, 0.35 * c.dist_m)) * RAD, 46, 74);
+  return { p: [-900 * u[0], -900 * u[1], 60], t: [-300 * u[0], -300 * u[1], 60 + 600 * Math.tan((fov / 2 - low) * DEG)], fov };
+}
 // the Thai point of the compass of (e, n) seen from the reference point, one of eight
 function compass(e, n) { return ['ทางเหนือ', 'ทางตะวันออกเฉียงเหนือ', 'ทางตะวันออก', 'ทางตะวันออกเฉียงใต้', 'ทางใต้', 'ทางตะวันตกเฉียงใต้', 'ทางตะวันตก', 'ทางตะวันตกเฉียงเหนือ'][Math.round(wrap360(Math.atan2(e, n) * RAD) / 45) % 8]; }
 // the AD 2.10 obstacle the hotspot shows (the one nearest to the field), and how far an obstacle is from the ARP
 const OBST_SPOT = OBSTACLES.find((o) => o.id === 'mast61');
 const obstKm = (o) => Math.hypot(o.e, o.n) / 1000;
 const portrait = () => { const v = $('#viewport'); return v.clientWidth < v.clientHeight; };   // a card covers the lower part, not the left
+// The buttons lie over the foot of the picture, on a phone over a tenth of it and more, up to a fifth on its side: so much more ground stands under a storm there, and the horizon over them. More than
+// 13 degrees would push the top of a tower out
+const stormLow = () => (portrait() ? 12 : $('#viewport').clientHeight <= 480 ? 13 : 7);
 const PRESETS = {
-  overview: { name: 'ภาพรวมสนาม', p: () => RE('03L', -1500, -1250, 820), t: () => RE('03L', 1750, 120, 0), fov: 46 },
+  overview: { name: 'ภาพรวมสนาม', p: () => { const y = overviewY(app.clouds) || OVERVIEW_M, k = Math.max(0.5, y / OVERVIEW_M); return RE('03L', 1750 - 3250 * k, 120 - 1370 * k, y); }, t: () => RE('03L', 1750, 120, 0), fov: 46 },
+  storm: { name: 'พายุ (CB/TCU) ในฉาก', p: () => stormView(app.clouds.cells).p, t: () => stormView(app.clouds.cells, stormLow()).t, get fov() { return stormView(app.clouds.cells, stormLow()).fov; } },
   approach: { name: 'บนแนวร่อน 3°', p: () => { const id = inUse(); return RE(id, -2600, 0, (2600 + RWY_END[id].aim) * Math.tan(3 * DEG) + 2); }, t: () => RE(inUse(), 450, 0, 0), fov: 36 },
   runway: { name: 'หัวทางวิ่ง 21R', p: () => RE('21R', -240, -14, 11), t: () => RE('21R', 900, 0, 0), fov: 46 },
   disp: { name: 'หัวทางวิ่ง 21L ที่เลื่อนเข้ามา', p: () => RE('21L', -520, 30, 30), t: () => RE('21L', 60, 0, 0), fov: 46 },
@@ -85,12 +113,14 @@ const app = {
   train: { state: 'setup', scn: 'xr', dist: 5556, pilot: 'ap', assist: true, autoThr: true, warp: 1, warpRun: 1, rwy: '03L', type: 'trainer', scene: 'straight' },
   wx: { ...WX_DEFAULT },   // OAT, QNH, dew point of the flights and the briefing (setWeather sets them from app.wxs)
   wxs: null,               // the WeatherState in use (19-weather.js), null = the default day
+  cloudBase: store.get('afl-cloudbase', 'metar') === 'lcl' ? 'lcl' : 'metar',   // the base of clouds that no report gives (cloudBaseFt, 13-clouds.js): the viewer's choice
   input: { x: 0, y: 0, rud: 0, thr: 0.25, brake: 0, trim: 0 }, keys: new KeyState(), pin: new PilotInput(), padIndex: null,
 };
 // visibility (MOR, m); 500 m to 3 km are the morning fog and haze of research round 4 (§1, §5.7)
 const VIS = [500, 1500, 3000, 5000, 10000, 20000, 40000], VIS_T = ['500 ม.', '1.5 กม.', '3 กม.', '5 กม.', '10 กม.', '20 กม.', '40 กม.'];
-const CLOUD = [0, 0.32, 0.5, 0.68], CLOUD_T = ['ไม่มี', 'บางส่วน', 'มาก', 'ครึ้ม'];
-const CLOUD_AMT = [null, 'SCT', 'BKN', 'OVC'];   // the slider's steps on a WeatherState (its FEW shows as the step of SCT)
+// The steps of the cloud slider: the amounts of a METAR, on the default day and on a WeatherState alike. The default day has FEW, the usual lowest layer of VTBD
+// (04-weather.md §2.5), at the base of the rule chosen (cloudBaseFt)
+const CLOUD_AMT = [null, 'FEW', 'SCT', 'BKN', 'OVC'], CLOUD_T = CLOUD_AMT.map((a) => (a ? wxAmtTh(a) : 'ไม่มี'));
 
 async function main() {
   patchShaderChunks();
@@ -206,17 +236,19 @@ async function main() {
   }
   // visibility (MOR, m) and cloud cover now: the weather state's, else the viewer's sliders
   const visNow = () => (app.wxs ? app.wxs.visibility_m : VIS[app.visIdx]);
-  const cloudNow = () => (app.wxs ? wxCover(app.wxs) : CLOUD[app.cloudIdx]);
+  const cloudNow = (rule = app.cloudBase) => cloudScene(app.wxs, { cover: CLOUD_AMT[app.cloudIdx], ...app.wx, wind: app.wind, rule, features: QUALITY_BUILT[app.q] });
+  const imcNow = () => !!app.wxs && wxImc(app.wxs, app.cloudBase);   // IMC by the clouds in the picture: the brief, the circuits and the gates of a flight go by it
+  let cloudsWere = null;   // the clouds before the last change (keepOverview)
   function applyWeather(relight = true) {   // false before applyTime, which makes the light itself (3 to 50 ms)
-    sky.setWeather({ cloud: cloudNow(), visibility: visNow(), relight });
+    cloudsWere = app.clouds; app.clouds = cloudNow(); sky.setWeather({ clouds: app.clouds, visibility: visNow(), relight });
     $('#outVis').textContent = VIS_T[app.visIdx]; $('#outCloud').textContent = CLOUD_T[app.cloudIdx];
     $('#outWdir').textContent = `${String(app.wind.fromDeg).padStart(3, '0')}°T`; $('#outWkt').textContent = `${app.wind.kt} kt`;
     $('#roRwy').textContent = runwayWhy(app.wxs ? app.wxs.wind : app.wind);
     let vis = app.visIdx, cloud = app.cloudIdx;
     if (app.wxs) {   // the outputs print the state's own values, the sliders stand at the nearest step
-      const amt = app.wxs.vv_ft !== null ? 'OVC' : ['OVC', 'BKN', 'SCT', 'FEW'].find((a) => app.wxs.clouds.some((c) => c.amt === a)) ?? null, far = (v) => Math.abs(Math.log(v / visNow()));
-      vis = VIS.reduce((a, v, i) => (far(v) < far(VIS[a]) ? i : a), 0); cloud = CLOUD_AMT.indexOf(amt === 'FEW' ? 'SCT' : amt);
-      $('#outVis').textContent = wxVisTh(visNow()); $('#outCloud').textContent = app.wxs.vv_ft !== null ? 'มองไม่เห็นฟ้า' : WX_AMT_TH[amt] ?? CLOUD_T[0];
+      const got = cloudReported(app.wxs), top = ['OVC', 'BKN', 'SCT', 'FEW'].map((a) => got.find((c) => c.amt === a && !c.amtEst) ?? got.find((c) => c.amt === a)).find(Boolean), amt = top?.amt ?? null, far = (v) => Math.abs(Math.log(v / visNow()));
+      vis = VIS.reduce((a, v, i) => (far(v) < far(VIS[a]) ? i : a), 0); cloud = CLOUD_AMT.indexOf(amt);
+      $('#outVis').textContent = wxVisTh(visNow()); $('#outCloud').textContent = app.wxs.vv_ft !== null ? 'มองไม่เห็นฟ้า (VV)' : top?.amtEst ? `ไม่ทราบปริมาณ (ฉากใช้ ${amt})` : !top && cloudScene(app.wxs).cells.length ? 'มีแต่ CB/TCU' : CLOUD_T[cloud];
       [$('#outWdir').textContent, $('#outWkt').textContent] = wxWindCode(app.wxs).map((t, i) => (i ? t + ' kt' : t));
     }
     for (const [i, o] of [['#inWdir', '#outWdir'], ['#inWkt', '#outWkt'], ['#inVis', '#outVis'], ['#inCloud', '#outCloud']]) $(i).setAttribute('aria-valuetext', $(o).textContent);
@@ -252,25 +284,34 @@ async function main() {
     if (!edit || inUse() !== was) app.demo = null;   // the next frame of explore builds one
     // from high up or far out the field is lost in fog (an empty picture): look from the runway, as the wx screenshots do; and
     // the approach view follows the runway in use to its other end
-    const blind = state && !edit && state.visibility_m < 2000 && ['overview', 'approach'].includes(app.view);
+    const blind = state && !edit && (state.visibility_m < 2000 || !overviewY(app.clouds)) && ['overview', 'approach'].includes(app.view);
     if (blind) app.view = 'runway';
-    if (app.mode === 'explore' && (blind || (app.view === 'approach' && inUse() !== was))) setView(app.view);
+    if (app.mode === 'explore' && (blind || (app.view === 'approach' && inUse() !== was))) setView(app.view); else keepOverview();
     if (app.mode === 'train') { fitRunway(); refreshSetup(); previewFlight(); }
     return true;
   }
 
   // ── camera handling ──
-  const tween = { on: false };
+  const tween = { on: false }; let placed = null;   // placed: where the last view put the camera
   const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3();
   function flyTo(pr, instant = false) {
     const P = typeof pr.p === 'function' ? pr.p() : pr.p, Tg = typeof pr.t === 'function' ? pr.t() : pr.t;
-    const p = W3(P[0], P[1], P[2]), t = W3(Tg[0], Tg[1], Tg[2]);
+    const p = W3(P[0], P[1], P[2]), t = W3(Tg[0], Tg[1], Tg[2]); placed = p;
     if (instant || reduceMotion) { camera.position.copy(p); controls.target.copy(t); camera.fov = pr.fov; camera.updateProjectionMatrix(); tween.on = false; return; }
     Object.assign(tween, { on: true, k: 0, dur: 1.6, p0: camera.position.clone(), t0: controls.target.clone(), f0: camera.fov, p1: p, t1: t, f1: pr.fov });
   }
   function setView(name, instant) {
     app.view = name; const pr = PRESETS[name]; if (!pr) return;
+    controls.maxPolarAngle = (name === 'storm' ? 135 : 89) * DEG;   // the storm is looked up at
     $('#viewName').textContent = pr.name; flyTo(pr, instant); renderDock();
+  }
+  // The clouds changed: the overview goes to its new height, and a camera they would shut off from the field comes down under them (cloudView)
+  function keepOverview() {
+    const own = !placed || (!tween.on && camera.position.distanceTo(placed) > 1), to = cloudView(app.view, tween.on ? placed.y : camera.position.y, own, app.clouds, cloudsWere);
+    if (app.mode !== 'explore') { if (app.view === 'storm' ? !app.clouds.cells.length : ['overview', 'approach'].includes(app.view) && !overviewY(app.clouds)) app.view = overviewY(app.clouds) ? 'overview' : 'runway'; return; }   // explore opens on it
+    if (!to) return;
+    if (to !== 'storm' && (to !== app.view || own)) { selectSpot(null); toast('เมฆใหม่บังสนามจากจุดที่กล้องอยู่ จึงย้ายกล้องลงมาใต้เมฆ', 3400); }
+    setView(to);
   }
   function renderDock() {
     const dock = $('#dock'), now = app.mode === 'explore' ? app.view : app.trainCam;
@@ -341,10 +382,17 @@ async function main() {
   $('#inWkt').oninput = (e) => { if (app.wxs) return void setWeather(wxEdit(app.wxs, { wind: { kt: +e.target.value } }), true); const was = inUse(); app.wind.kt = +e.target.value; applyWeather(); newEnd(was); };
   function newEnd(was) { if (app.mode !== 'explore' || inUse() === was) return; app.demo = null; if (app.view === 'approach') setView('approach'); }   // the approach view follows the runway in use, as in setWeather
   $('#inVis').oninput = (e) => { if (app.wxs) return void setWeather(wxEdit(app.wxs, { visibility_m: VIS[+e.target.value] }), true); app.visIdx = +e.target.value; applyWeather(); };
-  $('#inCloud').oninput = (e) => { if (app.wxs) return void setWeather(wxEdit(app.wxs, { cloud: CLOUD_AMT[+e.target.value] }), true); app.cloudIdx = +e.target.value; applyWeather(); };
+  $('#inCloud').oninput = (e) => { if (app.wxs) return void setWeather(wxEdit(app.wxs, { cloud: CLOUD_AMT[+e.target.value] }), true); app.cloudIdx = +e.target.value; applyWeather(); refreshWx(); keepOverview(); };
   // the weather panel of each pane (86-wxui.js)
-  const wxApi = { state: () => app.wxs, set: (s) => setWeather(s), clock: () => { const lp = localParts(app.date); return { month: lp.m + 1, min: lp.min }; }, runway: () => inUse() };
-  wxPanels.push(mountWeather($('#wxExplore'), wxApi, { open: matchMedia('(min-width: 1001px)').matches }), mountWeather($('#wxTrain'), wxApi));   // details open beside the scene, closed under it (phone) and in the long training setup
+  const wxApi = { state: () => app.wxs, set: (s) => setWeather(s), clock: () => { const lp = localParts(app.date); return { month: lp.m + 1, min: lp.min }; }, runway: () => inUse(), features: QUALITY_BUILT[app.q], clouds: cloudNow, base: () => app.cloudBase, still: () => !!sky.clouds.cb?.calm?.matches,
+    // the panel stands in explore and in the setup only, so no flight runs under a change of rule; the setup's flight is made again: a low overcast of the LCL is IMC
+    setBase: (rule) => { app.cloudBase = rule; store.set('afl-cloudbase', rule); applyWeather(); refreshWx(); keepOverview(); if (app.mode === 'train') { fitRunway(); refreshSetup(); previewFlight(); } } };
+  // The panel's button. A layer, a single near cloud, the haze or the dark can hide most of the storm (of one under a BKN only the base and the rain show): so say where it is
+  function lookAtStorm() {
+    const [c] = app.clouds.cells; setView('storm'); selectSpot(null); intoSight(viewport);
+    toast(`${c.type} อยู่กลางภาพ ห่างราว ${wxNum(c.dist_m / 1000)} กม. (ค่าประมาณ) · ถ้ามองไม่เห็น อาจเป็นเพราะชั้นเมฆ หมอก หรือความมืดบังอยู่`, 5000);
+  }
+  wxPanels.push(mountWeather($('#wxExplore'), wxApi, { open: matchMedia('(min-width: 1001px)').matches, look: lookAtStorm }), mountWeather($('#wxTrain'), wxApi));   // details open beside the scene, closed under it (phone) and in the long training setup
   for (const b of $('#segQ').querySelectorAll('button')) {
     b.setAttribute('aria-pressed', String(b.dataset.q === app.q));
     b.title = QUALITY[b.dataset.q].hint;
@@ -358,7 +406,8 @@ async function main() {
       const dl = await window.claude.use('downloads'); if (!dl) return;
       const btn = $('#btnShot'); btn.hidden = false;
       btn.onclick = () => {
-        renderer.render(scene, camera);
+        // as before every picture (drawFrame): on a phone this button stands far under the picture, and while that is out of sight nothing of it is drawn
+        sky.updateLuts(camera); sky.clouds.draw(camera); renderer.render(scene, camera);
         // the picture is a Produced Work of the OSM-derived data: it carries the ODbL notice (src/85-shot.js)
         const src = renderer.domElement, shot = document.createElement('canvas');
         shot.width = src.width; shot.height = src.height;
@@ -454,7 +503,7 @@ async function main() {
   // be flown in (circuitWhy: IMC, or too much wind). The choice stays when the type or the weather changes.
   const circuitPick = () => (CIRCUIT_TYPES[app.train.type] && VTBD_CIRCUITS.find((d) => d.id === app.train.scene)) || null;
   function circuitWhy() {
-    const id = app.train.type; if (!app.wxs || app.wxs.imc) return circuitRefused(id, { imc: !!app.wxs });
+    const id = app.train.type; if (!app.wxs || imcNow()) return circuitRefused(id, { imc: !!app.wxs });
     return circuitRefused(id, { air: circuitAir(new Flight({ wind: scnOf(app.train.scn), ...app.wx }).ac, TYPES[id].card, id) });
   }
   const circuitDef = () => (circuitWhy() ? null : circuitPick());
@@ -592,8 +641,8 @@ async function main() {
     $('#brief').innerHTML = [['แบบ', info.name, 2], ['มวล (ค่าประมาณ)', `${fmt(AC.m)} kg`], [V.label, `${fmt(V.Vref)} ${spdUnit()}`], [V.kind === 'airbus' ? 'VAPP' : V.kind === 'fixed' && V.Keep ? 'Vapp (รวม gust)' : 'Vapp', `${fmt(V.Vapp)} ${spdUnit()}`], ['แนวร่อน', `${FIELD.gs.toFixed(1)}°`], ['ลมผิวพื้น (ทิศจริง)', windTxt(sc)], ['อุณหภูมิ', `${fmt(wx.oatC)}°C`], ['จุดน้ำค้าง', wx.dewC == null ? '—' : `${fmt(wx.dewC)}°C`], ['QNH', `${Math.floor(qnh)} hPa`], ['ความชื้นสัมพัทธ์', wx.dewC == null ? '—' : `${fmt(relHumidity(wx.oatC, wx.dewC))}%`], ['Density altitude', `${fmt(Math.round(da / 100) * 100)} ft`], ...rwyCells]
       .map(([k, v, span]) => `<div${span ? ` style="grid-column: span ${span}"` : ''}><small>${k}</small><b>${v}</b></div>`).join('') + '<div style="grid-column: 1 / -1"><small>ค่าประมาณของวันทั่วไป: QNH เฉลี่ยทั้งปีและจุดน้ำค้างเฉลี่ยเวลา 11:00 น. จากสถิติ METAR ดอนเมือง 2016–2025 (Iowa Environmental Mesonet) · อุณหภูมิเป็นค่าเริ่มต้นของโปรแกรม</small></div>';
     $('#levelTxt').textContent = evLevelTh(app.train.level, V) + levelNote();
-    $('#startTxt').textContent = [info.name, circ ? `${circ.name} ลง ${FIELD.rwy}` : `ร่อนตรง ${FIELD.rwy}`, app.wxs && app.wxs.label + (app.wxs.imc ? ' (IMC)' : ''), visNow() < 5000 && `ทัศนวิสัย ${wxVisTh(visNow())}`, sc.label, man ? (app.train.assist ? 'บินเอง มีระบบช่วย' : 'บินเอง ควบคุมตรง') : 'ออโต้ไพลอต'].filter(Boolean).join(' · ');
-    if (app.wxs) wxBrief($('#brief'), app.wxs, app.train.rwy, app.train.scn === 'wx', app.wxs.imc && startFt());   // visibility, RVR, weather, cloud, source (86-wxui.js)
+    $('#startTxt').textContent = [info.name, circ ? `${circ.name} ลง ${FIELD.rwy}` : `ร่อนตรง ${FIELD.rwy}`, app.wxs && app.wxs.label + (imcNow() ? ' (IMC)' : ''), visNow() < 5000 && `ทัศนวิสัย ${wxVisTh(visNow())}`, sc.label, man ? (app.train.assist ? 'บินเอง มีระบบช่วย' : 'บินเอง ควบคุมตรง') : 'ออโต้ไพลอต'].filter(Boolean).join(' · ');
+    if (app.wxs) wxBrief($('#brief'), app.wxs, app.train.rwy, app.train.scn === 'wx', imcNow() && startFt(), app.cloudBase);   // visibility, RVR, weather, cloud, source (86-wxui.js)
   }
   // who flies, and the type flown; for a real type the T-LS-11 (ค) label: a light aircraft at Don Mueang is a made-up scene
   function writeEyebrow() {
@@ -618,7 +667,7 @@ async function main() {
     if (app.wxs) wxWindVar(f, app.wxs, seed);
     demoFirst = false; return f;
   }
-  function flightOpts() { const sc = scnOf(app.train.scn), circ = circuitDef(); return { wind: sc, imc: !!(app.wxs && app.wxs.imc), circuit: circ ? { type: app.train.type, card: TYPES[app.train.type].card } : false, dist: app.train.dist, pilot: app.train.pilot, assist: app.train.assist, autoThr: app.train.autoThr, seed: 7 + Math.floor(Math.random() * 1000), oatC: app.wx.oatC, qnh: app.wx.qnh, dewC: app.wx.dewC, dh: app.train.pilot === 'man' ? 12 : 0, dtl: app.train.pilot === 'man' ? 40 : 0 }; }
+  function flightOpts() { const sc = scnOf(app.train.scn), circ = circuitDef(); return { wind: sc, imc: imcNow(), circuit: circ ? { type: app.train.type, card: TYPES[app.train.type].card } : false, dist: app.train.dist, pilot: app.train.pilot, assist: app.train.assist, autoThr: app.train.autoThr, seed: 7 + Math.floor(Math.random() * 1000), oatC: app.wx.oatC, qnh: app.wx.qnh, dewC: app.wx.dewC, dh: app.train.pilot === 'man' ? 12 : 0, dtl: app.train.pilot === 'man' ? 40 : 0 }; }
   function startFt() { const f = new Flight(flightOpts()); f.tick(f.dt); return f.ev.ra0; }   // the wheel height a flight of this setup starts at, ft
   function newTraining() { const o = flightOpts(), f = new Flight({ ...o, level: app.train.level }); if (app.train.scn === 'wx') wxWindVar(f, app.wxs, o.seed); return f; }   // a VRB or nnnVnnn wind wanders
   function previewFlight() { setActiveRunway(app.train.rwy); app.flight = newTraining(); app.train.state = 'setup'; chase.init = false; }
@@ -1077,8 +1126,8 @@ async function main() {
   // ── the frame meter (87-meter.js), off until switched on in either pane ──
   const FLY_TXT = { setup: 'ก่อนเริ่มบิน', fly: 'กำลังบิน', result: 'หลังลงจอด', replay: 'เล่นซ้ำ' };
   const meter = mountMeter(viewport, {
-    renderer, meshes: { sky: sky.dome, clouds: sky.clouds }, level: app.q, note: skyPlain ? SKY_PLAIN : '', boxes: [$('#chkMeter'), $('#chkMeterT')], store, toast,
-    key: () => [app.mode, app.view, app.trainCam, app.train.state, app.train.warp, app.flight, canvas.width, canvas.height, +app.date, app.visIdx, app.cloudIdx, app.wxs, app.looks],
+    renderer, meshes: { sky: sky.dome, clouds: sky.clouds.meshes }, level: app.q, note: skyPlain ? SKY_PLAIN : '', boxes: [$('#chkMeter'), $('#chkMeterT')], store, toast,
+    key: () => [app.mode, app.view, app.trainCam, app.train.state, app.train.warp, app.flight, canvas.width, canvas.height, +app.date, app.visIdx, app.cloudIdx, app.cloudBase, app.wxs, app.looks],
     place: () => `${app.mode === 'explore' ? `สำรวจ · ${PRESETS[app.view].name}` : `ฝึกบิน (${app.train.state === 'fly' && !app.train.warp ? 'หยุดชั่วคราว' : FLY_TXT[app.train.state]}) · ${trainCamName(app.trainCam)}`} · เวลาในฉาก ${hhmm(localParts(app.date).min)} · ทัศนวิสัย ${wxVisTh(visNow())}`,
     flying: () => app.mode === 'train' && app.train.state === 'fly',
   });
@@ -1212,7 +1261,8 @@ async function main() {
     if (app.mode === 'explore') { shadowFocus.copy(controls.target); R = clamp(camera.position.distanceTo(controls.target) * 0.75, 60, 1500); }
     else if (app.trainCam === 'tower' || app.trainCam === 'side') { shadowFocus.copy(acPos).setY(0); R = 90; }
     else { shadowFocus.copy(acPos).setY(0); R = clamp(camera.position.distanceTo(acPos) * 1.2 + 25, 45, 600); }
-    sky.frame(camera, shadowFocus, R, T);
+    sky.frame(camera, shadowFocus, R, T, ac3.group.position);
+    ac3.discMat.uniforms.uA.value *= sky.clouds.veil(camera.position.distanceTo(ac3.group.position));   // the disc has no haze of its own
     sky.updateEnv();
     renderer.toneMappingExposure = lerp(renderer.toneMappingExposure, sky.state.exposure, 1 - Math.exp(-dt * 2.5));
     // lights and emissive surfaces
@@ -1252,9 +1302,9 @@ async function main() {
       }
       setText($('#roLights'), onAF ? 'เปิด' : 'ปิด (กลางวัน)');
     }
-    // the tables of the physical sky for the camera as it is drawn (39-skylut.js), then the picture; the meter adds the tables to
-    // the dome inside the picture (one part a frame is timed, so of the two begins only one starts a query)
-    if (draw) { meter.begin('frame'); meter.begin('sky'); sky.updateLuts(camera); meter.end('sky'); renderer.render(scene, camera); meter.end('frame'); }
+    // the tables of the physical sky for the camera as it is drawn (39-skylut.js) and the Cb that need them (42-cb.js), then the picture; the meter adds these to
+    // the dome and the clouds inside the picture (one part a frame is timed, so of the two begins only one starts a query)
+    if (draw) { meter.begin('frame'); meter.begin('sky'); sky.updateLuts(camera); meter.end('sky'); meter.begin('clouds'); sky.clouds.draw(camera); meter.end('clouds'); renderer.render(scene, camera); meter.end('frame'); }
     // HUD layer
     if (app.mode === 'train' || hudOn) hctx.clearRect(0, 0, hud.width, hud.height);
     hudOn = app.mode === 'train';
@@ -1313,7 +1363,7 @@ async function main() {
     if (draw) meter.done();
   }
   requestAnimationFrame(frame);
-  window.__app = { app, scene, camera, renderer, sky, field, city, setMode, setView, setTrainCam, startFlight, selectSpot, applyTime, applyWeather, makeDate, localParts, lights, ac3, setType: selectType, TYPES, setWeather, sceneState, climoState, readReport, flightOpts };
+  window.__app = { app, scene, camera, controls, renderer, sky, field, city, cloudScene, setMode, setView, setTrainCam, startFlight, selectSpot, applyTime, applyWeather, makeDate, localParts, lights, ac3, setType: selectType, TYPES, setWeather, sceneState, climoState, readReport, flightOpts };
 }
 
 main().catch((e) => { console.error(e); window.__stop(startErrorTh(e, location.protocol)); });
