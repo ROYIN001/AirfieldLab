@@ -1126,11 +1126,12 @@ async function main() {
       rows.push(['ห่างเส้นวงจร', at.near ? 'ok' : 'bad', `${fmt(at.off)} ม.`]);
     } else if (live) {
       const [lo, hi] = f.ev.speedBand(a.hWheel), v = f.ac.kias(), bank = Math.abs(a.phi) * RAD, low = a.hWheel < (f.ev.circuit ? EV_TH.gate_lo_ft : EV_TH.gate_hi_ft) * FT, sink = a.hWheel < EV_TH.sink_low_ft * FT ? f.ev.profile().sinkLow : EV_TH.sink_max_fpm;
-      rows.push(cfgRow(AC.levers, f.config(), f.ac.flaps, a.hWheel < (Math.max(...f.ev.gateFt) + 200) * FT));   // no fault yet high above the first gate
+      const due = a.hWheel < (Math.max(...f.ev.gateFt) + 200) * FT, slow = !due && f.ac.flaps < 0.95;   // high above the first gate the gear and the flaps are no fault yet, nor the speed over what they are still to bring it down to
+      rows.push(cfgRow(AC.levers, f.config(), f.ac.flaps, due));
       rows.push(['แนวกลาง (LOC)', Math.abs(a.locDots) <= 1 ? 'ok' : 'bad', evDev(a.locDots, 'ขวา', 'ซ้าย')]);
       const past = a.s > FIELD.aim - 50 || (AC.afcs && a.hWheel < f.ap.hFlare), deg = (d) => `${(FIELD.gs + d * FIELD.gsDot).toFixed(1)}°`;   // past: near the aim point, or in the flare of an airliner, which starts before it and leaves the beam; in a circuit the band of the PAPI
       rows.push([f.ev.circuit ? `แนวร่อน ${deg(-f.ev.gsMax)}–${deg(f.ev.gsMax)}` : 'แนวร่อน (G/S)', past ? '' : Math.abs(a.gsDots) <= f.ev.gsMax ? 'ok' : 'bad', past ? '—' : f.ev.circuit ? deg(a.gsDots) : evDev(a.gsDots, 'สูง', 'ต่ำ')]);
-      rows.push([`ความเร็ว ${fmt(lo)}–${fmt(hi)}`, f.ev.td ? '' : v >= lo && v <= hi ? 'ok' : 'bad', `${fmt(v)} ${spdUnit()}`]);
+      rows.push([`ความเร็ว ${fmt(lo)}–${fmt(hi)}`, f.ev.td || (slow && v > hi) ? '' : v >= lo && v <= hi ? 'ok' : 'bad', `${fmt(v)} ${spdUnit()}`]);
       rows.push([`เอียงไม่เกิน ${EV_TH.bank_final_deg}°`, bank <= EV_TH.bank_final_deg ? 'ok' : low ? 'bad' : '', `${fmt(bank)}°`]);
       rows.push([`อัตราจม ≤ ${fmt(sink)} fpm`, a.vs / FT * 60 >= -sink ? 'ok' : 'bad', fmtVs(a.vs)]);
     }
