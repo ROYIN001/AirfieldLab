@@ -114,7 +114,8 @@ function ckPedal(rud) { return (S, P) => (S.stick ? S.stick.rud : -P.dr / (rud *
 
 // ── parts a model lacks, made here with three.js ──
 // paint(geometry, [u, v]) gives it a colour of the model's own palette, so it is lit as the rest; lamp(colour) is a small lens of
-// its own (a mesh named 'lamp') that tick() can light; plate(w, h, paint2d) a printed face of w × h metres that looks aft
+// its own (a mesh named 'lamp') that tick() can light; plate(w, h, paint2d) a printed face of w × h metres that looks aft, screen(…) a display of that size
+const ckScreenMat = (t) => stdMat({ color: lin(0x050506), roughness: 0.15, emissive: lin(0xffffff), emissiveMap: t, emissiveIntensity: 0.9 });
 const ckKit = (mats, lit) => {
   const mesh = (g, m) => { const o = new THREE.Mesh(g, m); o.castShadow = true; o.receiveShadow = true; return o; };
   return {
@@ -125,6 +126,7 @@ const ckKit = (mats, lit) => {
       const t = canvasTex(Math.round(w * px), Math.round(h * px), draw), o = mesh(new THREE.PlaneGeometry(w, h), lit(stdMat({ map: t, roughness: 0.55, emissive: lin(0xffffff), emissiveMap: t, emissiveIntensity: 0 })));
       o.rotation.y = -Math.PI / 2; o.castShadow = false; return o;
     },
+    screen(w, h, draw, px = 4000) { const o = this.plate(w, h, draw, px), t = o.material.emissiveMap; o.material = lit(ckScreenMat(t), 'glass'); return o; },
   };
 };
 
@@ -135,10 +137,10 @@ const ckDrawer = (d) => (typeof d === 'object' ? d : typeof PANELS === 'undefine
 const CK_IDLE = Object.freeze({ cfg: null, eng: null });
 
 // row: of COCKPITS; N: the model's nodes by name; mats: its materials; ac: the rig (ac.quality: the level of QUALITY, high if not set);
-// cabin: what gives a material the light inside this cockpit (cabin.light of 32-cabin.js), if the model has one.
+// cabin: what gives a material the light inside this cockpit (cabin.light of 32-cabin.js: the material and its kind, 'glass' for a display), if the model has one.
 // → the cockpit, or null when nothing could be made of the row. An error leaves the model as it was loaded
 function buildCockpit(row, file, N, mats, ac, cabin) {
-  try { return ckBuild(row, file, N, mats, ac, cabin ? (m) => cabin.light(m) : (m) => m); } catch (e) { console.warn(`${file}: the cockpit stays as it is in the file`, e); return null; }
+  try { return ckBuild(row, file, N, mats, ac, cabin ? (m, kind) => cabin.light(m, kind) : (m) => m); } catch (e) { console.warn(`${file}: the cockpit stays as it is in the file`, e); return null; }
 }
 function ckBuild(row, file, N, mats, ac, lit) {
   const home = row.node || 'fuselage', lost = [], said = (what) => lost.push(what);
@@ -241,7 +243,7 @@ function ckBuild(row, file, N, mats, ac, lit) {
     if (s.off && !s.mat) return;   // it never drew anything: the picture of the file stays
     s.tex.needsUpdate = true;
     if (!s.mat) {
-      s.mat = lit(spec.dial || s.base.map ? stdMat({ map: s.tex, roughness: 0.5, emissive: lin(0xffffff), emissiveMap: s.tex, emissiveIntensity: 0 }) : stdMat({ color: lin(0x050506), roughness: 0.15, emissive: lin(0xffffff), emissiveMap: s.tex, emissiveIntensity: 0.9 }));
+      s.mat = spec.dial || s.base.map ? lit(stdMat({ map: s.tex, roughness: 0.5, emissive: lin(0xffffff), emissiveMap: s.tex, emissiveIntensity: 0 })) : lit(ckScreenMat(s.tex), 'glass');
       s.mat.name = spec.dial || s.base.map ? 'AFL_placard' : 'AFL_display'; s.o.material = s.mat; dim(s);
     }
   }

@@ -30,8 +30,7 @@
   // looks forward. lit: a screen, as bright as the file's; else a printed part with small lamps, as the engine's dials
   const live = (draw, w, h, { px = 2600, tilt = 0, lit = false } = {}) => ({
     make(K) {
-      const p = K.plate(w, h, () => {}, px), s = Math.sin(tilt / 2 * DEG) * Math.SQRT1_2, c = Math.cos(tilt / 2 * DEG) * Math.SQRT1_2; p.quaternion.set(s, -c, s, c);
-      if (lit) { p.material.color = lin(0x050506); p.material.map = null; p.material.roughness = 0.15; } return [p];
+      const p = K[lit ? 'screen' : 'plate'](w, h, () => {}, px), s = Math.sin(tilt / 2 * DEG) * Math.SQRT1_2, c = Math.cos(tilt / 2 * DEG) * Math.SQRT1_2; p.quaternion.set(s, -c, s, c); return [p];
     },
     tick(o, S, P, dt) {
       const m = o.made[0].material, c = m.emissiveMap?.image, D = ckDrawer(draw); m.emissiveIntensity = lit ? P.glow : 0.016 + 0.08 * P.glow; if (!c || !D || !S.type) return;

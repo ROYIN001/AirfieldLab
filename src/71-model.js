@@ -71,6 +71,8 @@ async function modelMaterials(glb, M) {
   };
 }
 
+// How strongly the displays of a file shine: by day, at night (32-cabin.js evens it out for the hour between, in the cockpit view)
+const MODEL_GLOW = [0.9, 0.05];
 // The cockpits that work: a row per model file, set by 84-cockpit-….js and on (how to write one: 84-cockpit.js). A file without a
 // row keeps its fixed picture and its levers.
 const COCKPITS = {};
@@ -180,7 +182,7 @@ function fitModel(ac, top, N, screen, cockpit) {
       L.oleo.position.y = L.y + push; down ||= push > 0;
     }
     roll(down);
-    screen.emissiveIntensity = lerp(0.9, 0.05, ac.lightMat.uniforms.uNightF.value);
+    screen.emissiveIntensity = lerp(...MODEL_GLOW, ac.lightMat.uniforms.uNightF.value);
     if (cockpit) cockpit.pose(state);
   };
   // on a fitted twin the spinner is the nose cone and stands still
@@ -277,7 +279,7 @@ function typeRig(ac, row, model) {
         down ||= push > 0;
       }
       roll(down);
-      if (mats.AFL_display) mats.AFL_display.emissiveIntensity = lerp(0.9, 0.05, ac.lightMat.uniforms.uNightF.value);
+      if (mats.AFL_display) mats.AFL_display.emissiveIntensity = lerp(...MODEL_GLOW, ac.lightMat.uniforms.uNightF.value);
       if (mats.AFL_placard) mats.AFL_placard.emissiveIntensity = lerp(0, 0.015, ac.lightMat.uniforms.uNightF.value);
       if (row.extra) row.extra(N, state, g, ac);
       if (cockpit) cockpit.pose(state);

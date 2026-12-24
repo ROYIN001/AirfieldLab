@@ -195,7 +195,7 @@ test('the A320: levers as the autothrust and the spoilers leave them, wheels tha
   // the lever rises over the gate on its way and is down in it
   go(); const y = at('flaps', 1); let most = 0; for (let i = 0; i < 60; i++) { ck.update({ ...state({ cfg: { flap: 1 } }), bus }, 1 / 60); most = Math.max(most, at('flaps', 1) - y); } assert.ok(most > 0.004 && most < 0.008, `${most}`); near(at('flaps', 1), y, 0.001);
   // the second lower display is drawn four times a second, as strongly lit as the screens of the file
-  const { ck: c2 } = await open('models/a320ceo.json'), [p] = c2.parts.get('lower').o[0].made; let n = 0; p.userData.ctx = { canvas: { width: 511 }, setTransform() { n++; } }; p.material.map = {}; for (let i = 0; i < 300; i++) c2.update({ ...state(), spd: {} }, 1 / 60); near(n, 20, 1, 'pictures in 5 s'); assert.equal(p.material.map.needsUpdate, true); assert.equal(p.material.emissiveIntensity, 0.9);
+  const { ck: c2 } = await open('models/a320ceo.json'), [p] = c2.parts.get('lower').o[0].made; let n = 0; p.userData.ctx = { canvas: { width: 511 }, setTransform() { n++; } }; p.material.emissiveMap = {}; for (let i = 0; i < 300; i++) c2.update({ ...state(), spd: {} }, 1 / 60); near(n, 20, 1, 'pictures in 5 s'); assert.equal(p.material.emissiveMap.needsUpdate, true); assert.equal(p.material.emissiveIntensity, 0.9);
 });
 
 test('the ATR: levers go from mark to mark of the quadrant, the power levers back to ground idle once the propellers slow down on the runway, the knob of the gear lever lights when the legs are missing', async () => {

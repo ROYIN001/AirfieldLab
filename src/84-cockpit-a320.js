@@ -20,11 +20,11 @@
   const lower = {
     id: 'lower', pivot: [14.33, 1.271, 0], make(K) {
       const f = K.box(0.164, 0.05, 0.158, 0, -0.0252, 0), a = (Math.PI / 2 - LOWER.tilt) / 2, s = Math.sin(a) * Math.SQRT1_2, c = Math.cos(a) * Math.SQRT1_2; f.rotateZ(LOWER.tilt); let ctx = null;
-      const p = K.plate(LOWER.size, LOWER.size, (g) => { g.fillStyle = '#000000'; g.fillRect(0, 0, 9999, 9999); ctx = g; }, 3600); p.quaternion.set(-s, -c, -s, c); p.userData.ctx = ctx; return [p, K.paint(f, [0.0625, 0.5625])];
+      const p = K.screen(LOWER.size, LOWER.size, (g) => { g.fillStyle = '#000000'; g.fillRect(0, 0, 9999, 9999); ctx = g; }, 3600); p.quaternion.set(-s, -c, -s, c); p.userData.ctx = ctx; return [p, K.paint(f, [0.0625, 0.5625])];
     },
     tick(o, S, P, dt) {
       const [p] = o.made, { ctx } = p.userData, m = p.material; m.emissiveIntensity = P.glow; o.late = (o.late ?? 1) + dt; if (!ctx || !S.spd || o.late * LOWER.hz < 1) return;
-      const D = PANELS.a_sd, k = ctx.canvas.width / D.w; o.late = 0; ctx.setTransform(k, 0, 0, k, 0, 0); D.draw(ctx, S, o.mem ||= {}); m.map.needsUpdate = true;
+      const D = PANELS.a_sd, k = ctx.canvas.width / D.w; o.late = 0; ctx.setTransform(k, 0, 0, k, 0, 0); D.draw(ctx, S, o.mem ||= {}); m.emissiveMap.needsUpdate = true;
     },
   };
   const row = () => ({
