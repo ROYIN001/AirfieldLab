@@ -237,8 +237,9 @@ const away = (id, how) => { const F = fly(id, { opt: { dist: 2200 } }); while (F
 test('a go-around: no approach mode stays lit, each family has its own words for it', () => {
   const words = { trainer: ['GA', 'GA'], c172s: ['GA', 'GA'], da42ng: ['GA', 'GA'], a320ceo: ['GA TRK', 'SRS'], a330_300: ['GA TRK', 'SRS'], b737_800: ['TO/GA'], atr72_600: ['GA', 'GA'] };
   for (const id of Object.keys(PFD)) for (const how of [{ assist: true, autoThr: true }, { assist: false, autoThr: false }]) {
-    const S = away(id, how).S, t = said(id, S), n = id + JSON.stringify(how); assert.deepEqual(t.filter((x) => /^(GA|GA TRK|SRS|TO\/GA)$/.test(x)).sort(), words[id], n); assert.deepEqual([S.modes.latArm, S.modes.vertArm], ['', ''], n);
+    const F = away(id, how), S = F.S, t = said(id, S), n = id + JSON.stringify(how); assert.deepEqual(t.filter((x) => /^(GA|GA TRK|SRS|TO\/GA)$/.test(x)).sort(), words[id], n); assert.deepEqual([S.modes.latArm, S.modes.vertArm], ['', ''], n);
     for (const x of ['G/S', 'GS', 'LOC', 'VOR/LOC', 'LAND', 'FLARE', 'CAT 1', 'ROLLOUT', 'ROLL OUT']) assert.ok(!t.includes(x), `${n} still says ${x}`); assert.equal(t.includes('MAN') && t.includes('TOGA'), S.kind === 'jet' && id !== 'b737_800' && !how.autoThr, n + ' MAN TOGA');
+    F.run(1.5); const Z = F.S; assert.ok(!F.fl.leaving || Z.ias < Z.spd.app - 5 || Z.fd.pitch > Z.pitch - 1.5, `${n}: the pitch bar asks for a lower nose, ${Z.fd.pitch} under ${Z.pitch}`);
   }
 });
 test('the thrust mode reads RETARD, THR IDLE, from the height where the throttle is closed, and SPD down to it', () => {

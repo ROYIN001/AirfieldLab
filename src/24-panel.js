@@ -255,10 +255,12 @@ function panelState(fl, o = {}) {
   if (ils) { if (!PN_DME.has(FIELD.rwy)) PN_DME.set(FIELD.rwy, llToNE(...E.appr.dme)); const D = PN_DME.get(FIELD.rwy); N.dme = Math.hypot(D[0] - x[0], D[1] - x[1], a.h) / NM; } else N.dme = null;
   const vor = dvorReadout(x[0], x[1], a.h); N.vor.radial = vor.radial; N.vor.dme = vor.dme; N.vor.brg = wrap360(vor.radial + 180);
   const sel = S.sel; sel.alt = fl.run ? Math.round((fl.run.c.hP + FIELD.elev) / FT / 10) * 10 : PN_SEL.missed; sel.min = fl.run ? null : PN_SEL.min[FIELD.rwy]; sel.elev = FIELD.elev / FT;
-  // flight director: the bars show where the nose should go, the guidance the HUD's circle draws; off on the ground
+  // flight director: the bars show where the nose should go, the guidance the HUD's circle draws; off on the ground. In a
+  // go-around that guidance is the least climb, 3°, so while the speed is there the pitch bar does not ask for a lower nose than the pilot holds
   const cue = fl.cue ? fl.cue() : fl.guide(), ap = fl.pilot === 'ap', mode = fl.ap.mode, legs = !!(fl.run && !fl.run.final), D = S.fd;
   D.on = !ground && !fl.crashed; D.roll = lag('fdr', cue.phiCmd * RAD, 0.25);
-  D.pitch = lag('fdp', clamp(ap && fl.ap.out && Number.isFinite(fl.ap.out.thCmd) ? fl.ap.out.thCmd * RAD : pitch + 1.2 * (cue.gammaCmd - a.gamma) * RAD, pitch - 12, pitch + 12), 0.4);
+  const nose = clamp(ap && fl.ap.out && Number.isFinite(fl.ap.out.thCmd) ? fl.ap.out.thCmd * RAD : pitch + 1.2 * (cue.gammaCmd - a.gamma) * RAD, pitch - 12, pitch + 12);
+  D.pitch = lag('fdp', fl.leaving && S.ias > V.app - 5 ? Math.max(nose, pitch) : nose, 0.4);
   // the mode line: speed, roll, pitch, and who flies. 'on' engaged, 'arm' armed, 'st' status. It says what the sim does at this moment:
   // RETARD once the throttle is being closed (the Autopilot from its flare, an airliner's from the retard height of its card, ASSIST's
   // autothrottle from 6 m of wheel height: Autopilot and PilotLaws in 20-flight.js), ROLLOUT only while something steers the rollout, so not in DIRECT, nor
