@@ -22,8 +22,8 @@ https://opendatacommons.org/licenses/dbcl/1-0/.
 | file | content | made by | licence |
 |---|---|---|---|
 | `vtbd_af.json` | airfield vectors: taxiway centre lines, aprons, terminal halls and piers, buildings, water, golf course, tollway, rail and Phahonyothin Road centre lines; city building footprints (`cbld`). Building heights (`z`) are estimates drawn by the scripts, not OSM data | `tools/extract_af.py`, `graph.py`, `graph2.py`, `merge.py`, `extract_poly.py`, `lines.py`, `assemble.py`; `cbld` from `tools/autogen.py` (`city_mapped.json`, merged in by a step that is not kept) | ODbL 1.0 |
-| `land_in.png` | land-use classes, 2.5 m per pixel, e −3600…4400 m, n −5000…5000 m from the ARP | classes of `tools/landclass.py`, cleaned and written by `tools/autogen.py` | ODbL 1.0 |
-| `land_out.png` | land-use classes, 8 m per pixel, e −10000…10000 m, n −12000…12000 m from the ARP | classes of `tools/landclass.py`; the script that wrote the file is not kept | ODbL 1.0 |
+| `land_in.png` | land-use classes, 2.5 m per pixel, e −3600…4400 m, n −5000…5000 m from the ARP | classes of `tools/landclass.py`, cleaned and written by `tools/autogen.py`; re-saved smaller on 2026-12-23 (PNG filter 0, zopfli), pixels unchanged | ODbL 1.0 |
+| `land_out.png` | land-use classes, 8 m per pixel, e −10000…10000 m, n −12000…12000 m from the ARP | classes of `tools/landclass.py`; the script that wrote the file is not kept; re-saved smaller on 2026-12-23 (PNG filter 0, zopfli), pixels unchanged | ODbL 1.0 |
 | `city.json` | generated city buildings and street lights, placed from the land-use classes and the road network; sizes, heights and colours are estimates | buildings from `tools/autogen.py` (`city_bld.bin`); the street lights and the packing into this file come from scripts that are not kept | ODbL 1.0 |
 
 ODbL 4.6: the derived databases are these files themselves, published whole in this repository; `tools/` holds most of
