@@ -25,7 +25,7 @@ const card = (id) => JSON.parse(fs.readFileSync(path.join(DIR, `${id}.json`), 'u
 const trainer = () => JSON.parse(fs.readFileSync(AIRCRAFT_CARD, 'utf8'));
 after(() => setAircraft(trainer()));
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
-const TY = new Function('"use strict";\n' + read('src/22-types.js') + '\nreturn { AIRCRAFT_TYPES, AIRLINER_TYPES, typeInfo, modelSpec, MODEL_WHEEL_Z, SCENARIO_NOTE };')();
+const TY = new Function('"use strict";\n' + read('src/22-types.js') + '\nreturn { AIRCRAFT_TYPES, AIRLINER_TYPES, typeInfo, modelSpec, MODEL_WHEEL_Z, SCENARIO_NOTE, CAB_NOTE };')();
 const APP = read('src/90-app.js'), HUD = read('src/80-hud.js'), TPL = read('src/template.html');
 const infoOf = (id) => { const c = card(id); return TY.typeInfo(id, c, acFromCard(c)); };
 
@@ -323,12 +323,12 @@ test('typeInfo: the name, speeds (KIAS, whole knots) and Thai civil-school line 
 });
 
 test('typeInfo: the setup lede and the notes of each type, from the card\'s thai_fleet', () => {
-  // the trainer: the template's lede (the text before the script runs) and two notes, no links
+  // the trainer: the template's lede (the text before the script runs) and three notes, no links
   const t = TY.typeInfo('trainer', trainer(), acFromCard(trainer()));
   // 90-app.js swaps what follows this phrase for the start of a circuit (plan D6)
   for (const id of ['trainer', ...TYPE_IDS]) assert.match((id === 'trainer' ? t : infoOf(id)).lede, / เริ่มบนแนวร่อน /, id);
   assert.equal(t.lede, TPL.match(/<p class="lede" id="trLede">([^<]*)<\/p>/)[1]);
-  assert.deepEqual(t.notes, ['เครื่องฝึกเทอร์โบพร็อปสองที่นั่งแบบสมมติของ AirfieldLab ไม่ใช่เครื่องบินของผู้ผลิตจริง ค่าทุกตัวเป็นค่าประมาณ', 'โรงเรียนการบินพลเรือนในไทยไม่มีเครื่องฝึกเทอร์โบพร็อป']);
+  assert.deepEqual(t.notes, ['เครื่องฝึกเทอร์โบพร็อปสองที่นั่งแบบสมมติของ AirfieldLab ไม่ใช่เครื่องบินของผู้ผลิตจริง ค่าทุกตัวเป็นค่าประมาณ', 'โรงเรียนการบินพลเรือนในไทยไม่มีเครื่องฝึกเทอร์โบพร็อป', TY.CAB_NOTE]);
   assert.deepEqual(t.links, []);
   const s = infoOf('c172s');
   assert.equal(s.lede, 'Cessna 172S เครื่องยนต์ลูกสูบหนึ่งเครื่อง ปีกสูง เริ่มบนแนวร่อน 3° ฐานล้อพับไม่ได้ กางแฟลปลงจอด (30°) แล้ว');
@@ -373,7 +373,7 @@ test('T-LS-11: c172s is the first real type; the DA40 entries are the DA40 D and
   for (const id of TYPE_IDS) assert.ok(infoOf(id).notes.includes(TY.SCENARIO_NOTE), id);
   assert.ok(!TY.typeInfo('trainer', trainer(), acFromCard(trainer())).notes.includes(TY.SCENARIO_NOTE));
   assert.match(APP, /function writeTypeNote\(info\) \{\s*const el = \$\('#typeNote'\);[^\n]*\n\s*info\.notes\.forEach/);
-  assert.match(APP, /function refreshSetup\(\) \{\s*const info = typeInfoOf\(app\.train\.type\), circ = circuitDef\(\);[\s\S]{0,400}writeTypeNote\(info\);/);
+  assert.match(APP, /function refreshSetup\(\) \{\s*const info = typeInfoOf\(app\.train\.type\), circ = circuitDef\(\);[\s\S]{0,700}writeTypeNote\(info\);/);
   // (plan C4: an experimental airliner is labelled รุ่นทดลอง instead; airliners do land at Don Mueang)
   assert.match(APP, /\$\('#liveEyebrow'\)\.textContent = [^\n]* · \$\{info\.name\}\$\{info\.exp \? ' · รุ่นทดลอง' : info\.real \|\| app\.flight\.run \? ' · สถานการณ์สมมติ' : ''\}`;/);
 });

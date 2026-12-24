@@ -1,12 +1,18 @@
 // What the page does around a flight: the small decisions of src/87-flow.js, run alone (they need no page), and the lines of
 // src/90-app.js and src/template.html that use them, read as text. The numbers are the page's own layout, measured in the
-// browser: no source. Run: node --test test/flow.test.mjs
+// browser: no source. The cockpit view (looks, levers, warnings, the instruments of a replay) is run with the pure files, whose names it uses:
+// the recorded moment against the panel state of the same flight live, step by step. Run: node --test test/flow.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { PURE } from './harness.mjs';
+import { flyLevers } from './lib/lever_robot.mjs';
 
 const read = (p) => fs.readFileSync(new URL('../src/' + p, import.meta.url), 'utf8');
-const P = new Function(`'use strict';\n${read('87-flow.js')}\nreturn { viewScroll, ilsWidgetX, thrIgnored, awake, flightTitle, replayText, cueTh, startCam, cueEdge };`)();
+const P = new Function(`'use strict';\n${read('87-flow.js')}\nreturn { viewScroll, ilsWidgetX, thrIgnored, awake, flightTitle, replayText, cueTh, startCam, cueEdge, LOOK_NAMES, LOOK_SIDES, lookChips, lookTh, hudFade, lookFov };`)();
+const S = new Function(`'use strict';\n${[...PURE, '87-flow.js'].map(read).join('\n')}\nreturn { KT, FT, NM, DEG, RAD, clamp, wrapPi, FIELD, AC, LEV, levAt, setAircraft, setActiveRunway, Flight, SCENARIOS, cleanRefused, panelState, leverDrag, leverTip, leverView, cfgRow, cleanBrief, warnCall, panelReplay };`)();
+const cards = Object.fromEntries(['trainer', 'c172s', 'da42ng', 'b737_800', 'a320ceo', 'atr72_600'].map((id) => [id, JSON.parse(fs.readFileSync(new URL(`../data/aircraft/${id}.json`, import.meta.url), 'utf8'))]));
+const fly = (id, o = {}) => { S.setAircraft(cards[id]); S.setActiveRunway('21R'); return new S.Flight({ wind: S.SCENARIOS.calm, seed: 5, dist: 7408, pilot: 'man', ...o }); };
 const APP = read('90-app.js').replace(/(^|\s)\/\/.*$/gm, '$1'), HTML = read('template.html');
 
 test('viewScroll: nothing while the box is in sight, else its top to the top of the window', () => {
@@ -54,7 +60,7 @@ test('cueTh: the circles where they are drawn, the C key only from the chase cam
   assert.equal(P.cueTh('cockpit', false), 'พาวงกลมเขียว (ทางที่เครื่องไป) ไปทับวงกลมชมพู'); assert.equal(P.cueTh('cockpit', true), P.cueTh('cockpit', false));
   assert.match(P.cueTh('chase', false), /“ห้องนักบิน \+ HUD” ในแถบล่างของภาพ \(คีย์ C\)$/); for (const a of [['chase', true], ['tower', false], ['side', true]]) assert.match(P.cueTh(...a), /ในแถบล่างของภาพ$/, a.join());
   assert.ok(APP.includes("['cockpit', 'ห้องนักบิน + HUD']"), 'the name on the camera button');
-  assert.doesNotMatch(APP, /ถอนคัน|วงกลมสีชมพู/);
+  assert.doesNotMatch(APP, /ถอนคัน|วงกลมสีชมพู/); assert.match(P.cueTh('cockpit', true, false), /flight director บนจอ PFD/, 'the HUD is off: the panel leads'); assert.match(APP, /const cueNow = \(\) => cueTh\(app\.trainCam, isTouch, app\.hud\);/);
 });
 
 test('startCam: a hand flight starts in the cockpit (the owner\'s choice), until the viewer picks another camera for one', () => {
@@ -100,7 +106,7 @@ test('the page: the open tab, a change of who flies, a lever the autothrottle ho
   assert.match(APP, /\$\('#tabExplore'\)\.onclick = \(\) => \{ if \(app\.mode !== 'explore'\) setMode\('explore'\); \};\s*\$\('#tabTrain'\)\.onclick = \(\) => \{ if \(app\.mode !== 'train'\) setMode\('train'\); \};/);
   for (const re of [/app\.train\.pilot = b\.dataset\.p; refreshSetup\(\); previewFlight\(\);/, /\$\('#chkAt'\)\.checked = false; \} refreshSetup\(\); previewFlight\(\);/, /app\.train\.autoThr = e\.target\.checked; refreshSetup\(\); previewFlight\(\);/]) assert.match(APP, re, 'the picture of the setup shows who will fly');
   assert.match(APP, /if \(!app\.train\.said && app\.train\.warp && thrIgnored\(app\.flight, I\.thr, r\.thr\)\) \{ app\.train\.said = true; toast\(/); assert.match(APP, /app\.train\.said = false;/);
-  assert.match(APP, /for \(const q of \['#trLive', '#trResult', '#dock', '\.vp-actions'\]\) \$\(q\)\.addEventListener\('click', \(e\) => \{ const on = document\.activeElement; if \(e\.detail > 0 && on && e\.currentTarget\.contains\(on\)\) on\.blur\(\); \}\);/);
+  assert.match(APP, /for \(const q of \['#trLive', '#trResult', '#dock', '\.vp-actions', '#levers', '#looks'\]\) \$\(q\)\.addEventListener\('click', \(e\) => \{ const on = document\.activeElement; if \(e\.detail > 0 && on && e\.currentTarget\.contains\(on\)\) on\.blur\(\); \}\);/);
   assert.match(APP, /flying: app\.mode === 'train' && \(st === 'fly' \|\| \(st === 'replay' && e\.code === 'Space'\)\)/, 'Space does not scroll the picture away in a replay either');
   assert.match(APP, /\$\('#btnPause'\)\.textContent = app\.train\.warp \? 'พัก' : 'บินต่อ';/); assert.match(APP, /for \(const b of dock\.children\) b\.setAttribute\('aria-pressed', String\(b\.dataset\.id === now\)\); return;/);
   for (const id of ['callout', 'toast']) assert.match(HTML, new RegExp(`id="${id}" role="status"`)); assert.match(HTML, /id="card" aria-live="polite"/);
@@ -120,4 +126,62 @@ test('the instrument strip: off the HUD airspeed in a low cockpit view, and no w
   assert.match(APP, /past \? `\$\{fmt\(a\.s\)\} ม\.` :/); assert.match(APP, /setText\(\$\('#iDist'\)\.previousElementSibling, past \? 'เลย THR' : 'ถึง THR'\);/);
   assert.match(APP, /function callout\([^\n]*setText\(c, txt\);/, 'a warning held for seconds is read once');
   assert.ok(APP.includes('runwayWhy(app.wxs ? app.wxs.wind : app.wind)'), 'a report hands over its wind, VRB included');
+});
+
+test('the looks: the presets a cockpit has, in one order, each with a name; to the sides at least; the hint in the words of the device', () => {
+  assert.deepEqual(P.lookChips({ right: 1, panel: 1, home: 1, tower: 1 }), [['home', 'มองหน้า'], ['panel', 'แผงหน้าปัด'], ['right', 'ขวา']]); assert.deepEqual(Object.keys(P.LOOK_SIDES.presets), ['left', 'right']);
+  for (const f of fs.readdirSync(new URL('../src/', import.meta.url)).filter((f) => f.startsWith('84-cockpit-'))) for (const [, k] of read(f).match(/presets: \{([^}]*)\}/)[1].matchAll(/(\w+): \[/g)) assert.ok(P.LOOK_NAMES[k], `${f}: the look ${k} has no button`);
+  assert.match(P.lookTh(false, true), /^ลากเมาส์.*คลิกหรือลากคัน/); assert.match(P.lookTh(true, false), /^ลากนิ้ว/); assert.doesNotMatch(P.lookTh(true, false), /เมาส์|คลิก|คัน/); assert.match(P.lookTh(true, true, true), /หันมองซ้ายขวา \(เต็มจอหันได้ทุกทาง\)/);
+});
+
+test('hudFade: whole looking ahead, the boxes gone before the symbols, nothing left looking away', () => {
+  assert.deepEqual([P.hudFade.length, ...[0, 1].map((a) => Object.values(new Function(`${read('10-atmo.js')}\n${read('87-flow.js')}\nreturn hudFade;`)()(a)))], [1, [1, 1], [0, 0]]);
+  const F = new Function(`${read('10-atmo.js')}\n${read('87-flow.js')}\nreturn { hudFade, lookFov };`)(); for (let a = 0.05; a < 1; a += 0.05) assert.ok(F.hudFade(a).box <= F.hudFade(a).sym, String(a)); assert.equal(F.hudFade(0.55).box, 0);
+  // the lens: as asked in a wide picture and straight ahead; wider in a narrow one, and never past its limit
+  for (const [aspect, away, fov] of [[1.6, 1, 46], [0.75, 0, 46], [1.3, 1, 46]]) assert.ok(Math.abs(F.lookFov(46, away, aspect) - fov) < 1e-9); assert.ok(F.lookFov(46, 1, 1) > 55 && F.lookFov(46, 1, 1) < 60); assert.equal(F.lookFov(46, 1, 0.5), F.lookFov(46, 1, 0.3));
+});
+
+test('leverDrag: along the way the lever has in the picture, over at least 40 px; downward where it has none', () => {
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ${b}`);
+  near(S.leverDrag({ x: 0, y: 120 }, 0.25, 0, 60), 0.75); near(S.leverDrag({ x: 0, y: 120 }, 0.25, 90, 0), 0.25); near(S.leverDrag({ x: -100, y: 0 }, 0.5, 20, 7), 0.3); near(S.leverDrag({ x: 12, y: 0 }, 0, 30, 0), 0.75);
+  near(S.leverDrag(null, 0.2, 0, 20), 0.7); near(S.leverDrag({ x: 1, y: -2 }, 0.2, 0, 20), 0.7); assert.equal(S.leverDrag({ x: 0, y: 50 }, 0.9, 0, 400), 1); assert.equal(S.leverDrag({ x: 0, y: 50 }, 0.1, 0, -400), 0);
+});
+
+test('the lever buttons and the live row: every detent has a name, what moves is told, a fixed gear has no button', () => {
+  const V = (f) => S.leverView(S.AC.levers, f.config(), f.ac.flaps), row = (f, low) => S.cfgRow(S.AC.levers, f.config(), f.ac.flaps, low).slice(1).join('|'), run = (f, s) => { for (const t = f.ac.t + s; f.ac.t < t;) f.tick(f.dt); };
+  let f = fly('trainer'); assert.deepEqual([V(f).name, V(f).sub, V(f).lever, V(f).at, V(f).gear, V(f).gearTh, V(f).gearDo, V(f).down], ['LDG', '40°', 1, 1, 'down', 'ล้อลง', 'เก็บล้อ', 'แฟลปกางสุดแล้ว']); assert.equal(row(f, true), 'ok|ครบ');
+  f = fly('trainer', { config: 'clean' }); assert.deepEqual([V(f).lever, V(f).at, V(f).gear, V(f).gearTh, V(f).gearDo, V(f).up], [0, 0, 'up', 'ล้อเก็บ', 'กางล้อ', 'แฟลปเก็บสุดแล้ว']); assert.match(row(f, false), /^\|ล้อยังเก็บ · แฟลป /); assert.match(row(f, true), /^bad\|/);
+  f.toggleGear(); f.flapStep(1); run(f, 1); assert.deepEqual([V(f).gear, V(f).gearTh, V(f).gearDo], ['move', 'กำลังกาง', 'เก็บล้อ']); assert.match(V(f).sub, /^\d+° ▼$/); assert.ok(V(f).at > 0 && V(f).at < V(f).lever); assert.match(row(f, true), /^bad\|ล้อกำลังกาง · แฟลป /);
+  run(f, 20); f.flapStep(-1); f.toggleGear(); run(f, 0.5); assert.match(V(f).sub, / ▲$/); assert.equal(V(f).gearTh, 'กำลังเก็บ');
+  f = fly('c172s'); assert.equal(V(f).gear, null); assert.equal(row(f, true), 'ok|ครบ'); assert.equal(S.cfgRow(S.AC.levers, f.config(), 1, true)[0], 'แฟลปลงจอด');
+  const L = S.AC.levers; assert.equal(S.leverTip('flaps', -1, L, 3, 1), 'คันแฟลป 30°: คลิกเพื่อเก็บเป็น 20°'); assert.match(S.leverTip('flaps', 1, L, 3, 1), /กางสุดแล้ว/); assert.match(S.leverTip('gear', 1, L, 0, 0), /กางล้อ$/); assert.match(S.leverTip('trim', -1, L, 0, 0), /หัวลง$/); assert.equal(S.leverTip('mixture', 1, L, 0, 0), '');
+});
+
+test('a clean start in the brief: what the flight starts with, by when and in which order, with the limits of the card', () => {
+  let f = fly('b737_800', { config: 'clean' }), B = S.cleanBrief(f, 'KCAS', 500); assert.match(B.start, /^ล้อเก็บ · แฟลป \S+ · 1\d\d KCAS$/); assert.equal(B.by, 'ก่อน 500 ft (ราว 1.4 NM จากหัวทางวิ่ง)');
+  assert.match(B.todo, /^กางล้อ ≤ 270 → แฟลป .*→ แฟลป 30 ≤ \d+ → แฟลป 40 ≤ \d+ KCAS$|^กางล้อ ≤ 270 → แฟลป .* KCAS$/);
+  f = fly('c172s', { config: 'clean' }); B = S.cleanBrief(f, 'KIAS', 1000); assert.doesNotMatch(B.start + B.todo, /ล้อ/); assert.match(B.by, /^ก่อน 1,000 ft \(ราว 3\.0 NM/); assert.match(B.todo, /^แฟลป 10° ≤ 110 → แฟลป 20° ≤ 85 → แฟลป 30° ≤ 85 KIAS$/);
+});
+
+test('warnCall: the worst thing first, one short word; a gear on its way is not called high up', () => {
+  const f = (o = {}, h = 100) => ({ ev: { stallHorn: false, ...o.ev }, run: null, ac: { air: { onGround: false, h, hWheel: h, vs: -3.5, gsDots: 0, s: -2000, ...o.air } } });
+  assert.equal(S.warnCall(f(), [], 1), ''); assert.equal(S.warnCall(f({ ev: { stallHorn: true }, air: { vs: -9 } }), ['gear'], 0), 'STALL'); assert.equal(S.warnCall(f({ air: { vs: -9 } }), ['gear'], 0), 'SINK RATE');
+  assert.equal(S.warnCall(f(), ['gear', 'vfe'], 0), 'GEAR'); assert.equal(S.warnCall(f({}, 250), ['gear', 'vfe'], 1), 'FLAP SPEED'); assert.equal(S.warnCall(f({}, 250), ['gear'], 0), 'GEAR'); assert.equal(S.warnCall(f(), ['vlo'], 1), 'GEAR SPEED'); assert.equal(S.warnCall(f(), ['vle'], 1), 'GEAR SPEED');
+  assert.equal(S.warnCall(f({ air: { gsDots: -2 } }), [], 1), 'GLIDESLOPE'); assert.equal(S.warnCall({ ...f({ air: { gsDots: -2 } }), run: { final: false } }, [], 1), '', 'not on the legs of a circuit');
+});
+
+test('panelReplay: the instruments and levers of a recorded moment read what they read in flight', () => {
+  for (const id of Object.keys(cards)) {
+    const card = cards[id], f = fly(id, { config: 'clean', wind: S.SCENARIOS.head, dist: 9260 }), live = []; let next = 1;
+    flyLevers(S, f, { hook: (x) => { if (x.ac.t >= next) { next += 7; live.push([x.ac.t, JSON.parse(JSON.stringify(S.panelState(x, { type: id, card })))]); } } });
+    assert.ok(live.length > 10 && f.ev.td, id); const n = {}, q = (k, a, b, tol) => { n[k] = Math.max(n[k] ?? 0, Math.abs(a - b) / tol); };
+    for (const [t, L] of live) {
+      if (f.ev.td && Math.abs(t - f.ev.td.t) < 1) continue;   // the sample stands up to 0.05 s beside it: at the touchdown that is much
+      const R = S.panelReplay(f, f.rec.at(t), { type: id, card });
+      q('pitch', L.pitch, R.pitch, 0.5); q('roll', L.roll, R.roll, 1); q('ias', L.ias, R.ias, 1); q('gs', L.gs, R.gs, 1); q('alt', L.alt, R.alt, 5); q('ra', L.ra, R.ra, 5); q('vs', L.vs, R.vs, 90); q('hdg', S.wrapPi((L.hdg - R.hdg) * S.DEG), 0, S.DEG); q('trk', S.wrapPi((L.trk - R.trk) * S.DEG), 0, 1.5 * S.DEG);
+      if (L.nav.gsOk) { q('loc', L.nav.loc, R.nav.loc, 0.05); q('gsd', L.nav.gs, R.nav.gs, 0.05); } q('flapDeg', L.cfg.flapDeg, R.cfg.flapDeg, 0.5); q('gearPos', L.cfg.gearPos, R.cfg.gearPos, 0.02); q('thr', L.eng[0].thr, R.eng[0].thr, 0.05);
+      assert.deepEqual([R.cfg.flap, R.cfg.gear, R.fd.on], [L.cfg.flap, L.cfg.gear, false], `${id} ${t.toFixed(1)}`);
+    }
+    for (const [k, v] of Object.entries(n)) assert.ok(v <= 1, `${id}: ${k} ${v.toFixed(2)} of its tolerance`);
+  }
 });

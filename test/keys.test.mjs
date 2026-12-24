@@ -119,7 +119,11 @@ test('while flying, every bound key blocks the page default (no scrolling); othe
 
 test('every toggle and held action has a key', () => {
   const acts = new Set(Object.values(K.DEFAULT_KEYMAP));
-  for (const a of ['up', 'dn', 'lt', 'rt', 'rl', 'rr', 'tu', 'td', 'br', 'fine', 'nd', 'nu', 'cam', 'take', 'pause', 'restart']) assert.ok(acts.has(a), a);
+  for (const a of ['up', 'dn', 'lt', 'rt', 'rl', 'rr', 'tu', 'td', 'br', 'fine', 'nd', 'nu', 'lookL', 'lookR', 'lookU', 'lookD', 'cam', 'take', 'pause', 'restart', 'flapDn', 'flapUp', 'gear', 'ahead', 'panel', 'hud', 'light']) assert.ok(acts.has(a), a);
+  // the levers and the looks act once per press, also under key repeat; the head turns while its key is held
+  const ks = new K.KeyState(), ctx = { train: true, flying: true };
+  assert.deepEqual(ks.down(ev('KeyF'), ctx), { act: 'flapDn', fire: true, prevent: true }); assert.equal(ks.down(ev('KeyF', { repeat: true }), ctx).fire, false);
+  assert.equal(ks.down(ev('KeyJ'), ctx).fire, false); assert.ok(ks.frame().has('lookL')); assert.ok(ks.frame().has('lookL'), 'held'); ks.up(ev('KeyJ')); assert.ok(!ks.frame().has('lookL'));
 });
 
 test('the key list of the setup (and of the flight, a copy of it): every key it names does what it says, and no action is left out', () => {
@@ -128,8 +132,8 @@ test('the key list of the setup (and of the flight, a copy of it): every key it 
   const CODE = { '↑': 'ArrowUp', '↓': 'ArrowDown', '←': 'ArrowLeft', '→': 'ArrowRight', '=': 'Equal', '-': 'Minus', PgUp: 'PageUp', PgDn: 'PageDown', '[': 'BracketLeft', ']': 'BracketRight', Shift: 'ShiftLeft' };
   const said = help.split(' · ').map((s) => [s.replace(/<kbd>.*?<\/kbd>|[/]/g, '').replace(/^คีย์บอร์ด:/, '').trim(), [...s.matchAll(/<kbd>(.*?)<\/kbd>/g)].map((m) => K.resolveKey(CODE[m[1]] ?? (m[1].length === 1 ? 'Key' + m[1] : m[1])))]);
   const of = (word) => { const x = said.filter(([t]) => t.includes(word)); assert.equal(x.length, 1, word); return x[0][1].join(); };
-  assert.deepEqual([of('ก้มเงย'), of('เอียง'), of('หางเสือ'), of('คันเร่ง'), of('trim'), of('เบรก'), of('กล้อง'), of('ออโต้ไพลอต'), of('พักบินต่อ'), of('เริ่มเที่ยวบินใหม่ทันที'), of('ทีละน้อย')],
-    ['up,dn,up,dn', 'lt,rt,lt,rt', 'rl,rr', 'tu,td,tu,td', 'nd,nu,nd,nu', 'br', 'cam', 'take', 'pause', 'restart', 'fine']);
+  assert.deepEqual([of('ก้มเงย'), of('เอียง'), of('หางเสือ'), of('คันเร่ง'), of('trim'), of('เบรก'), of('กล้อง'), of('ออโต้ไพลอต'), of('พักบินต่อ'), of('เริ่มเที่ยวบินใหม่ทันที'), of('ทีละน้อย'), of('แฟลป'), of('เก็บล้อ'), of('หันมอง'), of('มองหน้า'), of('แผงหน้าปัด'), of('HUD'), of('ไฟลงจอด')],
+    ['up,dn,up,dn', 'lt,rt,lt,rt', 'rl,rr', 'tu,td,tu,td', 'nd,nu,nd,nu', 'br', 'cam', 'take', 'pause', 'restart', 'fine', 'flapDn,flapUp', 'gear', 'lookL,lookR,lookU,lookD', 'ahead', 'panel', 'hud', 'light']);
   assert.deepEqual([...new Set(said.flatMap((x) => x[1]))].sort(), [...new Set(Object.values(K.DEFAULT_KEYMAP))].sort());
   assert.match(html, /<details class="more" id="keysLive"><summary>ปุ่มบังคับ<\/summary><p class="hint"><\/p><\/details>/); assert.match(app, /\$\('#keysLive'\)\.hidden = isTouch; \$\('#keysLive p'\)\.append\(\.\.\.\$\('#keyHelp'\)\.cloneNode\(true\)\.childNodes\);/);
 });
