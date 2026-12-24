@@ -434,6 +434,59 @@ test('off the side of the runway: no distance to a stop, and a touchdown beyond 
   const log = f.ev.events.find((o) => o.k === 'excursion'); assert.ok(log.gs > 40 && log.s > 0);
   assert.equal(x.title, 'แตะพื้นนอกขอบทางวิ่ง'); assert.match(x.seen, /^ห่างเส้นกลาง [45]\d ม\. \(ขอบทางวิ่ง 30 ม\.\)$/); assert.match(x.fix, /go-around/); assert.ok(!ids(evHead(E).head).includes('off_centre')); assert.ok(f.ev.score().total <= 15);
 });
+// past the far end of the runway: ours, the research's table has the edge only (T-LH-27 and the tests above keep that half)
+const ENDS = ['21R', '21L', '03L', '03R'], LEN = 3150, onEnd = (id, fn) => { setActiveRunway(id); try { return fn(); } finally { setActiveRunway('21R'); } };
+// a series on the wheels from `from` m past the threshold at 5 m a sample: in the air up to the touchdown and where air(s) says, y(s) m off the centre line
+const rollS = (from, n, { air = () => false, y = () => 0, len = LEN } = {}) => [...Array(n)].map((_, i) => { const s = from + 5 * (i - 2), on = i > 1 && !air(s); return { t: i * 0.1, h: i < 2 ? 5 - 4 * i : on ? 0 : 8, ias: i < 3 ? 90 : 60, vs: i < 3 ? -100 : 0, phi: 0, theta: 3, beta: 0, crab: 0, latV: 0, s, y: i > 1 ? y(s) : 0, gsd: null, locd: null, flap: 1, gear: 1, thr: 0, gs: 97, wow: [on && i > 6, on, on], brake: 0, da: 0, xw: 0, halfWidth: 22.5, ...(len ? { len } : {}) }; });
+test('past the far end of the runway on the wheels is an excursion too, once, critical, 15 at most, told as an overrun with the distance; in the air past it, short of it, or in a series that does not say where the end is, it is not', () => {
+  const P = { Vapp: 95, Vref: 88, VS0: 67.5, landFlap: 1, retract: true, aim: 314 }, run = (...a) => { const S = rollS(...a), F = evDetect(S, P); return { S, F, x: F.filter((e) => e.id === 'excursion'), s: evScore(S, P, F) }; };
+  const a = run(320, 575), [e] = a.x, x = evText(e); assert.equal(a.x.length, 1); assert.ok(e.over && !e.td && e.sev === 'critical' && e.limit === LEN && e.value === 320 + 5 * 572, JSON.stringify(e));
+  assert.deepEqual([x.title, x.seen], ['เลยปลายทางวิ่ง (overrun)', 'เลยไป 30 ม.']); assert.match(x.fix, /คันเร่ง.*เบรกให้เร็วขึ้น.*go-around/); assert.ok(a.s.total === 15 && !a.s.pass, `${a.s.total}`);
+  assert.deepEqual([run(320, 568).x, run(320, 575, { len: null }).x], [[], []], 'at the very end (3,150 m), and a series without one');
+  assert.equal(run(320, 568).s.total, 100); assert.match(evText(run(318, 570).x[0]).seen, /^เลยไป 3\.0 ม\.$/);
+  assert.deepEqual(run(320, 700, { air: (s) => s > LEN - 200 }).x, [], 'lifted off before the end: a touch-and-go or a go-around');
+  const b = run(320, 700, { air: (s) => s > LEN - 200 && s < LEN + 60 }).x; assert.ok(b.length === 1 && b[0].over && b[0].value > LEN + 400, 'back on the wheels beyond it');
+  // the first touchdown beyond the end: its own words, the finding of a long landing is folded under it
+  const t = run(LEN + 12, 40), w = evText(t.x[0]), H = evHead(t.F); assert.ok(t.x.length === 1 && t.x[0].td && t.x[0].over && t.s.total <= 15);
+  assert.deepEqual([w.title, w.seen], ['แตะพื้นเลยปลายทางวิ่ง', 'เลยไป 12 ม.']); assert.match(w.fix, /go-around/); assert.ok(ids(t.F).includes('long_landing') && !ids(H.head).includes('long_landing') && ids(H.rest).includes('long_landing'));
+  // off the edge first, then past the end: one finding, the first; a long landing or a swerve before an overrun stays in sight
+  const v = run(320, 700, { y: (s) => (s > 2500 ? 25 : 0) }); assert.ok(v.x.length === 1 && !v.x[0].over && v.x[0].limit === 22.5, JSON.stringify(v.x)); assert.equal(evText(v.x[0]).title, 'ออกนอกทางวิ่ง'); assert.equal(v.s.total, 15);
+  const l = run(2000, 300); assert.deepEqual(ids(evHead(l.F).head), ['excursion', 'long_landing']); assert.ok(l.x[0].over);
+  assert.deepEqual(ids(evHead([e, { ...e, id: 'dir_control', over: undefined, sev: 'major' }]).head), ['excursion', 'dir_control']);
+  for (const o of [{ over: true }, { over: true, td: true }]) { const q = evText({ ...e, td: false, ...o }); assert.ok(q.title.length <= 48 && q.fix.length <= 90, `${q.title} ${q.fix.length}`); }
+  // on a leg of a circuit (flown along the runway and down beyond its end) that finding is the one of the landing that is kept
+  const f = new Flight({ wind: SCENARIOS.calm }), on = (S, leg) => ids(f.ev.findings(S, { td: { leg }, gates: {}, ga: null })); assert.deepEqual([on(t.S, 0), on(run(1000, 40).S, 0)], [['excursion'], []]);
+});
+test('the end is that of the pavement on all four ends, LDA of the AIP to 2 m: the flight ends 8 m beyond it, or at rest beyond it, with no stopping distance; at rest before it is a stop; off the side first is one event', () => {
+  for (const id of ENDS) onEnd(id, () => {
+    const L = FIELD.rwyLen, E = RWY_END[id], roll = (s, t, v) => { const f = new Flight({ wind: SCENARIOS.calm, pilot: 'man', assist: false, autoThr: false }), [n, e] = M.rwyToNED(s, t); f.ac.setParked(n, e, FIELD.rwyHdg * DEG); f.ac.x[3] = v * E.u[0]; f.ac.x[4] = v * E.u[1]; f.ac.updateAir(); f.input.thr = 0; for (let i = 0; i < 960; i++) f.tick(f.dt); return f.ev; };
+    assert.ok(near(L, E.declared.lda, 2) && near(Math.hypot(E.far[0] - E.thr[0], E.far[1] - E.thr[1]), L, 1e-6), `${id}: ${L}`);
+    const o = roll(L - 20, 0, 15), x = o.events[0]; assert.ok(o.done && o.stopS === null && o.events.length === 1 && x.k === 'excursion' && !x.rest && x.over > 8 && x.over < 8.1 && near(x.s, L + x.over, 1e-9) && x.gs > 20, `${id}: ${JSON.stringify(o.events)}`);
+    const r = roll(L + 3, 0, 0); assert.ok(r.done && r.stopS === null && r.events.length === 1 && r.events[0].rest && near(r.events[0].over, 3, 0.2), `${id}: ${JSON.stringify(r.events)}`);
+    const b = roll(L - 1, 0, 0); assert.ok(b.done && near(b.stopS, L - 1, 0.2) && b.events.length === 0, `${id}: ${b.stopS}`);
+    const q = roll(L - 20, FIELD.rwyWid / 2 + 9, 15); assert.ok(q.done && q.events.length === 1 && q.events[0].over === undefined && q.stopS === null, `${id}: ${JSON.stringify(q.events)}`);
+  });
+});
+test('flown: after an autoland on each end DIRECT with 6 % throttle and no brakes rolls past the end, where the flight ends with 15 at most; a full stop is as before', () => {
+  for (const id of ENDS) onEnd(id, () => {
+    const g = fly({ wind: SCENARIOS.calm, seed: 5 }), n = g.ev.score(); assert.ok(g.ev.stopS > 500 && g.ev.stopS < 2000 && g.ev.events.length === 0 && n.total === 100 && n.findings.length === 0, `${id}: ${g.ev.stopS} m, ${n.total}`);
+    const f = new Flight({ wind: SCENARIOS.calm, seed: 5 }), step = () => { const a = f.ac.air; if (f.ev.td && f.ac.t > f.ev.td.t + 3) { if (f.pilot === 'ap') { f.opts.assist = f.opts.autoThr = false; f.setPilot('man'); } f.input.thr = 0.06; f.input.rud = clamp((clamp(-a.t * 0.03, -0.12, 0.12) - M.wrapPi(a.psi - FIELD.rwyHdg * DEG)) * 6 - a.r * 1.5, -1, 1); } f.tick(f.dt); };
+    while (!f.ev.done && !f.crashed && f.ac.t < 600) step();
+    const past = f.ac.air.s - FIELD.rwyLen, E = f.ev; assert.ok(E.done && f.finishedAt === f.ac.t && past > 8 && past < 8.2 && E.stopS === null && f.phase() === 'DONE', `${id}: ${past.toFixed(2)} m past the end after ${f.ac.t.toFixed(0)} s`);
+    for (let i = 0; i < 600; i++) step();     // the 2.5 s the page waits before the debrief
+    const s = E.score(), x = s.findings.find((e) => e.id === 'excursion'); assert.deepEqual(E.events.map((e) => [e.k, e.over > 0]), [['excursion', true]]);
+    assert.ok(s.total <= 15 && !s.pass && s.grade === 'ต้องฝึกเพิ่ม' && x.over && x.value - x.limit > past && x.value - x.limit < 60, `${id}: ${s.total}, ${JSON.stringify(x)}`); assert.match(evText(x).seen, /^เลยไป \d\d ม\.$/);
+  });
+});
+test('flown: a touch-and-go passes the end of the runway in the air and is no excursion; a circuit whose landing rolls past the end is one', () => {
+  onEnd('21L', () => {
+    let low = Infinity; const f = byHand({ autoThr: false }, (g) => { const a = g.ac.air; if (!g.ev.td || g.ac.t < g.ev.td.t + 3) return land(g); g.input.brake = 0; g.input.thr = a.ias > 100 * KT ? 0.4 : 1; g.input.x = 0; g.input.y = a.onGround ? 0.3 : clamp((clamp((10 - a.hWheel) * 0.02, -0.03, 0.05) - a.gamma) * 8 - a.q, -1, 1); if (a.s > FIELD.rwyLen - 100) low = Math.min(low, a.hWheel); if (a.s > FIELD.rwyLen + 300) g.ev.done = true; }, 300);
+    assert.ok(f.ac.air.s > FIELD.rwyLen + 300 && low > 1 && low < 20 && f.ev.td && f.ev.events.length === 0, `${f.ac.air.s.toFixed(0)} m, ${low.toFixed(1)} m high, ${JSON.stringify(f.ev.events)}`);
+    const { f: c } = flyCircuit(M, circuitFlight(M, card('trainer'), 'trainer', '21L', { assist: false, autoThr: false }), { until: (g) => g.ev.td && g.ac.t > g.ev.td.t + 3 }); Object.assign(c.input, { x: 0, y: 0, thr: 0.06, brake: 0 });
+    while (!c.ev.done && !c.crashed && c.ac.t < 900) { const a = c.ac.air; c.input.rud = clamp((clamp(-a.t * 0.03, -0.12, 0.12) - M.wrapPi(a.psi - FIELD.rwyHdg * DEG)) * 6 - a.r * 1.5, -1, 1); c.tick(c.dt); }
+    assert.ok(c.ev.done && c.ev.passes.length === 0 && c.ev.events.length === 1 && c.ev.events[0].over < 8.2 && c.ev.stopS === null && c.ev.score().total <= 15, `${c.ac.air.s.toFixed(0)} m, ${JSON.stringify(c.ev.events)}`);
+  });
+});
 
 // ── 4. Recorder ──
 test('Recorder keeps bank, pitch, sideslip, crab, drift, ground speed, wheels and horn at 10 Hz; Recorder.at mixes the angles on the shorter arc and never mixes the wheels', () => {
@@ -624,7 +677,7 @@ test('the page beside the flight: what a learner needs stays in sight and says w
   // a replay hides the instruments of the flight that ended, and gives the camera back
   assert.match(APP, /\$\('#fma'\)\.hidden = \$\('#instr'\)\.hidden = app\.train\.state === 'replay';/); assert.equal((APP.match(/replayOver\(\)/g) || []).length, 5, 'defined, and called at its end, a new flight, the setup and a change of mode');
   // no stopping distance off the runway, and the touchdown point against the window
-  assert.match(APP, /off \? mRow\('ออกนอกทางวิ่งก่อนหยุด'/); assert.match(APP, /สั้นกว่าช่วงเต็มคะแนน/); assert.match(APP, /ยาวกว่าช่วงเต็มคะแนน/);
+  assert.match(APP, /off \? mRow\(off\.over \? 'เลยปลายทางวิ่งก่อนหยุด' : 'ออกนอกทางวิ่งก่อนหยุด', off\.rest \? `หยุดที่/); assert.match(APP, /excursion: e\.over \? 'เลยปลายทางวิ่ง \(overrun\)' : 'ออกนอกทางวิ่ง'/); assert.match(APP, /DONE: out \? eventTh\(out\) : 'หยุดเรียบร้อย'/); assert.match(APP, /สั้นกว่าช่วงเต็มคะแนน/); assert.match(APP, /ยาวกว่าช่วงเต็มคะแนน/);
   // … and on a phone it brings the picture back into sight: its button is far down the page. The panel of a wide screen stays
   assert.match(APP, /\$\('#btnReplay'\)\.onclick = \(\) => \{\s*const f = app\.flight; if \([^\n]*\) return;\s*window\.scrollTo\(0, 0\);/);
   // the line beside the start button names what tells two flights apart: the end a circuit lands on, the weather in use, a visibility under 5 km

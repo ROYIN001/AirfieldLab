@@ -954,7 +954,7 @@ async function main() {
       + `<details class="more"><summary>สิ่งที่ยังตรวจไม่ได้ ${off.length} ข้อ</summary><ul>${off.map(([id, need]) => `<li>${evText({ id }).title}: ${need}</li>`).join('')}</ul></details>`;
   }
   // an event of the flight that no finding tells
-  const eventTh = (e) => ({ stall: 'เกือบ stall: มุมปะทะเข้าใกล้มุม stall', excursion: 'ออกนอกทางวิ่ง', wingtip: 'ปลายปีกแตะพื้น', crash: evCrash(e) }[e.k] || e.k);
+  const eventTh = (e) => ({ stall: 'เกือบ stall: มุมปะทะเข้าใกล้มุม stall', excursion: e.over ? 'เลยปลายทางวิ่ง (overrun)' : 'ออกนอกทางวิ่ง', wingtip: 'ปลายปีกแตะพื้น', crash: evCrash(e) }[e.k] || e.k);
   // The flown circuit from above and the approaches before the last one (plan D6; Evaluator.passes)
   function showCircuit(f) {
     const r = f.run, P = r ? f.ev.passes : []; $('#trackBlk').hidden = !r; $('#passBlk').hidden = !P.length; if (!r) return;
@@ -1006,7 +1006,7 @@ async function main() {
         + (sc.ded ? mRow('หักจากสิ่งที่ตรวจพบ', '', `−${sc.ded}`) : '')
         + (sc.total < raw ? mRow('มีข้อร้ายแรง จำกัดคะแนนไว้ที่', '', sc.total) : '')
         + mRow(`ตอนแตะพื้นเทียบ ${f.appr.label}`, `${dv < 0 ? '−' : '+'}${Math.abs(dv)} kt`)
-        + (stop != null ? mRow('ระยะวิ่งจนหยุด', `${fmt(stop)} ม.`) : off ? mRow('ออกนอกทางวิ่งก่อนหยุด', `ที่ ${fmt(off.s)} ม. ขณะ ${fmt(off.gs)} kt`) : '')
+        + (stop != null ? mRow('ระยะวิ่งจนหยุด', `${fmt(stop)} ม.`) : off ? mRow(off.over ? 'เลยปลายทางวิ่งก่อนหยุด' : 'ออกนอกทางวิ่งก่อนหยุด', off.rest ? `หยุดที่ ${fmt(off.s)} ม.` : `ที่ ${fmt(off.s)} ม. ขณะ ${fmt(off.gs)} kt`) : '')
         + ev.events.filter((e) => e.t >= ev.t0 && !known.has(e.k)).map((e) => `<span style="color:var(--warn)">${eventTh(e)}</span><em></em><i></i>`).join('');
     }
     showFindings(f, sc ? sc.findings : ev.findings(), !!sc);
@@ -1197,7 +1197,7 @@ async function main() {
       const wm = fl.ac.wind.mean(Math.max(a.h, 1)); const wdir = wrap360(Math.atan2(-wm[1], -wm[0]) * RAD), wkt = Math.hypot(wm[0], wm[1]) / KT;
       $('#iWind').textContent = wkt < 0.5 ? 'สงบ' : `${String(Math.round(wdir / 10) * 10 % 360).padStart(3, '0')}/${fmt(wkt)}`;
       if (fl.pilot === 'man' && !fl.opts.assist) $('#trmTxt').textContent = trimText(fl.laws.trimDe);
-      const ph = fl.phase();
+      const ph = fl.phase(), out = ph === 'DONE' && fl.ev.events.find((e) => e.k === 'excursion' && e.t >= fl.ev.t0);
       const fma = fl.pilot === 'ap'
         ? [['A/P', ''], ph === 'APP' ? ['LOC', ''] : ['', ''], ph === 'APP' ? ['G/S', ''] : ph === 'FLARE' ? ['FLARE', ''] : ['ROLLOUT', ''], ['SPD ' + fmt(V.cmd), 'c']]
         : [['MAN', 'w'], [fl.opts.assist ? 'ASSIST' : 'DIRECT', 'a'], [fl.opts.autoThr ? 'A/THR SPD ' + fmt(V.cmd) : `THR ${Math.round(fl.ac.thr * 100)}%`, fl.opts.autoThr ? 'c' : 'w'], ['FD', 'c']];
@@ -1214,7 +1214,7 @@ async function main() {
         // the siting matched to the ILS (it follows the aircraft flown, airliners included: setAircraft re-solves it).
         const onIls = FIELD.papiSiting !== 'ils' && FIELD.appr === 'ILS' && Math.abs(a.gsDots) < 0.5 && Math.abs(a.locDots) < 1 && nW < 2 && a.s > -1500;
         $('#papiTxt').textContent = leg ? 'ดู PAPI เมื่ออยู่บน final' : pw[0] < 0 ? 'ผ่านตำแหน่ง PAPI แล้ว' : far ? `ยังมองไม่เห็น PAPI (ทัศนวิสัย ${wxVisTh(visNow())})` : `ขาว ${nW} แดง ${4 - nW} · ${['ต่ำมาก', 'ต่ำเล็กน้อย', 'อยู่บนแนวร่อน', 'สูงเล็กน้อย', 'สูงมาก'][nW]}` + (onIls ? ' · บน ILS ช่วงท้าย PAPI แสดงต่ำได้ ให้ยึด ILS' : '');
-        $('#liveTitle').textContent = fl.leaving ? 'go-around: ไต่ขึ้นตรงแนวทางวิ่ง' : { CIRCUIT: `วงจรฝึก ทางวิ่ง ${FIELD.rwy}`, APP: `ร่อนเข้าหาทางวิ่ง ${FIELD.rwy}`, FLARE: 'ถอนคันบังคับก่อนแตะพื้น', ROLLOUT: 'วิ่งบนทางวิ่งและเบรก', DONE: 'หยุดเรียบร้อย', STOP: 'หยุดเรียบร้อย', CRASH: 'เครื่องบินกระแทกพื้น' }[ph] || 'กำลังบิน';
+        $('#liveTitle').textContent = fl.leaving ? 'go-around: ไต่ขึ้นตรงแนวทางวิ่ง' : { CIRCUIT: `วงจรฝึก ทางวิ่ง ${FIELD.rwy}`, APP: `ร่อนเข้าหาทางวิ่ง ${FIELD.rwy}`, FLARE: 'ถอนคันบังคับก่อนแตะพื้น', ROLLOUT: 'วิ่งบนทางวิ่งและเบรก', DONE: out ? eventTh(out) : 'หยุดเรียบร้อย', STOP: 'หยุดเรียบร้อย', CRASH: 'เครื่องบินกระแทกพื้น' }[ph] || 'กำลังบิน';
         $('#liveLede').textContent = fl.pilot === 'ap' ? 'ออโต้ไพลอตบินตามสัญญาณ ILS ถอนคันบังคับที่ราว 20 ฟุต จัดหัวให้ตรงทางวิ่งก่อนแตะพื้น แล้วเบรกจนหยุด' : (app.tilt.on ? `บังคับด้วยการเอียงโทรศัพท์: ${TILT_BANK[app.tilt.stick.grip]} เอียงขอบบนเข้าหาตัวเพื่อเงยหัว ออกจากตัวเพื่อกดหัว กดค้างที่วงกลมเพื่อตั้งศูนย์ใหม่` : isTouch ? 'ลากคันบังคับซ้ายล่าง: ซ้าย/ขวาเพื่อเอียง ลงเพื่อเงยหัว ขึ้นเพื่อกดหัว' : 'ใช้ลูกศรบังคับ ↑ กดหัว ↓ เงยหัว ←/→ เอียง') + (fl.opts.assist ? '' : ` · ถ้าต้องค้างคันไว้ ให้กด${isTouch ? 'ปุ่ม trim ▲ เงย หรือ ▼ ก้ม' : 'คีย์ trim ( [ = หัวลง, ] = หัวขึ้น )'} ค้างไว้จนปล่อยคันแล้วหัวนิ่ง`) + (fl.opts.assist && fl.opts.autoThr ? '' : isTouch ? ' · คันเร่งคือแถบทางขวา' : ' · คันเร่ง: คีย์ = เพิ่ม, - ลด · Q/E หางเสือ · B เบรก') + ' · พาวงกลมเส้นทางบินไปทับวงกลมสีชมพูในมุมห้องนักบิน';
       }
     }
