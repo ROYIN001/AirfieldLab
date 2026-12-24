@@ -28,9 +28,11 @@ test('the DA42 NG on its card: span, length, wing, eye, antenna, wheels, and pro
   // the same manual would reach the ground.
   const [n, m] = [AC.gear.find((g) => g.b[0] > 0), AC.gear.find((g) => g.b[0] < 0)], ground = (x) => -(n.b[2] - n.stroke) - (x - n.b[0]) * ((n.b[2] - n.stroke) - (m.b[2] - m.stroke)) / (n.b[0] - m.b[0]);
   for (const k of ['1', '2']) {
-    const [x, y, z] = NODES['blades' + k].at; let R = 0; for (const p of json.meshes[NODES['blades' + k].n.mesh].primitives) { const a = glb.accessor(p.attributes.POSITION).array; for (let i = 0; i < a.length; i += 3) R = Math.max(R, Math.hypot(a[i + 1], a[i + 2])); }
+    const [x, y, z] = NODES['blades' + k].at, side = k === '1' ? -1 : 1; let R = 0;
+    near([x, y, z], [1.215, 0.115, side * 1.7], 2e-3, 'hub ' + k); near(NODES['spinner' + k].at, [x, y, z], 1e-6, 'spinner ' + k);   // engine 1 on the left
+    for (const p of json.meshes[NODES['blades' + k].n.mesh].primitives) { const a = glb.accessor(p.attributes.POSITION).array; for (let i = 0; i < a.length; i += 3) R = Math.max(R, Math.hypot(a[i + 1], a[i + 2])); }
     assert.ok(Math.abs(2 * R - 1.87) < 0.02, `propeller of ${2 * R} m`); assert.ok(y - R - ground(x) > 0.05, `clears by ${y - R - ground(x)} m with the struts in`);
-    assert.ok(Math.abs(Math.abs(z) - AC.engines[0].pos[1] * Math.sign(AC.engines[0].pos[1])) < 0.01, `engine ${k} at ${z}`);
+    assert.ok(Math.abs(z - side * Math.abs(AC.engines[0].pos[1])) < 0.01, `engine ${k} at ${z}`);
   }
 });
 
@@ -50,19 +52,32 @@ test('the DA42 NG in the rig: controls, legs, propellers, lamps; the damper and 
     }
   }
   // the camera is at the card's eye: the seated pilot's eye comes there in the cockpit view and the model goes back after it
-  ac.inCockpit(true); ac.pose({}); near(placeIn(N.DATUM_PILOT_EYE, [0, 0, 0], ac.body), NODES.DATUM_EYE.at, 1e-6, 'the seat in the cockpit view');
-  ac.inCockpit(false); ac.pose({}); near([top.position.x, top.position.y, top.position.z], [0, 0, 0], 0, 'the model outside');
+  // at once: the page changes the view after the frame's pose
+  ac.pose({}); ac.inCockpit(true); near(placeIn(N.DATUM_PILOT_EYE, [0, 0, 0], ac.body), NODES.DATUM_EYE.at, 1e-6, 'the seat in the cockpit view');
+  ac.pose({}); near(placeIn(N.DATUM_PILOT_EYE, [0, 0, 0], ac.body), NODES.DATUM_EYE.at, 1e-6, 'the seat a frame later'); ac.inCockpit(false); near([top.position.x, top.position.y, top.position.z], [0, 0, 0], 0, 'the model outside');
 });
 
-// the lowest and highest skin (y) over a point of the plan view
+// the heights (y) of a skin over a point of the plan view
 const SKIN = triangles(MODEL, ['wing', 'fuselage', 'doorNoseL', 'doorNoseR'], 'AFL_paint').filter((t) => t.every((v) => Math.abs(v[2]) < 1.9 && v[0] > -1.4 && v[0] < 2.8));
-const skinTop = (x, z) => { let y = -Infinity; for (const [a, b, c] of SKIN) { const d = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]); if (Math.abs(d) < 1e-12) continue; const u = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / d, v = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / d; if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) y = Math.max(y, u * a[1] + v * b[1] + (1 - u - v) * c[1]); } return y; };
+const heights = (T, x, z) => { const out = []; for (const [a, b, c] of T) { const d = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]); if (Math.abs(d) < 1e-12) continue; const u = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / d, v = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / d; if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) out.push(u * a[1] + v * b[1] + (1 - u - v) * c[1]); } return out; };
+const skinTop = (x, z) => Math.max(-Infinity, ...heights(SKIN, x, z));
 
-test('gear up: every leg is under the upper skin, the nose leg above its shut doors', async () => {
+test('gear up: every leg is under the upper skin, the main wheels level with the lower one, the nose leg clear of its doors all the way', async () => {
   const { ac, N, P } = await checkRig({ rows: ROW, file: FILE, spec: SPEC }); ac.group.position.set(0, 50, 0); ac.pose({ gearPos: 0 });
   const points = (root) => { const out = [], seen = new Set(); N[root].traverse((o) => { if (!o.geometry || !o.geometry.attributes.position) return; const a = o.geometry.attributes.position.array; for (let i = 0; i < a.length; i += 3) { const w = placeIn(o, [a[i], a[i + 1], a[i + 2]], ac.body), key = w.map((v) => Math.round(v * 100)).join(); if (!seen.has(key)) { seen.add(key); out.push(w); } } }); return out; };
   for (const k of ['mainL', 'mainR', 'nose']) for (const [x, y, z] of points(k)) { const t = skinTop(x, z); assert.ok(y < t - 0.002, `${k} at ${[x, y, z].map((v) => v.toFixed(3))} under ${t.toFixed(3)}`); }
-  assert.equal(N.doorNoseL.rotation.x, 0); const floor = NODES.doorNoseL.box().lo[1]; for (const p of points('nose')) assert.ok(p[1] > floor, `nose leg at ${p.map((v) => v.toFixed(3))}, doors down to ${floor.toFixed(3)}`);
-  // the doors are open before the leg is a quarter of the way down, and stay open
-  ac.pose({ gearPos: 0.25 }); const open = N.doorNoseL.rotation.x; assert.ok(Math.abs(open - 84 * Math.PI / 180) < 1e-9 && N.doorNoseR.rotation.x === -open); ac.pose({ gearPos: 1 }); assert.equal(N.doorNoseL.rotation.x, open);
+  // the main wheels have no door: their outer face closes the well, not more than 3 cm proud of the lower skin there
+  for (const k of ['mainL', 'mainR']) { const low = Math.min(...points(k + '_wheel').map((p) => p[1])); assert.ok(low > -0.32 && low < -0.24, `${k} wheel down to ${low}`); }
+  // over the door's own skin at each point of the leg, in the door's axes: also while both move
+  const sheet = {}; for (const s of ['L', 'R']) { const T = []; for (const p of json.meshes[NODES['doorNose' + s].n.mesh].primitives) { const a = glb.accessor(p.attributes.POSITION).array, ix = glb.accessor(p.indices).array; for (let i = 0; i < ix.length; i += 3) T.push([0, 1, 2].map((j) => [...a.slice(ix[i + j] * 3, ix[i + j] * 3 + 3)])); } sheet[s] = T; }
+  assert.equal(N.doorNoseL.rotation.x, 0);
+  for (const g of [0, 0.02, 0.04, 0.06, 0.08, 0.1, 0.12, 0.16, 0.2, 0.3, 0.5, 0.75, 1]) {
+    ac.pose({ gearPos: g }); const leg = points('nose');
+    for (const s of ['L', 'R']) {
+      const o = placeIn(N['doorNose' + s], [0, 0, 0], ac.body), e = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((u) => placeIn(N['doorNose' + s], u, ac.body).map((v, i) => v - o[i]));
+      for (const p of leg) { const d = p.map((v, i) => v - o[i]), q = e.map((u) => u[0] * d[0] + u[1] * d[1] + u[2] * d[2]), h = heights(sheet[s], q[0], q[2]); if (h.length) assert.ok(q[1] > Math.max(...h), `gear ${g}: nose leg at ${p.map((v) => v.toFixed(3))} is ${(Math.max(...h) - q[1]).toFixed(3)} m into door ${s}`); }
+    }
+  }
+  // the doors are open before the leg is an eighth of the way down, and stay open
+  ac.pose({ gearPos: 0.12 }); const open = N.doorNoseL.rotation.x; assert.ok(Math.abs(open - 84 * Math.PI / 180) < 1e-9 && N.doorNoseR.rotation.x === -open); ac.pose({ gearPos: 1 }); assert.equal(N.doorNoseL.rotation.x, open);
 });
