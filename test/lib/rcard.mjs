@@ -24,7 +24,9 @@ export function researchCard(id) {
   if (!['Ixx', 'Iyy', 'Izz'].every((k) => typeof val(card, 'airframe.inertia.' + k) === 'number')) {
     for (const [k, l] of Object.entries(inertiaLeaves(card))) put(doc, 'airframe.inertia.' + k, l);
   }
-  const lackWhat = COPIED.filter((p) => p !== 'gear.legacy' && !leaf(doc, p));
+  // plan G3: the ends of the airspeed scale are read when a card has them (the turboprop trainers have a VMO in place of VNO and VNE)
+  const mayLack = new Set(['gear.legacy', 'speeds.VS1_kt', 'speeds.VNO_kt', 'speeds.VNE_kt']);
+  const lackWhat = COPIED.filter((p) => !mayLack.has(p) && !leaf(doc, p));
   if (lackWhat.length) throw new Error(`${id}: the research card has no ${lackWhat.join(', ')}`);
   if (!leaf(doc, 'gear.legacy')) put(doc, 'gear.legacy', { v: buildAC(card).gear, u: 'm FRD, N/m, N s/m, m', scope: 'gear', src: ['LM0'], conf: 'ต่ำ', est: true, note: 'ค่าประมาณ: ขาล้อ 3 ขาจาก buildAC ของ lm_card (test/lib/rcard.mjs)' });
   put(doc, 'airframe.geometry.gsAntenna_pos_FRD', { ...structuredClone(leaf(doc, 'airframe.geometry.eye_pos_FRD')), est: true });
