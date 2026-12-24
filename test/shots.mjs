@@ -386,6 +386,7 @@ async function seatWorks(page, tag, draw = true) {   // draw: false in the set o
   // where the page itself finds the lever in the picture (__app.leverAt), pressed on the side that means one detent further down
   const find = async (side) => { await frames(page, 2); return ev(page, (side) => { const a = __app, r = document.querySelector('#gl').getBoundingClientRect(), on = []; for (let y = 8; y < r.height; y += 14) for (let x = 8; x < r.width; x += 14) { const g = a.leverAt(x, y); if (g && g.id === 'flaps' && (!side || g.side === side) && document.elementFromPoint(r.left + x, r.top + y)?.id === 'gl') on.push([r.left + x, r.top + y]); } const way = a.ac3.cockpit.travel('flaps', a.camera, r.width, r.height); return on.length ? { at: on[on.length >> 1], n: on.length, way } : null; }, side); };
   const lever = () => ev(page, () => [__app.app.flight.lever.flap, __app.app.flight.ac.cmd.flaps]);
+  await frames(page, 2);   // the first frame of a new flight looks ahead again, and on a slow machine it comes late
   await ev(page, () => { const L = __app.look; L.preset('levers'); L.settle(); });
   const a = await find(1); if (!a) return void fail(`${tag}: no flap lever to click in the look at the levers`);
   await page.mouse.click(...a.at); await frames(page, 2); const clicked = await lever(); if (clicked[0] !== was + 1 || !(clicked[1] > 0)) fail(`${tag}: a click on the flap lever left it at detent ${clicked[0]} (from ${was})`);
