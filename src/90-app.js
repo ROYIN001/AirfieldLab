@@ -951,7 +951,7 @@ async function main() {
   function lookTo(id) { if (id === 'home') look.ahead(); else look.toggle(id); if (reduceMotion) look.settle(); }   // the same one again: back to where the pilot looked before
   function turnHead(dt, keys) {
     if (!seat || seat.type !== flownType || seat.ck !== ac3.cockpit) sitDown();
-    const on = (k) => (keys.has(k) ? 1 : 0); look.keys({ x: on('lookR') - on('lookL'), y: on('lookU') - on('lookD') }, dt); look.pad(padLook); look.update(dt);
+    const on = (k) => (keys.has(k) ? 1 : 0); look.keys({ x: on('lookR') - on('lookL'), y: on('lookU') - on('lookD') }, dt); look.pad(padLook); look.update(dt, camera.aspect);
     if (look.at !== lookAt) { lookAt = look.at; for (const b of lookList.children) b.setAttribute('aria-pressed', String(b.dataset.id === lookAt)); }
   }
   const cueNow = () => cueTh(app.trainCam, isTouch, app.hud);

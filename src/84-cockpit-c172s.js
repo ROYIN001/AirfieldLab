@@ -62,6 +62,7 @@
     hot: [{ id: 'flaps', part: 'flaps' }, { id: 'thr', part: 'throttle' }, { id: 'trim', part: 'trim', axis: [0, -1, 0] }],
     look: {
       presets: { home: [0, 0, 58], panel: [12, -24, 46], levers: [38, -40, 34], left: [-88, -14, 66], right: [85, -12, 62] },
+      tall: { panel: [2.7, -21, 29] },
       limits: { yaw: [-150, 150], pitch: [-72, 45], fov: [16, 78] },
     },
   };

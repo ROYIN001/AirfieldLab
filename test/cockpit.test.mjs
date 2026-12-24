@@ -294,7 +294,8 @@ test('the A321 and the A330 in the A320\'s flight deck: only in the cockpit view
 
 test('the looks of each row fit its own limits, and lead to the panel, the levers and both sides', async () => {
   for (const url of Object.keys(ROWS)) {
-    const { ck } = await open(url), L = new LookAround(ck.look); for (const k of ['home', 'panel', 'levers', 'left', 'right']) { const p = ck.look.presets[k]; assert.ok(p, `${url} ${k}`); L.preset(k); L.settle(); assert.deepEqual([L.yaw, L.pitch, L.fov], p, `${url} ${k}: inside the limits`); }
+    const { ck } = await open(url), L = new LookAround(ck.look); for (const k of ['home', 'panel', 'levers', 'left', 'right']) { const p = ck.look.presets[k]; assert.ok(p, `${url} ${k}`); }
+    for (const [k, p] of Object.entries(ck.look.presets)) { L.preset(k); L.settle(); assert.deepEqual([[L.yaw, L.pitch, L.fov], [L.x, L.y, L.z]], [p.slice(0, 3), p[3] || [0, 0, 0]], `${url} ${k}: inside the limits`); assert.ok(Math.hypot(L.x, L.y, L.z) < 0.42, `${k}: as far as a pilot leans in the seat`); }
     assert.deepEqual(ck.look.presets.home, SIM.LOOK_HOME, 'the start is the view the page had'); assert.ok(ck.look.presets.left[0] < -45 && ck.look.presets.right[0] > 45 && ck.look.presets.panel[2] < 58);
   }
 });
@@ -326,6 +327,20 @@ function first(T, a, d) {
 // whether something of `list` stands between two points
 const hidden = (list, a, b) => { const d = b.map((v, k) => v - a[k]), e = 0.01 / Math.hypot(...d); return list.some(([, T]) => first(T, a.map((v, k) => v + e * d[k]), d) < 1 - 2 * e); };   // e: a centimetre at either end
 
+test('the flap lever and the gear lever on an approach: a look shows each of them, clear of the other levers, the pilots and the buttons of the looks', async () => {
+  for (const [url, flap, gear] of [['models/trainer.json', 'levers', 'levers'], ['models/c172s.json', 'levers'], ['models/da40.json', 'levers'], ['models/da42ng.json', 'levers', 'levers'], ['models/da42_tae125.json', 'levers', 'levers'], ['models/atr72_600.json', 'levers', 'gear'], ['models/b738.json', 'levers', 'gear'], ['models/a320ceo.json', 'levers', 'gear'], ['models/a320neo.json', 'levers', 'gear']]) {
+    const { ck, top, N, ac } = await open(url), L = new LookAround(ck.look), eye = seat(N, top); ac.pose({ flaps: 1, gearPos: 1 }); ac.inCockpit(true);   // in a wide picture and in that of a window of 1280 × 720 px, whose buttons of the looks stand at the top right
+    for (const thr of url.includes('b738') ? [0.2, 0.3, 0.4] : [0.3]) {   // the power of an approach, more or less, with the flaps all the way down
+    for (let i = 0; i < 200; i++) ck.update(state({ thr, cfg: { flap: 9 } }), 1 / 30); const all = solids(top, N);
+    for (const [id, look] of [['flaps', flap], ['gear', gear]]) {
+      if (!look) continue; L.preset(look); L.settle(); const o = L.offset(), from = eye.map((v, k) => v + o[k]), own = new Set(ck.hots.find((h) => h.spec.id === id).parts.map((p) => p.o[0]).flatMap((q) => [...q.meshes, ...q.made])), rest = all.filter(([m]) => !own.has(m)); let n = 0, free = 0;
+      for (const [m, T] of all) if (own.has(m)) for (let i = 0; i < T.length; i += 9) { const p = [0, 1, 2].map((k) => (T[i + k] + T[i + 3 + k] + T[i + 6 + k]) / 3), seen = [16 / 9, 908 / 656].every((aspect) => { const q = onPicture(L, eye, p, aspect); return q && Math.abs(q[0]) < 0.92 && Math.abs(q[1]) < 0.85 && !(q[0] > 0.6 && q[1] > 0.15); }); n++; if (seen && !hidden(rest, from, p)) free++; }
+      assert.ok(n > 0 && free > 0.6 * n, `${url} ${id} in the look ${look}, power ${thr}: ${free} of ${n}`);
+    }
+    }
+  }
+});
+
 test('the near plane cuts nothing open, wherever the pilot can look: walls, posts, sills, the seat', async () => {
   const near = new Function('look', 'lerp', `return ${read('src/90-app.js').match(/look\.offset\(\); camera\.near = ([^;]*);/)[1]};`), lerp = (a, b, t) => a + (b - a) * t, turn = (a, b, t) => [a * Math.cos(t) + b * Math.sin(t), b * Math.cos(t) - a * Math.sin(t)];
   for (const url of Object.keys(ROWS)) {
@@ -352,4 +367,14 @@ test('from outside nothing that the page adds to a cockpit comes out through the
     ac.inCockpit(false); assert.deepEqual(out(), [], url); ac.inCockpit(true); covers[url] = out().sort(); ac.inCockpit(false); assert.deepEqual(out(), [], `${url}: and gone again`);
   }
   assert.deepEqual(covers, { 'models/trainer.json': [], 'models/c172s.json': ['rootcovers', 'strutboxes', 'toeboard'], 'models/da40.json': ['ledges'], 'models/da42ng.json': [], 'models/da42_tae125.json': [] }, 'what this test would have found');
+});
+
+test('a phone held upright: the look at the panel shows the whole of the pilot\'s own primary display, and it fills the width', async () => {
+  for (const url of Object.keys(ROWS)) {
+    const { ck, top, N } = await open(url), L = new LookAround(ck.look), eye = seat(N, top), s = ck.screens.find((x) => x.spec.id === 'pfd'), T = solids(top, N).find(([m]) => m === s.o)[1];
+    // of the screens of one drawing the pilot's own: on the pilot's side of the middle, ahead of the eye
+    const mine = []; for (let i = 0; i < T.length; i += 9) { const c = [0, 3, 6].map((j) => [T[i + j], T[i + j + 1], T[i + j + 2]]); if (c.every((p) => p[0] > eye[0] + 0.2 && p[2] < 0.2)) mine.push(...c); } assert.ok(mine.length > 0, url);
+    for (const aspect of [390 / 844, 412 / 700, 0.8]) { L.aspect = aspect; L.preset('panel'); L.settle(); const q = mine.map((p) => onPicture(L, eye, p, aspect)), w = Math.max(...q.map((p) => Math.abs(p[0]))), h = Math.max(...q.map((p) => Math.abs(p[1]))); assert.ok(w <= 1 && w > (aspect < 0.7 ? 0.8 : 0.6) && h < 0.9, `${url} at ${aspect.toFixed(2)}: ${w.toFixed(2)} of the width, ${h.toFixed(2)} of the height`); }
+    L.aspect = 1.6; L.preset('home'); L.preset('panel'); L.settle(); assert.deepEqual([L.yaw, L.pitch, L.fov], ck.look.presets.panel.slice(0, 3), 'a wide picture keeps the whole panel');
+  }
 });

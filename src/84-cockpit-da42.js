@@ -95,7 +95,7 @@
       { id: 'gear', pick: [[0.702, 0.138, -0.07, 0.752, 0.15, -0.059], [0.682, 0.126, -0.073, 0.716, 0.16, -0.057]], tris: 128, pivot: [0.752, 0.1433, -0.065], from: ckGear, pace: 3.5, dof: ['rz', 'tx'], at: (v) => [(-45 + 35 * v) * DEG, -0.006 * Math.sin(Math.PI * v)] },
       { id: 'flaps', pick: [[0.721, 0.138, 0.058, 0.752, 0.148, 0.068], [0.713, 0.135, 0.049, 0.726, 0.15, 0.077]], tris: 76, pivot: [0.752, 0.143, 0.063], from: ckFlap, pace: 7, range: [0, 2], dof: ['rz'], at: (v) => [(-58 + 30 * v) * DEG] },
     ],
-    hot, look: { presets: { ...sides, panel: [15, -24, 40], levers: [31, -42, 46] }, limits },
+    hot, look: { presets: { ...sides, panel: [15, -24, 40], levers: [24.7, -35.9, 34] }, tall: { panel: [10, -20.6, 25] }, limits },
   };
 
   // ── DA42 with the TAE 125: gear and flap switches in the bottom row of the panel. Its labels are of a material a screen cannot have, so the lamps are lenses put over the printed ones ──
@@ -115,6 +115,6 @@
       { id: 'flaplamps', pivot: [0.7588, 0.21, 0.1712 + (28.5 - 3) / 874.6 * 0.356], make: (K) => [1952.5, 1988.5, 2025.5].map((y, i) => lens(K, i ? CLEAR : GREEN, 0.0029, F(y))), tick: flapLamps },
       { id: 'oxygen', pivot: [0.7531, 0.4515, 0.3303], make: (K) => [K.plate(0.0214, 0.0214, oxygen, 12000)] },
     ],
-    hot, look: { presets: { ...sides, panel: [13, -24, 40], levers: [30, -38, 48] }, limits },
+    hot, look: { presets: { ...sides, panel: [13, -24, 40], levers: [27.9, -33.4, 38] }, tall: { panel: [5.8, -21.7, 20] }, limits },
   };
 }

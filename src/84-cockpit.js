@@ -32,7 +32,8 @@
 //            there in the other views only: the back and the headrest of the pilot's own seat, which stand where the eye goes when he looks back.
 //   hot      { id, part: id | [ids], box, pad, axis, turn }   a place to click: the box round the part (grown by pad, 1.2 cm), or box
 //            [x0 … z1] where there is no part. axis: the direction in which the value grows, for a part that turns on the spot.
-//   look     { presets: { home, panel, left, right, … : [yaw, pitch, fov] }, limits: { yaw, pitch, fov } } for LookAround.
+//   look     { presets: { home, panel, left, right, … : [yaw, pitch, fov, lean] }, tall: { panel: [yaw, pitch, width] }, limits: { yaw, pitch, fov } }
+//            for LookAround (26-look.js says what they are).
 // Then list the row in test/cockpit.test.mjs: it opens the file, checks every pick and rectangle and moves every part.
 
 // ── pure: geometry ──

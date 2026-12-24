@@ -76,7 +76,8 @@
     ],
     hot: [{ id: 'flaps', part: 'flaps', pad: 0.016 }, { id: 'gear', part: 'gear', pad: 0.02 }, { id: 'thr', part: ['power1', 'power2'] }, { id: 'trim', part: ['trim', 'trim2'], pad: 0.018, axis: [-1, -0.5, 0] }],
     look: {
-      presets: { home: [0, 0, 58], panel: [1, -40, 36], levers: [57, -53, 40], pedestal: [36, -36, 44], overhead: [74, 44, 64], left: [-80, -8, 62], right: [72, -10, 62] },
+      presets: { home: [0, 0, 58], panel: [1, -40, 36], levers: [57, -53, 40], gear: [40, -29, 34], pedestal: [36, -36, 44], overhead: [74, 44, 64], left: [-80, -8, 62], right: [72, -10, 62] },
+      tall: { panel: [-8.3, -37, 18.5] },
       limits: { yaw: [-140, 140], pitch: [-72, 62], fov: [16, 78] },
     },
   };

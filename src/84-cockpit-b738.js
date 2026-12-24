@@ -85,7 +85,8 @@
     ],
     hot: [{ id: 'flaps', part: 'flaps', pad: 0.02 }, { id: 'gear', part: 'gear', pad: 0.025 }, { id: 'thr', part: ['thr1', 'thr2'], pad: 0.012 }, { id: 'trim', part: ['trim1', 'trim2'], pad: 0.006, axis: [-1, 0, 0] }],
     look: {
-      presets: { home: [0, 0, 58], panel: [0, -31, 30], levers: [52, -48, 46], left: [-75, -10, 62], right: [75, -10, 62], overhead: [86, 47, 62] },
+      presets: { home: [0, 0, 58], panel: [0, -31, 30], levers: [24.5, -61, 40, [-0.15, 0.08, 0.36]], gear: [40, -20, 32], left: [-75, -10, 62], right: [75, -10, 62], overhead: [86, 47, 62] },   // levers: leaning over the pedestal, for from the seat the right thrust lever hides the flap lever
+      tall: { panel: [-8.6, -28.6, 17.5] },
       limits: { yaw: [-120, 130], pitch: [-65, 65], fov: [18, 78] },
     },
   };

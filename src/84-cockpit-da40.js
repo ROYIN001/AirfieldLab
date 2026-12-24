@@ -75,6 +75,7 @@ function ckCover(K, line, t, z0, z1) {
     hot: [{ id: 'flaps', part: 'flaps', pad: 0.014 }, { id: 'thr', part: 'throttle' }, { id: 'trim', part: 'trim', axis: [-1, 0, 0] }],
     look: {
       presets: { home: [0, 0, 58], panel: [10, -28, 36], levers: [40, -46, 42], left: [-85, -12, 62], right: [80, -12, 62] },
+      tall: { panel: [2.2, -27.5, 22] },
       limits: { yaw: [-150, 150], pitch: [-72, 45], fov: [16, 78] },
     },
   };
