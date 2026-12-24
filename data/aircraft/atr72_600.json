@@ -1037,6 +1037,31 @@
     "est": true,
     "note": "ค่าประมาณ: rudder ±27° ในโหมดความเร็วต่ำ (TLU ลดเหลือราว 3° เหนือ 185 KIAS ยังไม่จำลอง) ตามหัวข้อ 3.7 [Y17][Y21]; บัตรวิจัยไม่มี leaf นี้ [AL:C4]"
    }
+  },
+  "actuators": {
+   "v": {
+    "elevator": {
+     "rate_dps": 70,
+     "tau_s": 0
+    },
+    "aileron": {
+     "rate_dps": 80,
+     "tau_s": 0
+    },
+    "rudder": {
+     "rate_dps": 60,
+     "tau_s": 0
+    }
+   },
+   "u": "deg/s, s",
+   "scope": "aircraft",
+   "src": [
+    "R1:V19",
+    "AL:D1"
+   ],
+   "conf": "ต่ำ",
+   "est": true,
+   "note": "ค่าประมาณ: อัตราเคลื่อนสูงสุดของพื้นผิวบังคับที่ซิมใช้กับทุกแบบก่อนแผน D1 (ค่าของเครื่องฝึกรอบที่ 1) และไม่มี lag; ค่าของงานวิจัยคือ elevator 60 deg/s, aileron 80 deg/s, rudder 60 deg/s ซึ่งยังไม่ใช้บิน รอ architecture ต่อแกนของแผน L1 (งานวิจัยรอบที่ 3 ข้อ 17 และ 18); ซิมอ่านเป็น AC.act [AL:D1]"
   }
  },
  "gear": {
@@ -1376,6 +1401,10 @@
     "what": "AirfieldLab plan C7 (research round 3 task item 6, R3-6) and the owner decisions OD-A320-PITCH and OD-A330-VISUAL: the pilot's eye and the glide-slope antenna placed from the manufacturers' approach distances H1 and H2 of research topic 3.5 at a reference approach attitude (this generator's eyeAntenna)",
     "link": "tools/aircraft/build_airliners.mjs"
    },
+   "AL:D1": {
+    "what": "AirfieldLab plan D1 (research round 1 task list item 13): the leaf controls.actuators, the rate limit and first-order lag the simulator gives each control surface; the numbers every type had before the plan, lag 0",
+    "link": "docs/research/01-flight-physics/06-controls.md"
+   },
    "D12": {
     "what": "ATR, ATR 72-600 factsheet (ไม่ระบุวันที่ อัปโหลด ก.ค. 2020) (reference [D12] of docs/research/03-airliners/05-airport-geometry.md)",
     "link": "https://www.atr-aircraft.com/wp-content/uploads/2020/07/Factsheets_-_ATR_72-600.pdf"
@@ -1427,6 +1456,10 @@
    "R17": {
     "what": "ATR (L. Sartorius, E. Delesalle, H. Barthe), Watch your speed in approach, Regional Flight Safety Conference, Kuala Lumpur, 13 ถึง 14 เมษายน 2016 (reference [R17] of docs/research/03-airliners/01-atr72-600.md)",
     "link": "https://safety.atr-aircraft.com/wp-content/uploads/ATR-Safety-Conf-04-Watch-Your-Speed-Approach.pdf"
+   },
+   "R1:V19": {
+    "what": "AirfieldLab, src/20-flight.js, src/10-atmo.js, test/.mjs (commit cabf0f0) และสคริปต์ของหัวข้อนี้ใน scripts/ (v10_modes.mjs, v10_modes_condensed.mjs, v10_timeresp.mjs, v10_perf.mjs, v10_extra.mjs, v10_misc.mjs, v10_jsb_c172.py; สคริปต์ตรวจทาน v10rev_json.mjs, v10rev_snippet.mjs, v10rev_expected.mjs) (reference [V19] of docs/research/01-flight-physics/10-validation.md)",
+    "link": "docs/research/01-flight-physics/10-validation.md"
    },
    "R21": {
     "what": "ผู้ใช้ Brainscape (ไม่ระบุชื่อ), ATR72-600 Limitations (flashcards), ไม่ลงวันที่ (reference [R21] of docs/research/03-airliners/01-atr72-600.md)",

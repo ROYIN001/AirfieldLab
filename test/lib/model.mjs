@@ -7,6 +7,7 @@ import fs from 'node:fs';
 
 export const read = (p) => fs.readFileSync(new URL('../../' + p, import.meta.url), 'utf8');
 export const SRC = read('src/71-model.js');
+export const OPTS = /^const FETCH_OPTS = .*$/m.exec(read('src/48-data.js'))[0];   // the page's fetch options, as the page declares them
 export const near = (got, want, tol, what) => got.forEach((v, k) => assert.ok(Math.abs(v - want[k]) <= tol, `${what}: ${got.map((x) => x.toFixed(4))} against ${want}`));
 export const frd = ([x, y, z]) => [x, -z, y];   // a card's body axes ↔ the model's (+X nose, +Y up, +Z right)
 
@@ -141,7 +142,7 @@ export async function dress(files, { rows = '', change = () => {}, wait = true }
   const said = [], asked = [], ac = rig(), N = {}, mat = (o) => ({ ...o }); change(ac);
   const fetch = async (url) => { asked.push(url); let f = files[url]; if (typeof f === 'function') f = await f(); if (f instanceof Error) throw f; return f ? { ok: true, json: async () => f } : { ok: false, status: 404 }; };
   const names = { THREE: T3, createImageBitmap: async (b) => b, stdMat: mat, physMat: mat, lin: (h) => h, DEG: Math.PI / 180, clamp: (x, a, b) => Math.min(b, Math.max(a, x)), lerp: (a, b, t) => a + (b - a) * t, fetch, console: { warn: (...a) => said.push(a[1]) }, atob, rig: () => ac };
-  const page = new Function(...Object.keys(names), `'use strict'; let buildAircraft = rig;\n${SRC}\n${rows}\nreturn { ac: buildAircraft(), TYPE_MODELS, typeModel };`)(...Object.values(names));
+  const page = new Function(...Object.keys(names), `'use strict'; let buildAircraft = rig;\n${OPTS}\n${SRC}\n${rows}\nreturn { ac: buildAircraft(), TYPE_MODELS, typeModel };`)(...Object.values(names));
   if (wait) await page.ac.dressed;
   ac.root.traverse((o) => { if (o.name) N[o.name] = o; });
   return { ...page, ac, N, said, asked };

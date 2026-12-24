@@ -1,20 +1,23 @@
 import fs from 'fs';
 // The pure (DOM-free) source files, evaluated in build order and in strict mode, as in the page (a
 // <script type="module"> is always strict), so a missing const/let throws here as it would in the browser.
-export const PURE = ['10-atmo.js', '15-geo.js', '18-keys.js', '19-weather.js', '20-flight.js', '21-metar.js', '25-input.js'];
+export const PURE = ['10-atmo.js', '15-geo.js', '18-keys.js', '19-eval.js', '19-weather.js', '20-flight.js', '21-metar.js', '22-circuit.js', '25-input.js'];
 const src = PURE.map(f => fs.readFileSync(new URL('../src/' + f, import.meta.url), 'utf8')).join('\n');
 // The aircraft flown (plan B3): the page loads data/aircraft/trainer.json and calls setAircraft before any Aircraft
 // exists; here the card is read from disk and set below, so M.AC holds the trainer as soon as this module is loaded.
 export const AIRCRAFT_CARD = new URL('../data/aircraft/trainer.json', import.meta.url);
 export const M = new Function('"use strict";\n' + src + `
-return { FIELD, AC, setAircraft, acFromCard, table1, table2, toSI, UNIT_SI, pctMAC, armAtPctMAC, thrustAvail, stallBlend, iasToCas, casToIas, speedsKias, SPD, Approach, inertiaInverse, engineLoads, Aircraft, Flight, Evaluator, aWarnAt, Recorder, qNlerp, SCENARIOS, KT, FT, DEG, RAD, G0, papiSeen, ilsAt, gpHeight, atmosphere, wrapPi, rwyLocal, PAPI, densityAltitudeFt, densityAltitudeDryFt, satVap, relHumidity, dewPoint, fieldPressure, airDensity, pressureAltitudeFt, WX_DEFAULT, sunPosition, setActiveRunway, RWY_END, RUNWAYS, llToNE, neToLL, ARP, windFrom, PAPI_GEOM, rwyToNED, eulerToQ, qToR, qToEuler, mulR, mulRT, Wind, logLaw, WIND_PROFILE, W20_PER_KT_LEGACY, windW20, GUST_FACTOR_3S, newtonSolve, qMul,
+return { FIELD, AC, setAircraft, acFromCard, table1, table2, toSI, UNIT_SI, pctMAC, armAtPctMAC, thrustAvail, stallBlend, iasToCas, casToIas, speedsKias, SPD, Approach, inertiaInverse, engineLoads, TRIM_RATE, Aircraft, Flight, Evaluator, aWarnAt, Recorder, qNlerp, SCENARIOS, KT, FT, DEG, RAD, G0, papiSeen, papiDist, ilsAt, gpHeight, atmosphere, wrapPi, rwyLocal, PAPI, densityAltitudeFt, densityAltitudeDryFt, satVap, relHumidity, dewPoint, fieldPressure, airDensity, pressureAltitudeFt, WX_DEFAULT, sunPosition, setActiveRunway, RWY_END, RUNWAYS, llToNE, neToLL, ARP, MAGVAR, magHeading, brgText, THR_ELEV_SRC, WDI, WDI_POS, OBSTACLES, DVOR, dvorReadout, radialText, NM, windFrom, PAPI_GEOM, rwyToNED, eulerToQ, qToR, qToEuler, mulR, mulRT, Wind, logLaw, WIND_PROFILE, W20_PER_KT_LEGACY, windW20, GUST_FACTOR_3S, newtonSolve, qMul,
   clamp, KeyState, INPUT_CFG, calBipolar, calUnipolar, restStats, suggestDeadzone, detectAxis, dzAxial, dzRadial, circleToSquare,
   expoCurve, powCurve, shapeAxis, shapeLever, keyRamp, KeyAxis, keyDir, flapNotch, brakePair, parseGamepadId, padLabel, readPad,
   Arbiter, InputAxis, PilotInput, tiltUp, upOnScreen, tiltRecline, tiltAngles, tiltGrip, pickScreenAngle, tiltAxis, TiltStick, wrap360,
-  papiFromMEHT, PAPI_MEHT_ANG, PAPI_SITINGS, eyeAboveBeam, setPapiSiting,
+  papiFromMEHT, PAPI_MEHT_ANG, PAPI_SITINGS, eyeAboveBeam, eyeAboveWheels, setPapiSiting,
+  EV_TH, EV_LEVEL, EV_RULES, EV_OFF, EV_OFF_AT, EV_WHY, EV_CAPS, evWindow, evGateList, evGustAdd, evLevelTh, evGateItems, evBand, evTouchdown, evDetect, evScore, evText, evHead, evPraise, evPts, evPapiTh, evCrash, evEyeWheel,
+  CIRCUIT_LEGS, CIRCUIT_RULES, CIRCUIT_AIP, CIRCUIT_CLASS, CIRCUIT_TYPES, CIRCUIT_NONE, CIRCUIT_IMC, VTBD_CIRCUITS, turnRadius, turnBank, downwindOffset, pathSink, windLeg, circuitWind,
+  makeCircuit, circuitTarget, circuitPoints, legAt, turnCue, circuitFlap, circuitAir, circuitRefused, bankLimit, circuitFor, CircuitRun, CIRCUIT_FLY, circuitMap, circuitBrief,
   parseMetar, metarCeilingFt, metarRvrFor, metarGustSigmaKt, metarRainMmh, metarRunway, metarIssuedMs,
   WX_NORMALS, WX_TS, WX_PM25, WX_HOURLY, WX_MONTHLY, WX_VIS_MEDIAN, WX_COVER, WX_VAR_TAU, WX_SCENES, WX_MONTH_TH, windOnRunway, runwayInUse, hazeBeta, hazeMor, hazePm25, lclM,
-  sceneState, climoState, metarState, readReport, wxEdit, wxW20, wxCeilingFt, wxAir, wxWind, wxWindRange, wxWindVar, wxCover, wxText, wxCodeTh, wxWindTh, wxWindCode, wxClock, wxRvrTh, wxVisTh, wxTimeTh, wxNotDrawn, wxError };`)();
+  sceneState, climoState, metarState, readReport, wxEdit, wxW20, WX_ROUGH_W20, wxCeilingFt, wxAir, wxWind, wxWindRange, wxWindVar, wxCover, wxText, wxCodeTh, wxWindTh, wxWindCode, wxClock, wxRvrTh, wxVisTh, wxTimeTh, wxNotDrawn, wxError };`)();
 // setAircraft also re-solves the PAPI siting in use for the new aircraft's eye and antenna (setPapiSiting), so the
 // `ils` siting exists from here on, as in the page.
 M.setAircraft(JSON.parse(fs.readFileSync(AIRCRAFT_CARD, 'utf8')));

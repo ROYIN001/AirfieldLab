@@ -225,25 +225,25 @@ test('P-10 (T-D-01) papiSeen reproduces the Transport Canada AC 302-009 example:
   } finally { PAPI.h = PAPI_GEOM.h; reset(); }
 });
 
-test('P-11 (T-D-07) on the 21R ILS a 737-800W eye leaves the on-slope 738 m (lower edge 2°50′) and 548 m (2°48′) before the threshold', () => {
+test('P-11 (T-D-07) on the 21R ILS the eye leaves the on-slope 738 / 591 / 276 m (lower edge 2°50′) and 548 / 425 / 162 m (2°48′) before the threshold: 737-800W / A320ceo / A330-300 (± 2)', () => {
   // the research's case: the PAPI fixed at D = 405 m (MEHT / tan 2°50′ rounded to 5 m, T-D-02), only the lower edge of
   // the on-slope moves from 2°50′ to 2°48′ (the tc siting moves the PAPI instead: P-07). An ideal PAPI: light 0 m high
   // on the centre line, every unit set at the edge B; the eye path parallel to the 3° path through the 21R aim point
-  // (RDH 54 ft / tan 3°), H2 = 1.433 m above it (737-800W, VREF flaps 30 with winglets, research 3.5.2 approach_visual)
-  const tg = Math.tan(3 * DEG), aim = 54 * FT / tg, D = 405, H2 = 1.433;
+  // (RDH 54 ft / tan 3°), H2 above it (research 3.5.2 approach_visual; the 737-800W at VREF flaps 30 with winglets)
+  const tg = Math.tan(3 * DEG), aim = 54 * FT / tg, D = 405;
   try {
     setActiveRunway('21R');
     assert.ok(near(aim, RWY_END['21R'].aim, 1e-9), `aim ${aim.toFixed(2)} m is the sim's 21R aim point`);
-    for (const [B, doc, at] of [[2 + 50 / 60, 738, 'lower edge 2°50′'], [2 + 48 / 60, 548, 'lower edge 2°48′']]) {
+    for (const [id, H2, ...docs] of [['737-800W', 1.433, 738, 548], ['A320ceo', 1.86, 591, 425], ['A330-300', 2.78, 276, 162]]) for (const [B, doc, at] of [[2 + 50 / 60, docs[0], 'lower edge 2°50′'], [2 + 48 / 60, docs[1], 'lower edge 2°48′']]) {
       PAPI.s = D; PAPI.h = 0; PAPI.units = [0, 1, 2, 3].map(() => ({ t: 0, ang: B }));
       // research §3.5.8 equation 4: (x + aim) tan 3° + H2 = (x + D) tan B
       const tb = Math.tan(B * DEG), x = (D * tb - aim * tg - H2) / (tg - tb);
       const unit = (x) => { const [n, e] = rwyToNED(-x, 0); return papiSeen(n, e, (x + aim) * tg + H2)[0]; };
-      let lo = 100, hi = 3000;
+      let lo = 20, hi = 3000;
       assert.ok(unit(lo) === 0 && unit(hi) === 1, 'red near, white far');
       for (let k = 0; k < 60; k++) { const m = (lo + hi) / 2; if (unit(m) < 0.5) lo = m; else hi = m; }
-      assert.ok(near(x, doc, 2), `${at}: the formula gives ${x.toFixed(1)} m (the research ${doc} m)`);
-      assert.ok(near(lo, x, 0.2) && near(lo, doc, 2), `${at}: papiSeen loses the on-slope ${lo.toFixed(2)} m before the threshold (formula ${x.toFixed(2)} m, research ${doc} ± 2 m)`);
+      assert.ok(near(x, doc, 2), `${id}, ${at}: the formula gives ${x.toFixed(1)} m (the research ${doc} m)`);
+      assert.ok(near(lo, x, 0.2) && near(lo, doc, 2), `${id}, ${at}: papiSeen loses the on-slope ${lo.toFixed(2)} m before the threshold (formula ${x.toFixed(2)} m, research ${doc} ± 2 m)`);
     }
   } finally { PAPI.h = PAPI_GEOM.h; reset(); }
 });

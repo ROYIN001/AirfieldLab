@@ -58,10 +58,11 @@ and `make_model.py` still produce from the fixture's own numbers. It reports tun
   tolerances need the owner's approval.
 - It does not cover ground effect, the stall blend or the gear: the run stays at 230–305 m and α ≈ 2°, where those
   terms are inactive, so their mirror in `make_model.py` is not checked.
-- Research task item 8 moved `AC` into `data/aircraft/trainer.json` (plan B3) and asked that T-S-01/T-S-02 stay
-  unchanged. Since T-S-02 flies the fixture's numbers, `ORACLE_AC_FROZEN=1 node --test test/oracle.test.mjs` was run
-  before and after the move and passed both times: it checks that `AC` still holds the fixture's numbers. Run it
-  again after a change to the card or to `acFromCard` that should leave the numbers as they are.
+- `ORACLE_AC_FROZEN=1 node --test test/oracle.test.mjs` also checks that `AC` still holds the fixture's numbers; plan
+  B3's move of `AC` into `data/aircraft/trainer.json` (research task item 8) passed it before and after. Since plan D2 it
+  fails by design: the trainer card took round 2's trainer_r2, so CD0, K, aStall, aStallFlap, aWarn, aWarnFlap, eta, idle
+  and Vs0 differ, and the comparison goes on flying the fixture's numbers. For a change to the card or to `acFromCard`
+  that should leave the numbers as they are, run it before and after and compare the two lists.
 - Plan C4 added `AC.K_CL_offset` (the drag polar's offset, 0.15 on the trainer as before), mirrored in
   `make_model.py` (`CDlin` reads it, 0.15 when absent) and the fixture regenerated from the commit that added it. The
   new fixture also holds the four stall-warning fields of `AC_NOT_IN_DERIV`, so `ORACLE_AC_FROZEN` compares them too.

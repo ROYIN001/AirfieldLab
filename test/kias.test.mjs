@@ -11,7 +11,7 @@ import { M, AIRCRAFT_CARD } from './harness.mjs';
 import { TYPE_IDS, anchorStallRows } from '../tools/aircraft/build_cards.mjs';
 import { loadType, leaf } from '../docs/research/02-light-aircraft/scripts/lm_lib.mjs';
 
-const { AC, setAircraft, acFromCard, iasToCas, casToIas, speedsKias, Flight, SCENARIOS, setActiveRunway, KT } = M;
+const { AC, setAircraft, acFromCard, iasToCas, casToIas, speedsKias, Flight, SCENARIOS, setActiveRunway, KT, FT } = M;
 const card = (id) => JSON.parse(fs.readFileSync(new URL(`../data/aircraft/${id}.json`, import.meta.url), 'utf8'));
 const trainer = () => JSON.parse(fs.readFileSync(AIRCRAFT_CARD, 'utf8'));
 after(() => { setActiveRunway('21R'); setAircraft(trainer()); });
@@ -152,51 +152,54 @@ function autoland(id, key = 'calm', seed = 5, runway = '21R') {
     const had = Object.keys(f.ev.gates).length, td = f.ev.td;
     f.tick(f.dt);
     if (Object.keys(f.ev.gates).length > had) at[Object.keys(f.ev.gates).at(-1)] = { kias: f.ac.kias(), cas: f.ac.air.ias / KT, flaps: f.ac.flaps };
+    if (!at.v50 && f.ev.v50) at.v50 = { kias: f.ac.kias(), cas: f.ac.air.ias / KT };
     if (!td && f.ev.td) at.td = { kias: f.ac.kias(), cas: f.ac.air.ias / KT, flaps: f.ac.flaps };
   }
   setActiveRunway('21R');
   return { f, at };
 }
-const pointsSpd = (dv) => (dv >= -8 && dv <= 5 ? 10 : dv >= -12 && dv <= 12 ? 6 : 2);
+// Plan D3: the speed is judged over the threshold (50 ft), Vref −5 (where the schedule has come down to it) to Vapp +10 for
+// PPL, with a touchdown no faster than Vapp −5; the gates take Vapp −5…+10 on the mean of the last 3 s
+const pointsSpd = (v50, lo, hi, td, Vapp) => (v50 >= lo && v50 <= hi && td <= Vapp - 5 ? 10 : v50 >= lo - 5 && v50 <= hi + 5 ? 6 : 2);
 
-test('Evaluator: gates, touchdown speed and the speed score are KIAS against the card\'s Vref in KIAS (C172S, C172R, DA42 NG autolands)', () => {
+test('Evaluator: gates, touchdown speed, the speed at 50 ft and its score are KIAS against the card\'s Vapp and Vref in KIAS (C172S, C172R, DA42 NG autolands)', () => {
   for (const id of ['c172s', 'c172r', 'da42ng']) {
     try {
       setAircraft(card(id));
       const { f, at } = autoland(id), V = AC.kias, ev = f.ev;
-      assert.ok(ev.td && ev.td.onRunway && ev.gates.g500 && ev.gates.g200, id);
+      assert.ok(ev.td && ev.td.onRunway && ev.gates.g500 && ev.gates.g300, id);
       // what the evaluator recorded is the KIAS of that step, not the CAS the sim flies
-      for (const g of ['g500', 'g200']) { assert.ok(Object.is(ev.gates[g].ias, at[g].kias), `${id} ${g}`); assert.ok(Math.abs(at[g].kias - at[g].cas) > 0.1, `${id} ${g}: KIAS and CAS differ`); }
+      for (const g of ['g500', 'g300']) { assert.ok(Object.is(ev.gates[g].ias, at[g].kias), `${id} ${g}`); assert.ok(Math.abs(at[g].kias - at[g].cas) > 0.1, `${id} ${g}: KIAS and CAS differ`); }
       assert.ok(Object.is(ev.td.ias, at.td.kias), id); assert.ok(Math.abs(at.td.kias - at.td.cas) > 0.1, `${id} td`);
-      // the gate's speed item is the band Vref −5…+20 on that KIAS
-      for (const g of ['g500', 'g200']) assert.equal(ev.gates[g].items.spd, ev.gates[g].ias >= V.Vref - 5 && ev.gates[g].ias <= V.Vref + 20, `${id} ${g} spd item`);
-      // the score: dv in KIAS
+      // the gate's speed item is the band Vapp −5…+10 on that KIAS (its 3 s mean)
+      for (const g of ['g500', 'g300']) { near(ev.gates[g].iasMean, ev.gates[g].ias, 1, `${id} ${g} 3 s mean in calm air`); assert.equal(ev.gates[g].items.spd, ev.gates[g].iasMean >= V.Vapp - 5 && ev.gates[g].iasMean <= V.Vapp + 10, `${id} ${g} spd item`); }
+      // the score: the KIAS at 50 ft and at the touchdown
+      near(ev.v50.ias, at.v50.kias, 0, `${id} 50 ft`); assert.ok(Math.abs(at.v50.kias - at.v50.cas) > 0.1, `${id} 50 ft: KIAS and CAS differ`);
+      const [lo, hi] = ev.speedBand(50 * FT); near(lo, V.Vref - 5, 0.05, `${id} low end at 50 ft`); near(hi, V.Vapp + 10, 1e-9, `${id} high end`);
       const spd = ev.score().parts.find((p) => p.k === 'spd');
-      assert.equal(spd.pts, pointsSpd(ev.td.ias - V.Vref), `${id} speed score at ${ev.td.ias} KIAS against Vref ${V.Vref} KIAS`);
+      assert.equal(spd.pts, pointsSpd(ev.v50.ias, lo, hi, ev.td.ias, V.Vapp), `${id} speed score at ${ev.v50.ias} KIAS over the threshold, ${ev.td.ias} at the touchdown`);
       // the recorder keeps the KIAS too
       near(f.rec.at(ev.td.t).ias, ev.td.ias, 1.5, `${id} recorder at touchdown`);
     } finally { setAircraft(trainer()); }
   }
 });
 
-test('Evaluator: the same band in CAS would have scored differently where the table moves the knot (a stand-in Evaluator step)', () => {
-  // C172S, flaps 30: Vref is 61 KIAS = 63.9 KCAS (AC.Vref). The table runs 70 KIAS = 72 KCAS at flaps 30 but 60 KIAS =
-  // 63 KCAS, so the KIAS gap to Vref grows faster than the CAS gap. 63.9 KCAS is on Vref in both (10 points either way).
-  // 68.5 KCAS is 66.11 KIAS, +5.11 over Vref 61 (outside the +5 of the full marks: 6 points), where the same CAS against
-  // the CAS Vref gives +4.6 (10 points). 75 KCAS is 73.33 KIAS, +12.33 (outside the +12 of the middle band: 2 points),
-  // where CAS gives +11.1 (6 points). The test would fail if the Evaluator still took the CAS.
+test('Evaluator: the same band in CAS would have scored differently where the table moves the knot (a stand-in Evaluator)', () => {
+  // C172S, flaps 30: Vapp is 65 KIAS = 67.5 KCAS (AC.Vapp). The table runs 60 KIAS = 63 KCAS but 80 KIAS = 81 KCAS, so the
+  // KIAS gap grows faster than the CAS gap: 77 KCAS is 75.6 KIAS, 10.6 over Vapp (6 points), where the same CAS against the
+  // CAS Vapp gives + 9.5 (10 points). The test would fail if the Evaluator still took the CAS.
   setAircraft(card('c172s'));
   try {
     const V = AC.kias, kias = (cas) => casToIas(V, 1, cas);
-    near(kias(63.9), 61, 0.01, '63.9 KCAS'); assert.equal(pointsSpd(kias(63.9) - V.Vref), 10); assert.equal(pointsSpd(63.9 - AC.Vref), 10);
-    near(kias(68.5), 66.11, 0.01, '68.5 KCAS'); assert.equal(pointsSpd(kias(68.5) - V.Vref), 6); assert.equal(pointsSpd(68.5 - AC.Vref), 10);
-    near(kias(75), 73.33, 0.01, '75 KCAS'); assert.equal(pointsSpd(kias(75) - V.Vref), 2); assert.equal(pointsSpd(75 - AC.Vref), 6);
+    near(kias(AC.Vapp), 65, 0.01, 'Vapp'); near(kias(77), 75.56, 0.01, '77 KCAS');
+    const pts = (v) => { const ev = new M.Evaluator(); ev.v50 = { ias: v, ...ev.speeds(50 * FT) }; ev.td = { t: 1, s: 320, tl: 0, vsFpm: -100, ias: 50, gs: 50, bank: 0, pitch: 3, crab: 0, drift: 0, noseFirst: false, onRunway: true }; return ev.score().parts.find((p) => p.k === 'spd').pts; };
+    assert.ok(77 - AC.Vapp < 10 && kias(77) - V.Vapp > 10); assert.deepEqual([kias(AC.Vapp), kias(77), 77 - AC.Vapp + V.Vapp].map(pts), [10, 6, 10]);
   } finally { setAircraft(trainer()); }
 });
 
 test('Evaluator: the trainer\'s touchdown record is the CAS of the step, exactly', () => {
   setAircraft(trainer());
   const { f, at } = autoland('trainer', 'xl', 5, '03L');
-  assert.ok(Object.is(f.ev.td.ias, at.td.cas) && Object.is(f.ev.gates.g500.ias, at.g500.cas) && Object.is(f.ev.gates.g200.ias, at.g200.cas));
-  assert.equal(f.ev.score().parts.find((p) => p.k === 'spd').pts, pointsSpd(f.ev.td.ias - AC.Vref));
+  assert.ok(Object.is(f.ev.td.ias, at.td.cas) && Object.is(f.ev.gates.g500.ias, at.g500.cas) && Object.is(f.ev.gates.g300.ias, at.g300.cas) && Object.is(f.ev.v50.ias, at.v50.cas));
+  assert.equal(f.ev.score().parts.find((p) => p.k === 'spd').pts, pointsSpd(f.ev.v50.ias, ...f.ev.speedBand(50 * FT), f.ev.td.ias, AC.Vapp));
 });
