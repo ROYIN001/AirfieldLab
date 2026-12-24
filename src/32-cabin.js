@@ -84,9 +84,9 @@ function* cabinVoxels(parts, { lo, h, n }) {
 }
 
 // Which cells of a box's border the sky comes in by: not those under the skin, where the box ends inside the fuselage (the tail of a
-// light aircraft, the nose behind an airliner's panel). On coarse cells in a wide box round the cockpit, with glass as a wall too, all
+// light aircraft, the nose behind an airliner's panel). within: shut of the box's own cells. On coarse cells in a wide box round the cockpit, with glass as a wall too, all
 // that is joined face by face to the corners of that box is outside. A border cell is shut when one that is neither outside nor wall is next to it.
-function* cabinOpen(parts, box, eye) {
+function* cabinOpen(parts, box, eye, within) {
   const h = 0.16, R = [5.5, 3, 3], wide = { lo: eye.map((v, k) => v - R[k]), h, n: R.map((v) => Math.ceil(2 * v / h)) }, [nx, ny, nz] = wide.n, { shut } = yield* cabinVoxels(parts, wide), out = new Uint8Array(nx * ny * nz), list = [];
   const add = (x, y, z) => { if (x < 0 || y < 0 || z < 0 || x >= nx || y >= ny || z >= nz) return; const q = x + nx * (y + ny * z); if (!shut[q] && !out[q]) { out[q] = 1; list.push(q); } };
   for (const x of [0, nx - 1]) for (const y of [0, ny - 1]) for (const z of [0, nz - 1]) add(x, y, z);
@@ -95,7 +95,29 @@ function* cabinOpen(parts, box, eye) {
   const { lo, n } = box, open = new Uint8Array(n[0] * n[1] * n[2]), sealed = inner(eye, 1);   // a cockpit with a hole in its hull: then only the aft side counts as shut
   for (let z = 0; z < n[2]; z++) for (let y = 0; y < n[1]; y++) for (let x = 0; x < n[0]; x++) if (x === 0 || y === 0 || z === 0 || x === n[0] - 1 || y === n[1] - 1 || z === n[2] - 1)
     open[x + n[0] * (y + n[1] * z)] = (sealed ? inner([x, y, z].map((v, k) => lo[k] + (v + 0.5) * box.h), 1) : x === 0) ? 0 : 1;
-  return { open, sealed };
+  // the cells the pilot's own air fills (1, joined face by face to the eye's) and the glass round it (2)
+  const [ax, ay, az] = n, room = new Uint8Array(ax * ay * az), go = [], wideOut = (x, y, z) => { const c = [x, y, z].map((v, k) => Math.floor((lo[k] + (v + 0.5) * box.h - wide.lo[k]) / h)); return out[c[0] + nx * (c[1] + ny * c[2])]; };
+  const fill = (x, y, z) => { if (x < 1 || y < 1 || z < 1 || x > ax - 2 || y > ay - 2 || z > az - 2) return; const q = x + ax * (y + ay * z); if (room[q]) return; if (within[q] === 2) room[q] = 2; else if (!within[q] && !wideOut(x, y, z)) { room[q] = 1; go.push(q); } };
+  fill(...eye.map((v, k) => Math.floor((v - lo[k]) / box.h)));
+  while (go.length) { const q = go.pop(), x = q % ax, y = Math.floor(q / ax) % ay, z = Math.floor(q / ax / ay); fill(x + 1, y, z); fill(x - 1, y, z); fill(x, y + 1, z); fill(x, y - 1, z); fill(x, y, z + 1); fill(x, y, z - 1); }
+  return { open, sealed, room };
+}
+
+// The hull as the pilot sees it. Between two cells the GPU mixes, and in a corner one of the two is the hull's or lies outside, with the light of the open sky: a
+// bright rim along every edge. So the cells of the hull, and those behind it, are no brighter than the mean of the pilot's air next to them, two cells deep.
+// room as cabinOpen gives it, shut 0 where nothing is → a function that does so to moments
+function cabinHull([nx, ny, nz], room, shut) {
+  const seen = room.slice(), todo = [], N = [];
+  for (let c = -1; c <= 1; c++) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (a || b || c) N.push(a + nx * (b + ny * c));
+  for (let pass = 0; pass < 2; pass++) {
+    const now = [];
+    for (let z = 1; z < nz - 1; z++) for (let y = 1; y < ny - 1; y++) for (let x = 1; x < nx - 1; x++) {
+      const q = x + nx * (y + ny * z); if (seen[q] || (shut[q] && !N.some((d) => !room[q + d] && !shut[q + d]))) continue;   // a seat or a glareshield has the pilot's air on both sides and keeps both
+      const by = N.filter((d) => seen[q + d] === 1).map((d) => 4 * (q + d)); if (by.length) now.push([4 * q, by]);
+    }
+    for (const [q] of now) seen[q / 4] = 1; todo.push(...now);
+  }
+  return (M) => { for (const [q, by] of todo) { const m = [0, 0, 0, 0]; for (const p of by) for (let k = 0; k < 4; k++) m[k] += M[p + k] / by.length; if (M[q] > m[0]) M.set(m, q); } return M; };
 }
 
 // One sweep: the radiance that arrives in every cell from the direction d (toward where it comes from), added with weight w to the
@@ -175,10 +197,11 @@ function* cabinRun(n, solid, F, open, sky, dirs, few) {
 // displays; set is a generator too and gives those of the sun at CABIN_SUNS[k]: a flight needs a few of them, so each is made when the sun comes near it.
 function* cabinSolve(parts, eye) {
   const box = cabinBox(parts, eye), V = yield* cabinVoxels(parts, box); yield;
-  const { open, sealed } = yield* cabinOpen(parts, box, eye); yield;
+  const { open, sealed, room } = yield* cabinOpen(parts, box, eye, V.shut); yield;
   const F = cabinFaces(V.nrm.map((v, j) => (V.lit[Math.floor(j / 3)] ? V.scr[j] : v)));
-  const data = cabinPack(yield* cabinRun(box.n, V.solid, F, open, 1, cabinDirs(CABIN.dirs), cabinDirs(24)), 1); yield;
-  return { ...box, data, sealed, low: yield* cabinLow(box, V, open) };
+  const hull = cabinHull(box.n, room, V.shut); yield;
+  const data = cabinPack(hull(yield* cabinRun(box.n, V.solid, F, open, 1, cabinDirs(CABIN.dirs), cabinDirs(24))), 1); yield;
+  return { ...box, data, sealed, low: yield* cabinLow(box, V, open, room) };
 }
 // Four moments a cell → bytes: the mean as its square root (dark corners need the steps), L1 as a share of the mean, −1…1. The share never
 // goes past 1 by much (all light from one side: 1), and between two cells the product of the two runs smoothly.
@@ -192,12 +215,12 @@ function cabinPack(M, full) {
   return out;
 }
 // The light of the displays and the sun's light off the walls, on cells of twice the edge: both are soft, and an eighth of the cells leaves time for many directions.
-function* cabinLow({ lo, h, n }, V, open) {
-  const m = n.map((v) => Math.ceil((v - 2) / 2) + 2), N = m[0] * m[1] * m[2], solid = new Float32Array(N), nrm = new Float32Array(3 * N), scr = new Float32Array(3 * N), shut = new Uint8Array(N), few = cabinDirs(24), lit = [];
+function* cabinLow({ lo, h, n }, V, open, room) {
+  const m = n.map((v) => Math.ceil((v - 2) / 2) + 2), N = m[0] * m[1] * m[2], solid = new Float32Array(N), nrm = new Float32Array(3 * N), scr = new Float32Array(3 * N), edge = new Uint8Array(N), air = new Uint8Array(N), few = cabinDirs(24), lit = [];
   for (let z = 0; z < n[2]; z++) for (let y = 0; y < n[1]; y++) for (let x = 0; x < n[0]; x++) {
     const to = [x, y, z].map((v, k) => (v === 0 ? 0 : v >= n[k] - 1 ? m[k] - 1 : 1 + ((v - 1) >> 1))), q = x + n[0] * (y + n[1] * z), p = to[0] + m[0] * (to[1] + m[1] * to[2]);
     const a = 3 * p, b = 3 * q, w = nrm[a] * V.nrm[b] + nrm[a + 1] * V.nrm[b + 1] + nrm[a + 2] * V.nrm[b + 2] < 0 ? -1 : 1;
-    solid[p] += V.solid[q] / 4; for (let k = 0; k < 3; k++) { nrm[a + k] += w * V.nrm[b + k]; scr[a + k] += V.scr[b + k] / 4; } if (open[q]) shut[p] = 1;
+    solid[p] += V.solid[q] / 4; for (let k = 0; k < 3; k++) { nrm[a + k] += w * V.nrm[b + k]; scr[a + k] += V.scr[b + k] / 4; } if (open[q]) edge[p] = 1; if (room[q] && air[p] !== 1) air[p] = room[q];
   }
   for (let p = 0; p < N; p++) { solid[p] = Math.min(1, solid[p]); if (Math.hypot(scr[3 * p], scr[3 * p + 1], scr[3 * p + 2]) > 0.02) lit.push(p); }
   const F = cabinFaces(nrm), S = cabinFaces(scr), B = F.slice(); yield;
@@ -205,15 +228,15 @@ function* cabinLow({ lo, h, n }, V, open) {
   // their light falls in spots; of those only the ones that some display shines along
   for (const p of lit) { for (let k = 0; k < 3; k++) B[5 * p + k] = S[5 * p + k]; B[5 * p + 3] = Math.min(1, Math.hypot(scr[3 * p], scr[3 * p + 1], scr[3 * p + 2])); }
   const along = cabinDirs(2 * CABIN.dirs).filter((d) => lit.some((p) => S[5 * p] * d[0] + S[5 * p + 1] * d[1] + S[5 * p + 2] * d[2] < -0.05));
-  const glow = cabinPack(yield* cabinRun(m, solid, B, shut, 0, along, few), 1);
+  const hull = cabinHull(m, air, solid), glow = cabinPack(hull(yield* cabinRun(m, solid, B, edge, 0, along, few)), 1);
   // the sun: one sweep of the beam, whose light a wall sends back to the side it came from (Lambert), and that light once through the cockpit
   const set = function* (k) {
     const s = CABIN_SUNS[k], B = F.slice(), G = new Float32Array(2 * N), L = new Float32Array(4 * N);
-    cabinSweep(m, solid, B, shut, 1, s, 1 / 4, L, G); L.fill(0);   // weight 1/4: G is then the irradiance of a beam of irradiance 1
+    cabinSweep(m, solid, B, edge, 1, s, 1 / 4, L, G); L.fill(0);   // weight 1/4: G is then the irradiance of a beam of irradiance 1
     cabinSend(m, solid, B, G, CABIN.albedo);
     yield;
-    for (const d of few) { cabinSweep(m, solid, B, shut, 0, d, d[3], L, null); yield; }
-    return cabinPack(L, CABIN.sunMax);
+    for (const d of few) { cabinSweep(m, solid, B, edge, 0, d, d[3], L, null); yield; }
+    return cabinPack(hull(L), CABIN.sunMax);
   };
   return { lo: lo.map((v) => v - h), h: 2 * h, n: m, glow, set };
 }

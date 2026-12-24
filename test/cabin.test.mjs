@@ -76,8 +76,9 @@ test('a cockpit of plates: lit by its windscreen alone, dark without it, brighte
   for (const [p, n] of [[EYE, FWD], [[1, -0.2, 0], UP], [[0, -1, 0], UP]]) assert.ok(at(shut, p, n) < 0.004, `no sky in a closed box: ${at(shut, p, n)}`);
   const top = at(V, [1, -0.2, 0], UP), face = at(V, [0.8, -0.4, 0], AFT), feet = at(V, [0.7, -1, 0], UP), inside = at(V, [1.0, -0.7, 0], UP);
   assert.ok(top > 3 * feet && top > 3 * face && face > 0.004 && feet > 0.01 && inside < 0.01, `glareshield ${top}, panel ${face}, footwell ${feet}, behind the panel ${inside}`);
-  // the two sides of the roof, one cell thick: the sky above it, the cockpit under it
-  assert.ok(at(V, [0, 0.6, 0], UP) > 0.8 && at(V, [0, 0.6, 0], DOWN) < 0.35, `${at(V, [0, 0.6, 0], UP)} on the roof, ${at(V, [0, 0.6, 0], DOWN)} under it`);
+  // the hull is one cell thick with the open sky behind it: under it, and along the edges of the aft wall, there is no bright rim; where three walls meet a little gets through
+  const under = at(V, [0, 0.6, 0], DOWN); assert.ok(under < 0.35, `under the roof ${under}`);
+  for (const [y, z] of [[0, 0.69], [0, -0.69], [0.59, 0], [-0.99, 0], [0.59, 0.69], [-0.99, -0.69]]) { const v = at(V, [-1.2, y, z], FWD), wall = at(V, [-1.2, y - 0.25 * (y > 0) + 0.25 * (y < -0.5), z - 0.25 * Math.sign(z)], FWD); assert.ok(v < (y && z ? 1.7 : 1.1) * wall && v > 0.2 * wall, `corner ${y}, ${z}: ${v}, the wall beside it ${wall}`); }
   assert.ok(at(V, [0.3, -0.4, 0], FWD, V.low.glow) > 0.05 && at(V, [0.3, -0.4, 0], AFT, V.low.glow) < 0.3 * at(V, [0.3, -0.4, 0], FWD, V.low.glow) && at(V, [1.0, -0.5, 0], AFT, V.low.glow) < 0.01, `glow ${[[[0.3, -0.4, 0], FWD], [[0.3, -0.4, 0], AFT], [[1.0, -0.5, 0], AFT]].map(([p, n]) => at(V, p, n, V.low.glow))}`);
   const was = C.CABIN.albedo; C.CABIN.albedo = 0.1; const black = run(C.cabinSolve(cockpit(true), EYE)); C.CABIN.albedo = was;
   assert.ok(at(V, [0, -1, 0], UP) > 1.02 * at(black, [0, -1, 0], UP) && at(V, [0.5, 0.6, 0], DOWN) > 1.15 * at(black, [0.5, 0.6, 0], DOWN), `light off the walls ${[[0, -1, 0], [0.5, 0.6, 0]].map((p, i) => [at(V, p, i ? DOWN : UP), at(black, p, i ? DOWN : UP)])}`);
