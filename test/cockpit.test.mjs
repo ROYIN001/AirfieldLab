@@ -36,6 +36,7 @@ const PURE = new Function('THREE', 'clamp', `'use strict';\n${ENGINE}\nreturn { 
 
 const ROWS = { 'models/trainer.json': { type: null, model: '' }, 'models/c172s.json': { type: 'c172s', model: read('src/72-model-c172s.js') },
   'models/da40.json': { type: 'da40_180', model: read('src/73-model-da40.js') },
+  ...Object.fromEntries(['da42ng', 'da42_tae125'].map((type) => [`models/${type}.json`, { type, model: read('src/74-model-da42.js') }])),
 };
 const TRAINER = json('data/models/trainer.json');
 const COCKPIT_TEXT = { rows: `${ROWS_TEXT}\n${ENGINE}` };
@@ -113,6 +114,11 @@ const P0 = {}, MOVES = {
     ...[1, 2].map((i) => ['flaps', { S: { cfg: { flap: i - 1 } } }, { S: { cfg: { flap: i } } }, 1, -0.01, -0.004]),
     ['pedalR', P0, { pose: { dr: -29 * DEG } }, 0, 0.01, 0.03], ['pedalL', P0, { pose: { dr: -29 * DEG } }, 0, -0.03, -0.01], ['pedalL', P0, { pose: { dr: 29 * DEG } }, 0, 0.01, 0.03], ['brakeR', P0, { pose: { dr: -29 * DEG } }, 0, 0.02, 0.05],
   ],
+  ...Object.fromEntries(['da42ng', 'da42_tae125'].map((type) => [`models/${type}.json`, [
+    ['stick', P0, { pose: { de: -15.5 * DEG } }, 0, -0.07, -0.03], ['stick', P0, { pose: { de: 13 * DEG } }, 0, 0.02, 0.06], ['stick', P0, { pose: { da: 20 * DEG } }, 2, 0.02, 0.07], ['powerL', P0, { S: { thr: 1 } }, 0, 0.1, 0.17], ['powerR', P0, { S: { thr: 1 } }, 0, 0.1, 0.17],
+    ['gear', { S: { cfg: { gear: 0 } } }, P0, 1, -0.05, -0.015], ...[1, 2].map((i) => ['flaps', { S: { cfg: { flap: i - 1 } } }, { S: { cfg: { flap: i } } }, 1, -0.016, -0.004]),
+    ['pedalR', P0, { pose: { dr: -27 * DEG } }, 0, 0.01, 0.03], ['pedalL', P0, { pose: { dr: -27 * DEG } }, 0, -0.03, -0.01], ['pedalL', P0, { pose: { dr: 27 * DEG } }, 0, 0.01, 0.03], ['brakeR', P0, { pose: { dr: -27 * DEG } }, 0, 0.02, 0.05],
+  ]])),
 };
 test('every lever moves the way the real one does, on both pilots\' sides', async () => {
   for (const [url, moves] of Object.entries(MOVES)) {
@@ -130,6 +136,14 @@ test('the 172: the knobs keep in front of the panel, the flap lever stands at it
   // the quad with the scale: uv 1065…1304.6 of 2048 over y −0.179…−0.231; its lines stand at 1088, 1153, 1217 and 1281 px in the picture
   [1088, 1153, 1217, 1281].forEach((px, i) => { for (let k = 0; k < 90; k++) ck.update(state({ cfg: { flap: i, flapDeg: i * 10 } }), 1 / 60); const y = -0.179 - (px - 1065) / 239.6 * 0.052; near(mid(ck, top, 'flaps')[1], y, 0.0012, `flap lever ${i}`); near(mid(ck, top, 'pointer')[1], y, 0.0012, `pointer ${i}`); });
   let right = 0; const z = mid(ck, top, 'flaps')[2]; for (let k = 0; k < 90; k++) { ck.update(state({ cfg: { flap: 2 } }), 1 / 60); right = Math.max(right, mid(ck, top, 'flaps')[2] - z); } assert.ok(right > 0.004 && right < 0.007, `${right} m to the right on the way`); near(mid(ck, top, 'flaps')[2], z, 1e-6, 'and back in the slot');
+});
+
+test('the DA42s\' lamps: three green for legs down and locked, one red for a gear on its way, none for a gear that is up; both power levers follow their own engine', async () => {
+  for (const type of ['da42ng', 'da42_tae125']) {
+    const { ck, top } = await open(`models/${type}.json`), lit = (S) => { ck.update({ ...state(), ...S }, 1); return ck.parts.get('gearlamps').o[0].made.map((m) => (m.material.emissiveIntensity > 0 ? 1 : 0)).join(''); };
+    assert.equal(lit({}), '0111'); assert.equal(lit({ cfg: { flap: 0, gear: 1, gearPos: 0.5, gearLocked: false } }), '1000'); assert.equal(lit({ cfg: { flap: 0, gear: 0, gearPos: 0.5, gearLocked: false } }), '1000'); assert.equal(lit({ cfg: { flap: 0, gear: 0, gearPos: 0, gearLocked: false } }), '0000');
+    ck.update({ ...state(), eng: [{ thr: 0 }, { thr: 1 }] }, 1); assert.ok(mid(ck, top, 'powerR')[0] - mid(ck, top, 'powerL')[0] > 0.1, type);
+  }
 });
 
 test('the DA40\'s quadrant: three levers for the petrol engine, one in the middle slot for the diesel; the trim wheel rolls aft for nose up', async () => {
