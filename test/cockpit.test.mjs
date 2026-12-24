@@ -34,7 +34,9 @@ const drawers = (over = {}) => Object.fromEntries([...new Set(DRAWN)].map((id, i
 const page = (panels) => ({ THREE, QUALITY, document, boxGeo, cylGeo, stdMat: mat, lin: colour, mergeGeometries: (l) => new Shape(l.flatMap((g) => { const a = g.attributes.position.array; return Array.from({ length: a.length / 3 }, (_, i) => [...a.slice(i * 3, i * 3 + 3)]); })), canvasTex: () => ({}), AC: SIM.AC, ...(panels ? { PANELS: panels } : {}) });
 const PURE = new Function('THREE', 'clamp', `'use strict';\n${ENGINE}\nreturn { ckPieces, ckPick, ckCut, ckAspect, ckMoved, ckHand, CK_REDRAWS };`)(THREE, clamp);
 
-const ROWS = { 'models/trainer.json': { type: null, model: '' }, 'models/c172s.json': { type: 'c172s', model: read('src/72-model-c172s.js') } };
+const ROWS = { 'models/trainer.json': { type: null, model: '' }, 'models/c172s.json': { type: 'c172s', model: read('src/72-model-c172s.js') },
+  'models/da40.json': { type: 'da40_180', model: read('src/73-model-da40.js') },
+};
 const TRAINER = json('data/models/trainer.json');
 const COCKPIT_TEXT = { rows: `${ROWS_TEXT}\n${ENGINE}` };
 async function open(url, { file = json('data/' + url), panels = drawers(), quality = 'high' } = {}) {
@@ -106,6 +108,11 @@ const P0 = {}, MOVES = {
     // the marks of the file's scale are 14 mm apart; the pointer follows the flaps, not the lever
     ...[1, 2, 3].map((i) => ['flaps', { S: { cfg: { flap: i - 1 } } }, { S: { cfg: { flap: i } } }, 1, -0.0141, -0.0138]), ['pointer', { S: { cfg: { flap: 3 } } }, { S: { cfg: { flap: 3, flapDeg: 30 } } }, 1, -0.0421, -0.0417], ['flaps', P0, { S: { cfg: { flapDeg: 30 } } }, 1, 0, 0],
   ],
+  'models/da40.json': [
+    ['stick', P0, { pose: { de: -18 * DEG } }, 0, -0.07, -0.03], ['stick', P0, { pose: { de: 16 * DEG } }, 0, 0.03, 0.07], ['stick', P0, { pose: { da: 16.5 * DEG } }, 2, 0.03, 0.07], ['throttle', P0, { S: { thr: 1 } }, 0, 0.06, 0.09],
+    ...[1, 2].map((i) => ['flaps', { S: { cfg: { flap: i - 1 } } }, { S: { cfg: { flap: i } } }, 1, -0.01, -0.004]),
+    ['pedalR', P0, { pose: { dr: -29 * DEG } }, 0, 0.01, 0.03], ['pedalL', P0, { pose: { dr: -29 * DEG } }, 0, -0.03, -0.01], ['pedalL', P0, { pose: { dr: 29 * DEG } }, 0, 0.01, 0.03], ['brakeR', P0, { pose: { dr: -29 * DEG } }, 0, 0.02, 0.05],
+  ],
 };
 test('every lever moves the way the real one does, on both pilots\' sides', async () => {
   for (const [url, moves] of Object.entries(MOVES)) {
@@ -123,6 +130,13 @@ test('the 172: the knobs keep in front of the panel, the flap lever stands at it
   // the quad with the scale: uv 1065…1304.6 of 2048 over y −0.179…−0.231; its lines stand at 1088, 1153, 1217 and 1281 px in the picture
   [1088, 1153, 1217, 1281].forEach((px, i) => { for (let k = 0; k < 90; k++) ck.update(state({ cfg: { flap: i, flapDeg: i * 10 } }), 1 / 60); const y = -0.179 - (px - 1065) / 239.6 * 0.052; near(mid(ck, top, 'flaps')[1], y, 0.0012, `flap lever ${i}`); near(mid(ck, top, 'pointer')[1], y, 0.0012, `pointer ${i}`); });
   let right = 0; const z = mid(ck, top, 'flaps')[2]; for (let k = 0; k < 90; k++) { ck.update(state({ cfg: { flap: 2 } }), 1 / 60); right = Math.max(right, mid(ck, top, 'flaps')[2] - z); } assert.ok(right > 0.004 && right < 0.007, `${right} m to the right on the way`); near(mid(ck, top, 'flaps')[2], z, 1e-6, 'and back in the slot');
+});
+
+test('the DA40\'s quadrant: three levers for the petrol engine, one in the middle slot for the diesel; the trim wheel rolls aft for nose up', async () => {
+  const { ck, top } = await open('models/da40.json'), z = () => mid(ck, top, 'throttle')[2], seen = () => ['throttle', 'prop', 'mixture', 'slots'].map((id) => ck.parts.get(id).o[0].pivot.visible), names = () => ck.parts.get('names').o[0].made.map((m) => m.visible), at = (S) => { for (let k = 0; k < 90; k++) ck.update({ ...state(), ...S }, 1 / 60); };
+  at({ type: 'da40_180' }); const z0 = z(); assert.deepEqual([seen(), names()], [[true, true, true, true], [true, true, false, false]]); at({ type: 'da40d' }); near(z() - z0, 0.0315, 1e-6); assert.deepEqual([seen(), names()], [[true, false, false, false], [false, false, true, true]]); at({ type: 'da40_180' }); near(z(), z0, 1e-9); assert.deepEqual(seen(), [true, true, true, true], 'and back');
+  for (const [id, key] of [['prop', 'prop'], ['mixture', 'mix']]) { at({}); const x = mid(ck, top, id)[0]; at({ eng: [{ thr: 0, [key]: 0 }] }); assert.ok(x - mid(ck, top, id)[0] > 0.06, `${id} forward with nothing to set it, aft at 0`); }
+  const wheel = ck.parts.get('trim').o[0].pivot; at({ trim: 5 }); assert.ok(wheel.rotation.z > 0.5, 'the top of the wheel goes aft'); at({ trim: -5 }); assert.ok(wheel.rotation.z < -0.5);
 });
 
 test('the trainer\'s gear lamps: green down and locked, red on the way and with the handle against the legs, dark when up', async () => {
