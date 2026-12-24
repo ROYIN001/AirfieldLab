@@ -251,7 +251,7 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
 .levtip.left { transform: translate(calc(-100% - 10px), 16px); }
 .app[data-mode="train"] .viewport[data-cam="cockpit"] > canvas { cursor: grab; } .app[data-mode="train"] .viewport[data-cam="cockpit"].on-lever > :is(canvas, .stick) { cursor: pointer; } .app[data-mode="train"] .viewport[data-cam="cockpit"].drag > canvas { cursor: grabbing; }
 /* --ahead: 1 looking ahead, 0 elsewhere (LookAround.away). The strip repeats what the panel shows, so it leaves with the HUD; the touch controls only step back. With a mouse the stick is a spare: it waits faintly */
-.viewport[data-cam="cockpit"] .instr { opacity: var(--ahead, 1); }
+.viewport[data-cam="cockpit"] .instr { opacity: var(--ahead, 1); pointer-events: none; }   /* a drag begins through it, and a lever behind it can be held, also while it has faded out */
 .viewport[data-cam="cockpit"] .ctl { opacity: calc(0.55 + 0.45 * var(--ahead, 1)); }
 @media (hover: hover) and (pointer: fine) { .viewport[data-cam="cockpit"] .stick:not(:hover, :active) { opacity: 0.3; } }
 .viewport[data-cam="cockpit"].aloft .brk { visibility: hidden; }   /* no wheels to brake up there, and it would lie over the instruments */
@@ -376,6 +376,10 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
   /* the levers right of the strip, under the heading tape too; the looks beside the stick, and the right thumb's controls over them */
   .levers { right: 6px; } .viewport.lev[data-cam="cockpit"] .levers { top: calc(12% + 38px); }
   .viewport.nohud[data-cam="cockpit"] .instr .vor { display: none; }
+  /* the pilot reads the panel (away): the levers right under the view buttons, clear of the PFD's mode line and altitude; beside them the circuit in a narrow column, a message under both */
+  .viewport.lev.away[data-cam="cockpit"] .levers { top: 50px; }
+  .viewport.lev.away[data-cam="cockpit"] .circ.circ { top: 50px; right: 206px; line-height: 14px; } .viewport.away[data-cam="cockpit"] .circ .tgt.tgt { display: contents; } .viewport.away[data-cam="cockpit"] .circ :is(b, p) { line-height: 14px; }
+  .viewport.lev.away[data-cam="cockpit"] .toast.toast { top: 102px; } .viewport.lev.away[data-cam="cockpit"]:has(.circ:not([hidden])) .toast.toast { top: 120px; }
   .viewport.manual .looks { left: 140px; right: 4px; transform: none; max-width: none; } .looks button { padding-inline: 9px; font-size: 12px; }
   .viewport[data-cam="cockpit"] .ctl:not(.stick) { bottom: 102px; } .viewport[data-cam="cockpit"] .trm { bottom: 152px; } .viewport[data-cam="cockpit"] .thr .rail { height: 104px; }
   .viewport.lev:not([data-cam="cockpit"]) .toast { top: 102px; }   /* a lever's answer beside the levers, not over them */
