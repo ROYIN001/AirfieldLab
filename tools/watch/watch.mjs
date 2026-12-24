@@ -23,10 +23,12 @@ const HELP = `เฝ้ารอบ AIRAC ของ AIP Thailand (AD 2 VTBD) แ
 ใช้: node tools/watch/watch.mjs <aip|due|register|all> [ตัวเลือก]
   aip       อ่านดัชนี eAIP (https://aip.caat.or.th/) เทียบ AD 2 VTBD ของแต่ละฉบับที่ใหม่กว่าฉบับของ repo
             (${FIXTURE} meta.airac_effective) กับฉบับก่อนหน้าทีละหัวข้อ (หัวข้อที่เปลี่ยนต้องอยู่ใน
-            meta.next_issues ของฉบับนั้นเอง) ตรวจค่าทุกค่าใน fixture กับข้อความของแต่ละฉบับ อ่านรายการแก้ไข (AMDT)
+            meta.next_issues ของฉบับนั้นเอง) ตรวจค่าทุกค่าใน fixture กับข้อความของแต่ละฉบับ (ฉบับที่ next_issues มีช่อง
+            fixture และฉบับหลังจากนั้น ใช้ค่าที่ซ้อนแล้ว; exit 1 ตั้งแต่วันมีผลจนกว่าจะสลับ) อ่านรายการแก้ไข (AMDT)
             และรายการ SUP/AIC ของฉบับที่มีผลอยู่และฉบับใหม่สุด แล้วเทียบกับ ${REVIEWED}
   due       ไม่ใช้เครือข่าย: วัน AIRAC ถัดไป, meta.recheck_before เหลือกี่วัน (exit 1 ตั้งแต่ 42 วันก่อนวันนั้น
-            ซึ่งเป็นวันที่ฉบับนั้นเผยแพร่) และกำหนดของทะเบียนอากาศยาน
+            ซึ่งเป็นวันที่ฉบับนั้นเผยแพร่), วันสลับไปฉบับที่บันทึกว่าเปลี่ยน VTBD (exit 1 ตั้งแต่วันมีผล)
+            และกำหนดของทะเบียนอากาศยาน
   register  ส่งต่อให้ tools/watch/register.mjs (เช่น --pdf <ไฟล์> หรือ --text <ไฟล์>)
   all       aip แล้วตามด้วยกำหนดของทะเบียน (หรือ register เต็มเมื่อมี --pdf/--text) exit = ค่าที่แย่ที่สุด
 
@@ -91,6 +93,19 @@ function readFixture(o) {
   if (!L.isDate(fx?.meta?.airac_effective)) throw new Error(`${rel(f)}: meta.airac_effective is not a date`);
   return { fx, file: f };
 }
+// A next_issues record that changes VTBD may name a fixture: { aip_vtbd_next: { effective, changes } } (the values
+// that differ from the fixture), path from the repo root. Until the switch the repo keeps the old values.
+function readOverlay(rec) {
+  const f = path.resolve(ROOT, rec.fixture), n = JSON.parse(fs.readFileSync(f, 'utf8')).aip_vtbd_next;
+  if (n?.effective !== rec.effective || !n.changes) throw new Error(`${rel(f)}: aip_vtbd_next for ${rec.effective} with changes expected`);
+  return n;
+}
+// recorded changes still to be switched to: due from their effective date
+const pendingSwitches = (meta, today) => (meta.next_issues ?? []).filter((n) => n.fixture && n.effective > meta.airac_effective)
+  .map((n) => ({ effective: n.effective, fixture: n.fixture, left: L.daysBetween(today, n.effective), due: today >= n.effective }));
+const switchText = (p) => (p.due
+  ? `ฉบับ ${D(p.effective)} มีผลแล้ว: ย้าย RWY_DATA (src/15-geo.js), fixture และข้อความอ้างรอบ AIRAC ไปฉบับนี้ (ค่าใหม่อยู่ใน ${p.fixture})`
+  : `ฉบับ ${D(p.effective)} เปลี่ยน VTBD และจะมีผลในอีก ${p.left} วัน: เตรียมค่าไว้แล้วใน ${p.fixture} สลับในวันมีผล`);
 // meta.recheck_before is the next AIRAC not yet checked; its package is out 42 days before (L.airacPublished)
 const recheckState = (meta, today) => {
   const rb = meta.recheck_before;
@@ -193,7 +208,8 @@ export async function runAip(o, ctx) {
   if (!base.ad2) { if (!failures.length) failures.push('อ่าน AD 2 VTBD ของฉบับ repo ไม่ได้'); return finish(); }
   const all = [base, ...later.map(editionData)];
   R.editions = [];
-  let coverage = null, prev = null, carry = [];
+  // factsFx: the values the text should print, the repo fixture plus the recorded changes of issues up to this one
+  let coverage = null, prev = null, carry = [], factsFx = fx;
   // Each later edition is compared with the edition before it (the repo edition for the first), and a changed
   // section passes only when that edition's own next_issues record names it. A record that names a section which
   // did not change is flagged too. An edition whose AD 2 page could not be read (exit 2) hands its record on.
@@ -210,8 +226,12 @@ export async function runAip(o, ctx) {
       E.cover = { effective: x.cover.effective, amdt: x.cover.amdt, items: x.cover.items.map((i) => `${i.kind.toUpperCase()} ${i.id}${i.nolink ? ' (no link)' : ''}`) };
       if (x.cover.effective && x.cover.effective !== x.effective) infos.push(`ปกของฉบับ ${D(x.effective)} ระบุวันมีผล ${D(x.cover.effective)}`);
     }
+    // before the early exit: an edition whose page cannot be read still hands its recorded values on to the later ones
+    if (!isRepo && rec?.fixture) {
+      try { factsFx = L.mergeFixture(factsFx, readOverlay(rec).changes); } catch (e) { failures.push(`อ่าน fixture ของฉบับ ${D(x.effective)} ไม่ได้: ${e.message}`); }
+    }
     if (!x.ad2) { E.verdict = 'unknown'; if (!isRepo) carry.push(...recordedSections(rec)); continue; }
-    const facts = L.checkFacts(fx, x.ad2);
+    const facts = L.checkFacts(factsFx, x.ad2);
     if (isRepo) coverage = L.factCoverage(fx, facts);
     const failed = facts.filter((f) => f.status === 'fail');
     E.facts = { total: facts.length, pass: facts.filter((f) => f.status === 'pass').length, derived: facts.filter((f) => f.status === 'derived').length, failed: failed.map((f) => ({ id: f.id, section: f.section, why: f.why, paths: f.paths })) };
@@ -306,6 +326,9 @@ export async function runAip(o, ctx) {
   const expired = gone.filter((g) => g.expired), lost = gone.filter((g) => !g.expired);
   if (expired.length) infos.push(`หมดอายุแล้วและไม่อยู่ในรายการ: ${expired.map((x) => x.item + u(x)).join(', ')}`);
   if (lost.length) infos.push(`ไม่อยู่ในรายการของฉบับ ${listEds.map((e) => D(e.effective)).join(' และ ')} หรือปกแล้ว แต่ reviewed.json ไม่ได้บันทึกว่าหมดอายุ: ${lost.map((x) => x.item + (x.until ? ` (until ${x.until})` : '')).join(', ')} (ถูกยกเลิก ถูกแทน หรือรวมเข้า AIP แล้ว: ตรวจและแก้ status)`);
+
+  // recorded changes of VTBD: an action once in force, a note before
+  for (const p of pendingSwitches(meta, ctx.today)) (p.due ? actions : infos).push(switchText(p));
 
   // 4. the fixture's recheck date: the edition it names is published 42 days before it takes effect
   if (rc.passed) actions.push(`ถึงหรือเลย meta.recheck_before (${rc.date ?? 'ไม่มีค่า'}) แล้ว: ตรวจฉบับใหม่และเลื่อนวันใน fixture`);
@@ -450,6 +473,9 @@ export async function runDue(o, ctx) {
         : rc.published ? ` (เหลือ ${rc.left} วัน) — ฉบับ ${D(rc.date)} ควรเผยแพร่แล้วตั้งแต่ ${D(rc.publish)} (AIRAC เผยแพร่ล่วงหน้า ${L.AIRAC_PUBLISH_DAYS} วัน): รัน node tools/watch/watch.mjs aip แล้วบันทึกใน meta.next_issues`
         : ` (เหลือ ${rc.left} วัน; ฉบับนั้นเผยแพร่ราว ${rc.publish})`));
     if (rc.passed || rc.published) exitCode = 1;
+    // a recorded change of VTBD (next_issues with a fixture): when the switch is due
+    report.fixture.switches = pendingSwitches(fx.meta, ctx.today);
+    for (const p of report.fixture.switches) { lines.push(switchText(p)); if (p.due) exitCode = 1; }
   } catch (e) { lines.push(`อ่าน fixture ไม่ได้: ${e.message}`); exitCode = 2; }
   try {
     const mod = await loadRegister();
