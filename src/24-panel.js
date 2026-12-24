@@ -160,7 +160,7 @@ function pnBugs(T, m) {
 //   aircraft means), vls: the lowest speed to select now: the Approach's with the landing flaps out, else 1.23 times the 1-g stall speed of the aircraft
 //   flown (levStall says why not the card's table), lever: thrust levers, 0 idle … 1 TOGA (PN_BUS.cl: the CL gate, where they stand while the
 //   autothrust flies, until the pilot pulls them back at the RETARD call, 20 ft, 10 ft in an automatic landing: 09-afcs-autoland.md [O24], 10-fctm-technique.md [K20]),
-//   rating: the limit those levers give, n1c, n1lim: N1 for the levers and for the limit (%), ths: stabiliser trim shown on the wheel (° nose up;
+//   rating: the limit those levers give, n1c, n1lim, n1max: N1 for the levers, for that limit and for TOGA (%), ths: stabiliser trim shown on the wheel (° nose up;
 //   the sim trims with the elevator, so that angle stands in), gw: kg, brkT: brake temperature (°C), abrk: 'LO' or '' (armed), decel: the
 //   automatic brake is working, spl: '' | 'ARM' | 'OUT', twr { dirM, kt }: the wind the crew was given, tat: °C.
 // ค่าประมาณ: the shares of thrust at the gates (cl, mct), and brkT: 4 brakes of about 100 kg of carbon warm by some 170 °C over the stop of an A320 at its landing
@@ -173,7 +173,7 @@ function pnAirbus(S, M, fl, T, E, dt, fresh, lag) {
   B.law = man && !fl.opts.assist ? 'DIRECT' : 'NORMAL'; B.vls = S.cfg.f > 0.999 ? S.spd.ref : Math.max(S.spd.ref, VLS_K * S.spd.vs);
   const pulled = md.thr === 'RETARD' && (S.ra ?? 9999) < (md.ap === 'AP' ? 10 : 20), thr = S.eng[0].thr, i = a.onGround ? 0 : 1, n1 = (u) => Math.max(E.n1[i], E.n1[0] + (E.n1[2] - E.n1[0]) * Math.sqrt(u));
   B.lever = md.at ? (pulled ? 0 : PN_BUS.cl) : clamp((thr - (AC.idle || 0)) / (1 - (AC.idle || 0)), 0, 1);
-  const top = B.lever > (PN_BUS.mct + 1) / 2 ? 1 : B.lever > (PN_BUS.cl + PN_BUS.mct) / 2 ? PN_BUS.mct : PN_BUS.cl; B.rating = top === 1 ? 'TOGA' : top === PN_BUS.mct ? 'MCT' : 'CLB'; B.n1c = n1(B.lever); B.n1lim = n1(top);
+  const top = B.lever > (PN_BUS.mct + 1) / 2 ? 1 : B.lever > (PN_BUS.cl + PN_BUS.mct) / 2 ? PN_BUS.mct : PN_BUS.cl; B.rating = top === 1 ? 'TOGA' : top === PN_BUS.mct ? 'MCT' : 'CLB'; B.n1c = n1(B.lever); B.n1lim = n1(top); B.n1max = E.n1[2];
   B.ths = (B.law === 'DIRECT' ? -fl.laws.trimDe : -lag('ths', ac.de, 3)) * RAD; B.gw = AC.m; B.tat = S.oat + (S.oat + 273.15) * 0.2 * S.mach ** 2;
   M.brk = (fresh ? PN_BUS.brk0 : M.brk) + PN_BUS.brkK * (a.onGround ? ac.brake * a.gs : 0) * dt; B.brkT = lag('brkT', M.brk, 20);
   B.abrk = B.law === 'NORMAL' ? 'LO' : ''; B.decel = !!B.abrk && a.onGround && ac.brake > 0.3 && !(H.brake > 0.05); B.spl = !AC.spoil ? '' : ac.spOut ? 'OUT' : ac.spArm ? 'ARM' : '';

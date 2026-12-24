@@ -113,9 +113,9 @@ function abFma(g, S, mem) {
   const put = (s, i, j, row, col, px = 28) => { if (s) pkText(g, s, mid(i, j), y[row], px, col, 'c'); }, eng = (key, s, i, j) => {
     const b = box[key]; if (!b || S.t < b.t0) box[key] = { s, t: -99, t0: S.t }; else if (b.s !== s) { b.s = s; b.t = S.t; } if (box[key].t0 > S.t) box[key].t0 = S.t; put(s, i, j, 0, AB.g); if (s && S.t - box[key].t < 10) pkBox(g, mid(i, j) - s.length * 8.8 - 7, y[0] - 18, s.length * 17.6 + 14, 35, null, AB.w, 3);
   };
-  for (const i of [1, m.both ? 0 : 2, 3, 4]) if (i) pkLine(g, AB_COL[i], 6, AB_COL[i], 112, AB.w, 3);
+  const usePitch = abDirect(S) && !abGnd(S); for (const i of [1, m.both ? 0 : 2, 3, 4]) if (i) pkLine(g, AB_COL[i], 6, AB_COL[i], i === 2 && usePitch ? 78 : 112, AB.w, 3);
   eng('thr', m.thr, 0, 0); if (m.both) eng('both', m.both, 1, 2); else { eng('vert', m.vert === 'V/S' ? `V/S ${abVs(S) < 0 ? '-' : '+'}${Math.abs(abVs(S))}` : m.vert, 1, 1); eng('lat', m.lat, 2, 2); }
-  put(m.vArm, 1, 1, 1, AB.c); put(m.lArm, 2, 2, 1, AB.c); if (abDirect(S) && !abGnd(S)) put('USE MAN PITCH TRIM', 1, 2, 2, AB.a, 26);
+  put(m.vArm, 1, 1, 1, AB.c); put(m.lArm, 2, 2, 1, AB.c); if (usePitch) put('USE MAN PITCH TRIM', 1, 2, 2, AB.a, 26);
   put(m.cap[0], 3, 3, 0, AB.w); put(m.cap[1], 3, 3, 1, AB.w); if (S.sel.min != null && !abGnd(S)) { pkText(g, 'BARO', AB_COL[3] + 12, y[2], 26, AB.w, 'l'); pkText(g, pkInt(S.sel.min), AB_COL[4] - 10, y[2], 28, AB.c, 'r'); }
   put(m.ap, 4, 4, 0, AB.w); put('1 FD 2', 4, 4, 1, AB.w); put(m.at ? 'A/THR' : '', 4, 4, 2, AB.w);
 }
@@ -127,7 +127,7 @@ pkPanel('a_pfd', 800, 800, 20, (g, S, mem) => {
   for (const p of [30, -15]) { const Y = (S.pitch - p) * ppd; for (const k of [-1, 1]) { if (direct) { pkLine(g, k * 92 - 9, Y - 9, k * 92 + 9, Y + 9, AB.a, 4); pkLine(g, k * 92 - 9, Y + 9, k * 92 + 9, Y - 9, AB.a, 4); } else for (const d of [-5, 5]) pkLine(g, k * 92 - 14, Y + d, k * 92 + 14, Y + d, AB.g, 4); } } g.restore();
   // bank: white marks round the top, the yellow index at the sky, the slip bar under it; 67° is as far as the protection goes
   g.save(); g.translate(cx, cy); for (const a of [10, 20, 30, 45]) for (const k of [-1, 1]) { const s = Math.sin(a * k * pkD), c = -Math.cos(a * k * pkD); pkLine(g, s * R, c * R, s * (R + (a === 30 ? 22 : 12)), c * (R + (a === 30 ? 22 : 12)), AB.w, a % 30 && a !== 45 ? 6 : 3); }
-  pkPoly(g, [0, -R - 1, 12, -R - 21, -12, -R - 21], AB.y); for (const k of [-1, 1]) { g.save(); g.rotate(k * 67 * pkD); if (direct) { pkLine(g, -8, -R + 2, 8, -R + 18, AB.a, 4); pkLine(g, 8, -R + 2, -8, -R + 18, AB.a, 4); } else for (const d of [-5, 5]) pkLine(g, d, -R - 2, d, -R + 18, AB.g, 4); g.restore(); }
+  pkPoly(g, [0, -R - 1, 12, -R - 21, -12, -R - 21], AB.y); const E = W / Math.sin(67 * pkD); for (const k of [-1, 1]) { g.save(); g.rotate(k * 67 * pkD); if (direct) for (const d of [-8, 8]) pkLine(g, d, -E - 19, -d, -E - 4, AB.a, 4); else for (const d of [-5, 5]) pkLine(g, d, -E - 20, d, -E - 4, AB.g, 4); g.restore(); }
   g.rotate(-S.roll * pkD); pkPoly(g, [0, -R + 5, 15, -R + 30, -15, -R + 30], null, AB.y, 4); const q = S.slip * 32; pkPoly(g, [q - 18, -R + 35, q + 18, -R + 35, q + 23, -R + 47, q - 23, -R + 47], null, AB.y, 4); g.restore();
   if (S.fd.on) pkFD(g, cx, cy, ppd, S.fd.pitch - S.pitch, S.fd.roll - S.roll, { style: 'bars', col: AB.g, len: 92, k: 6, lw: 6 });
   pkSymbol(g, cx, cy, 84, 'wings', AB.y);
@@ -146,16 +146,18 @@ function abPlan(S) {   // the way to go, from the aircraft's place abeam the cen
   const m = S.map, E = RWY_END[S.nav.id], back = (e, n) => (E.thr[1] - e) * E.u[1] + (E.thr[0] - n) * E.u[0], d = back(m.e, m.n), pts = (AB_FIX[S.nav.id] || []).filter((f) => back(f[1], f[2]) < d - 200).map(([id, e, n, h]) => ({ id, e, n, h }));
   pts.push({ id: `RW${S.nav.id}`, e: E.thr[1], n: E.thr[0] }); return { pts, from: { e: E.thr[1] - E.u[1] * d, n: E.thr[0] - E.u[0] * d }, past: d < 0 };
 }
-pkPanel('a_nd', 800, 800, 10, (g, S) => {
+pkPanel('a_nd', 800, 800, 10, (g, S, mem) => {
   const { x: cx, y: cy, R } = ABN, N = S.nav, m = S.map, rng = Math.max(N.dist, 0) * 1.05 > 10 ? 20 : 10, k = R / rng, W = S.wind, hdg = S.hdg, half = 54, c = Math.cos(m.psi * pkD), s = Math.sin(m.psi * pkD), P = (e, n) => { const x = (e - m.e) / NM * k, y = (n - m.n) / NM * k; return [cx + x * c - y * s, cy - x * s - y * c]; };
   // range rings and their distances
-  g.save(); if (g.setLineDash) g.setLineDash([16, 14]); for (const q of [0.25, 0.5, 0.75]) pkArc(g, cx, cy, R * q, q === 0.25 ? -75 : -62, q === 0.25 ? 75 : 62, '#c9d0d6', 2.5); g.restore();
-  for (const q of [0.25, 0.5, 0.75]) for (const z of [-1, 1]) { const a = z * (q === 0.75 ? 58 : 65) * pkD; pkText(g, String(rng * q), cx + Math.sin(a) * R * q + z * 24, cy - Math.cos(a) * R * q + 14, 24, AB.c, 'c', { out: 6, outCol: '#000' }); }
+  pkStill(g, mem, 'rings', 0, 0, 800, 800, (o) => {
+    o.save(); o.setLineDash([16, 14]); for (const q of [0.25, 0.5, 0.75]) { const a = q === 0.25 ? 75 : 62; pkArc(o, cx, cy, R * q, -a, a, '#c9d0d6', 2.5); } o.restore();
+    for (const q of [0.25, 0.5, 0.75]) for (const z of [-1, 1]) { const a = z * (q === 0.75 ? 58 : 65) * pkD; pkText(o, String(rng * q), cx + Math.sin(a) * R * q + z * 24, cy - Math.cos(a) * R * q + 14, 24, AB.c, 'c', { out: 6, outCol: '#000' }); }
+  }, String(rng));
   // plan, runway, DVOR/DME
   g.save(); g.beginPath(); g.moveTo(cx, cy + 90); g.arc(cx, cy, R - 2, (-90 - half) * pkD, (-90 + half) * pkD); g.lineTo(800, 800); g.lineTo(0, 800); g.closePath(); g.clip();
   const plan = abPlan(S), E = RWY_END[N.id], rw = FIELD.rwyLen, w = 9, t = P(E.thr[1], E.thr[0]), o = P(E.thr[1] + E.u[1] * rw, E.thr[0] + E.u[0] * rw), L = Math.hypot(o[0] - t[0], o[1] - t[1]) || 1, nx = -(o[1] - t[1]) / L * w, ny = (o[0] - t[0]) / L * w;
   if (!plan.past && !abGnd(S)) { const path = [plan.from, ...plan.pts].flatMap((p) => P(p.e, p.n)); pkPoly(g, path, null, AB.g, 4, true); }
-  for (const z of [-1, 1]) pkLine(g, t[0] + nx * z, t[1] + ny * z, o[0] + nx * z, o[1] + ny * z, AB.w, 4); g.save(); if (g.setLineDash) g.setLineDash([14, 10]); pkLine(g, t[0], t[1], 2 * t[0] - o[0], 2 * t[1] - o[1], AB.w, 0.01); g.restore();
+  for (const z of [-1, 1]) pkLine(g, t[0] + nx * z, t[1] + ny * z, o[0] + nx * z, o[1] + ny * z, AB.w, 4);
   plan.pts.forEach((p, i) => { const [x, y] = P(p.e, p.n), col = i ? AB.g : AB.w; pkPoly(g, [x, y - 11, x + 8, y, x, y + 11, x - 8, y], '#000', col, 3.5); pkText(g, p.id, x + 18, y - 12, 25, col, 'l', { out: 6, outCol: '#000' }); });
   { const [x, y] = P(DVOR.e, DVOR.n); pkDisc(g, x, y, 9, null, AB.c, 3); pkLine(g, x - 18, y, x + 18, y, AB.c, 3); pkLine(g, x, y - 18, x, y + 18, AB.c, 3); pkText(g, DVOR.ident, x - 22, y + 20, 23, AB.c, 'r', { out: 6, outCol: '#000' }); }
   g.restore();
@@ -202,7 +204,7 @@ function abMemo(S) {
 const ABE = { x: [148, 432], mid: 290, n1: [112, 84], egt: [268, 64] };
 pkPanel('a_ewd', 800, 800, 10, (g, S, mem) => {
   const E = S.eng, G = S.gauges || [], of = (k) => G.find((q) => q.k === k), tgt = !!of('tgt'), n1 = of('n1') || { lo: 0, hi: 110, bands: [[104, 110, 'r']] }, eg = of(tgt ? 'tgt' : 'egt') || { lo: 0, hi: 1045, bands: [[950, 1045, 'r']] }, red = (q) => (q.bands.find((b) => b[2] === 'r') || [q.hi])[0], two = E.length > 1, n3 = E[0].n3 !== undefined, U = S.bus, rows = n3 ? [352, 388, 424] : [358, 412];
-  const A1 = (u) => -125 + 205 * u / n1.hi, A2 = (u) => -90 + 180 * (u - eg.lo) / (eg.hi - eg.lo), max = U ? U.n1lim : 100;
+  const A1 = (u) => -125 + 205 * u / n1.hi, A2 = (u) => -90 + 180 * (u - eg.lo) / (eg.hi - eg.lo), max = U ? U.n1max : 100;
   pkStill(g, mem, 'face', 0, 0, 800, 800, (q) => {
     for (const x of ABE.x.slice(0, two ? 2 : 1)) { abFace(q, x, ABE.n1[0], ABE.n1[1], -125, 80, A1(red(n1)), 92, 38, 88, 34); abFace(q, x, ABE.egt[0], ABE.egt[1], -90, 90, A2(red(eg)), 78, 38, 74, 22); for (const u of [50, 100]) { const t = A1(u) * pkD; pkLine(q, x + Math.sin(t) * 84, 112 - Math.cos(t) * 84, x + Math.sin(t) * 74, 112 - Math.cos(t) * 74, AB.w, 3); pkText(q, pkInt(u / 10), x + Math.sin(t) * 60, 112 - Math.cos(t) * 60, 21, AB.w); } }
     const c = ABE.mid, lab = (s, u, y) => { pkText(q, s, c, y, 28, AB.w); if (u) pkText(q, u, c, y + 26, 22, AB.c); }; lab('N1', '%', 100); lab(tgt ? 'TGT' : 'EGT', '°C', 246); if (n3) { pkText(q, 'N2', c, rows[0], 26, AB.w); pkText(q, 'N3', c, rows[1], 26, AB.w); } else pkText(q, 'N2', c, rows[0], 27, AB.w); pkText(q, 'FF', c - 26, rows.at(-1), 27, AB.w); pkText(q, 'KG/H', c + 22, rows.at(-1) + 1, 20, AB.c);
@@ -215,7 +217,7 @@ pkPanel('a_ewd', 800, 800, 10, (g, S, mem) => {
   });
   if (E.every((e) => e.thr < 0.06)) pkText(g, 'IDLE', ABE.mid, 40, 28, AB.g);
   if (U) { pkText(g, U.rating, 690, 44, 36, AB.c); pkText(g, U.n1lim.toFixed(1), 716, 88, 33, AB.g, 'r'); pkText(g, '%', 734, 89, 24, AB.c); } pkText(g, abTo(S.fuel.total, 20), 728, 229, 32, AB.g, 'r');
-  abFlaps(g, S, 690, 326);
+  abFlaps(g, S, 676, 326);
   const M = abMemo(S); M.left.forEach((l, i) => { const y = 502 + 43 * i; if (l.head) { pkText(g, 'LDG', 14, y, 29, l.col, 'l'); pkLine(g, 14, y + 17, 66, y + 17, AB.g, 3); pkText(g, l.s.slice(4), 14 + 17.9 * 4, y, 29, l.col, 'l', { w: 440 }); return; } const x = 14 + 17.9 * (l.s.length - l.s.trimStart().length); pkText(g, l.s.trimStart(), x, y, 29, l.col, 'l', { w: 505 - x }); if (l.ul) pkLine(g, x, y + 17, x + 17.4 * l.s.split(' ')[0].length, y + 17, l.col, 3); });
   M.right.forEach((l, i) => pkText(g, l.s, 542, 502 + 43 * i, 29, l.col, 'l', { w: 250 }));
 });
@@ -224,14 +226,14 @@ function abFlaps(g, S, x, y) {
   const C = S.cfg, F = C.flaps || [], slat = abSlat(C), sMax = Math.max(1, ...F.map((d) => d.slat || 0)), fMax = Math.max(1, ...F.map((d) => d.deg || 0)), out = C.flap > 0 || C.f > 0.001 || C.flapMoving, s1 = Math.max(slat / sMax, 0), f1 = C.flapDeg / fMax, move = C.flapMoving, at = (side, u) => (side < 0 ? [x - 34 - 66 * u, y + 2 + 36 * u] : [x + 38 + 62 * u, y + 2 + 40 * u]);
   pkPoly(g, [x - 24, y - 14, x + 26, y - 14, x + 26, y + 2, x - 34, y + 6], '#8f9aa4', AB.w, 2); if (!out) return;
   const uniq = (k, m) => [...new Set(F.map((d) => (d[k] || 0) / m))].filter((u) => u > 0); for (const u of uniq('slat', sMax)) pkDisc(g, ...at(-1, u), 4.5, AB.w); for (const u of uniq('deg', fMax)) pkDisc(g, ...at(1, u), 4.5, AB.w);
-  const a = at(-1, 0), b = at(-1, s1), c = at(1, 0), d = at(1, f1); pkPoly(g, [a[0], a[1] - 9, a[0], a[1] + 3, b[0] - 5, b[1] + 6, b[0] + 4, b[1] - 9], '#12a52a', AB.g, 2.5); pkPoly(g, [c[0], c[1] - 9, c[0], c[1] + 3, d[0] + 5, d[1] + 6, d[0] - 4, d[1] - 9], '#12a52a', AB.g, 2.5);
+  const a = at(-1, 0), b = at(-1, s1), c = at(1, 0), d = at(1, f1); if (s1 > 0.03) pkPoly(g, [a[0], a[1] - 9, a[0], a[1] + 3, b[0] - 5, b[1] + 6, b[0] + 4, b[1] - 9], '#12a52a', AB.g, 2.5); if (f1 > 0.03) pkPoly(g, [c[0], c[1] - 9, c[0], c[1] + 3, d[0] + 5, d[1] + 6, d[0] - 4, d[1] - 9], '#12a52a', AB.g, 2.5);
   pkText(g, 'S', x - 96, y - 6, 26, AB.w); pkText(g, 'F', x + 98, y - 6, 26, AB.w); pkText(g, 'FLAP', x, y + 40, 26, move ? AB.c : AB.w); pkText(g, F[C.flap] ? F[C.flap].name : '', x, y + 76, 34, move ? AB.c : AB.g);
 }
 
 // ── System display ──
 // WHEEL while the gear is out or on its way, else the cruise page, as the type changes them by itself; the data at the foot are always there
 function abWheel(g, S, big) {
-  const C = S.cfg, U = S.bus || {}, T = U.brkT ?? 45, open = C.gearMoving; pkText(g, 'WHEEL', 16, 34, 34, AB.w, 'l'); pkLine(g, 16, 55, 114, 55, AB.w, 4);
+  const C = S.cfg, U = S.bus || {}, T = U.brkT ?? 45, open = C.gearMoving; pkText(g, 'WHEEL', 16, 34, 34, AB.w, 'l'); pkLine(g, 16, 55, 124, 55, AB.w, 4);
   const n = big ? 6 : 5; for (const s of [-1, 1]) for (let i = 0; i < n; i++) { const x = 400 + s * (62 + i * 44), y = 104; if (S.spoilers > 0.05) { pkLine(g, x, y, x, y - 34, AB.g, 4); pkPoly(g, [x - 9, y - 24, x, y - 38, x + 9, y - 24], null, AB.g, 4, true); } pkLine(g, x - 13, y, x + 13, y, AB.g, 5); }
   // legs: two green triangles down and locked, red on the way or not locked, none when up; doors: a green line shut, amber open
   for (const [x, y, w] of [[400, 178, 44], [148, 236, 62], [652, 236, 62]]) {
@@ -245,7 +247,7 @@ function abWheel(g, S, big) {
 // The cabin stands at the height of the field from here on, so the pressure over it is that of the air column in between (0.53 psi for 1,000 ft); oil and vibration as panelState has them
 function abCruise(g, S) {
   const E = S.eng, F = S.fuel, y = [96, 134, 206, 262, 306], c = 400, two = E.length > 1, lab = (s, X, Y, col = AB.w, px = 27, al = 'c') => pkText(g, s, X, Y, px, col, al), val = (i, s, Y) => lab(s, i ? 560 : 240, Y, AB.g, 31), dp = Math.max(0, S.alt - 9) * 0.000527;
-  lab('CRUISE', 16, 34, AB.w, 34, 'l'); pkLine(g, 16, 55, 132, 55, AB.w, 4); lab('ENG', 16, 100, AB.w, 27, 'l');
+  lab('CRUISE', 16, 34, AB.w, 34, 'l'); pkLine(g, 16, 55, 146, 55, AB.w, 4); lab('ENG', 16, 100, AB.w, 27, 'l');
   lab('F.USED', c, y[0]); lab('KG', c, y[1], AB.c, 22); lab('OIL', c, y[2] - 8); lab('QT', c, y[2] + 20, AB.c, 22); lab('VIB N1', c, y[3]); lab('VIB N2', c, y[4]);
   E.slice(0, 2).forEach((e, i) => { const s = i ? 1 : -1; val(i, abTo((F.used || 0) / (two ? 2 : 1), 10), y[0] + 18); val(i, (e.oilq ?? 0).toFixed(1), y[2]); val(i, (e.vib ?? 0).toFixed(1), y[3]); val(i, ((e.vib ?? 0) * 0.6).toFixed(1), y[4]); for (const Y of [y[0] + 18, y[2]]) pkLine(g, c + s * 62, Y, c + s * 104, Y + 8, AB.w, 3); });
   pkLine(g, 16, 346, 784, 346, AB.w, 3); lab('AIR', 16, 382, AB.w, 27, 'l'); lab('LDG ELEV', 240, 382); lab('AUTO', 356, 382, AB.g); lab('10', 460, 382, AB.g, 31, 'r'); lab('FT', 476, 383, AB.c, 22, 'l');
@@ -302,7 +304,7 @@ pkPanel('a_isis', 532, 532, 10, (g, S) => {
   for (const k of [-1, 1]) pkPoly(g, [261 + k * 100, cy - 6, 261 + k * 46, cy - 6, 261 + k * 46, cy + 22, 261 + k * 56, cy + 22, 261 + k * 56, cy + 6, 261 + k * 100, cy + 6], '#000', AB.y, 3); pkBox(g, 254, cy - 7, 14, 14, '#000', AB.y, 3);
   pkTape(g, 4, 62, 112, 400, v, 3.6, { side: 'r', major: 20, minor: 10, px: 32, long: 16, short: 10, min: 30, max: 480, bg: '#1b2126', col: AB.w }); pkTape(g, 406, 62, 122, 400, S.alt, 0.34, { side: 'l', major: 500, minor: 100, px: 27, long: 14, short: 10, bg: '#1b2126', col: AB.w });
   pkLine(g, 96, cy, 118, cy, AB.y, 6); pkPoly(g, [118, cy, 138, cy - 11, 138, cy + 11], AB.y); pkBox(g, 402, cy - 27, 128, 54, '#000', AB.y, 3.5); pkRoll(g, 526, cy, S.alt, { px: 36, cw: 22, h: 44, step: 20, n: 5, lastPx: 27, lastH: 50, col: AB.g });
-  pkText(g, `M.${pkPad(S.mach * 100, 2)}`, 58, 498, 29, S.mach > 0.1 ? AB.g : AB.bg || '#000'); pkText(g, pkInt(S.qnh), 250, 498, 34, AB.c, 'c'); pkText(g, 'hPa', 330, 500, 24, AB.c); if (S.nav.appr === 'ILS' && S.nav.loc !== null) pkText(g, 'LS', 440, 498, 28, AB.m);
+  pkText(g, `M.${pkPad(S.mach * 100, 2)}`, 58, 498, 29, S.mach > 0.1 ? AB.g : '#000000'); pkText(g, pkInt(S.qnh), 250, 498, 34, AB.c, 'c'); pkText(g, 'hPa', 330, 500, 24, AB.c);
   pkPoly(g, [0, 0, 532, 0, 532, 532, 0, 532], null, '#2a3036', 10);
 });
 // The clock: UTC in the middle, seconds beside it, the time of this flight below
@@ -321,7 +323,7 @@ pkPanel('a_mcdu', 640, 500, 4, (g, S) => {
   const V = S.spd, N = S.nav, U = S.bus, C = S.cfg, F = C.flaps || [], x1 = 18, x2 = 622, y = (i) => 78 + 60 * i, big = 33, sm = 24, lab = (s, i, r) => pkText(g, s, r ? x2 : x1 + 14, y(i) - 26, sm, AB.w, r ? 'r' : 'l'), val = (s, i, r, col = AB.c) => pkText(g, s, r ? x2 : x1, y(i), big, col, r ? 'r' : 'l'), tw = U && U.twr;
   pkText(g, 'APPR', 320, 24, big, AB.g); lab('QNH', 0); val(pkInt(S.qnh), 0); lab('TEMP', 1); val(`${pkInt(S.oat)}°`, 1); lab('MAG WIND', 2); val(tw ? `${pkHdg(tw.dirM)}°/${pkPad(tw.kt, 3)}` : '', 2); lab('TRANS ALT', 3); val('11000', 3); lab('VAPP', 4); val(pkInt(V.app), 4);
   // the speeds of the flap detents, as the tape marks them
-  [['FLP RETR', 'F', F[2]], ['SLT RETR', 'S', F[1]], ['CLEAN', 'O', F[0]]].forEach(([s, k, d], i) => { pkText(g, s, 296, y(i), sm, AB.w, 'c'); pkText(g, `${k}=${d && d.v != null ? pkInt(d.v) : ''}`, 424, y(i), big, AB.g); });
+  [['FLP RETR', 'F', F[2]], ['SLT RETR', 'S', F[1]], ['CLEAN', 'O', F[0]]].forEach(([s, k, d], i) => { pkText(g, s, 270, y(i), sm, AB.w, 'c'); pkText(g, `${k}=${d && d.v != null ? pkInt(d.v) : ''}`, 402, y(i), big, AB.g); });
   lab('FINAL', 0, true); val(`${N.appr === 'ILS' ? 'ILS' : 'RNV'}${N.id}`, 0, true, AB.g); lab('BARO', 1, true); val(S.sel.min == null ? '' : pkInt(S.sel.min), 1, true); lab('LDG CONF', 2, true); val(F[C.land] ? F[C.land].name : '', 3, true); lab('VLS', 4, true); val(pkInt(V.ref), 4, true, AB.g);
   pkText(g, 'PREV', x1 + 14, 412, sm, AB.w, 'l'); pkText(g, '<PHASE', x1, 440, big, AB.w, 'l'); pkText(g, 'NEXT', x2, 412, sm, AB.w, 'r'); pkText(g, 'PHASE>', x2, 440, big, AB.w, 'r');
 }, { bg: '#04080d' });
