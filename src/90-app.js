@@ -1396,7 +1396,7 @@ async function main() {
         camera.position.copy(chase.pos); camera.lookAt(new THREE.Vector3().copy(acPos).addScaledVector(fwdH, 14).add(new THREE.Vector3(0, 1.2, 0)));
         camera.fov = 50;
       } else if (cam === 'cockpit') {
-        turnHead(dt, keys); const off = look.offset(); camera.near = 0.15;
+        turnHead(dt, keys); const off = look.offset(); camera.near = lerp(0.12, 0.05, look.away());   // nearer as the head turns, or the frame, the sills and the seat beside it are cut open
         camera.position.set(AC.eye[0] + off[0], -AC.eye[2] + off[1], AC.eye[1] + off[2]).applyMatrix4(ac3.group.matrixWorld);   // pilot's eye (FRD → model x fwd, y up, z right), moved as the head turns about the neck
         camera.quaternion.copy(ac3.group.quaternion).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -Math.PI / 2, 0))).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-3 * DEG, 0, 0))).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(look.pitch * DEG, -look.yaw * DEG, 0, 'YXZ')));
         camera.fov = lookFov(look.fov, look.away(), camera.aspect); ac3.inCockpit(true);   // the trainer hides its front helmet, a fitted type its whole model, a type with its own model only the left pilot

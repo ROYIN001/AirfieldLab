@@ -52,6 +52,7 @@
   const CO = [[0, 0, 0.6]], SLOPE = 15.9 * DEG;   // the co-pilot's controls from the pilot's; the lean of the console under the trim wheel
   const ribs = (K, n, r, w, a = 0) => { const rib = Array.from({ length: n }, (_, i) => { const g = K.box(0.0032, 0.0026, w, 0, r, 0); g.rotateZ(i / n * 2 * Math.PI); return g; }), mark = K.box(0.0036, 0.003, w + 0.0004, 0, r + 0.0002, 0); mark.rotateZ(a); return [K.paint(K.merge(rib), RIB), K.paint(mark, WHITE)]; };
   const common = [
+    { id: 'headrest', outside: true, pick: [[-0.235, 0.409, -0.414, -0.128, 0.628, -0.186]], tris: 232, pivot: [-0.18, 0.52, -0.3] },   // the pilot's own: the eye goes where it stands when he looks back
     { id: 'stick', pick: [[0.477, 0.004, -0.311, 0.514, 0.247, -0.289], [0.455, 0.234, -0.32, 0.503, 0.351, -0.281], [0.449, 0.328, -0.313, 0.464, 0.343, -0.287]], tris: 220, pivot: [0.5, 0.005, -0.3], also: CO, from: ckStick({ up: 15.5, down: 13, ail: 20 }), range: [-1, 1], dof: ['rz', 'rx'], at: ([p, r]) => [(p > 0 ? 13 : 11) * p * DEG, 13 * r * DEG] },
     ...[['L', -1], ['R', 1]].map(([s, z], i) => ({ id: 'power' + s, pick: z < 0 ? [[0.543, 0.124, -0.024, 0.583, 0.221, -0.013], [0.564, 0.213, -0.034, 0.599, 0.251, -0.004]] : [[0.543, 0.124, 0.013, 0.583, 0.221, 0.024], [0.564, 0.213, 0.004, 0.599, 0.251, 0.034]], tris: 122, pivot: [...HUB, z * 0.0185],
       from: ckThr(i), dof: ['rz'], at: (v) => [(19.7 - lerp(POWER[0], POWER[1], v)) * DEG] })),

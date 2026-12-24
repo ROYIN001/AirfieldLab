@@ -28,7 +28,8 @@
 //            piece again at these offsets, for the other pilot. make(K, pivot): adds what the model lacks (see ckKit); such a part
 //            needs no pick. tick(o, S, P, dt): anything else a part shows, o = { pivot, meshes, made }; P.glow is how strongly a screen
 //            of the file shines at this hour (0.9 by day, 0.05 at night), the measure for a lamp. inside: true for a part that is there in the
-//            cockpit view only: a cover over what the file lets into the cabin, which would come out through the skin.
+//            cockpit view only: a cover over what the file lets into the cabin, which would come out through the skin. outside: true for one that is
+//            there in the other views only: the back and the headrest of the pilot's own seat, which stand where the eye goes when he looks back.
 //   hot      { id, part: id | [ids], box, pad, axis, turn }   a place to click: the box round the part (grown by pad, 1.2 cm), or box
 //            [x0 … z1] where there is no part. axis: the direction in which the value grows, for a part that turns on the spot.
 //   look     { presets: { home, panel, left, right, … : [yaw, pitch, fov] }, limits: { yaw, pitch, fov } } for LookAround.
@@ -252,10 +253,10 @@ function ckBuild(row, file, N, mats, ac, lit) {
   // has daylight for the day and small lamps of its own for the night: 0.09 and 0.02, estimates by eye
   const dim = (s) => { const e = s.base.emissiveIntensity; if (s.mat) s.mat.emissiveIntensity = s.spec.dial && !s.base.map ? 0.016 + 0.08 * e : e; };
 
-  const covers = [...parts.values()].filter((p) => p.spec.inside).flatMap((p) => p.o);
+  const only = (k) => [...parts.values()].filter((p) => p.spec[k]).flatMap((p) => p.o), covers = only('inside'), own = only('outside');
   const cockpit = {
     row, parts, screens, hots, look: row.look || null, lost,
-    inside(on) { for (const o of covers) o.pivot.visible = on; },   // whether the picture is taken from the pilot's seat
+    inside(on) { for (const o of covers) o.pivot.visible = on; for (const o of own) o.pivot.visible = !on; },   // whether the picture is taken from the pilot's seat
     pose(state) { for (const k of Object.keys(P)) if (Number.isFinite(state[k])) P[k] = state[k]; if (mats.AFL_display) P.glow = mats.AFL_display.emissiveIntensity; for (const s of screens) dim(s); },
     // Once per frame while the pilot's view is shown. S: the panel state, null before there is one; dt: seconds of the clock on the wall
     update(S, dt) {

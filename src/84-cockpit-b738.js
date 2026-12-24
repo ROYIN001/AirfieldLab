@@ -53,6 +53,7 @@
       { id: 'ovh', uv: [1269.76, 880.64, 2048, 2048], draw: 'b_ovh', px: 1000, dial: true },
     ],
     parts: [
+      { id: 'seatback', outside: true, pick: [[15.804, 0.385, -0.766, 16.078, 1.224, -0.294]], tris: 272, pivot: [15.95, 0.8, -0.53] },   // the pilot's own: the eye goes where they stand when he looks back
       // columns 10° aft and 8° forward, wheels 107.5° to a side
       { id: 'column', pick: [box(16.516, 0.629, -0.564, 16.614, 0.717, -0.496), box(16.557, 0.072, -0.564, 16.833, 0.683, -0.496)], tris: 204, pivot: [16.8, 0.08, -0.53], also: FO, from: (S, P) => ckStick({ up: 22.2, down: 19.3, ail: 18 })(S, P)[0], range: [-1, 1], dof: ['rz'], at: (v) => [(v > 0 ? 10 : 8) * v * DEG] },
       { id: 'yoke', on: 'column', pick: [box(16.522, 0.645, -0.714, 16.596, 0.795, -0.346)], tris: 234, pivot: [16.562, 0.698, -0.53], also: FO, from: (S, P) => ckStick({ up: 22.2, down: 19.3, ail: 18 })(S, P)[1], range: [-1, 1], dof: ['rx', 'ry', 'rz'], at: (v) => wheel(107.5 * v * DEG) },
@@ -78,6 +79,7 @@
       { id: 'cutoff', pivot: [16.12, LEV.top, 0], make: (K) => [-0.032, 0.032].flatMap((z) => [K.paint(K.box(0.008, 0.05, 0.008, 0.02, 0.022, z), METAL), K.paint(K.box(0.02, 0.016, 0.022, 0.02, 0.052, z), WHITE)]) },   // the start levers, at IDLE
       { id: 'lower', pivot: [16.561, 0.4022, 0], ...lower },
       { id: 'lowerFrame', pivot: [16.561, 0.4, 0], make: (K) => { const b = K.box(0.012, 0.146, 0.146); b.rotateZ(-63.43 * DEG); b.translate(-0.002, -0.006, 0); return [K.paint(b, DARK)]; } },
+      { id: 'sill', inside: true, pivot: [15.25, 0.095, 1.428], make: (K) => [K.paint(K.box(0.66, 0.06, 0.012), DARK)] },   // the file leaves a slit between the floor and the lining behind the other seat: daylight in the corner by the door
       { id: 'flapGauge', pivot: [16.848, 0.655, 0.143], ...live('b_flap', 0.088, 0.21) },
       { id: 'gearPlate', pivot: [16.848, 0.655, 0.2415], ...live('b_gear', 0.09, 0.21) },
     ],

@@ -36,6 +36,7 @@
       { id: 'rmp', uv: [337.9, 389.1, 471, 522.2], draw: 'a_rmp', px: 256, dial: true }, { id: 'ped', uv: [747.5, 573.4, 1024, 849.9], draw: 'a_ped', px: 768, dial: true },
     ],
     parts: [
+      { id: 'seatback', outside: true, pick: [[13.581, 1.096, -0.761, 13.858, 1.884, -0.299]], tris: 304, pivot: [13.72, 1.5, -0.53] },   // the pilot's own: the eye goes where they stand when he looks back
       // 16° fore and aft, 20° to each side (08-fbw-laws.md)
       { id: 'stick', pick: [[14.17, 1.27, -1.01, 14.23, 1.415, -0.95]], tris: 132, pivot: [14.196, 1.25, -0.985], from: ckStick({ up: 30, down: 17, ail: 25 }), range: [-1, 1], dof: ['rz', 'rx'], at: ([p, r]) => [16 * p * DEG, 20 * r * DEG] },
       { id: 'thr', pick: [[13.98, 1.17, -0.06, 14.09, 1.36, -0.004], [13.98, 1.17, 0.004, 14.09, 1.36, 0.06]], tris: 216, pivot: [13.923, 1.034, 0], from: (S) => (S.bus ? S.bus.lever : ckThr()(S)), pace: 1.6, dof: ['rz'], at: (v) => [(25 - TLA(v)) * DEG] },

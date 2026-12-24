@@ -259,7 +259,7 @@ const CABIN_LOOK = {
   screen: [0.06, 0.075, 0.09],          // mean colour of a lit display (linear), over the drawn screens of the models
   screenGain: 26,                       // of the displays' glow at night, against the same exposure (ค่าประมาณ, by eye)
   flood: [1, 0.62, 0.33], floodE: 0.4,  // the flood light under the glareshield: about 3,000 K, and its strength (ค่าประมาณ, by eye)
-  floor: 0.09,                          // of it, what the small lamps under the panel give the consoles, the pedals and the floor (ค่าประมาณ, by eye)
+  floor: 0.07,                          // of it, what the small lamps under the panel give the consoles, the pedals and the floor (ค่าประมาณ, by eye)
   // The lamps of the night are set for the exposure a dark night has, the greatest of SkySystem. While it is getting dark the exposure is not there yet
   // (2.6 at 18:15, 3.4 when the sky's `night` reaches 1), so they shine as much more as is missing, or the cockpit would be darker at dusk than by night
   dark: 7,
