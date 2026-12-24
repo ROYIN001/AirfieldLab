@@ -193,7 +193,8 @@ async function dressTrainer(ac) {
 // the type needs them, parts: more nodes the model must have; fold: { nose, main } the degrees the legs turn to come up
 // (the nose leg aft, negative forward; the main legs inward); doors(g) → { main, nose } 0…1 with doorDeg: { main, nose };
 // extra(N, state, g, ac) at the end of every pose; inCockpit(N, on) after it in every frame, with false and in the cockpit
-// view once more with true, so it sets and never adds. A model is in the axes of the page with its origin at the card's CG
+// view once more with true, so it sets and never adds; viewScale: how many times further than for the trainer the outside
+// cameras stand back while the model is shown (1 without it). A model is in the axes of the page with its origin at the card's CG
 // and its wheels at the card's wheel points (legs long), so it stands without the lift of the generic one.
 const TYPE_MODELS = [];
 const typeModel = (id) => TYPE_MODELS.find((r) => r.types.includes(id)) || null;
@@ -277,12 +278,13 @@ function dressTypes(ac) {
     catch (e) { console.warn(`${row.file} not loaded, the generic model stays`, e); }
   };
   const loading = new Map(), get = (row) => { if (!loading.has(row)) loading.set(row, load(row).finally(() => loading.delete(row))); return loading.get(row); };
-  const show = (row, spec) => { now = rigs.get(row) || null; if (now) now.show(spec); };
+  ac.viewScale = 1;   // how much further the outside cameras of 90-app.js stand back for the model shown
+  const show = (row, spec) => { now = rigs.get(row) || null; if (now) { now.show(spec); ac.viewScale = row.viewScale || 1; } };
   ac.pose = (state) => { pose(state); if (now) now.pose(state); };
   ac.spin = (rad, running) => { spin(rad, running); if (now) now.spin(rad, running); };
   ac.inCockpit = (on) => { inCockpit(on); if (now) now.inCockpit(on); };
   ac.fit = (spec) => {
-    if (now) { now.hide(); now = null; }
+    if (now) { now.hide(); now = null; ac.viewScale = 1; }
     const out = fit(spec), row = spec && typeModel(spec.id); wanted = spec; ac.typeReady = Promise.resolve(ac);
     if (row && rigs.has(row)) show(row, spec);
     else if (row) ac.typeReady = get(row).then(() => { if (wanted === spec && !now) show(row, spec); return ac; });

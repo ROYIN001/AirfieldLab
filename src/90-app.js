@@ -281,7 +281,7 @@ async function main() {
   function setTrainCam(id) {
     app.trainCam = id; $('#viewName').textContent = trainCamName(id); renderDock();
     controls.enabled = id === 'free'; viewport.dataset.cam = id;
-    if (id === 'free') { controls.target.copy(ac3.group.position); camera.position.copy(ac3.group.position).add(tmpV.set(-18, 7, 14)); }
+    if (id === 'free') { controls.target.copy(ac3.group.position); camera.position.copy(ac3.group.position).add(tmpV.set(-18, 7, 14).multiplyScalar(ac3.viewScale || 1)); }
     chase.init = false; app.camWas = null;
   }
   function replayOver() { if (app.camWas) setTrainCam(app.camWas); }   // the replay turned from the cockpit to the runway side: back, unless another camera was picked meanwhile
@@ -1113,9 +1113,9 @@ async function main() {
       if (camera.position.y < 1.5) camera.position.y = 1.5;
     } else {
       const fwdH = new THREE.Vector3(fwdV.x, 0, fwdV.z).normalize();
-      const cam = app.trainCam;
+      const cam = app.trainCam, far = ac3.viewScale || 1;   // an airliner's own model is several times the trainer's size
       if (cam === 'chase') {
-        const want = new THREE.Vector3().copy(acPos).addScaledVector(fwdH, -24).add(new THREE.Vector3(0, 6.5, 0));
+        const want = new THREE.Vector3().copy(acPos).addScaledVector(fwdH, -24 * far).add(new THREE.Vector3(0, 6.5 * far, 0));
         if (!chase.init) { chase.pos.copy(want); chase.init = true; }
         chase.pos.lerp(want, 1 - Math.exp(-dt * 2.6));
         camera.position.copy(chase.pos); camera.lookAt(new THREE.Vector3().copy(acPos).addScaledVector(fwdH, 14).add(new THREE.Vector3(0, 1.2, 0)));
@@ -1127,10 +1127,10 @@ async function main() {
         camera.fov = 58; ac3.inCockpit(true);   // the trainer hides its front helmet, a fitted type its whole model, a type with its own model only the left pilot
       } else if (cam === 'tower') {
         const p = field.towerCab.clone(); p.y += 1.4; const dir = tmpV.copy(acPos).sub(p); const dist = dir.length(); p.addScaledVector(dir.normalize(), 6.5);
-        camera.position.copy(p); camera.lookAt(acPos); camera.fov = clamp(2 * Math.atan(16 / Math.max(dist, 1)) * RAD, 2.2, 50);
+        camera.position.copy(p); camera.lookAt(acPos); camera.fov = clamp(2 * Math.atan(16 * far / Math.max(dist, 1)) * RAD, 2.2, 50);
       } else if (cam === 'side') {
         const p = rw(560, -78, 2.2); camera.position.copy(p); const dist = p.distanceTo(acPos);
-        camera.lookAt(acPos); camera.fov = clamp(2 * Math.atan(20 / Math.max(dist, 1)) * RAD, 3, 55);
+        camera.lookAt(acPos); camera.fov = clamp(2 * Math.atan(20 * far / Math.max(dist, 1)) * RAD, 3, 55);
       }
       camera.updateProjectionMatrix();
     }
