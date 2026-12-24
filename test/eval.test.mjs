@@ -704,15 +704,15 @@ test('the page beside the flight: what a learner needs stays in sight and says w
   // who flies is written again at every change of hands, the throttle keys when the throttle is the pilot's, every pause, and "to the threshold" apart from the throttle's THR
   assert.match(APP, /function refreshLive\(\) \{ writeEyebrow\(\);/); assert.match(APP, /คันเร่ง: คีย์ = เพิ่ม, - ลด · Q\/E หางเสือ · B เบรก/); assert.match(APP, /app\.train\.state === 'fly' && !app\.train\.warp\) pauseMsg = true;/); assert.match(HTML, /<small>ถึง THR<\/small><b id="iDist">/);
   // a replay hides the instruments of the flight that ended, and gives the camera back
-  assert.match(APP, /\$\('#fma'\)\.hidden = \$\('#instr'\)\.hidden = app\.train\.state === 'replay';/); assert.equal((APP.match(/replayOver\(\)/g) || []).length, 5, 'defined, and called at its end, a new flight, the setup and a change of mode');
+  assert.match(APP, /\$\('#fma'\)\.hidden = \$\('#instr'\)\.hidden = app\.train\.state === 'replay';/); assert.equal((APP.match(/replayOver\(\)/g) || []).length, 2, 'defined, and called at its end; a new flight, the setup and the training tab choose the camera with startCam');
   // no stopping distance off the runway, and the touchdown point against the window
   assert.match(APP, /off \? mRow\(off\.over \? 'เลยปลายทางวิ่งก่อนหยุด' : 'ออกนอกทางวิ่งก่อนหยุด', off\.rest \? `หยุดที่/); assert.match(APP, /excursion: e\.over \? 'เลยปลายทางวิ่ง \(overrun\)' : 'ออกนอกทางวิ่ง'/); assert.match(APP, /off: out && eventTh\(out\) \}/); assert.match(APP, /สั้นกว่าช่วงเต็มคะแนน/); assert.match(APP, /ยาวกว่าช่วงเต็มคะแนน/);
   // … and on a phone it brings the picture back into sight: its button is far down the page. The panel of a wide screen stays
   assert.match(APP, /\$\('#btnReplay'\)\.onclick = \(\) => \{\s*const f = app\.flight; if \([^\n]*\) return;(?:(?!\n  \};)[^])*intoSight\(viewport\); toast\(replayText\(f\)\);\n  \};/);
   // the line beside the start button names what tells two flights apart: the end a circuit lands on, the weather in use, a visibility under 5 km
   const start = APP.match(/\$\('#startTxt'\)\.textContent = ([^\n]*);/)[1]; for (const part of ['`${circ.name} ลง ${FIELD.rwy}`', "app.wxs && app.wxs.label + (app.wxs.imc ? ' (IMC)' : '')", 'visNow() < 5000 && `ทัศนวิสัย ${wxVisTh(visNow())}`']) assert.ok(start.includes(part), part);
-  // a phone: the trim row and the circuit panel without its map in a short portrait window, the panel left of the throttle rail on its side
-  assert.match(HTML, /@media \(max-width: 560px\) and \(max-height: 720px\) \{ \.trm \{ right: 84px; bottom: 120px;/); assert.match(HTML, /@media \(max-width: 560px\) and \(max-height: 720px\) \{ \.viewport:has\(\.thr\.on\) \.circ \.cmap \{ display: none; \} \}/);
+  // a phone: the trim row in a portrait window, the circuit panel without its map in a short one, the panel left of the throttle rail on its side
+  assert.match(HTML, /@media \(max-width: 560px\) \{ \.trm \{ right: 84px; bottom: 120px;/, 'at every height: the column would lie over the altitude and the vertical speed'); assert.match(HTML, /@media \(max-width: 560px\) and \(max-height: 720px\) \{ \.viewport:has\(\.thr\.on\) \.circ \.cmap \{ display: none; \} \}/);
   assert.match(HTML, /\.viewport:has\(\.thr\.on\) \.circ \{ right: 80px; \}/); assert.match(HTML, /@media \(max-width: 380px\) \{ \.circ \{ width: 140px; \} \}/); assert.match(HTML, /\.cmap text \{[^}]*font-size: 11px;/);
   // the HUD: figures on a plate, the pitch ladder clear of the heading tape, the flight path marker and flight director over the
   // plates and under the figures (in a crosswind they lie on a box on a narrow screen: a plate drawn after them would hide them, and they the figures)

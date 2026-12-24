@@ -31,3 +31,15 @@ function replayText(f) {
 // Where the guidance is, for a pilot who has just got the controls: the circles are drawn in the cockpit view only. C goes
 // there from the chase camera only, so the key is named only then.
 function cueTh(cam, touch) { return cam === 'cockpit' ? 'พาวงกลมเขียว (ทางที่เครื่องไป) ไปทับวงกลมชมพู' : `ดูวงกลมนำทางได้ที่กล้อง “ห้องนักบิน + HUD” ในแถบล่างของภาพ${cam === 'chase' && !touch ? ' (คีย์ C)' : ''}`; }
+
+// The camera at the start of a flight, and in its setup (man false). pick: what the viewer chose in this visit, any: last of
+// all, man: last for a hand flight; null: nothing yet. A hand flight starts in the cockpit, where the circles are (the owner's
+// choice of 2026-12-24), the others behind the aircraft.
+function startCam(pick, man) { return (man ? pick.man : pick.any) || (man ? 'cockpit' : 'chase'); }
+
+// The pink circle (x, y in a picture of w × h) where it is not whole in the picture, as on a phone held upright in a crosswind:
+// the place of an arrow m inside the edge and the way it points (rad, clockwise from the right), else null. r: the circle's radius.
+function cueEdge(x, y, w, h, r, m) {
+  if (x >= r && x <= w - r && y >= r && y <= h - r) return null;
+  const ex = Math.max(m, Math.min(w - m, x)), ey = Math.max(m, Math.min(h - m, y)); return { x: ex, y: ey, ang: Math.atan2(y - ey, x - ex) };
+}

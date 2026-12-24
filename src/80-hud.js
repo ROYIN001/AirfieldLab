@@ -80,7 +80,13 @@ function drawHUD(ctx, w, h, dpr, cam, fl, guide) {
     if (guide && a.hWheel > 2) {
       const crs = FIELD.rwyHdg * DEG;
       const gq = projectDir(cam, dirAzEl(crs + guide.dTrackCmd, guide.gammaCmd), w, h);
-      if (gq) { ctx.save(); ctx.strokeStyle = 'rgba(255,120,220,0.95)'; ctx.beginPath(); ctx.arc(gq[0], gq[1], 5 * dpr, 0, Math.PI * 2); stroke(); ctx.restore(); }
+      const off = gq && cueEdge(gq[0], gq[1], w, h, 5 * dpr, 14 * dpr);
+      if (gq) {
+        ctx.save(); ctx.strokeStyle = 'rgba(255,120,220,0.95)'; ctx.beginPath();
+        if (off) { ctx.translate(off.x, off.y); ctx.rotate(off.ang); ctx.moveTo(-4 * dpr, -7 * dpr); ctx.lineTo(8 * dpr, 0); ctx.lineTo(-4 * dpr, 7 * dpr); ctx.closePath(); }   // it lies outside the picture: an arrow at the edge, that way
+        else ctx.arc(gq[0], gq[1], 5 * dpr, 0, Math.PI * 2);
+        stroke(); ctx.restore();
+      }
     }
     if (ra && !onBox) { ctx.textAlign = 'center'; text(ra, p[0], p[1] + 30 * dpr); }
   }

@@ -81,7 +81,7 @@ const SPOTS = [
 
 const app = {
   mode: 'explore', q: store.get('afl-quality', isTouch ? 'balanced' : 'high'),
-  view: 'overview', trainCam: 'chase', spot: null,
+  view: 'overview', trainCam: 'chase', camPick: { any: null, man: null }, cueSaid: false, spot: null,   // camPick: the cameras the viewer picked in this visit (startCam)
   wind: { fromDeg: 40, kt: 9 }, visIdx: 5, cloudIdx: 1,
   train: { state: 'setup', scn: 'xr', dist: 5556, pilot: 'ap', assist: true, autoThr: true, warp: 1, warpRun: 1, rwy: '03L', type: 'trainer', scene: 'straight' },
   wx: { ...WX_DEFAULT },   // OAT, QNH, dew point of the flights and the briefing (setWeather sets them from app.wxs)
@@ -285,7 +285,7 @@ async function main() {
     for (const [id, label] of list) {
       const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.dataset.id = id;
       b.setAttribute('aria-pressed', String(id === now));
-      b.onclick = () => { if (app.mode === 'explore') { setView(id); selectSpot(null); } else setTrainCam(id); };
+      b.onclick = () => { if (app.mode === 'explore') { setView(id); selectSpot(null); } else pickCam(id); };
       dock.appendChild(b);
     }
   }
@@ -297,6 +297,12 @@ async function main() {
     controls.enabled = id === 'free'; viewport.dataset.cam = id;
     if (id === 'free') { controls.target.copy(ac3.group.position); camera.position.copy(ac3.group.position).add(tmpV.set(-18, 7, 14)); }
     chase.init = false; app.camWas = null;
+  }
+  // a camera the viewer picks (button, C, gamepad), not one the page turns to; for a hand flight only what is picked in one, or in its setup, counts;
+  // the orbit camera is for a look round and leaves the last pick as it was
+  function pickCam(id) {
+    if (id !== 'free') { app.camPick.any = id; if ((app.train.state === 'setup' || app.train.state === 'fly') && app.flight && app.flight.pilot === 'man') app.camPick.man = id; }
+    setTrainCam(id);
   }
   function replayOver() { if (app.camWas) setTrainCam(app.camWas); }   // the replay turned from the cockpit to the runway side: back, unless another camera was picked meanwhile
   const chase = { pos: new THREE.Vector3(), init: false };
@@ -622,10 +628,10 @@ async function main() {
     app.flight = newTraining();
     Object.assign(app.input, { x: 0, y: 0, rud: 0, thr: app.flight.ac.thr, brake: 0, trim: 0 }); app.pin.reset(); centreTilt(false);
     app.train.state = 'fly'; app.train.warp = app.train.warpRun = 1; app.train.said = false; app.resultShown = false;
-    const focus = paneFocus('fly'); showTrainPane('fly'); intoSight(viewport); focus(); refreshLive(); chase.init = false; replayOver();
-    if (app.trainCam === 'free') setTrainCam('chase');
+    const focus = paneFocus('fly'); showTrainPane('fly'); intoSight(viewport); focus(); refreshLive();
+    const man = app.flight.pilot === 'man'; setTrainCam(startCam(app.camPick, man));
     updateCtlVisibility();
-    if (app.flight.pilot === 'man' && app.trainCam !== 'cockpit' && !$('#toast').classList.contains('on')) toast(cueTh(app.trainCam, isTouch), 4500);
+    if (man && !(app.trainCam === 'cockpit' && app.cueSaid) && !$('#toast').classList.contains('on')) { toast(cueTh(app.trainCam, isTouch), 4500); app.cueSaid ||= app.trainCam === 'cockpit'; }   // in the cockpit once a visit: there the circles are in sight
   }
   function updateCtlVisibility() {
     const man = app.mode === 'train' && app.train.state === 'fly' && app.flight && app.flight.pilot === 'man';
@@ -639,7 +645,7 @@ async function main() {
   $('#btnStart').onclick = startFlight;
   $('#btnAgain').onclick = startFlight;
   $('#btnRestart').onclick = startFlight;
-  $('#btnSetup').onclick = $('#btnLeave').onclick = () => { const focus = paneFocus('setup'); replayOver(); showTrainPane('setup'); focus(); previewFlight(); updateCtlVisibility(); };
+  $('#btnSetup').onclick = $('#btnLeave').onclick = () => { const focus = paneFocus('setup'); showTrainPane('setup'); focus(); previewFlight(); setTrainCam(startCam(app.camPick, false)); updateCtlVisibility(); };
   $('#btnTake').onclick = () => { if (!app.flight) return; const toMan = app.flight.pilot === 'ap'; if (!toMan && !app.flight.canAp()) { toast('ออโต้ไพลอตรับช่วงได้เมื่ออยู่บน final และตรงแนวทางวิ่งแล้ว', 3400); return; } if (toMan) { app.flight.opts.assist = app.train.assist; app.flight.opts.autoThr = app.train.assist && app.train.autoThr; } app.flight.setPilot(toMan ? 'man' : 'ap'); app.input.thr = app.flight.ac.thr; if (toMan) centreTilt(false); refreshLive(); updateCtlVisibility(); if (toMan) intoSight(viewport); toast(toMan ? 'คุณบังคับเองแล้ว ' + cueTh(app.trainCam, isTouch) : 'ออโต้ไพลอตรับช่วงต่อ', toMan ? 4500 : 2600); };
   $('#btnReplay').onclick = () => {
     const f = app.flight; if (!f || !f.rec.f.length) return;
@@ -654,10 +660,10 @@ async function main() {
     $('#paneExplore').hidden = m !== 'explore'; $('#paneTrain').hidden = m !== 'train';
     $('#pins').hidden = m !== 'explore'; $('#card').hidden = m !== 'explore' || !app.spot;
     $('#fma').hidden = m !== 'train'; $('#instr').hidden = m !== 'train';
-    toTop(); replayOver();
+    toTop();
     if (m === 'explore' && FIELD.rwy !== inUse()) app.demo = null;   // training left another runway active: the demo flight, laid out on the one in use, would steer for it
     if (m === 'explore') { useType('trainer'); controls.enabled = true; ac3.helmets[0].visible = true; setView(app.view === 'overview' || PRESETS[app.view] ? app.view : 'overview'); }
-    else { useType(app.train.type); fitRunway(); showTrainPane('setup'); refreshSetup(); previewFlight(); setTrainCam(app.trainCam === 'free' ? 'chase' : app.trainCam); }
+    else { useType(app.train.type); fitRunway(); showTrainPane('setup'); refreshSetup(); previewFlight(); setTrainCam(startCam(app.camPick, false)); }
     renderDock(); updateCtlVisibility();
   }
   // the tab that is open already does nothing: setMode would throw the flight or its result away
@@ -675,7 +681,7 @@ async function main() {
 
   // ── input: keyboard (map and rules in 18-keys.js), gamepad and touch stick (shaped in 25-input.js), throttle, brake ──
   function doAction(act) {   // toggles from a key or a gamepad button
-    if (act === 'cam') { const order = ['chase', 'cockpit', 'tower', 'side', 'free']; setTrainCam(order[(order.indexOf(app.trainCam) + 1) % order.length]); }
+    if (act === 'cam') { const order = ['chase', 'cockpit', 'tower', 'side', 'free']; pickCam(order[(order.indexOf(app.trainCam) + 1) % order.length]); }
     if (act === 'take' && app.train.state === 'fly') $('#btnTake').click();
     if (act === 'pause' && app.train.state === 'fly') { app.train.warp = app.train.warp ? 0 : app.train.warpRun; refreshLive(); }
     if (act === 'restart' && app.train.state !== 'setup') startFlight();

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const read = (p) => fs.readFileSync(new URL('../src/' + p, import.meta.url), 'utf8');
-const P = new Function(`'use strict';\n${read('87-flow.js')}\nreturn { viewScroll, ilsWidgetX, thrIgnored, awake, flightTitle, replayText, cueTh };`)();
+const P = new Function(`'use strict';\n${read('87-flow.js')}\nreturn { viewScroll, ilsWidgetX, thrIgnored, awake, flightTitle, replayText, cueTh, startCam, cueEdge };`)();
 const APP = read('90-app.js').replace(/(^|\s)\/\/.*$/gm, '$1'), HTML = read('template.html');
 
 test('viewScroll: nothing while the box is in sight, else its top to the top of the window', () => {
@@ -55,6 +55,32 @@ test('cueTh: the circles where they are drawn, the C key only from the chase cam
   assert.match(P.cueTh('chase', false), /“ห้องนักบิน \+ HUD” ในแถบล่างของภาพ \(คีย์ C\)$/); for (const a of [['chase', true], ['tower', false], ['side', true]]) assert.match(P.cueTh(...a), /ในแถบล่างของภาพ$/, a.join());
   assert.ok(APP.includes("['cockpit', 'ห้องนักบิน + HUD']"), 'the name on the camera button');
   assert.doesNotMatch(APP, /ถอนคัน|วงกลมสีชมพู/);
+});
+
+test('startCam: a hand flight starts in the cockpit (the owner\'s choice), until the viewer picks another camera for one', () => {
+  const C = (any, man, hand) => P.startCam({ any, man }, hand);
+  assert.equal(C(null, null, true), 'cockpit'); assert.equal(C(null, null, false), 'chase', 'the Autopilot, and the picture of the setup');
+  assert.equal(C('tower', null, true), 'cockpit', 'picked while the Autopilot flew: not for a hand flight'); assert.equal(C('tower', null, false), 'tower');
+  assert.equal(C('side', 'chase', true), 'chase'); assert.equal(C('chase', 'chase', false), 'chase');
+  assert.match(APP, /camPick: \{ any: null, man: null \}/, 'nothing is picked when the page opens');
+  // the page: every pick goes through pickCam, and the cameras the page turns to by itself (start, setup, replay) through setTrainCam
+  assert.match(APP, /else pickCam\(id\); \};/); assert.match(APP, /if \(act === 'cam'\) \{[^\n]*pickCam\(order\[/); assert.equal((APP.match(/pickCam\(/g) || []).length, 3);
+  // run as it stands: what is picked over a replay or a result, or while the Autopilot flies, is not for the next flight by hand, and the orbit camera is no pick
+  const pick = (state, pilot, ...ids) => { const app = { camPick: { any: null, man: null }, train: { state }, flight: { pilot } }, set = [], f = new Function('app', 'setTrainCam', `${APP.match(/function pickCam\(id\) \{[^]*?\n  \}/)[0]}\nreturn pickCam;`)(app, (id) => set.push(id)); ids.forEach((id) => f(id)); assert.deepEqual(set, ids); return [app.camPick.any, app.camPick.man]; };
+  assert.deepEqual([pick('setup', 'man', 'side'), pick('fly', 'man', 'chase', 'free'), pick('fly', 'ap', 'tower'), pick('replay', 'man', 'tower'), pick('result', 'man', 'side')], [['side', 'side'], ['chase', 'chase'], ['tower', null], ['tower', null], ['side', null]]);
+  assert.doesNotMatch(APP.match(/\$\('#btnTake'\)\.onclick = [^\n]*/)[0], /setTrainCam\(|pickCam\(|startCam\(/, 'taking over keeps the camera'); assert.match(APP, /chase\.init = false; app\.camWas = null;\n/, 'a camera set after a replay is not turned back by the next one');
+  assert.match(APP, /const man = app\.flight\.pilot === 'man'; setTrainCam\(startCam\(app\.camPick, man\)\);/, 'a circuit is flown by hand whatever the setup says');
+  assert.equal((APP.match(/previewFlight\(\); setTrainCam\(startCam\(app\.camPick, false\)\);/g) || []).length, 2, 'back in the setup the aircraft is in the picture again');
+  assert.match(APP, /if \(man && !\(app\.trainCam === 'cockpit' && app\.cueSaid\) && [^\n]*app\.cueSaid \|\|= app\.trainCam === 'cockpit'; \}/);
+});
+
+test('cueEdge: an arrow at the edge, that way, once the pink circle is not whole in the picture', () => {
+  const E = (x, y) => { const e = P.cueEdge(x, y, 390, 844, 5, 14); return e && [e.x, e.y, Math.round(e.ang * 180 / Math.PI)]; };
+  assert.equal(E(195, 400), null); assert.equal(E(5, 400), null); assert.equal(E(385, 839), null, 'whole, at the very edge');
+  assert.deepEqual(E(-110, 420), [14, 420, 180]); assert.deepEqual(E(4, 420), [14, 420, 180]); assert.deepEqual(E(500, 420), [376, 420, 0]);
+  assert.deepEqual(E(195, 900), [195, 830, 90], 'below'); assert.deepEqual(E(195, -40), [195, 14, -90], 'above'); assert.deepEqual(E(390 - 14 + 50, 844 - 14 + 50), [376, 830, 45]);
+  assert.match(read('80-hud.js'), /const off = gq && cueEdge\(gq\[0\], gq\[1\], w, h, 5 \* dpr, 14 \* dpr\);/);
+  assert.match(HTML, /@media \(orientation: landscape\) and \(max-height: 480px\) \{ \.stick small \{ top: auto; bottom: 14px; \} \}/, 'the tilt label stands inside the circle, off the speeds of the HUD');
 });
 
 test('the page: a flight stays in sight, a result comes out of full screen first, and Escape has one handler', () => {

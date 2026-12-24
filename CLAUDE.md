@@ -141,7 +141,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 | 80-hud.js | conformal HUD, ILS/PAPI widget, debrief charts, the circuit map (`circuitSvg`) |
 | 85-shot.js | pure: `SHOT_CREDIT` and `stampCredit(g, w, h)`, the credit drawn into the PNG snapshot (ODbL 4.3 and 4.6) |
 | 86-wxui.js | the weather panel of both panes (`mountWeather`) and the weather cells of the briefing (`wxBrief`); text nodes only, never HTML |
-| 87-flow.js | pure: the decisions of the page around a flight: `viewScroll`, `ilsWidgetX`, `thrIgnored`, `awake` (screen wake lock), `flightTitle`, `replayText`, `cueTh` |
+| 87-flow.js | pure: the decisions of the page around a flight: `viewScroll`, `ilsWidgetX`, `thrIgnored`, `awake` (screen wake lock), `flightTitle`, `replayText`, `cueTh`, `startCam`, `cueEdge` |
 | 90-app.js | UI, camera presets and hotspots (Thai), input, training flow, aircraft type selector (AC is switched only by `useType`; explore always flies the trainer), stall-warning horn (Web Audio), frame loop |
 
 `src/template.html` holds a second, classic script before the module, in ES5 so that it runs where the module cannot: it shows
@@ -671,6 +671,10 @@ render target: anything new of that kind must be added there. The 3D picture is 
   §11.4.2): pitch 0.5/s up and 2.5/s back, roll 1.0/3.0, rudder 1.0/2.0, faster when the opposite key undoes a
   deflection; Shift held halves the rate and the travel (fine mode); a key pressed and released between two frames
   still counts for one frame.
+- Camera at the start (`startCam`): a flight by hand, circuits included, starts in the cockpit, where the HUD's circles are (owner's choice,
+  2026-12-24), one on the Autopilot and the setup's picture behind the aircraft; then the camera the viewer picked (`pickCam`: button, C, pad) in this visit, for a hand
+  flight only one picked in a hand flight or its setup; the orbit camera is no pick. Taking over from the Autopilot keeps the camera; the message says where
+  the circles are. Where the pink circle is not whole in the picture (a phone upright, full screen, in a crosswind) the HUD draws a pink arrow at the edge (`cueEdge`).
 - Gamepad (W3C Gamepad API, read once per frame in `readInputs`, the lowest-index standard pad; only the "standard"
   mapping drives the aircraft, other devices wait for a binding page): left stick roll and pitch (scaled radial dead
   zone 0.08, expo 0.5), triggers rudder (right − left), right stick up/down throttle rate 0.5/s, bumpers brakes,
@@ -683,8 +687,8 @@ render target: anything new of that kind must be added there. The 3D picture is 
   makes the value jump: keys continue from the current value, and the output runs to a stick's value at the axis's
   return rate (pitch 2.5/s, roll 3/s, rudder 2/s) before following it.
 - Touch: virtual stick, throttle rail, brake button; in DIRECT also hold-to-trim buttons ▲ เงย / ▼ ก้ม around the trim
-  readout (`#trm`, shown on every device; ▲ = elevator trimmed nose up; compact in a window 720 px high or less, where a portrait phone also drops the
-  circuit map above the throttle rail). In a stacked window 480 px high
+  readout (`#trm`, shown on every device; ▲ = elevator trimmed nose up; compact in a portrait window and in one 720 px high or less; one that is
+  both also drops the circuit map above the throttle rail). In a stacked window 480 px high
   or less (a phone on its side) a finger on the training picture pans the page (`touch-action: pan-y`, not with the orbit camera or
   in full screen; `.ctl` stays `none`), and explore keeps 44 px of the page in sight.
 - Phone tilt (option "บังคับด้วยการเอียงโทรศัพท์" in the training setup, shown on touch devices in a secure context;
