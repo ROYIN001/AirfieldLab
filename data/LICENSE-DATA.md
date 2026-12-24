@@ -113,13 +113,17 @@ not fly this fictional aeroplane. Upper-wing markings and exact shades are estim
 The A320 models are the repository's own work too. Their shape between the cards' points was measured by the project on the
 drawings and tables of the maker's airport planning manual (Airbus, *A320 Aircraft Characteristics: Airport and Maintenance
 Planning*, https://aircraft.airbus.com, © Airbus) and used as numbers only: no drawing, photo, scan or model is copied and no
-maker's mark is shown. Flap and slat travel, the working of the gear and the flight deck are estimates. The paint is drawn anew
-after public photographs of the Royal Thai Air Force's A319 and A320 (Wikimedia Commons, by Alec Wilson, CC BY-SA 2.0, among them
+maker's mark is shown. The skin between the measured points, the inside of the engines, flap and slat travel, the working of
+the gear and the flight deck are estimates, drawn after photographs. The paint is drawn anew after public photographs of the
+Royal Thai Air Force's A319 and A320: most by Alec Wilson (Wikimedia Commons, CC BY-SA 2.0, among them
 https://commons.wikimedia.org/wiki/File:HS-TYT_(60203)_(39855218152).jpg and
-https://commons.wikimedia.org/wiki/File:B.L15-1-47_(HS-TYR-60202)_(39855217582).jpg), looked at only. It shows the service's
-name, the national roundel and flag and invented numbers, no unit badge, royal emblem or real serial number. It is an unofficial
-tribute: neither the Royal Thai Air Force nor Airbus has made or approved it. That air force has no A320neo, so the
-neo in this paint is an invented combination.
+https://commons.wikimedia.org/wiki/File:B.L15-1-47_(HS-TYR-60202)_(39855217582).jpg), others by N509FZ (CC BY-SA 4.0), Por Khan
+(CC BY-SA 3.0) and Chainwit. (CC BY 4.0) on Commons and by Manuel Negrerie and Henryk Konrad on Flickr (all rights reserved).
+Places and shades were read off them as numbers; no photograph is in the files. The paint shows the service's name, the national
+roundel and flag and invented numbers (60298 and 60299, in the form of the service's codes but found on no listed aircraft), no
+unit badge, royal emblem or real serial number. It is an unofficial tribute: neither the Royal Thai Air Force nor Airbus has made
+or approved it. Both combinations are invented: that air force has no A320neo, and its A320s have sharklets while only its A319
+has the wing tip fences of this A320.
 
 The DA40's model is the repository's own work too. Its shape between the card's points was measured by the project on the
 side view of the DA 40 flight manual (Doc. 6.01.01-E, p. 6-10, https://flygenesis.ca/wp-content/uploads/2023/12/DA40_POH.pdf),
@@ -201,6 +205,7 @@ https://www.openstreetmap.org/copyright และผู้ที่เผยแ�
 
 โมเดลสามมิติของ A320 `models/a320ceo.json` และ `models/a320neo.json` เป็นงานของ repo เองเช่นกัน สร้างใน Blender จากตัวเลขในบัตรของแต่ละรุ่น ใช้สัญญาอนุญาต MIT
 รูปทรงระหว่างจุดในบัตรวัดจากแบบและตารางในคู่มือวางแผนสนามบินของผู้ผลิต (Airbus, A320 Aircraft Characteristics) ใช้เป็นตัวเลขเท่านั้น ไม่มีแบบ ภาพ หรือตราผู้ผลิตอยู่ในไฟล์
-ระยะเลื่อนของแฟลปและสแลต กลไกฐานล้อ และห้องนักบินเป็นค่าประมาณ ลวดลายวาดใหม่ตามลาย A319 และ A320 ของกองทัพอากาศไทยจากภาพถ่ายสาธารณะ (ดูอย่างเดียว)
-มีชื่อกองทัพอากาศ วงกลม และธงชาติ หมายเลขเป็นเลขสมมุติ ไม่มีตราหน่วยและไม่มีตราสัญลักษณ์ราชวงศ์ เป็นงานไม่เป็นทางการ กองทัพอากาศและผู้ผลิตไม่ได้จัดทำ ตรวจ หรือรับรอง
-กองทัพอากาศไทยไม่มี A320neo ลายนี้บนรุ่น neo จึงเป็นการจับคู่สมมุติ
+ผิวระหว่างจุดที่วัด ภายในเครื่องยนต์ ระยะเลื่อนของแฟลปและสแลต กลไกฐานล้อ และห้องนักบินเป็นค่าประมาณ
+ลวดลายวาดใหม่ตามลาย A319 และ A320 ของกองทัพอากาศไทย อ่านตำแหน่งและเฉดสีจากภาพถ่ายสาธารณะเป็นตัวเลข ไม่มีภาพถ่ายอยู่ในไฟล์
+มีชื่อกองทัพอากาศ วงกลม และธงชาติ หมายเลข 60298 และ 60299 เป็นเลขสมมุติ ไม่มีตราหน่วยและไม่มีตราสัญลักษณ์ราชวงศ์ เป็นงานไม่เป็นทางการ กองทัพอากาศและผู้ผลิตไม่ได้จัดทำ ตรวจ หรือรับรอง
+การจับคู่ลายกับเครื่องเป็นเรื่องสมมุติทั้งสองรุ่น เพราะกองทัพอากาศไทยไม่มี A320neo และ A320 ของจริงติด sharklet ส่วนครีบปลายปีกแบบในโมเดลมีเฉพาะ A319

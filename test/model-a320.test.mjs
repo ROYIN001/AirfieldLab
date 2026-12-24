@@ -19,7 +19,7 @@ for (const { id, file, card, ac: AC, row, model: MODEL, rig } of TYPES) {
 
   test(`the ${id} file: source, licence, checksum, size, every part the row asks for`, () => {
     checkFile(MODEL, { parts: row.parts }); assert.deepEqual([row.file, row.types], [`models/${id}.json`, [id]]);
-    assert.match(file.source, /Unofficial, not made or approved by/); assert.equal(/this combination is invented/.test(file.source), neo);
+    assert.match(file.source, /Unofficial, not made or approved by/); assert.match(file.source, neo ? /A319 and A320 with older engines, so this combination is invented/ : /sharklets on its A320s .* so this combination is invented/);
   });
 
   test(`the ${id} on its card: span, length, wing, eye, antenna, wheels, and engines clear of the ground`, () => {
