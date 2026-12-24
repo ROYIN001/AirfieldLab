@@ -108,6 +108,13 @@ const P0 = {}, MOVES = {
     ...[1, 2, 3].map((i) => ['flaps', { S: { cfg: { flap: i - 1 } } }, { S: { cfg: { flap: i } } }, 1, -0.0141, -0.0138]), ['pointer', { S: { cfg: { flap: 3 } } }, { S: { cfg: { flap: 3, flapDeg: 30 } } }, 1, -0.0421, -0.0417], ['flaps', P0, { S: { cfg: { flapDeg: 30 } } }, 1, 0, 0],
   ],
 };
+MOVES['models/atr72_600.json'] = [
+  ['column', P0, { pose: { de: -23 * DEG } }, 0, -0.08, -0.04], ['column', P0, { pose: { de: 13 * DEG } }, 0, 0.02, 0.06], ['wheel', P0, { pose: { de: -23 * DEG } }, 0, -0.14, -0.09],
+  // the co-pilot's hands stay on the wheel and his arms go after them
+  ['handR', P0, { pose: { da: 14 * DEG } }, 1, -0.2, -0.1], ['handL', P0, { pose: { da: 14 * DEG } }, 1, 0.05, 0.2], ['handR', P0, { pose: { de: -23 * DEG } }, 0, -0.16, -0.1], ['armR', P0, { pose: { da: 14 * DEG } }, 1, -0.12, -0.02], ['armL', P0, { pose: { de: -23 * DEG } }, 0, -0.14, -0.04],
+  ['power1', P0, { S: { thr: 1 } }, 0, 0.05, 0.1], ['power2', { S: { thr: 0.4 } }, { S: { thr: 0.6 } }, 0, 0.01, 0.02], ['flaps', P0, { S: { cfg: { flap: 1 } } }, 0, -0.1, -0.05], ['flaps', { S: { cfg: { flap: 1 } } }, { S: { cfg: { flap: 2 } } }, 0, -0.1, -0.05], ['flaps', P0, { S: { cfg: { flapDeg: 30 } } }, 0, 0, 0],
+  ['gear', { S: { cfg: { gear: 0 } } }, P0, 1, -0.07, -0.03], ['pedalR', P0, { pose: { dr: -25 * DEG } }, 0, 0.035, 0.05], ['pedalL', P0, { pose: { dr: -25 * DEG } }, 0, -0.05, -0.035], ['shoeR', P0, { pose: { dr: -25 * DEG } }, 0, 0.035, 0.05], ['pedalL', P0, { S: { brake: 1 } }, 0, 0.005, 0.03], ['tiller', P0, { pose: { steer: 0.3 } }, 2, 0.02, 0.08],
+];
 test('every lever moves the way the real one does, on both pilots\' sides', async () => {
   for (const [url, moves] of Object.entries(MOVES)) {
     const { ac, ck, top, said } = await open(url), go = ({ S = {}, pose = {} }) => { ac.pose({ de: 0, da: 0, dr: 0, flaps: 1, gearPos: 1, ...pose }); for (let i = 0; i < 120; i++) ck.update(state(S), 1 / 60); };
@@ -124,6 +131,17 @@ test('the 172: the knobs keep in front of the panel, the flap lever stands at it
   // the quad with the scale: uv 1065…1304.6 of 2048 over y −0.179…−0.231; its lines stand at 1088, 1153, 1217 and 1281 px in the picture
   [1088, 1153, 1217, 1281].forEach((px, i) => { for (let k = 0; k < 90; k++) ck.update(state({ cfg: { flap: i, flapDeg: i * 10 } }), 1 / 60); const y = -0.179 - (px - 1065) / 239.6 * 0.052; near(mid(ck, top, 'flaps')[1], y, 0.0012, `flap lever ${i}`); near(mid(ck, top, 'pointer')[1], y, 0.0012, `pointer ${i}`); });
   let right = 0; const z = mid(ck, top, 'flaps')[2]; for (let k = 0; k < 90; k++) { ck.update(state({ cfg: { flap: 2 } }), 1 / 60); right = Math.max(right, mid(ck, top, 'flaps')[2] - z); } assert.ok(right > 0.004 && right < 0.007, `${right} m to the right on the way`); near(mid(ck, top, 'flaps')[2], z, 1e-6, 'and back in the slot');
+});
+
+test('the ATR: levers go from mark to mark of the quadrant, the power levers back to ground idle once the propellers slow down on the runway, the knob of the gear lever lights when the legs are missing', async () => {
+  const { ck, top, ac } = await open('models/atr72_600.json'), go = (over, eng) => { const S = { ...state(over), warn: over.warn || [] }; if (eng) S.eng = [eng, eng]; for (let i = 0; i < 120; i++) ck.update(S, 1 / 60); }, turn = (id) => ck.parts.get(id).o[0].pivot.rotation.z / DEG;
+  // heights of the printed marks on the picture (px), which lies on a cylinder of 0.1677 m about the axis of the levers from x 9.6544 (624 px) aft, 1.4 mm a px
+  const mark = (v) => Math.asin((9.6544 - (v - 624) * 0.0014 - 9.5343) / 0.1677) / DEG, M = { 0: 659.7, 15: 711.3, 30: 763.7, 100: 651, FI: 695.6, GI: 739.7 };
+  [0, 15, 30].forEach((d, i) => { go({ cfg: { flap: i } }); near(turn('flaps'), mark(M[0]) - mark(M[d]), 1.5, `flaps ${d}`); });
+  for (const [thr, np, to] of [[0, 100, 'FI'], [1, 100, 100], [0, 71, 'GI'], [0, undefined, 'FI']]) { go({}, { thr, np }); near(turn('power1'), mark(M.GI) - mark(M[to]), 1.5, `${to}`); near(turn('power2'), turn('power1'), 1e-9); }
+  const lamp = () => ck.parts.get('gear').o[0].made[0].material.emissiveIntensity; ac.pose({}); go({}); assert.equal(lamp(), 0); go({ warn: ['GEAR'] }); assert.ok(lamp() > 0.5);
+  // the rocker leans while the trim runs by hand, lower half in for nose up, and not when the Autopilot trims
+  const run = (rate, ap) => { let S; for (let i = 0; i < 20; i++) { S = { ...state({ trim: i / 60 * rate }), modes: { ap } }; ck.update(S, 1 / 60); } return turn('trim'); }; assert.ok(run(0.5, 'MAN') > 5); assert.ok(run(-0.5, 'MAN') < -5); assert.equal(Math.abs(run(0, 'MAN')), 0); assert.equal(Math.abs(run(0.5, 'AP')), 0); assert.ok(top.visible);
 });
 
 test('the trainer\'s gear lamps: green down and locked, red on the way and with the handle against the legs, dark when up', async () => {
@@ -174,6 +192,7 @@ test('a click: the lever under it, the side of its knob, the way it goes on the 
   for (const [url, id, S, plus, minus] of [
     ['models/trainer.json', 'flaps', { cfg: { flap: 1 } }, [-0.02, 0, 0], [0.02, 0, 0]], ['models/trainer.json', 'gear', { cfg: { gear: 1 } }, [0, -0.01, 0], [0, 0.01, 0]], ['models/trainer.json', 'thr', { thr: 0.5 }, [0.02, 0, 0], [-0.02, 0, 0]], ['models/trainer.json', 'trim', {}, [-0.02, 0.01, 0], [0.02, 0.01, 0]],
     ['models/c172s.json', 'flaps', { cfg: { flap: 2 } }, [0, -0.01, 0], [0, 0.01, 0]], ['models/c172s.json', 'thr', { thr: 0.5 }, [0.02, 0, 0], [-0.02, 0, 0]], ['models/c172s.json', 'trim', {}, [-0.06, -0.03, 0], [-0.06, 0.03, 0]],
+    ['models/atr72_600.json', 'flaps', { cfg: { flap: 1 } }, [-0.02, 0, 0], [0.02, 0, 0]], ['models/atr72_600.json', 'gear', { cfg: { gear: 1 } }, [0, -0.01, 0], [0, 0.01, 0]], ['models/atr72_600.json', 'thr', { thr: 0.5 }, [0.02, 0, 0], [-0.02, 0, 0]], ['models/atr72_600.json', 'trim', {}, [-0.003, -0.008, 0], [-0.003, 0.008, 0]],
   ]) {
     const { ck, top } = await open(url); for (let i = 0; i < 60; i++) ck.update(state(S), 0.05); const h = ck.hots.find((x) => x.spec.id === id), part = h.parts[0].spec.id, c = mid(ck, top, part), o = h.parts[0].o[0], solid = o.meshes[0] || o.made[0];
     for (const [d, want] of [[plus, 1], [minus, -1]]) { const p = c.map((v, k) => v + d[k]); for (const target of [h.boxes[0], solid]) { const got = ck.hit(target === solid ? ray([h.boxes[0], p], [solid, p]) : ray([target, p])); assert.deepEqual([got.id, got.part, got.side], [id, part, want], `${url} ${id} ${d}`); } }
