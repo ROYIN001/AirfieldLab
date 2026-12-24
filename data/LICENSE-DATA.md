@@ -101,6 +101,15 @@ made nor approved it and does not fly this fictional aeroplane. Upper-wing marki
 | file | content | made by | licence |
 |---|---|---|---|
 | `models/trainer.json` | the trainer's 3D model for the page: a glTF 2.0 binary in base64 with its textures, the parts the simulator turns as separate nodes, and the SHA-256 of the binary | a Blender 5.3 build script of the project (not kept in this repository), from the card's dimensions | MIT (`LICENSE`) |
+| `models/da40.json` | the 3D model shown for the DA40 180 and the DA40 D, in the same form | a Blender 5.3 build script of the project (not kept in this repository), from the numbers of `aircraft/da40_180.json`; see the note under this table | MIT (`LICENSE`) |
+
+The DA40's model is the repository's own work too. Its shape between the card's points was measured by the project on the
+public DA 40 flight manual's three-view drawing and on photographs, which were looked at only: no drawing, photo, scan or
+model by others is in the file, and it carries no maker's mark. Those measurements are estimates; so is the propeller hub,
+which stands 0.32 m above the card's `propulsion.layout` point because the blades would strike the ground there. The paint
+is an unofficial rendering of the scheme on the Royal Thai Air Force's DA40 NG, redrawn from public photos: national
+roundel and flag, no unit badge, no royal emblem, and numbers that belong to no real aircraft. The cowling is the DA40
+180's, not the NG's. Neither the Royal Thai Air Force nor Diamond Aircraft has made or approved it.
 
 ## Other sources in the page (not files in this folder)
 
@@ -151,3 +160,8 @@ https://www.openstreetmap.org/copyright และผู้ที่เผยแ�
 ไม่ได้ใช้แบบ ภาพ หรือโมเดลของผู้ผลิตรายใด และไม่มีตราผู้ผลิต รูปทรงและรายละเอียดที่บัตรไม่ได้กำหนดเป็นค่าประมาณ
 ลวดลายวาดใหม่ตามลาย แดง ขาว กรมท่า ของเครื่องฝึก PC-9 กองทัพอากาศไทยจากภาพถ่ายสาธารณะ มีวงกลมและธงชาติ ไม่มีตราหน่วย
 ตราราชการ หรือหมายเลขเครื่องจริง เป็นลายไม่เป็นทางการ กองทัพอากาศไม่ได้จัดทำหรือรับรอง และเครื่องลำนี้เป็นเครื่องสมมติ
+
+โมเดลสามมิติของ DA40 `models/da40.json` (ใช้กับ DA40 180 และ DA40 D) เป็นงานของ repo เองเช่นกัน สร้างใน Blender จากตัวเลขในบัตร
+`da40_180.json` ใช้สัญญาอนุญาต MIT รูปทรงระหว่างจุดในบัตรวัดจากแบบสามด้านในคู่มือการบินสาธารณะและภาพถ่าย (ดูอย่างเดียว ไม่มีภาพหรือแบบอยู่ในไฟล์)
+เป็นค่าประมาณ ลวดลายวาดใหม่ตามลาย DA40 NG ของกองทัพอากาศไทยจากภาพถ่ายสาธารณะ มีวงกลมและธงชาติ ไม่มีตราหน่วย ตราราชการ ตราผู้ผลิต
+หรือหมายเลขเครื่องจริง เป็นลายไม่เป็นทางการ กองทัพอากาศและผู้ผลิตไม่ได้จัดทำหรือรับรอง

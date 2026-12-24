@@ -235,7 +235,8 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   loader into a rig on a stand-in for three.js, the main legs inside the wing all the way up, and that a model that cannot be loaded, read or fitted leaves the drawn
   trainer whole), `typemodel` (the models of the other types, with the trainer's file standing in for a type's: every kind
   of leg follows the ground, the type chosen last shows however the files arrive, a file that fails leaves the generic
-  model and is tried again, the trainer comes back whole; the helpers are in `test/lib/model.mjs`),
+  model and is tried again, the trainer comes back whole; the helpers are in `test/lib/model.mjs`), `model-da40` (the
+  DA40's file against both DA40 cards, its propeller clear of the ground, and through the rig),
   `shots` (no machine paths under `test/`; the pinned three.js matches the import map and covers every file the
   page imports; both three.js cache folders sit inside the CI cache; the harness fails fast on an unpinned file,
   fetches through the proxy and seeds each flight), `visibility` (MOR helpers in `10-atmo.js`, research VIS-1…VIS-3,
@@ -355,6 +356,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 | 60-lights.js | point-sprite lights with directional colour (`LightSet`); `airfieldLights(field, data)` is the whole lighting layout as data, `alsStands(E)` the approach light stands, `taxiEdgeLights(af)` the places of the taxiway edge lights, `papiOffset(E)` and `papiPlace(pp)` where an end's PAPI housings stand, `papiLightAt(pp)` where a PAPI light stands, `buildAirfieldLights` draws the lights (its `placePapi` moves the PAPI lights) |
 | 70-aircraft.js | trainer model, control-surface and gear animation; `fit(spec)` fits it to another type (raised to the card's wheels, flap angle, fixed gear, twin nacelles), `inCockpit` |
 | 71-model.js | the trainer's Blender model: a small GLB reader for `data/models/trainer.json` and `dressTrainer(ac)`, which puts the model's parts into the rig of 70-aircraft.js (same `pose`, `spin`, `fit`, `inCockpit`) and adds gear doors, retraction jacks, strut travel, wheel spin and lit instruments. It wraps `buildAircraft`, so the page starts with the drawn trainer and changes over when the file arrives; any error keeps the drawn one and is only logged. The model's cockpit screens are a fixed picture (110 kt, 1,240 ft, heading 360), not live readings; the HUD has the flight's values; then the models of the other types: a row per model in `TYPE_MODELS` (added by `72-model-….js` and on, contract in the comments there), loaded when the type is first chosen, shown in place of the generic model by `dressTypes(ac)` (`ac.typeReady`) |
+| 73-model-da40.js | the `TYPE_MODELS` row of the DA40 180 and the DA40 D (`models/da40.json`) |
 | 80-hud.js | conformal HUD, ILS/PAPI widget, debrief charts |
 | 85-shot.js | pure: `SHOT_CREDIT` and `stampCredit(g, w, h)`, the credit drawn into the PNG snapshot (ODbL 4.3 and 4.6) |
 | 86-wxui.js | the weather panel of both panes (`mountWeather`) and the weather cells of the briefing (`wxBrief`); text nodes only, never HTML |
@@ -1023,6 +1025,11 @@ Suggested order, each with a Node test before tuning by feel in the browser:
   estimates. Its paint is an unofficial Royal Thai Air Force trainer scheme (national roundel and flag; keep unit badges,
   royal emblems and real serial numbers off it), see `data/LICENSE-DATA.md`. A `.glb` is not a type the artifact host takes, so the binary travels as base64 inside JSON. A change to the
   card's span, length, wing area, eye, antenna, engine or wheel points needs a new model (`test/model.test.mjs` says so).
+- `models/da40.json`: the 3D model of the DA40 180 and the DA40 D, also made by a Blender script outside this repository,
+  from `aircraft/da40_180.json` and measurements on the flight manual's three-view and photographs (estimates). Its paint
+  is an unofficial Royal Thai Air Force DA40 NG scheme under the same limits as the trainer's. Two card values the model
+  does not follow or draw: the propeller hub (0.05 m under the CG in `propulsion.layout`, where the blades would strike
+  the ground; the model's stands 0.27 m above it) and the glide-slope antenna point, which lies at the pilot's eye.
 - Licences: `vtbd_af.json`, `land_in.png`, `land_out.png` and `city.json` are derived from OpenStreetMap and
   available under the ODbL 1.0 (`data/LICENSE-DATA.md`, which `node build.mjs` copies into `dist/` with them).
   Both JSON files carry top-level `source` and `license` fields (added on 2026-11-26; `tools/assemble.py` writes
@@ -1054,12 +1061,13 @@ Pages deploys only `main`, so the owner tries a pull request on a private claude
    the same artifact (same file path in the same conversation, or its URL as `url` in a later one).
 
 ## Publishing
-- Live as a claude.ai artifact (multi-file: index.html + every file in `data/` at its path, now 20 files: the four
+- Live as a claude.ai artifact (multi-file: index.html + every file in `data/` at its path, now 21 files: the four
   OSM data files `vtbd_af.json`, `land_in.png`, `land_out.png`, `city.json`, `aircraft/trainer.json` (plan B3: the page
   does not start without it), the six plan C1 cards `aircraft/c172s.json`, `c172r.json`, `da42ng.json`,
   `da42_tae125.json`, `da40d.json`, `da40_180.json` (a missing one only disables its entry), the seven plan C4 airliner
   cards `aircraft/a320ceo.json`, `b737_800.json`, `a320neo.json`, `a330_300.json`, `a321neo.json`, `atr72_600.json`,
-  `a321ceo.json` (loaded only once รุ่นทดลอง is on), the 3D model `models/trainer.json` (a missing one keeps the drawn trainer), and `LICENSE-DATA.md`), title "Airfield Lab ดอนเมือง VTBD", slug f3207a70-5bd7-43d8-a606-a2b9b946413a, `downloads`
+  `a321ceo.json` (loaded only once รุ่นทดลอง is on), the 3D models `models/trainer.json` (a missing one keeps the drawn trainer) and `models/da40.json` (a missing one keeps
+  the generic model), and `LICENSE-DATA.md`), title "Airfield Lab ดอนเมือง VTBD", slug f3207a70-5bd7-43d8-a606-a2b9b946413a, `downloads`
   capability declared for the PNG snapshot button.
 - The earlier fictional-airfield prototype is a separate artifact (827d3f8b-1c74-4a51-b9e5-6ef7ea33b59c).
 - Pull request previews are separate private artifacts titled "พรีวิว PR #n · Airfield Lab ดอนเมือง VTBD". The live
