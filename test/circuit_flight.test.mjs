@@ -318,8 +318,9 @@ test('the page: scene cards with the ends that fit, airliners refused in Thai, o
   assert.match(app, /Math\.abs\(a\.gsDots\) <= f\.ev\.gsMax/, 'the live row and the gate share their limit');
   // a crash on a leg: no score (Evaluator.score), so no landing figures, no deductions and no touchdown on the chart
   assert.match(app, /showFindings\(f, sc \? sc\.findings : ev\.findings\(\), !!sc\)/); assert.match(app, /x\.ded && scored/); assert.match(hud, /fl\.ev\.td\.leg >= 7 \? fl\.ev\.td : null/);
-  // a phone held upright, cockpit view: the panel and the strip stand under the heading tape
-  assert.match(app, /viewport\.dataset\.cam = id;/); for (const c of ['instr', 'circ']) assert.match(html, new RegExp(`^ *\\.viewport\\.manual\\[data-cam="cockpit"\\] \\.${c} \\{ top: calc\\(12% \\+ 38px\\); \\}`, 'm'), c); assert.match(hud, /hy = h \* 0\.12/);
+  // a phone held upright, cockpit view: the strip stands under the heading tape and the panel under the strip
+  assert.match(app, /viewport\.dataset\.cam = id;/); assert.match(html, /^ *\.viewport\.manual\[data-cam="cockpit"\] \.instr \{ top: calc\(12% \+ 38px\); \}/m);
+  const up = html.slice(html.indexOf('@media (max-width: 560px) and (orientation: portrait) {')); assert.match(up, /^[^\n]*\n[^\n]*\n *\.viewport\[data-cam="cockpit"\] \.circ, \.viewport\.lev\[data-cam="cockpit"\] \.circ \{ top: calc\(12% \+ 134px\); \} \.viewport\[data-cam="cockpit"\] \.circ \{ left: 6px; right: 6px; width: auto;/, 'a band of two lines under the strip and the levers, over the boxes of the HUD'); assert.match(hud, /hy = h \* 0\.12/);
   assert.match(hud, /const leg = fl\.run && !fl\.run\.final/); assert.match(hud, /a\.s < FIELD\.aim - 50 && !leg/);
   assert.deepEqual(Object.keys(SCENARIOS), ['calm', 'head', 'xr', 'xl']); assert.deepEqual(Object.keys(SCENARIOS.xl), ['label', 'rel', 'kt', 'W20']);
   assert.doesNotMatch(read('src/22-circuit.js'), /does not use this module yet/);
