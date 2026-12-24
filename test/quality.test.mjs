@@ -293,6 +293,30 @@ test('thinCity and thinTrees draw no random number, and thinTrees spreads the sh
   assert.deepEqual(thinCity([], 1500), []);
 });
 
+// ── The page: the choice over a reload, and the screen's own pixel ratio ──
+test('the choice of a level outlives the reload where the browser keeps nothing for the page', () => {
+  const APP = code('src/90-app.js'), get = APP.match(/q: (qualityKey\(store\.get[^\n]*isTouch\)),/)[1], press = APP.match(/b\.onclick = \(\) => \{ (if \(b\.dataset\.q === app\.q\) return; [^\n]*) toast\(/)[1];
+  const page = (kept) => {
+    const box = {}, store = { get: (k, d) => (kept && k in box ? box[k] : d), set: (k, v) => { if (kept) box[k] = v; } }, location = { h: '', get hash() { return this.h; }, set hash(v) { this.h = '#' + v; } };
+    const open = () => new Function('qualityKey', 'store', 'location', 'isTouch', `return ${get};`)(qualityKey, store, location, false);
+    return { location, box, open, pick: (q) => new Function('b', 'app', 'store', 'location', press)({ dataset: { q } }, { q: open() }, store, location) };
+  };
+  for (const kept of [true, false]) { const p = page(kept); assert.equal(p.open(), 'high'); for (const q of LEVELS) { p.pick(q); assert.equal(p.open(), q, `${kept} ${q}`); } assert.equal(p.location.hash, kept ? '' : '#q=high', 'the address is used only then'); }
+  const p = page(false); for (const h of ['#q=junk', '#q=', '#x', '#q=low&x', '#q=__proto__']) { p.location.h = h; assert.equal(p.open(), 'high', h); }
+  const r = page(true); r.location.h = '#q=low'; assert.equal(r.open(), 'low'); r.box['afl-quality'] = 'medium'; assert.equal(r.open(), 'medium', 'a kept choice comes first');
+});
+test('the picture follows the pixel ratio of the screen: a zoom, a move to a sharper screen, never above the level\'s cap', () => {
+  const APP = code('src/90-app.js'), body = APP.match(/function resize\(\) \{([\s\S]*?)\n  \}/)[1], each = APP.match(/\n    (if \(\(window\.devicePixelRatio[^\n]*resize\(\);)/)[1];
+  assert.ok(APP.indexOf(each) > APP.indexOf('function drawFrame(now) {') && APP.indexOf(each) < APP.indexOf("meter.begin('frame')"), 'asked in every frame, before the picture is drawn');
+  for (const k of LEVELS) {
+    const window = { devicePixelRatio: 1 }, seen = [], hud = {}, renderer = { pr: 1, getPixelRatio() { return this.pr; }, setPixelRatio(v) { this.pr = v; seen.push(v); }, setSize() {} };
+    const frame = new Function('window', 'viewport', 'renderer', 'camera', 'hud', 'Q', `let dpr = 1, W = 1, H = 1, ratio = 1; function resize() {${body}\n} resize(); return () => { ${each} };`)(window, { getBoundingClientRect: () => ({ width: 900.4, height: 500 }) }, renderer, { updateProjectionMatrix() {} }, hud, QUALITY[k]);
+    const cap = QUALITY[k].pr; frame(); frame(); assert.deepEqual(seen, [], k);
+    for (const d of [2, 2, 1.1, 3, 1]) { window.devicePixelRatio = d; frame(); assert.equal(renderer.pr, Math.min(d, cap), `${k} ${d}`); assert.equal(hud.width, 900 * Math.min(d, 2)); }
+    assert.equal(seen.length, cap === 1 ? 0 : 4, `${k}: set only when it changes (${seen})`);
+  }
+});
+
 // ── Where the page looks at the level ──
 // Every line of the code (comments aside) that does, also one that takes Q apart or hands it on ('Q' in quotes is the
 // group of a METAR, <kbd>Q</kbd> and Q/E the keys; the Q of 22-circuit.js is its own table of rules). None of them touches the runways, their markings, a light, the PAPI,
@@ -313,16 +337,16 @@ test('nothing a trainee needs depends on the level: every use of it in the code'
     ['55-city.js', /^const trees = placeTrees\(cls, LAND\.in, quality, rnd, site\);$/],
     ['55-city.js', /^const drawn = thinTrees\(trees, QUALITY\[quality\]\.trees\);$/],
     ['87-meter.js', /budget|level/],
-    ['90-app.js', /^mode: 'explore', q: qualityKey\(store\.get\('afl-quality', null\), isTouch\),$/],
+    ['90-app.js', /^mode: 'explore', q: qualityKey\(store\.get\('afl-quality', null\) \?\? \/\^#q=\(\\w\+\)\$\/\.exec\(location\.hash\)\?\.\[1\], isTouch\),$/],
     ['90-app.js', /^const Q = QUALITY\[app\.q\];$/],
-    ['90-app.js', /^renderer\.setPixelRatio\(Math\.min\(window\.devicePixelRatio \|\| 1, Q\.pr\)\);$/],
+    ['90-app.js', /^ratio = window\.devicePixelRatio \|\| 1; const pr = Math\.min\(ratio, Q\.pr\); if \(pr !== renderer\.getPixelRatio\(\)\) renderer\.setPixelRatio\(pr\);$/],
     ['90-app.js', /^sky\.sun\.shadow\.mapSize\.set\(Q\.shadow, Q\.shadow\);$/],
     ['90-app.js', /^const field = buildAirfield\(scene, renderer, data, app\.q\);$/],
     ['90-app.js', /^const city = buildCity\(scene, data, field, app\.q\);$/],
     ['90-app.js', /^const floods = field\.masts\.slice\([^\n]*Q\.floods \/ 2\)\)\.slice\(0, Q\.floods\)\.map\(/],          // light on the apron, not the masts
     ['90-app.js', /^b\.setAttribute\('aria-pressed', String\(b\.dataset\.q === app\.q\)\);$/],
     ['90-app.js', /^b\.title = QUALITY\[b\.dataset\.q\]\.hint;$/],
-    ['90-app.js', /^b\.onclick = \(\) => \{ if \(b\.dataset\.q === app\.q\) return; store\.set\('afl-quality', b\.dataset\.q\);/],
+    ['90-app.js', /^b\.onclick = \(\) => \{ if \(b\.dataset\.q === app\.q\) return; store\.set\('afl-quality', b\.dataset\.q\); if \(store\.get\('afl-quality', null\) !== b\.dataset\.q\) location\.hash = 'q=' \+ b\.dataset\.q;/],
     ['90-app.js', /^\$\('#qHint'\)\.textContent = Q\.hint;$/],
     ['90-app.js', /^renderer, meshes: \{ sky: sky\.dome, clouds: sky\.clouds \}, level: app\.q,/],
   ];

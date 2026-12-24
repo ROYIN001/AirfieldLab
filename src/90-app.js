@@ -79,7 +79,7 @@ const SPOTS = [
 ];
 
 const app = {
-  mode: 'explore', q: qualityKey(store.get('afl-quality', null), isTouch),   // a level of QUALITY (28-quality.js)
+  mode: 'explore', q: qualityKey(store.get('afl-quality', null) ?? /^#q=(\w+)$/.exec(location.hash)?.[1], isTouch),   // a level of QUALITY (28-quality.js); #q=low where the browser keeps nothing for the page
   view: 'overview', trainCam: 'chase', camPick: { any: null, man: null }, cueSaid: false, spot: null, looks: 0,   // camPick: the cameras the viewer picked in this visit (startCam); looks: how often the picture came back into sight
   wind: { fromDeg: 40, kt: 9 }, visIdx: 5, cloudIdx: 1,
   train: { state: 'setup', scn: 'xr', dist: 5556, pilot: 'ap', assist: true, autoThr: true, warp: 1, warpRun: 1, rwy: '03L', type: 'trainer', scene: 'straight' },
@@ -100,7 +100,6 @@ async function main() {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   } catch (e) { throw Object.assign(new Error('เบราว์เซอร์นี้เปิด WebGL2 ไม่ได้ เปิดการเร่งด้วยฮาร์ดแวร์ (hardware acceleration) ในการตั้งค่าเบราว์เซอร์ หรือใช้ Chrome หรือ Safari รุ่นล่าสุด'), { th: true, cause: e }); }
   const Q = QUALITY[app.q];
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, Q.pr));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.6;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -348,7 +347,7 @@ async function main() {
   for (const b of $('#segQ').querySelectorAll('button')) {
     b.setAttribute('aria-pressed', String(b.dataset.q === app.q));
     b.title = QUALITY[b.dataset.q].hint;
-    b.onclick = () => { if (b.dataset.q === app.q) return; store.set('afl-quality', b.dataset.q); toast('กำลังโหลดใหม่ตามคุณภาพที่เลือก…'); setTimeout(() => location.reload(), 300); };
+    b.onclick = () => { if (b.dataset.q === app.q) return; store.set('afl-quality', b.dataset.q); if (store.get('afl-quality', null) !== b.dataset.q) location.hash = 'q=' + b.dataset.q; toast('กำลังโหลดใหม่ตามคุณภาพที่เลือก…'); setTimeout(() => location.reload(), 300); };
   }
   $('#qHint').textContent = Q.hint;
   // snapshot via the downloads capability (button appears only where saving is possible)
@@ -1065,11 +1064,12 @@ async function main() {
   }
 
   // ── resize ──
-  let dpr = 1, W = 1, H = 1;
+  let dpr = 1, W = 1, H = 1, ratio = 1;   // ratio: the screen's own pixel ratio at the last resize
   function resize() {
     const r = viewport.getBoundingClientRect(); W = Math.max(1, Math.floor(r.width)); H = Math.max(1, Math.floor(r.height));
+    ratio = window.devicePixelRatio || 1; const pr = Math.min(ratio, Q.pr); if (pr !== renderer.getPixelRatio()) renderer.setPixelRatio(pr);
     renderer.setSize(W, H, false); camera.aspect = W / H; camera.updateProjectionMatrix();
-    dpr = Math.min(window.devicePixelRatio || 1, 2); hud.width = W * dpr; hud.height = H * dpr;
+    dpr = Math.min(ratio, 2); hud.width = W * dpr; hud.height = H * dpr;
   }
   new ResizeObserver(resize).observe(viewport); resize();
 
@@ -1122,6 +1122,7 @@ async function main() {
   }
   function drawFrame(now) {
     const draw = seen || firstFrame; if (draw) meter.frame(now);
+    if ((window.devicePixelRatio || 1) !== ratio) resize();   // a move to a sharper screen changes the ratio and not the size of the picture
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     const T = (now - t0) / 1000;
     SU.uTime.value = T;
