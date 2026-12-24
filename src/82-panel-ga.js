@@ -112,7 +112,7 @@ function gxModes(g, S) {
 // ── The other screen: engines at the left, the map of Don Mueang ──
 // The engine strip of the type, from panelState's gauges: arcs for what the pilot sets power by (rpm; manifold pressure and rpm; load and rpm), bars for
 // the rest, both engines of a twin side by side on one scale
-const GX_ARCS = { rpm: 1, map: 1, load: 1 }, gxCol = (G, v) => { const b = G.bands.find((q) => v >= q[0] && v <= q[1]); return b && b[2] === 'r' ? PK.red : b && b[2] === 'y' ? PK.yellow : PK.white; };
+const GX_ARCS = { rpm: 1, map: 1, load: 1 };
 function gxEngine(g, S, w) {
   const E = S.eng, two = E.length > 1, arcs = S.gauges.filter((G) => GX_ARCS[G.k]), bars = S.gauges.filter((G) => !GX_ARCS[G.k]), fig = (G, v) => (G.dp ? v.toFixed(G.dp) : G.k === 'rpm' || G.k === 'egt' ? pkInt(Math.round(v / 10) * 10) : pkInt(v));
   pkBox(g, 0, GX.top, w, GX.soft - GX.top, '#070a0e'); pkLine(g, w, GX.top, w, GX.soft, '#3d4753', 3); let y = GX.top + 4;
@@ -123,8 +123,8 @@ function gxEngine(g, S, w) {
   const U = S.fuel, qty = { k: 'fuel', label: 'FUEL QTY', unit: 'GAL', lo: 0, hi: U.cap, dp: 0, bands: [[0, U.cap * 0.05, 'r'], [U.cap * 0.05, U.cap * 0.18, 'y'], [U.cap * 0.18, U.cap, 'g']] }, rows = bars.length + 1, left = GX.soft - 52 - y, dy = Math.min(66, left / rows);
   for (const G of bars.concat(qty)) {
     const f = G.k === 'fuel', v = f ? [U.l, U.r] : E.map((e) => e[G.k]), t = `${G.label} ${G.unit}`; pkText(g, t, 8, y + 12, 15, PK.cyan, 'l', { w: v.length > 1 ? w - 16 : w * 0.62 });
-    if (v.length > 1) { if (!f) { pkText(g, fig(G, v[0]), 8, y + 38, 18, gxCol(G, v[0]), 'l'); pkText(g, fig(G, v[1]), w - 8, y + 38, 18, gxCol(G, v[1]), 'r'); } pkBarGauge(g, f ? 14 : 62, y + 40, f ? w - 28 : w - 124, G, v, { t: 7, size: 8 }); }
-    else { pkText(g, fig(G, v[0]), w - 8, y + 12, 19, gxCol(G, v[0]), 'r'); pkBarGauge(g, 14, y + 38, w - 28, G, v[0], { t: 7, size: 9 }); }
+    if (v.length > 1) { if (!f) { pkText(g, fig(G, v[0]), 8, y + 38, 18, pkZone(G, v[0]), 'l'); pkText(g, fig(G, v[1]), w - 8, y + 38, 18, pkZone(G, v[1]), 'r'); } pkBarGauge(g, f ? 14 : 62, y + 40, f ? w - 28 : w - 124, G, v, { t: 7, size: 8 }); }
+    else { pkText(g, fig(G, v[0]), w - 8, y + 12, 19, pkZone(G, v[0]), 'r'); pkBarGauge(g, 14, y + 38, w - 28, G, v[0], { t: 7, size: 9 }); }
     y += dy;
   }
   const e = E[0], yb = GX.soft - 46; if (e.volts === undefined) return; pkLine(g, 8, yb, w - 8, yb, '#39424d', 2); pkText(g, 'VOLTS', 8, yb + 14, 15, PK.cyan, 'l'); pkText(g, e.volts.toFixed(1), w - 8, yb + 14, 18, PK.white, 'r'); pkText(g, 'AMPS', 8, yb + 34, 15, PK.cyan, 'l'); pkText(g, two ? `${e.amps}  ${E[1].amps}` : `+${e.amps}`, w - 8, yb + 34, 18, PK.white, 'r');
@@ -157,7 +157,7 @@ pkPanel('asi', 400, 400, 15, (g, S, mem) => {
   const V = S.spd, top = V.vne || V.vmo, hi = Math.ceil((top + 15) / 20) * 20, A = gnIas(hi), step = hi > 260 ? 40 : 20;
   gnFace(g, mem, 'face', `${S.type}|${V.white}|${V.green}`, (q) => {
     if (V.green) pkArc(q, 0, 0, 172, A(V.green[0]), A(V.vno || top), PK.green, 14); if (V.vno && V.vne) pkArc(q, 0, 0, 172, A(V.vno), A(V.vne), PK.yellow, 14); if (V.white) pkArc(q, 0, 0, 158, A(V.white[0]), A(V.white[1]), PK.white, 9);
-    for (let v = 40; v <= hi; v += step / 4) { const big = v % step === 0; gnTick(q, A(v), 180, big ? 146 : v % (step / 2) ? 164 : 152, big ? 5 : 3); if (big) pkText(q, pkInt(v), ...gnAt(A(v), 118), 34); }
+    for (let v = 40; v <= hi; v += step / 4) { const big = v % step === 0; gnTick(q, A(v), 180, big ? 146 : v % (step / 2) ? 164 : 152, big ? 5 : 3); if (big) pkText(q, pkInt(v), ...gnAt(A(v), 118), hi > 200 ? 29 : 34); }
     gnTick(q, A(top), 182, 140, 8, PK.red); if (V.vmca) gnTick(q, A(V.vmca), 182, 146, 7, PK.red); if (V.vyse) gnTick(q, A(V.vyse), 182, 146, 7, PK.blue); pkText(q, 'KNOTS', 0, 62, 22); pkText(q, 'IAS', 0, -48, 24);
   });
   pkNeedle(g, 200, 200, A(pkEase(mem, 'v', S.ias, 0.18, S.t)), 160, 13, PK.white, 44); pkDisc(g, 200, 200, 17, '#22262b', '#000', 2);
@@ -270,9 +270,9 @@ pkPanel('tr_nav', 640, 810, 10, (g, S, mem) => {
   [['THR', `${N.dist.toFixed(1)}`], ['BRG', `${pkHdg(N.brg)}°`], ['ETE', ete === null || ete > 5999 ? '--:--' : gxDur(ete)], ['DME', N.dme === null ? '--.-' : N.dme.toFixed(1)], ['VOR', DVOR.ident], ['RAD', radialText(N.vor.radial)], ['DME', N.vor.dme.toFixed(1)], ['TRK', `${pkHdg(S.trk)}°`]].forEach(([a, b], i) => { const x = 14 + (i % 4) * 158, y = 726 + Math.floor(i / 4) * 52; pkText(g, a, x, y, 17, i > 3 && i < 7 ? PK.cyan : PK.grey, 'l'); pkText(g, b, x + 140, y, 25, PK.white, 'r'); });
 });
 pkPanel('tr_eng', TX.w, TX.h, 10, (g, S) => {
-  const e = S.eng[0], G = S.gauges, put = (i, x, y, r, major, nums) => { const q = G[i], k = q.k; pkArcGauge(g, x, y, r, -130, 100, q, e[k], { w: r * 0.13, major, nums, npx: r * 0.17, digits: null }); gxBox(g, x + r * 0.08, y + r * 0.2, r * 1.0, r * 0.42, q.dp ? e[k].toFixed(q.dp) : pkInt(k === 'np' ? Math.round(e[k] / 10) * 10 : e[k]), r * 0.31, gxCol(q, e[k])); pkText(g, q.unit ? `${q.label} ${q.unit}` : q.label, x + r * 0.55, y + r * 0.86, r * 0.21, PK.cyan); };
+  const e = S.eng[0], G = S.gauges, put = (i, x, y, r, major, nums) => { const q = G[i], k = q.k; pkArcGauge(g, x, y, r, -130, 100, q, e[k], { w: r * 0.13, major, nums, npx: r * 0.17, digits: null }); gxBox(g, x + r * 0.08, y + r * 0.2, r * 1.0, r * 0.42, q.dp ? e[k].toFixed(q.dp) : pkInt(k === 'np' ? Math.round(e[k] / 10) * 10 : e[k]), r * 0.31, pkZone(q, e[k])); pkText(g, q.unit ? `${q.label} ${q.unit}` : q.label, x + r * 0.55, y + r * 0.86, r * 0.21, PK.cyan); };
   put(0, 160, 138, 116, 20, pkInt); put(1, 480, 138, 116, 100, (v) => (v % 200 ? '' : pkInt(v / 100))); put(2, 160, 366, 92, 20, pkInt); put(3, 480, 366, 92, 500, (v) => (v % 1000 ? '' : pkInt(v / 1000)));   // torque, ITT, Ng, Np
-  pkLine(g, 14, 470, 626, 470, '#39424d', 2); const U = S.fuel, row = (i, x, y) => { const q = G[i]; if (!q) return; const v = e[q.k], t = q.dp ? v.toFixed(q.dp) : pkInt(v); pkText(g, `${q.label} ${q.unit}`, x, y, 18, PK.cyan, 'l'); pkText(g, t, x + 280, y, 25, gxCol(q, v), 'r'); pkBarGauge(g, x, y + 32, 280, q, v, { t: 9, size: 10 }); };
+  pkLine(g, 14, 470, 626, 470, '#39424d', 2); const U = S.fuel, row = (i, x, y) => { const q = G[i]; if (!q) return; const v = e[q.k], t = q.dp ? v.toFixed(q.dp) : pkInt(v); pkText(g, `${q.label} ${q.unit}`, x, y, 18, PK.cyan, 'l'); pkText(g, t, x + 280, y, 25, pkZone(q, v), 'r'); pkBarGauge(g, x, y + 32, 280, q, v, { t: 9, size: 10 }); };
   row(5, 20, 494); row(6, 340, 494); row(4, 20, 562); const fq = { label: 'FUEL', unit: 'KG', lo: 0, hi: U.cap, bands: [[0, 25, 'r'], [25, 50, 'y'], [50, U.cap, 'g']] }; pkText(g, 'FUEL KG', 340, 562, 18, PK.cyan, 'l'); pkText(g, pkInt(U.total), 620, 562, 25, PK.white, 'r'); pkBarGauge(g, 340, 594, 280, fq, [U.l, U.r], { t: 9, size: 10 });
   // configuration: the legs, the flaps on their arc, the trim
   pkLine(g, 14, 632, 626, 632, '#39424d', 2); const C = S.cfg, down = C.gearDown, up = C.gearUp; pkText(g, 'GEAR', 110, 652, 18, PK.cyan);

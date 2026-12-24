@@ -232,22 +232,25 @@ function pkBearing(g, cx, cy, r, hdg, brg, o = {}) {
 
 // ── Gauges, lamps and needle instruments ──
 const pkPos = (v, lo, hi) => clamp((v - lo) / (hi - lo), 0, 1);
+// The colour of a figure by the bands of its gauge: white in the green, yellow, red past a limit. A figure that stands on its limit is still
+// allowed: an engine governed at its red-line speed is not over it
+const pkZone = (G, v, white = PK.white) => { const has = (c, on) => G.bands.some((b) => b[2] === c && (v > b[0] || (on && v === b[0]) || b[0] <= G.lo) && (v < b[1] || (on && v === b[1]) || b[1] >= G.hi)); return has('r') ? PK.red : has('y', true) ? PK.yellow : white; };
 // An arc gauge from a0 to a1: the ring, its bands (gauges of panelState), the pointer and the figure. G: { lo, hi, bands }; o: { w: ring width, ptr: 'needle' | 'tri' |
 // 'fill', digits: text or null, dx, dy, px, major: ticks each, mark: { v, col } (a target) }
 function pkArcGauge(g, x, y, r, a0, a1, G, v, o = {}) {
-  const A = (q) => a0 + (a1 - a0) * pkPos(q, G.lo, G.hi), w = o.w || r * 0.13, over = G.bands.find((b) => b[2] === 'r' && v >= b[0] && v <= b[1]), warn = over ? PK.red : G.bands.find((b) => b[2] === 'y' && v >= b[0] && v < b[1]) ? PK.yellow : PK.white, c = o.col || warn;
+  const A = (q) => a0 + (a1 - a0) * pkPos(q, G.lo, G.hi), w = o.w || r * 0.13, warn = pkZone(G, v), c = o.col || warn;
   g.save(); pkArc(g, x, y, r, a0, a1, o.ring || PK.white, 2); for (const b of G.bands) pkArc(g, x, y, r - w / 2, A(b[0]), A(b[1]), PK_BAND[b[2]], w);
   if (o.major) for (let u = Math.ceil(G.lo / o.major) * o.major; u <= G.hi + 1e-9; u += o.major) { const t = A(u) * pkD, s = Math.sin(t), k = -Math.cos(t); pkLine(g, x + s * r, y + k * r, x + s * (r - w * 1.3), y + k * (r - w * 1.3), PK.white, 2); if (o.nums) pkText(g, o.nums(u), x + s * (r - w * 1.4 - o.npx * 0.75), y + k * (r - w * 1.4 - o.npx * 0.75), o.npx, PK.white); }
   if (o.mark && o.mark.v != null) { const t = A(o.mark.v) * pkD, s = Math.sin(t), k = -Math.cos(t); pkLine(g, x + s * (r - w), y + k * (r - w), x + s * (r + w * 0.9), y + k * (r + w * 0.9), o.mark.col || PK.cyan, 4); }
   const t = A(v); if (o.ptr === 'fill') { g.globalAlpha = 0.35; g.fillStyle = PK.white; g.beginPath(); g.moveTo(x, y); g.arc(x, y, r - w, (a0 - 90) * pkD, (t - 90) * pkD); g.closePath(); g.fill(); g.globalAlpha = 1; }
   g.translate(x, y); g.rotate(t * pkD); if (o.ptr === 'tri') pkPoly(g, [0, -r + w * 0.4, r * 0.085, -r + w + r * 0.2, -r * 0.085, -r + w + r * 0.2], c, '#000', 1.5); else pkPoly(g, [-r * 0.035, r * 0.1, r * 0.035, r * 0.1, r * 0.028, -r + w * 0.9, 0, -r + w * 0.3, -r * 0.028, -r + w * 0.9], c, '#000', 1); g.restore();
-  if (o.digits != null) pkText(g, o.digits, x + (o.dx || 0), y + (o.dy ?? r * 0.42), o.px || r * 0.36, over || warn === PK.yellow ? warn : o.dcol || PK.white, o.al || 'c');
+  if (o.digits != null) pkText(g, o.digits, x + (o.dx || 0), y + (o.dy ?? r * 0.42), o.px || r * 0.36, pkZone(G, v, o.dcol || PK.white), o.al || 'c');
 }
 // A bar gauge along x with its bands; vals: one pointer, or [left, right] of a twin (letters on the pointers), up on the bar and under it
 function pkBarGauge(g, x, y, w, G, vals, o = {}) {
   const t = o.t || 7, X = (v) => x + w * pkPos(v, G.lo, G.hi), s = o.size || 9; pkLine(g, x, y, x + w, y, PK.white, 2); pkLine(g, x, y - t, x, y + t, PK.white, 2); pkLine(g, x + w, y - t, x + w, y + t, PK.white, 2);
   for (const b of G.bands) pkBox(g, X(b[0]), y - t / 2, Math.max(1, X(b[1]) - X(b[0])), t, PK_BAND[b[2]]);
-  const L = Array.isArray(vals) ? vals : [vals]; L.forEach((v, i) => { const col = G.bands.some((b) => b[2] === 'r' && v >= b[0] && v <= b[1]) ? PK.red : PK.white, k = L.length > 1 && i ? -1 : 1, x0 = X(v); pkPoly(g, [x0, y - k * t * 0.3, x0 - s * 0.75, y - k * (t * 0.3 + s * 1.15), x0 - s * 0.75, y - k * (t * 0.3 + s * 2), x0 + s * 0.75, y - k * (t * 0.3 + s * 2), x0 + s * 0.75, y - k * (t * 0.3 + s * 1.15)], col, '#000', 1); if (L.length > 1) pkText(g, 'LR'[i], x0, y - k * (t * 0.3 + s * 1.45), s * 1.25, '#000'); });
+  const L = Array.isArray(vals) ? vals : [vals]; L.forEach((v, i) => { const col = pkZone(G, v), k = L.length > 1 && i ? -1 : 1, x0 = X(v); pkPoly(g, [x0, y - k * t * 0.3, x0 - s * 0.75, y - k * (t * 0.3 + s * 1.15), x0 - s * 0.75, y - k * (t * 0.3 + s * 2), x0 + s * 0.75, y - k * (t * 0.3 + s * 2), x0 + s * 0.75, y - k * (t * 0.3 + s * 1.15)], col, '#000', 1); if (L.length > 1) pkText(g, 'LR'[i], x0, y - k * (t * 0.3 + s * 1.45), s * 1.25, '#000'); });
 }
 // A caption that lights up: off it is a dark window with the caption just readable
 function pkAnn(g, x, y, w, h, text, on, col = PK.red, px = h * 0.46) {

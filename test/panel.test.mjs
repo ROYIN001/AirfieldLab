@@ -188,7 +188,7 @@ test('the map lies as the aerodrome does', () => {
 });
 test('the engine strip has the figures of the type, both engines of a twin', () => {
   for (const type of LIGHT) { const S = fly(type, { t: 1 }).S, g = draw('g1000_mfd', S); for (const G of S.gauges) assert.ok(g.texts.some((t) => t.x < 178 && t.t.startsWith(G.label)), `${type} ${G.label}`); if (type.startsWith('da42')) assert.equal(g.texts.filter((t) => t.x < 178 && t.t === (Math.round(S.eng[0].rpm / 10) * 10).toString()).length, 2); }
-  const G = { lo: 0, hi: 100, bands: [[0, 60, 'g'], [60, 80, 'y'], [80, 100, 'r']] }; for (const [v, c] of [[50, PK.white], [70, PK.yellow], [90, PK.red]]) { const g = new Ink(); K.pkArcGauge(g, 0, 0, 100, -120, 120, G, v, { digits: String(v) }); assert.equal(g.ops.pop().col, c); const p = g.ops.filter((o) => o.k === 'fill').pop().path[0]; near(rot(0, 0, ...p[3]), -120 + 2.4 * v, 0.5, 'pointer'); }
+  const G = { lo: 0, hi: 100, bands: [[0, 60, 'g'], [60, 80, 'y'], [80, 100, 'r']] }; for (const [v, c] of [[50, PK.white], [70, PK.yellow], [80, PK.yellow], [90, PK.red], [100, PK.red]]) { const g = new Ink(); K.pkArcGauge(g, 0, 0, 100, -120, 120, G, v, { digits: String(v) }); assert.equal(g.ops.pop().col, c); const p = g.ops.filter((o) => o.k === 'fill').pop().path[0]; near(rot(0, 0, ...p[3]), -120 + 2.4 * v, 0.5, 'pointer'); }
 });
 
 // ── Every screen, every type, every state ──
