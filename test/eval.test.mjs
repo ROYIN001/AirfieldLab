@@ -667,9 +667,9 @@ test('a deviation in dots is words: the side, never a sign or -0.0', () => {
 test('the live rows of 90-app.js name the side the aircraft is on, and say when the flaps are not set', () => {
   const src = APP.slice(APP.indexOf('  function gateRows('), APP.indexOf('  // The findings of the 41 rules'));
   const gateRows = new Function('AC', 'FT', 'FIELD', 'EV_TH', 'EV_WHY', 'evDev', 'RAD', 'fmt', 'fmtVs', 'spdUnit', 'cfgRow', `${src}\nreturn gateRows;`)(M.AC, FT, FIELD, EV_TH, EV_WHY, evDev, 1 / DEG, String, String, () => 'KIAS', new Function(`${fs.readFileSync(new URL('../src/87-flow.js', import.meta.url), 'utf8')}\nreturn cfgRow;`)());
-  const row = (right, up, flaps, name) => {   // the aircraft moved right of the centre line and above the path, m
-    const f = new Flight({ wind: SCENARIOS.calm }), ac = f.ac, E = RWY_END[FIELD.rwy], el = {};
-    ac.x[0] += E.r[0] * right; ac.x[1] += E.r[1] * right; ac.x[2] -= up; ac.flaps = flaps; ac.updateAir(); gateRows(el, f, true);
+  const row = (right, up, flaps, name, away = false) => {   // the aircraft moved right of the centre line and above the path, m; away: in a go-around
+    const f = new Flight({ wind: SCENARIOS.calm, pilot: away ? 'man' : 'ap' }), ac = f.ac, E = RWY_END[FIELD.rwy], el = {};
+    ac.x[0] += E.r[0] * right; ac.x[1] += E.r[1] * right; ac.x[2] -= up; ac.flaps = flaps; ac.updateAir(); if (away) f.ev.ga = { t: 0, h: 200 }; gateRows(el, f, true);
     return el.innerHTML.split('<div class="gate"').find((r) => r.includes(name)).match(/data-s="(\w*)".*<em>(.*)<\/em>/).slice(1).join(' ');
   };
   assert.match(row(60, 0, 1, 'LOC'), /^ok ขวา 0\.\d จุด$/); assert.match(row(-300, 0, 1, 'LOC'), /^bad ซ้าย \d\.\d จุด$/); assert.equal(row(0, 0, 1, 'LOC'), 'ok ตรงแนว');
@@ -677,6 +677,8 @@ test('the live rows of 90-app.js name the side the aircraft is on, and say when 
   assert.deepEqual([row(0, 0, 1, 'แฟลป'), row(0, 0, 0, 'แฟลป'), row(0, -150, 0, 'แฟลป')], ['ok ครบ', ' แฟลปกำลังกาง', 'bad แฟลปกำลังกาง'], 'no fault yet 200 ft and more above the first gate');
   // wheels at 10 m far before the aim point: low on the path for the trainer, the flare of the 737, which says nothing about the path
   const at10 = () => row(0, 10 - new Flight({ wind: SCENARIOS.calm }).ac.air.hWheel, 1, 'G/S');
+  // a pilot who goes around takes the flaps in and leaves the path: no fault, and no number of dots from it
+  assert.deepEqual([row(0, -150, 0, 'แฟลป', true), row(0, 400, 1, 'G/S', true)], [' แฟลปกำลังกาง', ' —']);
   assert.match(at10(), /^bad ต่ำ /); withType('b737_800', () => assert.equal(at10().trim(), '—'));
 });
 test('the HUD reads on any background: a dark casing under each line and figure, no glow', () => {
