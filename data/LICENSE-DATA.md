@@ -93,10 +93,10 @@ The drawn shape of the fictional trainer. It is the repository's own work: no ma
 used and it carries no maker's mark. The card `aircraft/trainer.json` sets the span, wing area, length, eye, glide-slope
 antenna, propeller hub and wheel points; every other shape and detail is an estimate.
 
-Its paint is an unofficial tribute to the Royal Thai Air Force: the red, white and navy scheme of the PC-9 trainers of its
-flying training school, redrawn from public photos (Wikimedia Commons, looked at only; no photo is in the model). It shows
-the national roundel and flag, and no unit badge, royal emblem or real serial number. The Royal Thai Air Force has neither
-made nor approved it and does not fly this fictional aeroplane. Upper-wing markings and exact shades are estimates.
+Its paint is an unofficial tribute to the Royal Thai Air Force: the red, white and navy scheme of its PC-9 trainers, redrawn
+from public photos (Wikimedia Commons, looked at only; no photo is in the model). It shows the national roundel and flag,
+and no unit badge, royal emblem or real serial number. The Royal Thai Air Force has neither made nor approved it and does
+not fly this fictional aeroplane. Upper-wing markings and exact shades are estimates.
 
 | file | content | made by | licence |
 |---|---|---|---|
