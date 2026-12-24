@@ -27,9 +27,9 @@ test('T-S-10 Aircraft.step costs at most 20 µs at 240 Hz from the trimmed appro
   const ac = new Aircraft();
   ac.setApproach({ dist: 9000 });
   for (let i = 0; i < 2000; i++) ac.step(1 / 240);
-  const t0 = process.hrtime.bigint();
+  const c0 = process.cpuUsage();   // the CPU's time, as the budget says, not the clock's: other test files run beside this one
   for (let i = 0; i < 24000; i++) ac.step(1 / 240);
-  const us = Number(process.hrtime.bigint() - t0) / 1e3 / 24000;
+  const c = process.cpuUsage(c0), us = (c.user + c.system) / 24000;
   t.diagnostic(`${us.toFixed(2)} µs per step`);
   assert.ok(us <= 20, `${us.toFixed(2)} µs per step`);
   assert.ok(ac.air.h > 100 && Number.isFinite(ac.air.V), 'still flying');
@@ -363,7 +363,7 @@ test('the page loads aircraft/trainer.json with the other data and calls setAirc
   assert.ok(load > 0 && set > load && set < flight, 'setAircraft(data.aircraft) after loadData and before the first new Flight');
   assert.ok(!/new Aircraft\(/.test(app), 'the app makes no Aircraft of its own');
   // a bad card: the Thai message names the card path only (error.path), acFromCard's English goes to the console
-  assert.match(app, /catch \(e\) \{\s*console\.error\(e\);\s*throw new Error\(`ข้อมูลเครื่องบินใน aircraft\/trainer\.json ใช้ไม่ได้\$\{e\.path \?/);
+  assert.match(app, /catch \(e\) \{\s*console\.error\(e\);\s*throw Object\.assign\(new Error\(`ข้อมูลเครื่องบินใน aircraft\/trainer\.json ใช้ไม่ได้\$\{e\.path \?/);
 });
 
 // src/48-data.js run in Node with a stub fetch: when one file fails, the files still arriving do not report progress,

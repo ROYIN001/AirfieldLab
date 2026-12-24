@@ -220,6 +220,12 @@ function windOnRunway(fromDeg, kt, hdgDeg) {
 // The runway in use from the surface wind: 03L when the north-easterly gives it more than 3 kt of headwind, else 21R (AIP
 // preferential). The page's old inUse(), moved here unchanged; plan item H6 replaces it.
 const runwayInUse = (wind) => (windOnRunway(wind.fromDeg, wind.kt, RWY_END['03L'].hdg).head > 3 ? '03L' : '21R');
+// The runway in use and why, in Thai: the wind along it (whole kt); a VRB wind (vrb) has none, its fromDeg only stands in for
+// the simulator. 21R keeps up to 3 kt of tailwind by the rule above.
+function runwayWhy(wind) {
+  const id = runwayInUse(wind), kt = Math.round(wind.kt), h = Math.round(windOnRunway(wind.fromDeg, wind.kt, RWY_END[id].hdg).head);
+  return `${id} · ${!kt ? 'ลมสงบ' : wind.vrb ? `ลมทิศไม่แน่นอน ${kt} kt` : h > 0 ? `ลมปะทะหน้า ${h} kt` : h < 0 ? `ลมส่งท้าย ${-h} kt (เล็กน้อย ยังใช้ได้)` : `ลมขวาง ${kt} kt`}`;
+}
 
 // Haze (§6.8; β = β_R + 1e-6·E·PM2.5·f(RH), f = ((100 − RH)/60)^−γ with RH held to 40…95 %; VIS-4…VIS-7). E 4 m²/g and
 // γ 0.5 are estimates (ค่าประมาณ). It never makes fog by itself: FG takes the reported visibility.
@@ -229,7 +235,7 @@ const hazeBeta = (pm25, rh) => HAZE_MODEL.betaR + 1e-6 * HAZE_MODEL.E * pm25 * h
 const hazeMor = (pm25, rh) => LN20 / hazeBeta(pm25, rh);                                          // MOR, m
 const hazePm25 = (mor, rh) => Math.max(0, (morBeta(mor) - HAZE_MODEL.betaR) / (1e-6 * HAZE_MODEL.E * hazeGrowth(rh)));   // the PM2.5 that would give this MOR
 // Lifting condensation level, m above the ground: 125 m per °C of T − Td (Lawrence 2005; §2.5, CLD-1). VTBD's reported
-// bases sit at about 60 % of it (§2.5), so clouds take the reported or median base and this is only shown.
+// bases sit at about 60 % of it (§2.5), so clouds take the reported or median base; the page does not show it (kept for test CLD-1).
 const lclM = (tC, tdC) => 125 * Math.max(0, tC - tdC);
 
 // Limits of a report the sim can use (our choice, ค่าประมาณ). A pressure or temperature outside its range counts as missing
@@ -550,8 +556,9 @@ function wxWindVar(flight, state, seed = 1) {
 
 // Sky cover for sky.setWeather({ cloud }): the threshold uCloud.x of cloudDensity (30-render.js) that hides 1.5/8, 3.5/8,
 // 6/8 and 8/8 of the sky (§8.2) by the one cloud layer the renderer has, counting as covered where the cloud is at least
-// half opaque (alpha 1.25·density ≥ 0.5). Measured on the page's noise texture (test/wxstate.test.mjs). The largest
-// amount reported counts; an obscured sky (VV) is 8/8; layers without an amount do not count.
+// half opaque (alpha 1.25·density ≥ 0.5; the clouds of the physical sky are as opaque there). Measured on the page's
+// noise texture (test/wxstate.test.mjs). The largest amount reported counts; an obscured sky (VV) is 8/8; layers without an
+// amount do not count.
 const WX_COVER = { FEW: 0.498, SCT: 0.614, BKN: 0.726, OVC: 1.05 };
 const wxCover = (state) => (state.vv_ft !== null ? WX_COVER.OVC : Math.max(0, ...state.clouds.map((c) => WX_COVER[c.amt] ?? 0)));
 
@@ -579,7 +586,8 @@ function wxWindTh({ wind: w }) {
 const wxWindCode = ({ wind: w }) => [w.vrb ? 'VRB' : `${wxDir3(w.fromDeg)}°T`, `${wxNum(w.kt)}${w.gustKt === null ? '' : 'G' + wxNum(w.gustKt)}`];   // ['230°T', '15'], ['VRB', '5G16']
 const wxVisTh = (m) => (m < 5000 ? `${wxNum(m)} ม.` : `${wxNum(m / 1000)} กม.`);
 const wxTimeTh = (s) => `${s.source === 'climo' && s.id === 'climo' ? '' : s.day + ' '}${WX_MONTH_TH[s.month - 1]} ${wxClock(s.localMin)}`;
-const wxCloudsTh = (layers) => layers.map((c) => `${c.amt ?? 'ไม่ทราบปริมาณ'} ${c.base_ft === null ? 'ไม่ทราบฐาน' : wxNum(c.base_ft) + ' ft'}${c.type ? ' ' + c.type : ''}`).join(' · ');
+const WX_AMT_TH = { FEW: 'เล็กน้อย', SCT: 'บางส่วน', BKN: 'มาก', OVC: 'ครึ้ม' };
+const wxCloudsTh = (layers) => layers.map((c) => `${WX_AMT_TH[c.amt] ? `${WX_AMT_TH[c.amt]} (${c.amt})` : 'ไม่ทราบปริมาณ'} ${c.base_ft === null ? 'ไม่ทราบฐาน' : wxNum(c.base_ft) + ' ft'}${c.type ? ' ' + c.type : ''}`).join(' · ');
 const WX_FILLED_TH = { wind: 'ลม', visibility: 'ทัศนวิสัย', clouds: 'เมฆ', temperature: 'อุณหภูมิ', dew: 'จุดน้ำค้าง', qnh: 'QNH' };
 const wxFilledTh = (s) => s.filled.map((k) => WX_FILLED_TH[k]).join(' ');
 const WX_COMPASS_TH = { N: 'เหนือ', NE: 'ตะวันออกเฉียงเหนือ', E: 'ตะวันออก', SE: 'ตะวันออกเฉียงใต้', S: 'ใต้', SW: 'ตะวันตกเฉียงใต้', W: 'ตะวันตก', NW: 'ตะวันตกเฉียงเหนือ' };
@@ -598,7 +606,7 @@ function wxTrendTh(b) {
 // Where the numbers come from (the licences of §11: METAR statistics and WMO normals cited, PM2.5 CC BY 4.0)
 function wxSourceTh(s) {
   const pm = 'PM2.5 รายเดือน: Fold et al. 2020 (CC BY 4.0)';
-  if (s.source === 'scene') return `ฉากจากรายงานค้นคว้ารอบที่ 4 §9 · ${WX_SCENES.find((c) => c.id === s.id).about}`;
+  if (s.source === 'scene') return `ฉากตัวอย่าง · ${WX_SCENES.find((c) => c.id === s.id).about}`;
   if (s.source === 'climo') return `METAR ดอนเมือง 2016–2025 จาก Iowa Environmental Mesonet · ค่าปกติ WMO 1991–2020 สถานี 48456 · ${pm} · ค่าประมาณ ไม่ใช่พยากรณ์`;
   const d = s.issued && new Date(Date.parse(s.issued) + WX_TZ_MS);
   return `รายงานที่วางเอง (${s.label}) · ${d ? `ออก ${d.getUTCDate()} ${WX_MONTH_TH[d.getUTCMonth()]} ${d.getUTCFullYear()} ${wxClock(s.localMin)} (เวลาไทย) · รายงานบอกเพียงวันที่และเวลา เดือนและปีเป็นค่าที่ใกล้ปัจจุบันที่สุด` : 'ไม่มีเวลาออก'}${s.visibility_m > 9000 ? ' · ' + pm : ''}`;
@@ -622,11 +630,11 @@ function wxText(s) {
   add('recent', 'เพิ่งผ่านไป', wxCodesTh(s.recent));
   add('cloud', 'เมฆ', s.vv_ft !== null ? `มองไม่เห็นท้องฟ้า ทัศนวิสัยแนวตั้ง ${wxNum(s.vv_ft)} ft` : s.clouds.length ? wxCloudsTh(s.clouds) : 'ไม่มีเมฆที่ต้องรายงาน');
   add('rules', 'VMC/IMC', s.imc ? `IMC (${[s.visibility_m < 5000 && 'ทัศนวิสัยต่ำกว่า 5 กม.', ceil < 1500 && 'เพดานเมฆต่ำกว่า 1,500 ft'].filter(Boolean).join(' และ')})` : 'VMC');
-  add('temp', 'อุณหภูมิ/จุดน้ำค้าง', `${wxR1(s.oat_C)}/${wxR1(s.dew_C)} °C · RH ${wxNum(s.haze.rh)}% · LCL ≈ ${wxNum(Math.round(lclM(s.oat_C, s.dew_C) / FT / 100) * 100)} ft (ค่าประมาณ)`);
+  add('temp', 'อุณหภูมิ/จุดน้ำค้าง', `${wxR1(s.oat_C)}/${wxR1(s.dew_C)} °C · ความชื้นสัมพัทธ์ ${wxNum(s.haze.rh)}%`);
   add('qnh', 'QNH', `${Math.floor(s.qnh_hPa)} hPa`);
-  add('turb', 'ความปั่นป่วน', w > 0 ? `${w >= 45 ? 'รุนแรง' : w >= 30 ? 'ปานกลาง' : 'เล็กน้อย'} W20 ${wxNum(w)} kt · ${WX_REGIME_TH[s.turbulence.regime]} (ค่าประมาณ)` : 'ไม่มี');
+  add('turb', 'ความปั่นป่วน', w > 0 ? `${w >= 45 ? 'รุนแรง' : w >= 30 ? 'ปานกลาง' : 'เล็กน้อย'} · ${WX_REGIME_TH[s.turbulence.regime]} (ค่าประมาณ)` : 'ไม่มี');
   add('haze', 'ฝุ่นเทียบเท่า PM2.5', wxHazy(s.wx) && `${wxNum(s.haze.pm25)} µg/m³ (ค่าประมาณ)`);
-  add('runway', 'ผิวทางวิ่ง', s.runway.wet ? `เปียก RWYCC ${s.runway.rwycc}${s.runway.cause === 'recent' ? ' (ฝนเพิ่งหยุด)' : ''} (ค่าประมาณ)` : '');
+  add('runway', 'ผิวทางวิ่ง', s.runway.wet ? `เปียก${s.runway.cause === 'recent' ? ' (ฝนเพิ่งหยุด)' : ''} · RWYCC ${s.runway.rwycc} (ค่าประมาณ)` : '');
   add('trend', 'แนวโน้ม TREND', s.trend.map(wxTrendTh).join(' | '));
   if (s.source === 'climo') {
     const i = s.month - 1, h = Math.floor(s.localMin / 60);

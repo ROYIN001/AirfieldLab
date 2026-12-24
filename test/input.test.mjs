@@ -533,6 +533,6 @@ test('the app reads the gamepad and applies PilotInput (src/90-app.js wiring)', 
   assert.equal(I.pickScreenAngle(I.tiltUp(...pose(45, 0, 270)), screenNow({ orientation: -90 }, {}).angle), 270, 'iOS −90 reaches TiltStick as 270');
   assert.match(app, /if \(sensorsBlocked\(\)\) return tiltFail\(TILT_FRAMED\);/, 'a frame that blocks the sensors is named');
   assert.match(app, /if \(document\.hidden\) tilt\.lost\(\);/, 'hidden page: tilt to centre');
-  assert.match(app, /keepAwake\(app\.tilt\.on && app\.mode === 'train' && app\.train\.state === 'fly'\)/, 'screen kept awake in a tilt flight');
+  assert.match(app, /keepAwake\(awake\(app\.mode, app\.train\.state, app\.train\.warp\)\)/, 'screen kept awake in any running flight (awake: test/flow.test.mjs)');
   assert.doesNotMatch(app, /ramp = \(v, tgt, r\)/, 'no second key ramp in the app');
 });

@@ -48,7 +48,10 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   - `geo`, `aip` (`RWY_DATA`, the derived geometry and the AIP facts in the UI text against
     `test/fixtures/aip_vtbd_current.json`), `obstacles` (AD 2.10, DVOR/DME), `papi` (the three sitings, ILS and PAPI at the
     antenna and the eye, every type's eye, antenna and wheels), `lights`, `siting` (17 s, the trees and buildings of the
-    real data), `visibility`.
+    real data), `visibility`, `skylut` (9 s, plan P6: the sky's numbers, tables, uniforms and fallback against published values
+    and the Monte Carlo reference of `test/lib/skymc.mjs`, whose fixture `test/fixtures/sky_reference.json` holds the
+    coefficients it was made with: after a change to them `node test/lib/skymc.mjs`, 4 threads, about 8 min. It runs no shader:
+    the `ci` and `sky` screenshot sets do).
   - `flight` (start trim, `setParked` of every card, the trainer's autoland in each wind on 21R), `runways` (calm and `xl` on
     the four ends), `gpsag` (the antenna on the beam: through the Vapp → Vref bleed, and on the airliners up to the flare),
     `autoland` (1 min, the airliners' own laws and ground spoilers: research T-O-*, sampled winds, limits, bounce, hand-overs,
@@ -64,7 +67,9 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
     once the model has its signal), `circuit` (10 s, geometry, no flight), `circuit_flight` (1 min, a robot flies the HUD's cue
     round every type's circuit; known gap `SHORT`), `circuit_off` (30 s, off the drawn path), `wxstate` (17 s; it cuts functions
     out of `90-app.js` between text marks: move the marks when that code moves), `metar`.
-  - `keys`, `input`, `page` (the assembled script, element ids, what a build and a preview hold), `shots`, `model` (the trainer's 3D model
+  - `keys`, `input`, `page` (the assembled script, element ids, the pixels of the land-use maps, what a build and a preview hold),
+    `flow` (the page around a flight: `87-flow.js` and the lines of `90-app.js` that use it), `start` (the stop messages, the
+    guard script, errors in the frame loop, a lost WebGL context), `shots`, `model` (the trainer's 3D model
     against its SHA-256 and the card, through the whole loader; a bad file leaves the drawn trainer), `typemodel` (the other types'
     own models, with the trainer's file standing in: legs, change of type, a file that fails; helpers in `test/lib/model.mjs`), `model-c172s` (the 172's own model against both 172
     cards, and its control wheels), `model-da42` (the DA42 NG's own model against its card; the legs inside the skin and clear of the doors), `model-da40`
@@ -73,7 +78,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
     (credits, AIRAC cycle, forbidden sources, GPL guard), `watch`, `register`, `oracle` (below).
   - `quality` (`28-quality.js`, `87-meter.js` and their wiring, on stand-ins for WebGL and the DOM: the level table against
     04-weather.md §7.6, low's city as a subset of medium's, every line of `src/` that reads the quality level: a new one is added
-    there, after checking that it gates nothing a trainee needs; `QUALITY_BUILT` is pinned, so a plan item that draws a new
+    there, after checking that it gates nothing a trainee needs; `QUALITY_BUILT` is pinned per level, so a plan item that draws a new
     feature moves it).
   Autoland score floors sit at or just under the measured values and are not lowered to get green (plan D3's new rules lowered `xl` of the trainer and three
   light types on purpose, `XL_FLOOR` in `types`; the assist robot's floor is a loose 50); touchdown points and every mode value have regression bands.
@@ -92,11 +97,11 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   `ORACLE_AC_FROZEN=1` also compares `AC` with the fixture's numbers, for a change that should keep them; since plan D2 it
   fails by design on the nine the trainer took from trainer_r2 (CD0, K, aStall, aStallFlap, aWarn, aWarnFlap, eta, idle, Vs0),
   so run it before and after such a change and compare (`tools/jsbsim/README.md`).
-  `test/harness.mjs` evaluates `10-atmo.js + 15-geo.js + 18-keys.js + 19-eval.js + 19-weather.js + 20-flight.js + 21-metar.js + 22-circuit.js + 25-input.js +
+  `test/harness.mjs` evaluates `10-atmo.js + 12-skylut.js + 15-geo.js + 18-keys.js + 19-eval.js + 19-weather.js + 20-flight.js + 21-metar.js + 22-circuit.js + 25-input.js +
   28-quality.js` with
   `new Function` in strict mode and calls `setAircraft` with `data/aircraft/trainer.json` before any test runs (its `return` line
-  names what `M` holds: add a new function there); other tests evaluate `17-siting.js`, `22-types.js` and `85-shot.js` the same
-  way, so those thirteen files must stay DOM-free. `48-data.js`, `60-lights.js`, `86-wxui.js` and `87-meter.js` may use three.js and
+  names what `M` holds: add a new function there); other tests evaluate `17-siting.js`, `22-types.js`, `85-shot.js` and `87-flow.js`
+  the same way, so those fifteen files must stay DOM-free. `39-skylut.js`, `40-sky.js`, `48-data.js`, `60-lights.js`, `86-wxui.js` and `87-meter.js` may use three.js and
   the DOM inside their functions, never at the top level; `80-hud.js` makes one `THREE.Vector3` there and may use nothing else.
   Since plan B3 `AC` is empty until `setAircraft` runs, so a script that evaluates `src/*.js` itself with
   `new Function` instead of importing `test/harness.mjs` (several in `docs/research/01-flight-physics/scripts/`, e.g.
@@ -108,7 +113,8 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   weather panel and scenes), `quality` (20 images, about 5 min: the three quality levels by day and night, then the frame
   meter and its report on a desktop and on a phone upright and on its side; only this set starts Chromium with
   `--enable-webgl-developer-extensions`, which SwiftShader needs for the GPU timer; the harness still stores `balanced`
-  unless told otherwise, so it can drive a build from before plan P1), `all`). It builds the
+  unless told otherwise, so it can drive a build from before plan P1), `sky` (29 images, about 5 min: the physical sky
+  by hour and visibility, after the checks below at medium and high), `all`). It builds the
   working tree into `.cache/shots-dist` unless `--dist` is given, writes PNGs to `shots/`, and serves three.js from
   `.cache/three-<version>` (downloaded once by `test/lib/three-pin.mjs`, through `HTTPS_PROXY` when set, and checked
   against pinned SHA-256s; `--pin` adds another build's pin). Math.random is seeded and starts again at each flight
@@ -116,8 +122,14 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   flight in explore, cloud drift and flashing lights follow the time since load and differ between runs. Playwright is
   not a repo dependency: it is found in `node_modules/` or on `NODE_PATH`; `SHOTS_CHROME=chrome` uses the installed
   Google Chrome. It exits 1 if the page does not load, throws, logs an error, misses a file or asks for an unpinned
-  three.js file. `.github/workflows/shots.yml` runs the `ci` set (5 images, about 3 min) on the PR and on its base
-  (with the base's pin) for pull requests that touch `src/`, `data/` or the harness, and keeps them as the Actions
+  three.js file. The `sky` set, and the `ci` set unless `--dist` is given, also run the shaders of the sky and exit 1
+  when they differ from `src/12-skylut.js` (the tables read back, within 1.2 %; pixels of the dome and of hazed objects
+  toward and away from a low sun), when the clouds of the covers มาก and ครึ้ม differ from their gaps by less than 6.5 L*
+  (low over the runway both ways, 20 km, at 12:00, 15:00 and 17:30 of 15 February; `cloudProbe`), or when the page drew the
+  analytic sky (on 2026-12-24: tables at most 0.80 %, dome 1.7 %, haze 0.6 %, screen 2.4 %, clouds at least 7.0 L*).
+  `.github/workflows/shots.yml` runs the `ci` set (5 images, about 3 min) on the PR and on its base
+  (with the base's pin) for pull requests that touch `src/`, `data/`, `build.mjs` or the harness (`test/harness.mjs` and
+  `test/lib/skymc.mjs` included), and keeps them as the Actions
   artifact `shots-pr-<n>` (`before/`, `after/`); a push to main that changes the pin refreshes the three.js cache for
   all PRs. SwiftShader draws on the CPU: compare the images by eye, never time them.
 - Watch (plan A10, network, not in CI; `tools/watch/README.md`): `node tools/watch/watch.mjs aip` compares AD 2 VTBD of
@@ -134,26 +146,28 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 | file | role |
 |---|---|
 | 00-head.js | three.js imports (OrbitControls, BufferGeometryUtils) |
-| 10-atmo.js | pure: constants (KT, FT, NM, DEG, RAD, G0), USSA-1976 `atmosphere(h, isaDev, qnh, dewC, hDew)`, humid air (`satVap`, `relHumidity`, `dewPoint`, `fieldPressure`, `airDensity`, `densityAltitudeFt(ρ)`, `pressureAltitudeFt`; old rule `densityAltitudeDryFt`), NOAA sun position, sky radiance, MOR visibility (`morBeta`, `hazeDepth`, `hazeDepthUp`, `skyHazeBeta`, `sunHazeT`) |
+| 10-atmo.js | pure: constants (KT, FT, NM, DEG, RAD, G0), USSA-1976 `atmosphere(h, isaDev, qnh, dewC, hDew)`, humid air (`satVap`, `relHumidity`, `dewPoint`, `fieldPressure`, `airDensity`, `densityAltitudeFt(ρ)`, `pressureAltitudeFt`; old rule `densityAltitudeDryFt`), NOAA sun position (refraction to its last branch), the analytic sky's radiance, MOR visibility (`morBeta`, `hazeDepth`, `hazeDepthUp`, `skyHazeBeta`, `sunHazeT`) |
+| 12-skylut.js | pure: the physical sky (plan P6): constants and sources (`SKYLUT`), the haze of a visibility (`skyAir`, `hazeH`), ray march and tables, exposure and white of the eye (`skyDay`), late dusk (`skyNight`), closed overcast (`skyClosed`), sunlight and sky light (`skyLights`); the JavaScript twins of the GLSL of 39-skylut.js (marked `[GLSL]`) |
 | 15-geo.js | pure: ARP, local projection `llToNE`/`neToLL`, `PAPI_GEOM`, `papiFromMEHT` and `PAPI_MEHT_ANG`, `RWY_DATA` from AIP (with `thrElev`, `declared`, LOC/GP/DME), derived `RUNWAYS` and `RWY_END[id]` (`gpST`: the GP mast), `ARP.pub`, `MAGVAR`/`magHeading`, `brgText`, wind cones `WDI`/`WDI_POS`, `OBSTACLES` (AD 2.10) and `DVOR` with `dvorReadout(n, e, h)` (radial °M, slant DME NM) and `radialText` (R-001…R-360) |
 | 17-siting.js | pure: where something tall may stand: obstacle limitation surfaces `olsHeight(e, n)`, approach light lanes `alsLaneOf`, `ALS` (length and spacing per system), `RWY_PAD`, `TWY_W`, `SiteIndex` (clearances from buildings, decks, aprons, taxiways, water, the DVOR circle; the land-use class under a point), the estimated shapes `OBSTACLE_SIZE`/`obstacleBox` and `DVOR_SIZE`, `STATIONS` and `stationSites(af)`, `mappedSite`, `placeTrees`, `siteBuildings` (`buildingProblem`, `groundShare`); also `rwyST`, `rwyEN`, `onAnyRunway`, `pointInPoly`, `nearestOnLine`, `lineLength`, `pointAlong` |
 | 18-keys.js | pure: `DEFAULT_KEYMAP` (physical key codes), `TOGGLE_ACTIONS`, `resolveKey`, `keymapProblems`, `isToggleEdge`, `KeyState` (held keys + keydown/keyup decisions + `frame()` with sub-frame taps; `app.keys`) |
-| 19-eval.js | pure: the landing evaluation (plan D3): `EV_TH` (thresholds and sources), `EV_LEVEL` (PPL/CPL), `evWindow(aim, level)`, `evLevelTh` (the standard in Thai), `evGateList`, `evGateItems`, `evBand`, `EV_RULES` (the 41 rules with their Thai texts), `EV_OFF` (the rules that wait for a signal, with the plan item), `EV_OFF_AT`, `evDetect`, `evScore`, `evText`, `evHead`, `evPraise` (a go-around after a failed gate), `evEyeWheel` |
-| 19-weather.js | pure: climate tables of VTBD (`WX_NORMALS`, `WX_TS`, `WX_PM25`, `WX_HOURLY`, `WX_MONTHLY`), `windOnRunway`, `runwayInUse`, haze from PM2.5 and humidity (`hazeMor`, `hazePm25`), the weather state from `sceneState(id)` (`WX_SCENES`), `climoState(month, min, { rng })`, `metarState`, `readReport(text)` (the paste box) and `wxEdit`; to the simulator `wxAir`, `wxWind`, `wxW20`, `wxWindVar`, `wxCover`; Thai text `wxText`, `wxNotDrawn`. It stands before 20-flight.js and 21-metar.js, so only its functions use their names, nothing at the top level |
+| 19-eval.js | pure: the landing evaluation (plan D3): `EV_TH` (thresholds and sources), `EV_LEVEL` (PPL/CPL), `evWindow(aim, level)`, `evLevelTh` (the standard in Thai), `evGateList`, `evGateItems`, `evBand`, `EV_RULES` (the 41 rules with their Thai texts), `EV_OFF` (the rules that wait for a signal, with the plan item), `EV_OFF_AT`, `evDetect`, `evScore`, `evText`, `evHead`, `evPraise` (a go-around after a failed gate), `evDev` (a LOC or G/S deviation in words), `evEyeWheel` |
+| 19-weather.js | pure: climate tables of VTBD (`WX_NORMALS`, `WX_TS`, `WX_PM25`, `WX_HOURLY`, `WX_MONTHLY`), `windOnRunway`, `runwayInUse`, `runwayWhy` (its Thai reason), haze from PM2.5 and humidity (`hazeMor`, `hazePm25`), the weather state from `sceneState(id)` (`WX_SCENES`), `climoState(month, min, { rng })`, `metarState`, `readReport(text)` (the paste box) and `wxEdit`; to the simulator `wxAir`, `wxWind`, `wxW20`, `wxWindVar`, `wxCover`; Thai text `wxText`, `wxNotDrawn`. It stands before 20-flight.js and 21-metar.js, so only its functions use their names, nothing at the top level |
 | 20-flight.js | pure: `FIELD` + active-runway frame (`setActiveRunway(id)`), `PAPI` and `papiSeen`, `Wind` (shear + Dryden), `AC` (empty until `setAircraft(card, opts)` fills it from an aircraft card; `acFromCard`, `inertiaInverse`; `AC.K_CL_offset` of the drag polar), `table1`/`table2` (clamped tables), `toSI`/`UNIT_SI` (card units), `pctMAC`/`armAtPctMAC`, `engineLoads`, `eyeAboveBeam`, `eyeAboveWheels`, `PAPI_SITINGS` + `setPapiSiting(mode)` (called by `setAircraft`, so the `ils` siting follows the type flown, airliners included), `SPD` (Vref, VLS, VS1g, V2min, VAPP by mass, configuration and wind; `AC.spd`) and `Approach` (the speeds one flight flies), `Aircraft` (6-DOF), `Autopilot`, `PilotLaws`, `Evaluator`, `Recorder`, `SCENARIOS`, `Flight` |
 | 21-metar.js | pure: METAR/SPECI decoder `parseMetar` (research round 4 §3, OD-METAR: our own decoder; TAF not read), and the helpers `metarCeilingFt`, `metarRvrFor`, `metarGustSigmaKt`, `metarRainMmh`, `metarRunway`, `metarIssuedMs`; `19-weather.js` makes the weather state from its result |
 | 22-circuit.js | pure: traffic circuits (plan D6, research round 2 §09.1–§09.2): `circuitFor(endId, typeId, opt)` for the trainer and the light types on `VTBD_CIRCUITS` (21L/03R east, 03L/21R west, both as the AIP; 800 ft, turboprop 1,000 ft (our reading, ค่าประมาณ); สถานการณ์สมมติ), `makeCircuit`, `circuitTarget` (height, KIAS, flaps, track, heading, bank), `legAt`, `turnCue`, `circuitPoints`, `windLeg`, `circuitAir` (wind and TAS of an `Aircraft`; they size the turns and the downwind offset, so draw, score and brief the one circuit made with them); base where the 3° final starts at 400 ft (`baseRule: 'gate'`); `CircuitRun` leads one flight round it; `circuitMap`, `circuitBrief`; `circuitRefused` (why none can be flown, in Thai); signatures in its header |
 | 22-types.js | pure: `AIRCRAFT_TYPES` (selector order), `AIRLINER_TYPES` (plan C4, behind รุ่นทดลอง), `typeInfo` (Thai card, lede, notes from the card's `thai_fleet`; `airlinerInfo` for the airliners), `EXP_SWITCH`/`EXP_NOTES`, `massOptions`/`ratingOptions`/`ratingName`, `modelSpec` (generic model fit) |
 | 25-input.js | pure: `INPUT_CFG` (estimates from research §11), calibration and dead-zone helpers, `shapeAxis` / `shapeLever`, `keyRamp` + `KeyAxis`, `readPad` (W3C standard gamepad), `Arbiter` (last-moved source wins) + `InputAxis` (no jump on a switch), `TiltStick` (phone tilt), `PilotInput` (one frame from keys, pad, touch and tilt; `app.pin`) |
 | 28-quality.js | pure: the quality table `QUALITY` (low, medium, high), `QUALITY_BUILT`, `qualityKey`, the thinning of low's city and trees (`thinCity`, `thinTrees`, `runwayGap`); of the frame meter: `MeterStats`, `MeterSet`, `GpuMeter`, `meterFigures`, `meterCells`, `meterReport` |
-| 30-render.js | render frame `RW` (follows the active runway through `globalThis.__onRwy`), `W3(e,n,y)`, shared uniforms `SU`, shader patching `enhance()` (fog = MOR haze, `HAZE_GLSL`), `Batch` |
-| 40-sky.js | sky dome, clouds, horizon fog palette, sun light and shadow box |
-| 48-data.js | loads `vtbd_af.json`, `land_in.png`, `land_out.png`, `city.json` and the aircraft card `aircraft/trainer.json` (90-app.js hands it to `setAircraft`); every fetch is `no-cache` (Pages caches files 10 min, so a new page would read old cards); progress stops at the first failed file, whose Thai error names it; `loadCards` (the other types' cards, beside `loadData`; never rejects, a failed card disables its entry; the airliner cards only once รุ่นทดลอง is on) |
+| 30-render.js | render frame `RW` (follows the active runway through `globalThis.__onRwy`), `W3(e,n,y)`, shared uniforms `SU`, shader patching `enhance()` (fog = MOR haze, `HAZE_GLSL`; `SKY_PRELUDE`, where the physical sky puts its own haze), `Batch` |
+| 39-skylut.js | the physical sky on the GPU (`SkyLut`): the tables, the GLSL twins, the dome, the haze chunk of every surface and its own sky for the image-based light; three.js inside functions only |
+| 40-sky.js | `SkySystem`: the analytic sky or the tables of 39-skylut.js (by quality level), clouds, the analytic sky's horizon fog palette, sun light, image-based light and shadow box |
+| 48-data.js | loads `vtbd_af.json`, `land_in.png`, `land_out.png`, `city.json` and the aircraft card `aircraft/trainer.json` (90-app.js hands it to `setAircraft`); every fetch is `no-cache` (Pages caches files 10 min, so a new page would read old cards); progress stops at the first failed file, whose Thai error names it; `loadCards` (the other types' cards, beside `loadData`; never rejects, a failed card disables its entry, and one with no answer in `CARD_WAIT_MS` (30 s) has failed; the airliner cards only once รุ่นทดลอง is on); `startErrorTh` (why the page cannot start, in Thai) |
 | 50-airfield.js | land-use bake on the GPU + ground shader, runway marking shader (per runway), taxiways, aprons, hold lines, terminal, towers, navaids, PAPI housings (one group per end, moved by `placePapi`), approach light stands, windsocks, masts, the AD 2.10 obstacles and the DVOR (`drawDeclared`) |
 | 55-city.js | instanced city buildings (those that pass `siteBuildings`), OSM footprints, tollway / SRT viaduct / BTS (`VIADUCT` deck sizes) + stations from `stationSites`, trees from `placeTrees`, parked airliners |
 | 60-lights.js | point-sprite lights with directional colour (`LightSet`); `airfieldLights(field, data)` is the whole lighting layout as data, `alsStands(E)` the approach light stands, `taxiEdgeLights(af)` the places of the taxiway edge lights, `papiOffset(E)` and `papiPlace(pp)` where an end's PAPI housings stand, `papiLightAt(pp)` where a PAPI light stands, `buildAirfieldLights` draws the lights (its `placePapi` moves the PAPI lights) |
 | 70-aircraft.js | trainer model, control-surface and gear animation; `fit(spec)` fits it to another type (raised to the card's wheels, flap angle, fixed gear, twin nacelles), `inCockpit` |
-| 71-model.js | the trainer's Blender model: a small GLB reader for `data/models/trainer.json` and `dressTrainer(ac)`, which puts the model's parts into the rig of 70-aircraft.js (same `pose`, `spin`, `fit`, `inCockpit`) and adds gear doors, retraction jacks, strut travel, wheel spin and lit instruments. It wraps `buildAircraft`, so the page starts with the drawn trainer and changes over when the file arrives; any error keeps the drawn one and is only logged. The model's cockpit screens are a fixed picture (dashes in place of values), not live readings; the HUD has the flight's values; then the models of the other types: a row per model in `TYPE_MODELS` (added by `72-model-….js` and on, contract in the comments there), loaded when the type is first chosen, shown in place of the generic model by `dressTypes(ac)` (`ac.typeReady`; `ac.viewScale`, a row's own, moves the outside cameras of 90-app.js back) |
+| 71-model.js | the trainer's Blender model: a small GLB reader for `data/models/trainer.json` and `dressTrainer(ac)`, which puts the model's parts into the rig of 70-aircraft.js (same `pose`, `spin`, `fit`, `inCockpit`) and adds gear doors, retraction jacks, strut travel, wheel spin and lit instruments. It wraps `buildAircraft`, so the page starts with the drawn trainer and changes over when the file arrives; any error keeps the drawn one and is only logged. The model's cockpit screens are a fixed picture (dashes in place of values), not live readings; the HUD has the flight's values; then the models of the other types: a row per model in `TYPE_MODELS` (added by `72-model-….js` and on, contract in the comments there), loaded when the type is first chosen (it does not wait for the trainer's file), shown in place of the generic model by `dressTypes(ac)` (`ac.typeReady`; `ac.viewScale`, a row's own, moves the outside cameras of 90-app.js back); a late change to the generic rig goes through `ac.aside` |
 | 72-model-c172s.js | the 172's row of `TYPE_MODELS` (`data/models/c172s.json`, both 172 cards) and its two control wheels, which turn with the ailerons and slide with the elevator |
 | 73-model-da40.js | the `TYPE_MODELS` row of the DA40 180 and the DA40 D (`models/da40.json`) |
 | 74-model-da42.js | the DA42 NG's row of `TYPE_MODELS` (`data/models/da42ng.json`; the DA42 with the TAE 125 keeps the generic model): the raked nose strut, the dampers of the main legs, and the cockpit view, where the model moves so that the seat is under the card's eye |
@@ -161,8 +175,18 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 | 80-hud.js | conformal HUD, ILS/PAPI widget, debrief charts, the circuit map (`circuitSvg`) |
 | 85-shot.js | pure: `SHOT_CREDIT` and `stampCredit(g, w, h)`, the credit drawn into the PNG snapshot (ODbL 4.3 and 4.6) |
 | 86-wxui.js | the weather panel of both panes (`mountWeather`) and the weather cells of the briefing (`wxBrief`); text nodes only, never HTML |
+| 87-flow.js | pure: the decisions of the page around a flight: `viewScroll`, `ilsWidgetX`, `thrIgnored`, `awake` (screen wake lock), `flightTitle`, `replayText`, `cueTh`, `startCam`, `cueEdge` |
 | 87-meter.js | the frame meter's bar, its two switches and the 10 s measurement with its report (`mountMeter`); text nodes only |
 | 90-app.js | UI, camera presets and hotspots (Thai), input, training flow, aircraft type selector (AC is switched only by `useType`; explore always flies the trainer), stall-warning horn (Web Audio), frame loop |
+
+`src/template.html` holds a second, classic script before the module, in ES5 so that it runs where the module cannot: it shows
+the one message over the picture (`__step` progress, `__ready` first frame, `__stop` failure, `__resume`; an error of another script shows there only until the module runs), offers a reload after
+25 s or a failure, and keeps the tabs and the panel `inert` until the first frame. No `on*` attribute on any tag. The
+`modulepreload` lines move with the three.js pin (`shots`). A lost WebGL context, or 30 frames in a row that throw, pauses the
+flight and calls `__stop`; when the context comes back `field.rebake()` and `sky.updateEnv(true)` draw again what is drawn once into a
+render target: anything new of that kind must be added there. The 3D picture is not drawn while it is scrolled out of sight
+(phone); the flight, the HUD and the panel go on, the frame meter counts no frame and starts again when the picture is back
+(`app.looks`).
 
 ## Frames and units
 - Physics: NED metres, origin at the ARP (13°54′51.74″N 100°36′20.49″E), d down, ground at d = 0. Body FRD,
@@ -230,7 +254,8 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   OD-SOURCES, OD-RATINGS): the training pane's Thai switch "รุ่นทดลอง" (`#chkExp`, saved per viewer as `afl-exp`, off
   by default) adds the seven airliner cards (`a320ceo`, `b737_800`, `a320neo`, `a330_300`, `a321neo`, `atr72_600`, `a321ceo`)
   to the selector, each labelled รุ่นทดลอง and ค่าประมาณ (OD-SOURCES); the
-  cards load lazily (`loadCards`) the first time it is on. Explore stays on the trainer. OD-RATINGS: a type starts at
+  cards load lazily (`loadCards`) the first time it is on, and failed ones again at the next switch-on (the start waits for them
+  only when the saved type is an airliner). Explore stays on the trainer. OD-RATINGS: a type starts at
   its card's default mass (`training_mass`: the research's `default_sim` MLW, the ATR its maximum MLW 22,350 kg) and
   default engine rating; the setup pane offers the card's `mass_options` and `turbofan.ratings_offered`
   (`setAircraft(card, { mass, rating })`; a rating scales T0 and P by the ratio of its F00 to the default's), with a
@@ -527,19 +552,73 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   against 2.42° on da40_180, −0.32° against 2.84° on da40d; 5.5–6.8° on the other four), with the autopilot flying
   Vref with no gust additive (the owner's open choice above matters most for them). Bands: `AUTOLAND` in `types`.
 
-## Visibility (current)
-- The visibility choice (500 m to 40 km, default 20 km) is MOR (WMO-No. 8; research round 4 §6.8): extinction
-  β = ln20 / V at the ground, Beer–Lambert on the distance to the camera, thinning with height as exp(−h / 1,600 m)
-  (`uHazeH`, an estimate with no source yet). The fog, the clouds and the light sprites call `hazeDepth`; the sky dome
-  (on screen also below the horizon line, where the sun's disc can sit) and the direct sunlight (`sunHazeT`) use its
-  limit for an endless path, `hazeDepthUp`. The sky, the clouds and the sunlight take only the haze beyond a 20 km day
-  (estimate), since their own model already shows that much, so 20 and 40 km look as before and thick fog hides the
-  sun and its shadows. The ground of the image-based light (`uGround`, set only in `SkySystem.applySunHaze`) is lit by
-  that sunlight and by the sky seen through the haze (`skyIrradianceUp` with the fog palette), so in fog the
-  undersides of the aircraft see a grey ground, not a sunlit one.
-- three.js applies fog after tone mapping and the sRGB encode, so the haze is put in front of `colorspace_fragment`
-  instead: it mixes in display-linear light (a black object at V keeps 5% contrast on screen) with a tone-mapped fog
-  colour (full fog matches the sky at the horizon).
+## Sky, haze and visibility (current)
+- The visibility choice (500 m to 40 km, default 20 km) is MOR (WMO-No. 8; research round 4 §6.8): total green
+  extinction β = ln20 / V at the ground, Beer–Lambert on the distance to the camera, the haze thinning as exp(−h / H).
+  H = `hazeH(V)`: 700 m at 2 km or less, rising in 100 m steps to 1,600 m at 8 km or more (from 1,800 AERONET/METAR pairs
+  of two sites 27 km apart; an estimate, ค่าประมาณ; the script is not kept). `SkySystem.setWeather` alone sets
+  `SU.uHazeH`, at every quality level, and everything reads it.
+- **Low draws the analytic sky; medium and high the physical one** (plan P6, `12-skylut.js`, `39-skylut.js`; `QUALITY`
+  field `sky`). A device that cannot draw into half floats gets the analytic sky at every level (the level's hint and the
+  meter's report say so). The choice is made once, before a shader compiles.
+- Analytic sky (`10-atmo.js`, `40-sky.js`): grey haze. The fog, the clouds and the light sprites call `hazeDepth`; the sky
+  dome and the direct sunlight (`sunHazeT`) use `hazeDepthUp`. Sky, clouds and sunlight take only the haze beyond a 20 km
+  day (estimate), so 20 and 40 km look as their model alone does. The ground of the image-based light (`uGround`,
+  `SkySystem.applySunHaze`) is lit by that sunlight and by the sky through the haze, so in fog the aircraft's undersides
+  see grey ground.
+- Physical sky: our own code from Hillaire 2020 (no code of it or of another renderer). Rayleigh (8 km) and ozone as the
+  paper (red ozone 2.76e-6 for a screen's red), round Earth, sunlight and sky light from the same air (so
+  `applySunHaze` takes nothing more and the fog palette is not filled). Sunlight, ambient, clouds, image-based light,
+  haze and sky change together; `setWeather({ relight: false })` when `setTime` follows at once.
+  - **Haze by colour:** extinction ∝ λ^−1.45 at 620 / 550 / 460 nm, albedo 0.90, Henyey–Greenstein g 0.66 (AERONET
+    Bangkok, level 2.0, 2019–2025; credited in both footers); grey fog at 1 km and less (albedo 1, g 0.866, OPAC), mixed
+    up to 5 km (ค่าประมาณ). Green is exactly ln20 / V, so a black object at V on a level path at the ground keeps 5 %
+    (about 5.5 % of luminance, 8 % of red, 2 % of blue in dry haze). Airfield light sprites keep the green value only
+    (`hazeDepth`), so a light is seen as far, and the PAPI has the same colours, at every level.
+  - **Scattering:** a table Ψ solved with the light of every height, the delta-Eddington split (share g² counted as not
+    scattered), and terms fitted to the Monte Carlo reference (`skyGlowG`, `skyGlowLow`, `skyLost`, `skyUp`). The page's
+    scale `sunE` 19 keeps the analytic sky's noon.
+  - **Exposure** keeps the page's formula, 0.5·(15 / L)^0.36 (0.3…7). In the sky's own scale (`skyDay`): below the light of
+    a 45° sun, picture brightness follows the cube root of the light (Stevens; its use for a whole scene is an estimate),
+    so a 2.5° sun is drawn at about 23 % of noon; this stops at 3.4 lx (end of civil twilight). **White:** the bluer light
+    under a low sun is taken for white (von Kries, share L / (L + 100 lx), CIECAM02; ค่าประมาณ). A soft shoulder
+    (`skyGlare`, from 0.5, by the brightest colour; ค่าประมาณ) acts on sky, haze, sun's disc and mirrored sky only.
+  - **Night** is the analytic sky's floor and city glow. Its late dusk comes in from −3.3° to −8° (`skyNight`; no bright
+    band opposite the sun).
+  - **Closed overcast** (`WX_COVER.OVC` only, not at night; `skyClosed`, `uSkyShut`): haze and horizon under the layer take
+    the grey of its underside and the sun's disc is gone, in rain and haze of 1,500 m and more as well as in clear air; it
+    goes out from 1,500 m down to 800 m, because fog and a VV sky are white already. From above the clouds the sky is clear.
+  - **Clouds** (still the one flat layer; all estimates, ค่าประมาณ): sunlight at cloud height, and shade on the haze below
+    them. What lies above the layer is looked up nearer to the eye, so the tops are white and the undersides grey from every
+    side, not only with the sun behind. `skyBesideK`: a cloud takes the shoulder of the sky behind it, and before a bright sky
+    its contrast to that sky is raised before the tone curve, whose flat end pressed the two into one white (`SKY_BESIDE`;
+    less for a coloured cloud, so that sunset clouds stay peach; nothing before a dark sky). The hazy sky itself is right: 12
+    to 40° up at 15:00 and 17:30 of 15 January it is 0.92–1.06 of the Monte Carlo reference, so the clouds were changed and
+    the sky was not. Measured (5th to 95th percentile of picture less empty sky, more than 4° up; 9:00, 12:00, 15:00, 17:30 of
+    15 January, April and September; covers 0.5, 0.68 and, over its few cloud pixels alone, 0.32; runway and approach view; 20
+    and 40 km; medium and high within 0.3): 7.6 to 32 L* in all 144 cases; before, 15 were under 7, the least 4.0.
+  - **Tables:** column 128×64 and Ψ 64×32 (32-bit float, made in JavaScript: a few ms in Node, 15 ms once per haze
+    height); sky view 200×100 (medium 96×50), redrawn when sun or haze change or the camera's height by more than 0.5 %
+    (at least 1 m); haze atlas 32×32×32 (medium 32×32×16) to 60 km, redrawn when the camera moves, running into the dome
+    over 46–59 km; a 96×50 sky view from the ground for the image-based light. A new or renamed function changes both
+    12-skylut.js and its GLSL twin. A lost context redraws them (own listeners in 39-skylut.js and 40-sky.js); the
+    page's handler then bakes the ground again and makes the image-based light.
+- Against the Monte Carlo reference (`skylut` prints it, 2026-12-24; rms of ln ratio, high / low sun): sky 0.037 / 0.074 at
+  40 km, 0.046 / 0.063 at 20 km, 0.075 / 0.075 at 5 km, 0.097 / 0.152 at 3 km, 0.13–0.17 at 1 km and less; a sun of 18°
+  0.043 (20 km), 0.083 (5 km), 0.157 (1.5 km); haze in front of objects 0.82–1.16 of the reference; horizon from 820 m
+  within 9 %; dusk at −4.85° 0.14–0.17.
+- Known gaps: at dusk in 20 km the sky 2° up is 15–28 % too dark; red toward a 2.5° sun is about a third low in 1–3 km;
+  the sides of 500 m–1 km fog are 1.4–1.5 times too bright; the light in 200 m fog is about a quarter low; the late dusk is
+  later than the reference by choice (away from the sun, 40 and 20 km: 1.6–2.8 times at −7°, 2.8–4.7 at −8°); at 40 km the
+  glow over the set sun brightens again by about 4 L* between −0.5° and −6°, where it should only fade; an overcast is one
+  even grey and the ground under it keeps full exposure (plan P7). Clouds: the cover มาก toward the afternoon sun along 21R
+  stays the faintest (7.6 L* in January at 15:00, 20 km); lower than about 4° they go under in the haze; being one flat layer
+  they draw out into streaks toward the horizon, and dark ones before a low sun are olive-brown, up to 25 L* under the sky at
+  40 km (plan P7). No GPU time is measured on a real device.
+- three.js applies fog after tone mapping and the sRGB encode, so either haze is put in front of `colorspace_fragment`
+  instead: it mixes in display-linear light (a black object at V keeps its contrast on screen) with a tone-mapped haze
+  colour (full haze matches the sky behind).
+- The HUD's green has a dark edge (no glow), at every level: a bright haze is nearly as light as the green.
 - Airfield lights are on at night and by day at 5 statute miles or less: the FAA rule for approach lights by day
   (JO 7110.65BB para 3-4-5), used for all airfield lights because no Thai or ICAO day threshold was found in a public
   source.
@@ -586,13 +665,17 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 
 ## Quality levels and meter (current)
 - Plan P1 (research R4-14, `04-weather.md` §7.6). Three levels in `QUALITY` (`28-quality.js`), chosen with `#segQ`
-  (ต่ำ / กลาง / สูง, hint line under it; a choice reloads the page) and stored as `afl-quality`. `qualityKey`: a stored
+  (ต่ำ / กลาง / สูง, hint line under it; a choice reloads the page) and stored as `afl-quality`; where the browser keeps nothing
+  for the page (storage blocked) the address carries it over the reload (`#q=low`). `qualityKey`: a stored
   `balanced` (the name of medium before P1) reads as medium; with nothing valid stored, medium on touch devices and high
-  elsewhere, as before. Medium draws what `balanced` drew and high what `high` drew.
+  elsewhere, as before. But for the sky and haze (plan P6), medium draws what `balanced` drew and high what `high` drew.
+  `resize()` takes the screen's pixel ratio up to the level's cap, also after a zoom or a move to another screen
+  (`drawFrame` asks in every frame).
 
   | | low | medium | high |
   |---|---|---|---|
   | pixel ratio cap | 1 | 1.25 | 2 |
+  | sky and haze | analytic | physical: sky 96×50, haze 32²×16 | physical: 200×100, 32³ |
   | shadow map | 1024 | 2048 | 4096 |
   | land-use bake, inner / outer | 0.5 / 0.6 | 0.5 / 0.6 | 1 / 1 |
   | apron flood lights (the mast lamps stay) | 2 | 4 | 4 |
@@ -604,9 +687,10 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   level removes runways and their markings, airfield lights, PAPI, windsocks, taxiways, the terminal, mapped buildings,
   viaducts, stations or the HUD. The medium/high difference in density stays in `placeTrees` and `buildCity`.
 - **Not built yet:** the table also holds the weather features of §7.6 for later plan items; `QUALITY_BUILT` names what
-  is drawn (today the analytic sky and the one flat cloud layer, at every level), and the UI and documents name no other.
-  Missing: the LUT sky and aerial perspective (plan P6), cloud layers, Cb and ray-marched clouds (P7), rain, drops on the
-  glass and the wet runway's reflections (P8), and light shafts. `budgetMs` (1 / 3 / 6 ms of GPU time a frame for those
+  each level draws (low the analytic sky, medium and high the LUT sky with aerial perspective; one flat cloud layer at
+  every level), and the UI and documents name no other. `aerial` is no switch of its own: it comes with the LUT sky.
+  Missing: cloud layers, Cb and ray-marched clouds (plan P7), rain, drops on the glass and the wet runway's reflections
+  (P8), and light shafts. `budgetMs` (1 / 3 / 6 ms of GPU time a frame for those
   features, ค่าประมาณ) is what the meter holds today's sky and clouds against. No level's budget or frame rate has been
   measured on a real GPU or phone, and SwiftShader timings say nothing about one: never pin or quote them.
 - Frame meter ("แสดงตัววัดความลื่น", `#chkMeter` in the explore pane and `#chkMeterT` at the bottom of the training pane,
@@ -618,8 +702,10 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   cells do not fit on one, and drops the size when two are not enough (measured; it goes back only when the width changes). It
   lies under every other overlay. Slower than 60 fps = the mean frame more than 5 % over 1/60 s (the median would hide
   missed vsyncs). Frames over 1 s are not counted.
-- GPU time comes from `EXT_disjoint_timer_query_webgl2`, one query a frame in turn (`frame`, `sky`, `clouds`, so a later
-  part adds its key to `METER_PARTS` and its mesh). By the browsers' own source (read 2026-12-23, cited in
+- GPU time comes from `EXT_disjoint_timer_query_webgl2`, one label a frame in turn (`frame`, `sky`, `clouds`, so a later
+  part adds its key to `METER_PARTS` and its mesh). `sky` is two queries in one frame, the tables before the picture and
+  the dome inside it, summed (at most 8 queries alive); reading the haze in other surfaces is in `frame` only, and the
+  image-based light's table is not timed. By the browsers' own source (read 2026-12-23, cited in
   `28-quality.js`) only Chrome and Edge on computers report it by default; elsewhere the meter shows frame and script
   time and says so in Thai.
 - "วัด 10 วินาที" gives a plain Thai report (smoothness first, then the budget; level, size, GPU name when the browser
@@ -743,19 +829,27 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 ## Controls (current)
 - Keyboard (physical keys, `KeyboardEvent.code`, so a Thai layout works; map in `src/18-keys.js`): W/S or ↑/↓
   pitch, A/D or ←/→ roll, Q/E rudder, = / - (or PageUp/PageDown, Numpad 9/3) throttle, [ / ] (or
-  Home/End, Numpad 7/1) trim nose down/up in DIRECT, B brake, C camera, T take control, P pause, R restart. No Ctrl, Meta or Alt in the map: pressing one releases every held flight key
+  Home/End, Numpad 7/1) trim nose down/up in DIRECT, B brake, C camera, T take control, P pause and go on, R restart. No Ctrl, Meta or Alt in the map: pressing one releases every held flight key
   and keys pressed with one are ignored. Ctrl (the old throttle-down key) with W made Ctrl+W, which closes the
   Chrome tab before the page can block it (research round 1 §11.4.5). On macOS, Cmd's keyup also releases held keys
   (the browser sends no keyup for a key released while Cmd is down). C/T/P/R act once per press (key repeat
-  ignored); while flying, bound keys do not scroll the page; held keys are released when the window loses focus or
+  ignored); while flying, bound keys and Space (which has no job; in a replay too) do not scroll the page; a control clicked with the mouse gives
+  the focus up, so Space and Enter cannot press it again, and one reached by Tab still answers to them; held keys are released when the window loses focus or
   the tab is hidden. Hiding the tab during a training flight also pauses it (warp 0, touch controls released). Every pause shows
   "หยุดชั่วคราว — กด P เพื่อบินต่อ" (touch: "หยุดชั่วคราว — แตะข้อความนี้เพื่อบินต่อ"; a tap on the
-  message resumes, since full screen covers ×1; it sits above the instrument strip) until the flight runs again or
-  ends (another message may replace it for its 2.6 s, then it comes back), and never resumes by itself. Keys ramp
+  message resumes, as the button พัก/บินต่อ on the picture does; it sits above the instrument strip) until the flight runs again or
+  ends (another message may replace it for its 2.6 s, then it comes back), and never resumes by itself. A pause goes on at the speed
+  it had (`app.train.warpRun`); a new flight starts at ×1. Escape closes an open place card, else leaves full screen (not from a box, slider or list, which keep it); `setFs`
+  makes the tabs and the panel `inert` while it is on, and a result or the end of a replay turns it off. The key list is one
+  text (`#keyHelp`), copied into the flight pane. Keys ramp
   linearly with frame time and self-centre (`src/25-input.js`, research round 1
   §11.4.2): pitch 0.5/s up and 2.5/s back, roll 1.0/3.0, rudder 1.0/2.0, faster when the opposite key undoes a
   deflection; Shift held halves the rate and the travel (fine mode); a key pressed and released between two frames
   still counts for one frame.
+- Camera at the start (`startCam`): a flight by hand, circuits included, starts in the cockpit, where the HUD's circles are (owner's choice,
+  2026-12-24), one on the Autopilot and the setup's picture behind the aircraft; then the camera the viewer picked (`pickCam`: button, C, pad) in this visit, for a hand
+  flight only one picked in a hand flight or its setup; the orbit camera is no pick. Taking over from the Autopilot keeps the camera; the message says where
+  the circles are. Where the pink circle is not whole in the picture (a phone upright, full screen, in a crosswind) the HUD draws a pink arrow at the edge (`cueEdge`).
 - Gamepad (W3C Gamepad API, read once per frame in `readInputs`, the lowest-index standard pad; only the "standard"
   mapping drives the aircraft, other devices wait for a binding page): left stick roll and pitch (scaled radial dead
   zone 0.08, expo 0.5), triggers rudder (right − left), right stick up/down throttle rate 0.5/s, bumpers brakes,
@@ -768,8 +862,10 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   makes the value jump: keys continue from the current value, and the output runs to a stick's value at the axis's
   return rate (pitch 2.5/s, roll 3/s, rudder 2/s) before following it.
 - Touch: virtual stick, throttle rail, brake button; in DIRECT also hold-to-trim buttons ▲ เงย / ▼ ก้ม around the trim
-  readout (`#trm`, shown on every device; ▲ = elevator trimmed nose up; compact in a window 720 px high or less, where a portrait phone also drops the
-  circuit map above the throttle rail).
+  readout (`#trm`, shown on every device; ▲ = elevator trimmed nose up; compact in a portrait window and in one 720 px high or less; one that is
+  both also drops the circuit map above the throttle rail). In a stacked window 480 px high
+  or less (a phone on its side) a finger on the training picture pans the page (`touch-action: pan-y`, not with the orbit camera or
+  in full screen; `.ctl` stays `none`), and explore keeps 44 px of the page in sight.
 - Phone tilt (option "บังคับด้วยการเอียงโทรศัพท์" in the training setup, shown on touch devices in a secure context;
   `TiltStick` in `src/25-input.js`; not in the research report: geometry from the W3C DeviceOrientation Event spec,
   numbers are estimates sourced in the file): replaces the touch stick for roll and pitch, as source 3 of `InputAxis`.
@@ -783,7 +879,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   screen down overhead 'under' (as the tray; pitch runs on through face-down). The edge that goes down is the bank side; the top edge
   toward the player is pull. Full deflection at 30° roll / 20° pitch, dead zone 2°, expo 0.3, smoothing 0.06 s.
   Chrome sends no event while the phone is still, so the last reading is kept (no stale cut-off); a hidden page drops
-  the reading and keeps the centre. A screen wake lock is held while tilt flies. iOS asks permission from the tap
+  the reading and keeps the centre. A screen wake lock is held in every running flight and replay (`awake`), tilt or not. iOS asks permission from the tap
   (Safari remembers a refusal until it is closed); a frame whose Permissions Policy blocks the sensors, or no reading
   within 2 s, turns the option off with a Thai message. Whether the claude.ai artifact viewer allows the sensors has
   not been checked on a phone (it is a cross-origin frame and offers no device-motion capability, so probably not).

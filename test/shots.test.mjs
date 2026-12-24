@@ -37,6 +37,14 @@ test('every three.js file the page imports is pinned with a SHA-256', () => {
   for (const [f, h] of Object.entries(THREE_FILES)) assert.match(h, /^[0-9a-f]{64}$/, f);
 });
 
+// modulepreload asks for the files the page will import at once; an address that differs from the import map's would be
+// fetched twice, and older browsers ignore an import map that follows a module load
+test('the page preloads exactly the pinned three.js files, after the import map', () => {
+  const { tpl } = assemble(), links = [...tpl.matchAll(/<link rel="modulepreload" href="([^"]+)">/g)];
+  assert.deepEqual(links.map((m) => m[1]).sort(), Object.keys(THREE_FILES).map((f) => THREE_CDN + f).sort());
+  assert.ok(links.every((m) => m.index > tpl.indexOf('<script type="importmap">')), 'after the import map');
+});
+
 test('the CI cache holds both folders the harness reads three.js from', () => {
   const yml = yamlLive('../.github/workflows/shots.yml'), shots = live('./shots.mjs');
   const glob = yml.match(/path: (\S+)\n\s+key: three-\$\{\{ hashFiles\('test\/lib\/three-pin\.mjs'\) \}\}/);
@@ -73,6 +81,8 @@ test('the harness fails fast, fetches through the proxy and seeds each flight', 
   win.__shotsSeed();
   assert.deepEqual([M.random(), M.random(), M.random()], first, 'the stream starts again');
   assert.match(shots, /^  await page\.evaluate\(\(\) => \{ const go = __app\.startFlight; __app\.startFlight = \(\.\.\.a\) => \{ __shotsSeed\(\); return go\(\.\.\.a\); \}; \}\);$/m);
+  // CI holds the shaders of the sky to their functions in the tree it tests, never the base's (--dist) to this tree's
+  assert.match(shots, /async ci\(b\) \{\n[^\n]*\n[^\n]*\n\s+if \(!distArg\) await skyChecks\(page, 'medium'\);/);
 });
 
 test('a failed three.js download says why, without the proxy credentials', () => {

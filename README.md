@@ -3,6 +3,8 @@
 สนามบินดอนเมือง (VTBD) แบบสามมิติในเบราว์เซอร์ พร้อมเครื่องฝึกบินร่อนลงจอดและบินวงจร (traffic circuit) สร้างจาก `src/` และไฟล์ใน `data/`
 ด้วย three.js รายละเอียดการ build การรันและเทสต์อยู่ใน [CLAUDE.md](CLAUDE.md)
 
+เปิดใช้งานได้ที่ <https://royin001.github.io/AirfieldLab/>
+
 ```
 node build.mjs                          # → dist/index.html และคัดลอก data/* ไปไว้ข้างกัน
 python3 -m http.server 8080 -d dist     # เปิด http://localhost:8080

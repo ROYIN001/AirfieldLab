@@ -112,7 +112,9 @@ test('while flying, every bound key blocks the page default (no scrolling); othe
   const k = new K.KeyState();
   for (const code of Object.keys(K.DEFAULT_KEYMAP)) assert.equal(k.down(ev(code), FLY).prevent, true, code);
   for (const code of ['ArrowDown', 'PageDown', 'KeyC']) assert.equal(new K.KeyState().down(ev(code), { train: true, flying: false }).prevent, false, code);
-  assert.equal(k.down(ev('Space'), FLY).prevent, false, 'unbound keys keep their default');
+  assert.equal(k.down(ev('KeyZ'), FLY).prevent, false, 'unbound keys keep their default');
+  // Space has no job in a flight, but must not scroll the page; on a button, link or box it keeps its own
+  assert.deepEqual(k.down(ev('Space'), FLY), { act: null, fire: false, prevent: true }); assert.equal(k.down(ev('Space'), { ...FLY, control: true }).prevent, false); assert.equal(k.down(ev('Space'), { train: true, flying: false }).prevent, false);
 });
 
 test('every toggle and held action has a key', () => {
@@ -120,11 +122,24 @@ test('every toggle and held action has a key', () => {
   for (const a of ['up', 'dn', 'lt', 'rt', 'rl', 'rr', 'tu', 'td', 'br', 'fine', 'nd', 'nu', 'cam', 'take', 'pause', 'restart']) assert.ok(acts.has(a), a);
 });
 
+test('the key list of the setup (and of the flight, a copy of it): every key it names does what it says, and no action is left out', () => {
+  const html = fs.readFileSync(new URL('../src/template.html', import.meta.url), 'utf8'), app = fs.readFileSync(new URL('../src/90-app.js', import.meta.url), 'utf8');
+  const help = html.match(/<p class="hint" id="keyHelp">([\s\S]*?)<\/p>/)[1];
+  const CODE = { '↑': 'ArrowUp', '↓': 'ArrowDown', '←': 'ArrowLeft', '→': 'ArrowRight', '=': 'Equal', '-': 'Minus', PgUp: 'PageUp', PgDn: 'PageDown', '[': 'BracketLeft', ']': 'BracketRight', Shift: 'ShiftLeft' };
+  const said = help.split(' · ').map((s) => [s.replace(/<kbd>.*?<\/kbd>|[/]/g, '').replace(/^คีย์บอร์ด:/, '').trim(), [...s.matchAll(/<kbd>(.*?)<\/kbd>/g)].map((m) => K.resolveKey(CODE[m[1]] ?? (m[1].length === 1 ? 'Key' + m[1] : m[1])))]);
+  const of = (word) => { const x = said.filter(([t]) => t.includes(word)); assert.equal(x.length, 1, word); return x[0][1].join(); };
+  assert.deepEqual([of('ก้มเงย'), of('เอียง'), of('หางเสือ'), of('คันเร่ง'), of('trim'), of('เบรก'), of('กล้อง'), of('ออโต้ไพลอต'), of('พักบินต่อ'), of('เริ่มเที่ยวบินใหม่ทันที'), of('ทีละน้อย')],
+    ['up,dn,up,dn', 'lt,rt,lt,rt', 'rl,rr', 'tu,td,tu,td', 'nd,nu,nd,nu', 'br', 'cam', 'take', 'pause', 'restart', 'fine']);
+  assert.deepEqual([...new Set(said.flatMap((x) => x[1]))].sort(), [...new Set(Object.values(K.DEFAULT_KEYMAP))].sort());
+  assert.match(html, /<details class="more" id="keysLive"><summary>ปุ่มบังคับ<\/summary><p class="hint"><\/p><\/details>/); assert.match(app, /\$\('#keysLive'\)\.hidden = isTouch; \$\('#keysLive p'\)\.append\(\.\.\.\$\('#keyHelp'\)\.cloneNode\(true\)\.childNodes\);/);
+});
+
 test('the app applies these decisions (src/90-app.js wiring)', () => {
   const app = fs.readFileSync(new URL('../src/90-app.js', import.meta.url), 'utf8');
   assert.match(app, /keys:\s*new KeyState\(\)/, 'app.keys is a KeyState');
   assert.match(app, /addEventListener\('keydown',[\s\S]{0,300}?app\.keys\.down\(e,/, 'keydown goes through app.keys.down');
   assert.match(app, /if \(k\.prevent\) e\.preventDefault\(\)/, 'keydown applies prevent');
+  assert.match(app, /control: !!\(tg && tg\.closest && tg\.closest\('button, a, summary, input'\)\)/, 'and says when the key went to a control');
   assert.match(app, /if \(!k\.fire\) return;/, 'toggles only when fire');
   assert.match(app, /addEventListener\('keydown',[\s\S]{0,200}?!\/\^\(checkbox\|radio\)\$\/i\.test\(tg\.type\)/, 'a focused checkbox (#chkHorn) does not swallow flight keys');
   assert.match(app, /addEventListener\('keyup', \(e\) => app\.keys\.up\(e\)\)/, 'keyup goes through app.keys.up');
