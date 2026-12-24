@@ -8,7 +8,8 @@ export const CARDS = Object.fromEntries(fs.readdirSync(at('data/aircraft')).map(
 // a world of its own: AC, FIELD and the runway in use are not those of the harness. There is no document in Node: a name of the DOM at the top level of a file throws here
 export const K = new Function('"use strict";\n' + PURE.concat(DRAW).map((f) => fs.readFileSync(at('src/' + f), 'utf8')).join('\n') + `
 return { PANELS, PK, PK_BAND, PN_TYPE, PN_ENG, PN_RANGES, panelState, pnBugs, pnFixedN, Flight, setAircraft, setActiveRunway, SCENARIOS, FIELD, AC, RWY_END, RUNWAYS, DVOR, FT, KT, NM, DEG, RAD, G0, aWarnAt, magHeading, wrapPi, wrap360, eulerToQ, qToR, rwyToNED, CIRCUIT_AIP, CIRCUIT_TYPES,
-  pkText, pkRoll, pkTape, pkVsi, pkRose, pkDev, pkCourse, pkBank, pkFD, pkAttitude, pkArcGauge, pkBarGauge, pkMap, pkWind, pkHdg, pkEase, pkStill, pkPanel, gnIas, gnFlapLit, gxBands };`)();
+  pkText, pkRoll, pkTape, pkVsi, pkRose, pkDev, pkCourse, pkBank, pkFD, pkAttitude, pkArcGauge, pkBarGauge, pkMap, pkWind, pkHdg, pkEase, pkStill, pkPanel, gnIas, gnFlapLit, gxBands,
+  AB, ABP, AB_FIX, abModes, abMemo, abWarn, abSpeeds };`)();
 
 // every coordinate, angle, size and colour must be a number or a colour a canvas takes; save and restore must pair
 const COLOR = /^(#[0-9a-f]{3}([0-9a-f]{3})?|rgba?\([\d., ]+\))$/i;

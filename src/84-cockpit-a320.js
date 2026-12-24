@@ -14,10 +14,23 @@
   const SLOPE = 0.0268;   // the pedestal rises forward: metres up for each metre ahead
   // a wheel's own marks show that it turns: ribs round the rim and one white bar
   const rim = (K) => { const rib = Array.from({ length: 48 }, (_, i) => { const g = K.box(0.0025, 0.002, 0.0206, 0, 0.1178, 0); g.rotateZ(i / 48 * 2 * Math.PI); return g; }), bar = [0, 1, 2].map((i) => { const g = K.box(0.01, 0.0024, 0.021, 0, 0.1178, 0); g.rotateZ(i / 3 * 2 * Math.PI); return g; }); return [K.paint(K.merge(rib), GREY), K.paint(K.merge(bar), WHITE)]; };
+  // The lower display (system pages) stands so low in the file that the pedestal hides it from both seats, while the real one is seen under the upper display. So
+  // a second one lies on the front of the pedestal, over the radio panel the file has between the two computers' keyboards: 14 cm square, 22° up, in a low frame
+  const LOWER = { tilt: 22 * DEG, size: 0.142, hz: 4 };
+  const lower = {
+    id: 'lower', pivot: [14.33, 1.271, 0], make(K) {
+      const f = K.box(0.164, 0.05, 0.158, 0, -0.0252, 0), a = (Math.PI / 2 - LOWER.tilt) / 2, s = Math.sin(a) * Math.SQRT1_2, c = Math.cos(a) * Math.SQRT1_2; f.rotateZ(LOWER.tilt); let ctx = null;
+      const p = K.plate(LOWER.size, LOWER.size, (g) => { g.fillStyle = '#000000'; g.fillRect(0, 0, 9999, 9999); ctx = g; }, 3600); p.quaternion.set(-s, -c, -s, c); p.userData.ctx = ctx; return [p, K.paint(f, [0.0625, 0.5625])];
+    },
+    tick(o, S, P, dt) {
+      const [p] = o.made, { ctx } = p.userData, m = p.material; m.emissiveIntensity = P.glow; o.late = (o.late ?? 1) + dt; if (!ctx || !S.spd || o.late * LOWER.hz < 1) return;
+      const D = PANELS.a_sd, k = ctx.canvas.width / D.w; o.late = 0; ctx.setTransform(k, 0, 0, k, 0, 0); D.draw(ctx, S, o.mem ||= {}); m.map.needsUpdate = true;
+    },
+  };
   const row = () => ({
     atlas: 1024,
     screens: [
-      { id: 'pfd', uv: [0, 0, 256, 256], draw: 'a_pfd', px: 1024 }, { id: 'nd', uv: [256, 0, 512, 256], draw: 'a_nd', px: 1024 }, { id: 'ewd', uv: [512, 0, 768, 256], draw: 'a_ewd', px: 800 }, { id: 'sd', uv: [768, 0, 1024, 256], draw: 'a_sd', px: 768 },
+      { id: 'pfd', uv: [0, 0, 256, 256], draw: 'a_pfd', px: 1024 }, { id: 'nd', uv: [256, 0, 512, 256], draw: 'a_nd', px: 1024 }, { id: 'ewd', uv: [512, 0, 768, 256], draw: 'a_ewd', px: 800 }, { id: 'sd', uv: [768, 0, 1024, 256], draw: 'a_sd', px: 256 },
       { id: 'isis', uv: [204.8, 256, 337.9, 389.1], draw: 'a_isis', px: 512 }, { id: 'mcdu', uv: [26, 267, 179, 377], draw: 'a_mcdu', px: 512 }, { id: 'fcu', uv: [471, 256, 1024, 348.2], draw: 'a_fcu', px: 1024, dial: true }, { id: 'gearlt', uv: [337.9, 256, 471, 389.1], draw: 'a_gear', px: 512, dial: true },
       { id: 'warn', uv: [747.5, 348.2, 1024, 440.3], draw: 'a_warn', px: 384, dial: true }, { id: 'baro', uv: [471, 348.2, 747.5, 440.3], draw: 'a_baro', px: 512, dial: true }, { id: 'clock', uv: [204.8, 389.1, 337.9, 522.2], draw: 'a_clock', px: 384, dial: true },
       { id: 'rmp', uv: [337.9, 389.1, 471, 522.2], draw: 'a_rmp', px: 256, dial: true }, { id: 'ped', uv: [747.5, 573.4, 1024, 849.9], draw: 'a_ped', px: 768, dial: true },
@@ -37,10 +50,11 @@
       ]),
       // rolled aft for nose up; 16° of wheel for a degree of stabilizer
       { id: 'trim', pick: [[13.88, 1.04, -0.105, 14.122, 1.286, -0.08]], tris: 128, pivot: [14.001, 1.165, -0.093], also: [[0, 0, 0.186]], from: (S) => (S.bus ? S.bus.ths : ckTrim(S)), range: [-15, 15], dof: ['rz'], at: (v) => [v * 16 * DEG], make: rim },
+      lower,
     ],
     hot: [{ id: 'flaps', part: 'flaps', pad: 0.02 }, { id: 'gear', part: 'gear', pad: 0.02 }, { id: 'thr', part: 'thr', pad: 0.014 }, { id: 'trim', part: 'trim', axis: [-1, 0, 0] }],
     look: {
-      presets: { home: [0, 0, 58], panel: [-1, -37, 27], ecam: [42, -33, 27], levers: [84, -50, 50], left: [-84, -10, 62], right: [66, -14, 62], overhead: [40, 46, 60] },
+      presets: { home: [0, 0, 58], panel: [-1, -37, 27], ecam: [42, -33, 27], levers: [72, -44, 46], left: [-84, -10, 62], right: [66, -14, 62], overhead: [78, 48, 62] },
       limits: { yaw: [-150, 140], pitch: [-74, 72], fov: [16, 78] },
     },
   });
