@@ -265,12 +265,13 @@ function panelState(fl, o = {}) {
   // RETARD once the throttle is being closed (the Autopilot from its flare, an airliner's from the retard height of its card, ASSIST's
   // autothrottle from 6 m of wheel height: Autopilot and PilotLaws in 20-flight.js), ROLLOUT only while something steers the rollout, so not in DIRECT, nor
   // with ASSIST once it has stopped (5 kt), but through a skip under 1 m and a bounce of the Autopilot's, and GA for roll and pitch while the pilot flies
-  // away from the runway (Flight.leaving): the drawers use their type's words
+  // away from the runway (Flight.leaving): the drawers use their type's words. In the last feet of a landing by hand the antenna has passed the glide path's
+  // origin: its pointer is gone, but no other mode engages there (15 m of wheel height, est)
   const B = S.modes, help = !ap && fl.opts.assist, at = ap || (help && fl.opts.autoThr), ga = fl.leaving; M.down = ground || (!fresh && M.down && a.hWheel < 1);
   const down = M.down || (ap && mode === 'ROLLOUT'), low = ap ? down || (mode === 'FLARE' && (!AC.afcs || a.hWheel < AC.afcs.retard.h)) : a.hWheel <= 6;
   S.gnd = M.down; B.ap = ap ? 'AP' : help ? 'ASSIST' : 'MAN'; B.at = at; B.thr = !at ? '' : down || low ? 'RETARD' : 'SPD';
   B.lat = down ? (ap || (help && gsk > 5) ? 'ROLLOUT' : '') : legs ? 'NAV' : ga ? 'GA' : locOn ? (ils ? 'LOC' : 'LNAV') : 'HDG';
-  B.vert = down ? '' : legs ? 'VNAV' : ga ? 'GA' : ap && mode === 'FLARE' ? 'FLARE' : gsOn ? (ils ? 'G/S' : 'VPATH') : 'V/S';
+  B.vert = down ? '' : legs ? 'VNAV' : ga ? 'GA' : ap && mode === 'FLARE' ? 'FLARE' : gsOn || (locOn && a.hWheel < 15) ? (ils ? 'G/S' : 'VPATH') : 'V/S';
   B.latArm = down || ga ? '' : legs ? (ils ? 'LOC' : 'LNAV') : ap ? 'ROLLOUT' : ''; B.vertArm = down || ga ? '' : legs ? (ils ? 'G/S' : 'VPATH') : ap && mode !== 'FLARE' ? 'FLARE' : '';
   S.fma = [[B.thr, 'on'], [B.lat, 'on'], [B.vert, 'on'], [B.ap, 'st'], [B.latArm, 'arm'], [B.vertArm, 'arm']].filter((m) => m[0]);
   // engines and fuel

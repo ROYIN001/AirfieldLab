@@ -255,6 +255,12 @@ test('ROLLOUT stands on the mode line only while something steers: not in DIRECT
     F.fl.input.brake = 1; for (let i = 0; i < 300 && F.S.gs > 3; i++) F.run(0.25); assert.ok(F.S.gs <= 3 && !on(F.S), id + ' has stopped');
   }
 });
+test('a landing by hand keeps its glide path mode to the ground: past the origin of the path the pointer goes, but no V/S comes up', () => {
+  for (const [end, vert] of [['21R', 'G/S'], ['03R', 'VPATH']]) for (const id of Object.keys(PFD)) {
+    const F = fly(id, { end, opt: { dist: 700 } }); while (F.S.nav.gs !== null) F.run(1 / 60); F.fl.setPilot('man'); F.run(1 / 60); const S = F.S, n = `${id} ${end}`; assert.ok(!S.gnd && S.ra < 25 && S.nav.gs === null, `${n}: ${S.ra} ft`);
+    assert.equal(S.modes.vert, vert, n); assert.ok(!said(id, S).some((t) => /^(V\/S|VS)$/.test(t)), n);
+  }
+});
 test('ATR: HDG and MAG stay clear of the rose at every heading', () => {
   const S = fly('atr72_600', { t: 1, opt: { wind: K.SCENARIOS.xr } }).S;
   for (let hdg = 0; hdg < 360; hdg += 1.5) { const T = draw('t_nd', { ...S, hdg }).texts.filter((t) => t.y < 160); for (const w of ['HDG', 'MAG']) { const a = T.find((t) => t.t === w); for (const b of T) assert.ok(b === a || b.x1 < a.x0 || b.x0 > a.x1 || Math.abs(a.y - b.y) > 0.37 * (a.px + b.px), `${hdg}: ${b.t} over ${w}`); } }

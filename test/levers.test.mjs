@@ -14,7 +14,7 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { M, PURE, AIRCRAFT_CARD } from './harness.mjs';
+import { M, AIRCRAFT_CARD } from './harness.mjs';
 import { flyLevers, flyAround } from './lib/lever_robot.mjs';
 import { circuitFlight, flyCircuit } from './lib/circuit_robot.mjs';
 import { openFile } from './lib/model.mjs';
@@ -394,18 +394,19 @@ test('in a circuit the flaps follow the legs until the pilot moves the lever, wh
 });
 
 // ───────────────────────── a flight nobody touches the levers of ─────────────────────────
-const auto = (m, card, k, o = {}) => { m.setAircraft(structuredClone(card)); m.setActiveRunway('21R'); const f = new m.Flight({ wind: m.SCENARIOS[k], seed: 5, ...o }); while (!f.ev.done && !f.crashed && f.ac.t < 300) f.tick(f.dt); return f; };
+const auto = (m, card, k, o = {}, end = '21R') => { m.setAircraft(structuredClone(card)); m.setActiveRunway(end); const f = new m.Flight({ wind: m.SCENARIOS[k], seed: 5, ...o }); while (!f.ev.done && !f.crashed && f.ac.t < 300) f.tick(f.dt); return f; };
 test('an autoland leaves the levers alone: gear and flaps down from the first step to the last on every type, no warning and no event of them', () => {
   for (const id of ALL) { const f = auto(M, CARDS[id], 'calm'); assert.ok(f.rec.f.every((x) => x.fl === 1 && x.gr === 1 && x.fc === 1 && x.gc === 1), id); assert.deepEqual([f.own, f.lever, f.config().warn], [false, { flap: AC.levers.land, gear: 1 }, []], id); assert.ok(!f.ev.events.some((e) => e.k === 'over' || e.why === 'gear'), id); }
 });
 test('bit for bit the flight it was: every type, seed 5, calm and xl, against the sources and cards of main as long as main has no levers', (t) => {
   // once this work is on main there is nothing older to compare with, and the touchdown bands of the other tests hold the autolands
   const git = (p) => execFileSync('git', ['-C', new URL('..', import.meta.url).pathname, 'show', `origin/main:${p}`], { encoding: 'utf8', maxBuffer: 1e8, stdio: ['ignore', 'pipe', 'ignore'] });
-  let src; try { src = PURE.filter((f) => f !== '23-levers.js').map((f) => git('src/' + f)); } catch { return t.skip('no origin/main here'); }
+  let was; try { was = git('test/harness.mjs'); } catch { return t.skip('no origin/main here'); }
+  const src = /PURE = \[([^\]]*)\]/.exec(was)[1].match(/[\w-]+\.js/g).map((f) => git('src/' + f));   // the files main has, by its own list
   if (/leversFrom/.test(src.join())) return t.skip('main has the levers');
   const old = new Function(`"use strict";\n${src.join('\n')}\nreturn { Flight, setAircraft, setActiveRunway, SCENARIOS };`)();
-  for (const id of ALL) for (const k of ['calm', 'xl']) {
-    const f = auto(M, CARDS[id], k), g = auto(old, JSON.parse(git(`data/aircraft/${id}.json`)), k), what = `${id} ${k}`;
+  for (const [n, id] of ALL.entries()) for (const k of ['calm', 'xl']) {
+    const end = k === 'calm' ? '21R' : ['21R', '21L', '03L', '03R'][n % 4], f = auto(M, CARDS[id], k, {}, end), g = auto(old, JSON.parse(git(`data/aircraft/${id}.json`)), k, {}, end), what = `${id} ${end} ${k}`;
     assert.deepEqual([...f.ac.x], [...g.ac.x], what); assert.equal(f.ac.t, g.ac.t, what); assert.equal(f.rec.f.length, g.rec.f.length, what);
     g.rec.f.forEach((x, i) => { for (const key in x) assert.deepEqual(f.rec.f[i][key], x[key], `${what} ${key} at ${x.t}`); });
     assert.equal(f.ev.score().total, g.ev.score().total, what); assert.deepEqual(ids(f), ids(g), what); assert.equal(JSON.stringify(f.ev.events), JSON.stringify(g.ev.events), what);
