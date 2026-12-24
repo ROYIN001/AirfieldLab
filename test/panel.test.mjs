@@ -216,7 +216,7 @@ test('brightness, still layers and the registry', () => {
 
 // ── The Airbus flight deck (83-panel-airbus.js) and its part of the state (S.bus, S.stick) ──
 const BUS = TYPES.filter((t) => CARDS[t].speeds.approach_rule?.v?.kind === 'airbus' || CARDS[t].speeds.approach_rule?.kind === 'airbus'), { AB, ABP } = K, onBus = (t, o) => fly(t, { o: { date: NOW }, ...o });
-const byHand = (F, inp = {}, t = 0.5) => { F.fl.setPilot('man'); F.fl.opts.assist = false; Object.assign(F.fl.input, inp); return F.run(t); }, roll = (F) => { for (let i = 0; i < 300 && !F.fl.ac.onGround; i++) F.run(0.25); return F.S; };
+const byHand = (F, inp = {}, t = 0.5) => { F.fl.setPilot('man'); F.fl.opts.assist = false; Object.assign(F.fl.input, inp); return F.run(t); }, roll = (F) => { for (let i = 0; i < 300 && !F.fl.ac.air.onGround; i++) F.run(0.25); return F.S; };
 test('S.bus and S.stick: only for the types with sidesticks, the hand and the levers as the real ones work', () => {
   assert.deepEqual(BUS.sort(), ['a320ceo', 'a320neo', 'a321ceo', 'a321neo', 'a330_300']); for (const t of TYPES) { const S = fly(t, { t: 0.2 }).S; assert.deepEqual([!!S.bus, !!S.stick], [BUS.includes(t), BUS.includes(t)], t); }
   const F = onBus('a320ceo', { t: 1 }), B = () => F.S.bus; assert.deepEqual(F.S.stick, { x: 0, y: 0, rud: 0, brake: 0 }, 'nobody touches it while the Autopilot flies'); assert.deepEqual([B().law, B().lever, B().rating, B().abrk, B().spl], ['NORMAL', 0.8, 'CLB', 'LO', 'ARM']); near(B().vls, F.fl.appr.Vref, 0.6, 'VLS is the Approach\'s'); assert.ok(B().n1c === B().n1lim && B().n1lim < B().n1max && F.S.eng[0].n1 < B().n1lim); assert.equal(B().gw, K.AC.m);
@@ -226,7 +226,7 @@ test('S.bus and S.stick: only for the types with sidesticks, the hand and the le
   // flaps on the way in: VLS rises with the stall speed of the wing as it is, 1.23 times
   const C = onBus('a321neo'); C.fl.ac.flaps = 0; C.fl.ac.cmd.flaps = 0; C.see(); near(C.S.bus.vls, 1.23 * C.S.spd.vs, 0.01, 'clean'); assert.ok(C.S.bus.vls > C.S.spd.ref + 30);
   // the landing: levers back at RETARD, spoilers out, the automatic brake at work, brakes warm
-  const L = onBus('a320ceo', { opt: { dist: 2500 } }); roll(L); L.run(4); assert.deepEqual([L.S.bus.lever, L.S.bus.spl, L.S.bus.decel], [0, 'OUT', true]); L.run(12); assert.ok(L.S.bus.brkT > 100 && L.S.bus.brkT < 300, `${L.S.bus.brkT} °C`);
+  const L = onBus('a320ceo', { opt: { dist: 2500 } }); roll(L); L.run(4); assert.deepEqual([L.S.bus.lever, L.S.bus.spl, L.S.bus.decel], [0, 'OUT', true]); L.run(50); assert.ok(L.S.bus.brkT > 100 && L.S.bus.brkT < 300, `${L.S.bus.brkT} °C`); assert.deepEqual([L.S.bus.abrk, L.S.bus.decel], ['', false], 'off when it has stopped');
 });
 test('Airbus: the mode panel says what the sim flies, in its column and colour', () => {
   const col = (g, i) => g.texts.filter((t) => t.y < 113 && t.x > [0, 172, 344, 512, 664][i] && t.x < [172, 344, 512, 664, 800][i]).map((t) => t.t), F = onBus('a320ceo', { t: 1 }), pfd = () => draw('a_pfd', F.S);

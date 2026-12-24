@@ -66,7 +66,7 @@ function abSpeedTape(g, S) {
     if (!direct) { if (vls > prot) { pkLine(g, X, Y(vls), X + 14, Y(vls), AB.a, 3); pkLine(g, X + 13, Y(vls), X + 13, Y(prot), AB.a, 4); } abPole(g, X + 3, in2(Y(prot)), in2(Y(max)), 13, AB.a, '#000', in2(Y(prot))); abPole(g, X + 3, in2(Y(max)), bot, 13, AB.r); }
     else { pkLine(g, X, Y(vls), X + 14, Y(vls), AB.a, 3); pkLine(g, X + 13, Y(vls), X + 13, Y(prot), AB.a, 4); abPole(g, X + 3, in2(Y(prot)), bot, 13, AB.r, '#000', in2(Y(prot))); }
   }
-  if (L.mark && !gnd) { const y = Y(L.mark.v); if (L.mark.k === 'O') pkDisc(g, X + 24, y, 8, null, AB.g, 4); else { pkLine(g, X, y, X + 14, y, AB.g, 4); pkText(g, L.mark.k, X + 28, y, 28, AB.g); } }
+  if (L.mark && !gnd) { const y = Y(L.mark.v); if (L.mark.k === 'O') pkDisc(g, X + 24, y, 8, null, AB.g, 4); else { pkLine(g, X, y, X + 14, y, AB.g, 4); pkText(g, L.mark.k, X + 44, y, 28, AB.g); } }
   g.restore();
   if (S.ias > 30 && Math.abs(S.iasTrend) > 2) { const e = clamp(Y(v + S.iasTrend), top, bot), up = e < cy ? 1 : -1, x = X - 26; pkLine(g, x, cy, x, e + up * 10, AB.y, 4); pkPoly(g, [x, e, x - 9, e + up * 16, x + 9, e + up * 16], AB.y); }
   // the target: magenta while the computers choose it, which is always the case here
@@ -171,8 +171,10 @@ pkPanel('a_nd', 800, 800, 10, (g, S, mem) => {
   // corners: speeds and wind, the next fix, the stations
   pkText(g, 'GS', 8, 26, 24, AB.w, 'l'); pkText(g, pkInt(S.gs), 46, 25, 30, AB.g, 'l'); pkText(g, 'TAS', 118, 26, 24, AB.w, 'l'); pkText(g, S.tas > 60 ? pkInt(S.tas) : '---', 172, 25, 30, AB.g, 'l');
   if (W.ok) { pkText(g, `${pkHdg(W.dir)}/${pkInt(W.kt)}`, 8, 62, 28, AB.g, 'l'); if (W.kt >= 2) { g.save(); g.translate(30, 104); g.rotate((W.rel + 180) * pkD); pkLine(g, 0, 20, 0, -20, AB.g, 3.5); pkPoly(g, [-8, -7, 0, -21, 8, -7], null, AB.g, 3.5, true); g.restore(); } } else pkText(g, '---/--', 8, 62, 28, AB.g, 'l');
-  const to = plan.pts[0], dn = to.n - m.n, de = to.e - m.e, dist = Math.hypot(dn, de) / NM, crs = magHeading(Math.atan2(de, dn) * RAD); pkText(g, to.id, 662, 26, 30, AB.w, 'r'); pkText(g, pkHdg(crs), 772, 26, 30, AB.g, 'r'); pkText(g, '°', 786, 24, 28, AB.c);
-  pkText(g, dist < 10 ? dist.toFixed(1) : pkInt(dist), 744, 62, 30, AB.g, 'r'); pkText(g, 'NM', 752, 63, 22, AB.c, 'l'); if (S.gs > 40) { const e = (S.time.utc * 3600 + S.time.m * 60 + S.time.s + dist / S.gs * 3600) / 60; pkText(g, `${pkPad(Math.floor(e / 60) % 24, 2)}:${pkPad(Math.floor(e % 60), 2)}`, 792, 98, 28, AB.g, 'r'); }
+  if (!plan.past) {
+    const to = plan.pts[0], dn = to.n - m.n, de = to.e - m.e, dist = Math.hypot(dn, de) / NM, crs = magHeading(Math.atan2(de, dn) * RAD); pkText(g, to.id, 662, 26, 30, AB.w, 'r'); pkText(g, pkHdg(crs), 772, 26, 30, AB.g, 'r'); pkText(g, '°', 786, 24, 28, AB.c);
+    pkText(g, dist < 10 ? dist.toFixed(1) : pkInt(dist), 744, 62, 30, AB.g, 'r'); pkText(g, 'NM', 752, 63, 22, AB.c, 'l'); if (S.gs > 40) { const e = (S.time.utc * 3600 + S.time.m * 60 + S.time.s + dist / S.gs * 3600) / 60; pkText(g, `${pkPad(Math.floor(e / 60) % 24, 2)}:${pkPad(Math.floor(e % 60), 2)}`, 792, 98, 28, AB.g, 'r'); }
+  }
   pkText(g, `${N.appr === 'ILS' ? 'ILS' : 'RNAV'}${N.id}`, cx, 26, 28, AB.g);
   pkText(g, 'VOR1', 8, 710, 26, AB.w, 'l'); pkText(g, DVOR.ident, 8, 744, 28, AB.w, 'l'); pkText(g, N.vor.dme.toFixed(1), 8, 778, 28, AB.g, 'l'); pkText(g, 'NM', 84, 779, 22, AB.c, 'l');
   pkLine(g, 116, 742, 116, 706, AB.w, 3); pkPoly(g, [108, 718, 116, 704, 124, 718], null, AB.w, 3, true);
@@ -287,7 +289,8 @@ function abWarn(S) {
   const w = S.warn, ra = S.ra ?? 9999, N = S.nav, air = !abGnd(S); return { red: ['VMO', 'VFE', 'VLE', 'VLO', 'GEAR', 'STALL'].some((k) => w.includes(k)), amber: abDirect(S) && air, land: S.modes.ap === 'AP' && N.appr === 'ILS' && air && ra < 200 && ((ra > 15 && Math.abs(N.loc ?? 9) > 0.25 * 2) || (ra > 100 && Math.abs(N.gs ?? 9) > 1)) };
 }
 pkPanel('a_warn', 620, 184, 6, (g, S, mem) => {
-  const W = abWarn(S), lit = Math.floor(S.t * 3) % 2 === 0; if (!W.amber || S.t < mem.t0) mem.t0 = S.t; const caut = W.amber && S.t - (mem.t0 ??= S.t) < 5;   // the crew has read it and pressed it out pkBox(g, 0, 0, 620, 184, AB.face);
+  const W = abWarn(S), lit = Math.floor(S.t * 3) % 2 === 0; if (!W.amber || S.t < mem.t0) mem.t0 = S.t;
+  const caut = W.amber && S.t - (mem.t0 ??= S.t) < 5; pkBox(g, 0, 0, 620, 184, AB.face);   // the crew has read it and pressed it out
   for (const [x, a, b, on, col] of [[86, 'MASTER', 'WARN', W.red && lit, AB.r], [196, 'MASTER', 'CAUT', caut, AB.a], [396, 'AUTO', 'LAND', W.land && lit, AB.r]]) { pkBox(g, x, 54, 76, 76, on ? col : '#12171a', '#dfe4e8', 4); for (const [s, y] of [[a, 80], [b, 105]]) pkText(g, s, x + 38, y, 18, on ? (col === AB.r ? '#ffffff' : '#000000') : '#59423a', 'c', { w: 68 }); }
 }, { dim: false });
 // The gear lights: a green triangle for a leg that is locked down, UNLK in red while it is on its way or not where the lever is; the automatic brake: ON armed, DECEL at work
@@ -295,7 +298,7 @@ pkPanel('a_gear', 532, 532, 5, (g, S, mem) => {
   const C = S.cfg, U = S.bus || {}, up = C.gearUp, down = C.gearDown; pkStill(g, mem, 'face', 0, 0, 532, 532, (q) => { pkBox(q, 0, 0, 532, 532, AB.face); pkText(q, 'LDG GEAR', 266, 46, 40, '#eef1f3'); pkText(q, 'AUTO BRK', 266, 246, 36, '#eef1f3'); ['LO', 'MED', 'MAX'].forEach((s, i) => pkText(q, s, 116 + 149 * i, 290, 32, '#eef1f3')); pkText(q, 'A/SKID & N/W STRG', 215, 466, 29, '#eef1f3'); pkText(q, 'ON', 440, 466, 32, '#eef1f3'); });
   for (let i = 0; i < 3; i++) {
     const x = 60 + 149 * i, a = !down && !up; pkBox(g, x, 84, 112, 118, '#11171b', '#0b0f12', 4); pkText(g, 'UNLK', x + 56, 110, 34, a ? '#ff3a2a' : '#33241f'); pkPoly(g, [x + 24, 136, x + 88, 136, x + 56, 188], null, down ? '#3dff5a' : '#1d2b21', 8);
-    const on = i === 0 && U.abrk === 'LO' && !(abGnd(S) && S.ias < 20); pkBox(g, x, 316, 112, 92, '#11171b', '#0b0f12', 4); pkText(g, 'DECEL', x + 56, 341, 30, on && U.decel ? '#3dff5a' : '#1d2b21'); pkText(g, 'ON', x + 56, 383, 34, on ? '#3fb7ff' : '#1a2630');
+    const on = i === 0 && U.abrk === 'LO'; pkBox(g, x, 316, 112, 92, '#11171b', '#0b0f12', 4); pkText(g, 'DECEL', x + 56, 341, 30, on && U.decel ? '#3dff5a' : '#1d2b21'); pkText(g, 'ON', x + 56, 383, 34, on ? '#3fb7ff' : '#1a2630');
   }
 }, { dim: false });
 // Standby instrument: attitude between a speed and an altitude scale, on its own sensors: no guidance, no limits
