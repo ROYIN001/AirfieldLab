@@ -117,7 +117,7 @@ pkPanel('b_nd', 800, 800, 10, (g, S, mem) => {
   const L = S.map.path, half = E.wid ? E.wid / 2 : 30, W = Math.max(half, 5 / U), len = FIELD.rwyLen; g.save(); g.setLineDash([15, 11]); seg(on(0), on(14.2 * NM), PK.white, 2); seg(on(-len), on(-len - 14.2 * NM), PK.white, 2); g.restore();
   if (L && L.length > 1) { g.beginPath(); L.forEach((p, i) => { const q = P(p.e, p.n); if (i) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); }); g.strokeStyle = PK.magenta; g.lineWidth = 3.5; g.lineJoin = 'round'; g.stroke(); } else seg(on(0), on(10 * NM), PK.magenta, 3.5);
   for (const s of [-1, 1]) seg(on(0, s * W), on(-len, s * W), PK.white, 4); seg(on(0, -W), on(0, W), PK.white, 3); seg(on(-len, -W), on(-len, W), PK.white, 3);
-  const th = on(0), v = P(DVOR.e, DVOR.n), z = 13; pkPoly(g, [v[0] - z, v[1], v[0] - z / 2, v[1] - z * 0.87, v[0] + z / 2, v[1] - z * 0.87, v[0] + z, v[1], v[0] + z / 2, v[1] + z * 0.87, v[0] - z / 2, v[1] + z * 0.87], null, PK.green, 2.5); pkText(g, DVOR.ident, v[0] + 20, v[1] - 12, 21, PK.green, 'l', { out: 4 });
+  const th = on(0), v = P(DVOR.e, DVOR.n), z = 13; pkPoly(g, [v[0] - z, v[1], v[0] - z / 2, v[1] - z * 0.87, v[0] + z / 2, v[1] - z * 0.87, v[0] + z, v[1], v[0] + z / 2, v[1] + z * 0.87, v[0] - z / 2, v[1] + z * 0.87], null, PK.green, 2.5); { const l = Math.abs(v[1] - th[1]) < 42 ? -1 : 1; pkText(g, DVOR.ident, v[0] + 20 * l, v[1] - 12, 21, PK.green, l < 0 ? 'r' : 'l', { out: 4 }); }
   { const s = 14; pkPoly(g, [th[0], th[1] - s, th[0] + s * 0.28, th[1] - s * 0.28, th[0] + s, th[1], th[0] + s * 0.28, th[1] + s * 0.28, th[0], th[1] + s, th[0] - s * 0.28, th[1] + s * 0.28, th[0] - s, th[1], th[0] - s * 0.28, th[1] - s * 0.28], '#000', PK.magenta, 2.5); pkText(g, `RW${N.id}`, th[0] + 22, th[1] + 14, 22, PK.magenta, 'l', { out: 4 }); }
   // the bearing to the DVOR, double pointer of the second receiver; where the altitude set will be reached; the selected heading
   g.save(); g.translate(cx, cy); g.rotate((N.vor.brg - S.trk) * pkD); for (const s of [-5, 5]) pkLine(g, s, -r + 4, s, -r + 74, PK.green, 2.5); pkPoly(g, [-12, -r + 34, 0, -r + 14, 12, -r + 34], null, PK.green, 2.5, true); g.restore();
@@ -225,11 +225,15 @@ pkPanel('b_flap', 320, 764, 12, (g, S, mem) => {
   const a = A(clamp(S.cfg.flapDeg, 0, 40)); pkNeedle(g, x, y, a, r - 14, 13, '#c9cdca', 24); pkNeedle(g, x, y, a, r - 14, 8, PK.white, 24); pkDisc(g, x, y, 15, '#33373a', '#000', 2); pkText(g, 'L', x - 20, y + 32, 15, '#9aa3a8'); pkText(g, 'R', x + 20, y + 32, 15, '#9aa3a8');
   pkAnn(g, 34, 326, 252, 66, 'LE FLAPS TRANSIT', L.transit, PK.amber, 24); pkAnn(g, 34, 404, 252, 66, 'LE FLAPS EXT', L.ext, PK.green, 26);
 }, { bg: BX.face, dim: false });
-// The gear lights, a red and a green one for each leg: green down and locked, red on its way or not where the lever is, all dark when up with the lever up
+// The gear lever's place: its gate UP, OFF, DN with the gear speeds, and under it a red and a green light for each leg: green down and locked, red on its way or not
+// where the lever is, all dark when up with the lever up. (On the real panel the lights stand above the lever; the model has the room below it.) The lever comes out at 80, 80 … 400
 const bxGear = (S) => { const G = S.cfg, dn = G.gear > 0; return { green: !!G.gearDown, red: dn ? !G.gearDown : !G.gearUp }; };
-pkPanel('b_gear', 360, 320, 8, (g, S, mem) => {
-  const L = bxGear(S); pkStill(g, mem, 'face', 0, 0, 360, 320, (q) => { bxPlate(q, 2, 2, 356, 316); pkText(q, 'LANDING GEAR', 180, 20, 18, PK.white); });
-  for (const [x, y, n] of [[122, 36, 'NOSE'], [16, 176, 'LEFT'], [228, 176, 'RIGHT']]) [[L.red, PK.red], [L.green, PK.green]].forEach(([on, col], i) => { const Y = y + i * 66; pkBox(g, x, Y, 116, 60, on ? col : '#1a1310', on ? '#ffffff' : '#3b4044', 3); const c = on ? (i ? '#04240a' : '#fff') : i ? '#2f5a36' : '#6b3430'; pkText(g, n, x + 58, Y + 19, 24, c); pkText(g, 'GEAR', x + 58, Y + 42, 22, c); });
+pkPanel('b_gear', 360, 840, 8, (g, S, mem) => {
+  const L = bxGear(S), V = S.spd; pkStill(g, mem, 'face', 0, 0, 360, 840, (q) => {
+    bxPlate(q, 2, 2, 356, 836); pkBox(q, 58, 44, 44, 392, '#0b0c0d', '#4d514f', 4); for (const [t, y] of [['UP', 84], ['OFF', 232], ['DN', 392]]) { pkLine(q, 104, y, 126, y, PK.white, 5); pkText(q, t, 136, y, 32, PK.white, 'l'); }
+    pkBox(q, 212, 120, 134, 230, '#dfe2df', '#444', 2); [['LANDING', 140], ['GEAR', 162], ['LIMIT(IAS)', 184], ['OPERATE', 220], ['EXTENDED', 288]].forEach(([t, y]) => pkText(q, t, 279, y, 18, '#111', 'c', { w: 122 })); pkText(q, V.vlo ? `${pkInt(V.vlo)}K` : '--', 279, 246, 26, '#111'); pkText(q, V.vle ? `${pkInt(V.vle)}K` : '--', 279, 314, 26, '#111');
+  }, S.type);
+  for (const [x, y, n] of [[122, 484, 'NOSE'], [16, 650, 'LEFT'], [228, 650, 'RIGHT']]) [[L.red, PK.red], [L.green, PK.green]].forEach(([on, col], i) => { const Y = y + i * 76; pkBox(g, x, Y, 116, 68, on ? col : '#1a1310', on ? '#ffffff' : '#3b4044', 3); const c = on ? (i ? '#04240a' : '#fff') : i ? '#2f5a36' : '#6b3430'; pkText(g, n, x + 58, Y + 22, 25, c); pkText(g, 'GEAR', x + 58, Y + 47, 23, c); });
 }, { bg: BX.face, dim: false });
 
 // ── Standby display and clock ──
