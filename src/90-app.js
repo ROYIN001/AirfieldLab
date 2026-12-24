@@ -156,7 +156,7 @@ async function main() {
   const field = buildAirfield(scene, renderer, data, app.q);
   const city = buildCity(scene, data, field, app.q);
   const lights = buildAirfieldLights(scene, field, city, data);
-  const ac3 = buildAircraft(); scene.add(ac3.group);
+  const ac3 = buildAircraft(); scene.add(ac3.group); ac3.quality = app.q;
   // The one place that switches the aircraft after start (one global AC, 20-flight.js): the card's numbers and the
   // generic model fitted to it (22-types.js modelSpec) or the type's own (71-model.js). A Flight advances only under the type it was built with:
   // setMode puts the trainer back for explore and the chosen type for training, and builds a new Flight for it.
@@ -1207,12 +1207,17 @@ async function main() {
       }
       camera.updateProjectionMatrix();
     }
+    // the instruments and levers of the cockpit that is in sight (84-cockpit.js)
+    if (app.mode === 'train' && app.trainCam === 'cockpit' && fl && ac3.cockpit) ac3.cockpit.update(panelState(fl, { type: flownType, card: TYPES[flownType].card, date: app.date, night: sky.state.night }), dt);
     // shadows around what the camera looks at
     let R;
     if (app.mode === 'explore') { shadowFocus.copy(controls.target); R = clamp(camera.position.distanceTo(controls.target) * 0.75, 60, 1500); }
     else if (app.trainCam === 'tower' || app.trainCam === 'side') { shadowFocus.copy(acPos).setY(0); R = 90; }
     else { shadowFocus.copy(acPos).setY(0); R = clamp(camera.position.distanceTo(acPos) * 1.2 + 25, 45, 600); }
-    sky.frame(camera, shadowFocus, R, T);
+    // in the cockpit view the shadow box closes in on the pilot's head (32-cabin.js)
+    const near = app.mode === 'train' && app.trainCam === 'cockpit' ? cabinShadow(ac3) : null;
+    if (near) { shadowFocus.copy(near.focus); R = near.R; }
+    sky.frame(camera, shadowFocus, R, T, near);
     sky.updateEnv();
     renderer.toneMappingExposure = lerp(renderer.toneMappingExposure, sky.state.exposure, 1 - Math.exp(-dt * 2.5));
     // lights and emissive surfaces
