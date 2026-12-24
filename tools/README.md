@@ -79,7 +79,8 @@ speed rule, read by `SPD` in `src/20-flight.js`) and every column of `speeds.VRE
 path) and, on the Airbus cards only, refits the eye's z so that H1 matches Airbus at the reference attitude (the 737 and
 ATR eyes and the Airbus eye's x and y stay the research's); it also copies `airframe.geometry.approach_visual` into the cards. Plan D1 (`AL:D1`) gives every
 airliner the `controls.actuators` the simulator already flew (70 / 80 / 60 deg/s, no lag) and quotes the research's rates in
-its note, for plan L1. `build_airliners.mjs` and `build_cards.mjs` import each other: neither may use the other's
+its note, for plan L1. Source code `AL:M2` marks `afcs.laws` (the numbers of the airliners' Autopilot),
+`controls.ground_spoilers` (none on the ATR) and, on the A330 only, `aero.spoilers.ground_dCL`/`dCD`. `build_airliners.mjs` and `build_cards.mjs` import each other: neither may use the other's
 bindings at the top level.
 
 ## JSBSim oracle (`jsbsim/`)

@@ -457,6 +457,30 @@
     "note": "VFE กลาง (แหล่งรอง); ค่า aero เป็นค่าประมาณ; slat ตามความรู้ทั่วไปของระบบ NG (ไม่ได้อ่าน FCOM); dCm0 ไม่พบ"
    }
   },
+  "spoilers": {
+   "ground_dCL": {
+    "v": -0.47,
+    "u": "-",
+    "scope": "aircraft",
+    "src": [
+     "B13"
+    ],
+    "conf": "ต่ำ",
+    "est": true,
+    "note": "ค่าประมาณ: JSBSim: CL × 0.6 (ground) × 0.85 (flight) ที่ CL0_30 ≈ 0.95 บนพื้น"
+   },
+   "ground_dCD": {
+    "v": 0.06,
+    "u": "-",
+    "scope": "aircraft",
+    "src": [
+     "B13"
+    ],
+    "conf": "ต่ำ",
+    "est": true,
+    "note": "ค่าประมาณ: ground 0.04 + flight 0.02 เมื่อกางหมด"
+   }
+  },
   "derivatives": {
    "CLq": {
     "v": {
@@ -1464,6 +1488,26 @@
    "conf": "ต่ำ",
    "est": true,
    "note": "ค่าประมาณ: อัตราเคลื่อนสูงสุดของพื้นผิวบังคับที่ซิมใช้กับทุกแบบก่อนแผน D1 (ค่าของเครื่องฝึกรอบที่ 1) และไม่มี lag; ค่าของงานวิจัยคือ elevator 50 deg/s lag 0.05 s, aileron 50 deg/s lag 0.05 s, rudder 66 (dual_slide) / 33 (primary_only) deg/s lag 0.05 s ซึ่งยังไม่ใช้บิน รอ architecture ต่อแกนของแผน L1 (งานวิจัยรอบที่ 3 ข้อ 17 และ 18); ซิมอ่านเป็น AC.act [AL:D1]"
+  },
+  "ground_spoilers": {
+   "v": {
+    "time_s": 0.6,
+    "min_gs": 30.87,
+    "h_stow": 3.048,
+    "idle_band": 0.05
+   },
+   "u": "s, m/s, m, -",
+   "scope": "aircraft",
+   "src": [
+    "Y15",
+    "K15",
+    "K16",
+    "K58",
+    "AL:M2"
+   ],
+   "conf": "ต่ำ",
+   "est": true,
+   "note": "ค่าประมาณ: ตามแหล่ง: กางเองเมื่อ RA ต่ำกว่า 10 ft และล้อหลักหมุนเกิน 60 kt (หรือคันเร่ง idle) [K15][K58]; กางเต็มใน 0.6 s ตามโมเดล [Y15]; ส่วนที่เลือกเอง: ต้องแตะครบสองข้าง, คันเร่ง idle คือไม่เกิน idle_band เหนือ idle, เด้งแล้วยังกางอยู่ตราบที่คันเร่ง idle, ดันคันเร่งหรือล้อสูงเกิน h_stow แล้วเก็บ (h_stow ใช้ 10 ft เดียวกัน) และต้องครบทั้ง 60 kt และคันเร่ง idle [AL:M2]"
   }
  },
  "ops": {
@@ -1499,6 +1543,199 @@
    "conf": "สูง",
    "est": false,
    "note": "TSIB: \"Tail strike will occur when the lift-off pitch angle exceeded 11\"; JTSB: ยุบ \"approx. 9º\", ยืด \"approx. 11.5º\"; เลือก 11.0 ให้ตรงกับหัวข้อ 5; tail skid กันได้เฉพาะตอนวิ่งขึ้น ไม่รับประกันตอนลงจอด"
+  }
+ },
+ "afcs": {
+  "laws": {
+   "pitch": {
+    "v": {
+     "omega_ratio": 3.2,
+     "zeta": 0.8,
+     "integral_ratio": 0.1
+    },
+    "u": "-",
+    "scope": "aircraft",
+    "src": [
+     "AL:M2"
+    ],
+    "conf": "ต่ำ",
+    "est": true,
+    "note": "ค่าประมาณ: ขั้วของวง pitch: ω = omega_ratio × ความถี่ short period ของแบบนั้นเอง (ซิมคำนวณจาก Cmα, Cmq, CLα, Iyy, มวล และความเร็วขณะนั้น), ζ และขั้วอินทิกรัล = integral_ratio × ω; ไม่มีผู้ผลิตรายใดเผยแพร่ gain ของ autopilot (หัวข้อ 3.9.9); omega_ratio เลือกจากการกวาดค่าในชุด Monte Carlo ของซิม: 3.0 ถึง 3.5 ให้ผลเท่ากัน ที่ 2.5 flare ตามไม่ทันและแตะแรงขึ้น ที่ 4.0 หางเสือชนขีดอัตราและระยะขยับในอากาศปั่นป่วนปานกลาง (เด้งและแตะแรงขึ้น) [AL:M2]"
+   },
+   "path": {
+    "v": {
+     "omega_ratio": 0.28,
+     "trim_lag_ratio": 0.4,
+     "hddot_max": 1.5,
+     "hddot_flare": 2.94,
+     "hdot_corr": 2.5
+    },
+    "u": "-, -, m/s2, m/s2, m/s",
+    "scope": "aircraft",
+    "src": [
+     "AL:M2"
+    ],
+    "conf": "ต่ำ",
+    "est": true,
+    "note": "ค่าประมาณ: วงอัตราจมช้ากว่าวง pitch: ω = omega_ratio × ω ของ pitch (ห่างกันราว 3.5 เท่า) วง G/S = omega_ratio² × ω; trim_lag_ratio คือค่าคงเวลาของตัวกรอง α ทรงตัว เป็นสัดส่วนของ 2ζ/ω; hddot_max จำกัดความเร่งแนวดิ่งด้านกดลงราว 0.15 g, hddot_flare คือขีดด้านดึงขึ้น 0.3 g ทุกช่วงของแนวร่อน ไม่เฉพาะตอน flare (ด้วย 0.15 g เครื่องที่รับคืนจากนักบินขณะจมเร็วหยุดไม่ทันก่อนถึงพื้น), hdot_corr จำกัดอัตราจมที่เพิ่มเมื่ออยู่เหนือ G/S ส่วนเมื่ออยู่ใต้ G/S ลดอัตราจมได้จนบินระดับ; ไม่มีผู้ผลิตรายใดเผยแพร่ gain ของ autopilot (หัวข้อ 3.9.9) [AL:M2]"
+   },
+   "flare": {
+    "v": {
+     "h_flare": 15.24,
+     "h_B": 3.658,
+     "theta_max_deg": 7.5
+    },
+    "u": "m, m, deg",
+    "scope": "aircraft",
+    "src": [
+     "O13",
+     "O19",
+     "K31",
+     "K15",
+     "K16",
+     "K26",
+     "K58",
+     "AL:M2"
+    ],
+    "conf": "ต่ำ",
+    "est": true,
+    "note": "ค่าประมาณ: กฎ flare ของสิทธิบัตร Boeing 4,354,237: อัตราจมสั่ง = (h + h_B)/τ, τ = (h_flare + h_B)/(V_G·tan 3°) [O13]; h_flare 50 ft [O19]; theta_max_deg = pitch callout 8° ของแบบนี้ (หัวข้อ 3.10) − 0.5° เผื่อการเลยค่าเมื่อเจอ gust (ขีดหางแตะเมื่อโช้คยุบ 9°) [AL:M2]"
+   },
+   "retard": {
+    "v": {
+     "h": 8.23
+    },
+    "u": "m",
+    "scope": "aircraft",
+    "src": [
+     "O19",
+     "O16",
+     "AL:M2"
+    ],
+    "conf": "ต่ำ",
+    "est": true,
+    "note": "ค่าประมาณ: เริ่มลดคันเร่งที่ความสูงนี้  และถึง idle ตอนแตะพื้นที่คาดไว้ (t = τ·ln((h + h_B)/h_B) ตามหัวข้อ 3.9.9 ของ 737; ลดหมดใน 2 s ตามที่งานวิจัยเสนอสำหรับ Airbus ทำให้ความเร็วตกมากกว่าและแตะแรงกว่าในซิมนี้) [AL:M2]"
+   },
+   "athr_speed": {
+    "v": {
+     "omega": 0.15,
+     "zeta": 0.8,
+     "tau_air": 5
+    },
+    "u": "rad/s, -, s",
+    "scope": "aircraft",
+    "src": [
+     "O40",
+     "AL:M2"
+    ],
+    "conf": "ต่ำ",
+    "est": true,
+    "note": "ค่าประมาณ: วงความเร็วแบบวางขั้วบน m·V̇ = T − D [O40] อินทิกรัลหยุดเมื่อคันเร่งชนขีด; tau_air คือค่าคงเวลาที่ความเร็วลมจากท่อ pitot แก้ความเร็วเฉื่อย (ค่าเดียวกับ Autopilot เดิม) [AL:M2]"
+   },
+   "align": {
+    "v": {
+     "h_align": 6.096,
+     "h_full": 2.032
+    },
+    "u": "m",
+    "scope": "aircraft",
+    "src": [
+     "O30",
+     "AL:M2"
+    ],
+    "conf": "ต่ำ",
+    "est": true,
+    "note": "ค่าประมาณ: หันหัวออกจากมุม crab ด้วย rudder ตั้งแต่ h_align จนเต็มที่ h_full; งานวิจัยให้ความสูงเริ่มค่าเดียว จบที่หนึ่งในสามตามหัวข้อ 3.9.9 [AL:M2]"
+   },
+   "lateral": {
+    "v": {
+     "phi_flare_deg": 5,
+     "h_flare_bank": 15.24,
+     "tau_beta": 0.7
+    },
+    "u": "deg, m, s",
+    "scope": "aircraft",
+    "src": [
+     "O15",
+     "AL:M2"
+    ],
+    "conf": "ต่ำ",
+    "est": true,
+    "note": "ค่าประมาณ: bank ไม่เกิน phi_flare_deg 5° ต่ำกว่า h_flare_bank 50 ft [O15]; tau_beta กรองมุมลื่นไถลก่อนป้อนชดเชยแรงบิดที่หันหัวเข้าลมและโมเมนต์ roll จากมุมลื่นไถล; กฎ LOC (T_y 8 s, T_χ 3 s) เป็นของ Autopilot เดิมตามหัวข้อ 3.9.9 [AL:M2]"
+   },
+   "roll": {
+    "v": {
+     "omega": 1.6,
+     "zeta": 0.8
+    },
+    "u": "rad/s, -",
+    "scope": "aircraft",
+    "src": [
+     "AL:M2"
+    ],
+    "conf": "ต่ำ",
+    "est": true,
+    "note": "ค่าประมาณ: ขั้วของมุม bank ที่สั่ง aileron; ไม่มีผู้ผลิตรายใดเผยแพร่ gain ของ autopilot (หัวข้อ 3.9.9) [AL:M2]"
+   },
+   "yaw": {
+    "v": {
+     "omega": 0.9,
+     "zeta": 0.8
+    },
+    "u": "rad/s, -",
+    "scope": "aircraft",
+    "src": [
+     "AL:M2"
+    ],
+    "conf": "ต่ำ",
+    "est": true,
+    "note": "ค่าประมาณ: ขั้วของหัวเครื่องที่ rudder คุมช่วง ALIGN และบนทางวิ่ง และค่าหน่วงของ yaw damper ช่วง approach; ไม่มีผู้ผลิตรายใดเผยแพร่ gain ของ autopilot (หัวข้อ 3.9.9) [AL:M2]"
+   },
+   "rollout": {
+    "v": {
+     "T_y": 5,
+     "psi_max_deg": 4,
+     "q_derot_dps": 2.5,
+     "T_derot": 2
+    },
+    "u": "s, deg, deg/s, s",
+    "scope": "aircraft",
+    "src": [
+     "AL:M2"
+    ],
+    "conf": "ต่ำ",
+    "est": true,
+    "note": "ค่าประมาณ: บนทางวิ่ง หัวเครื่องที่สั่ง = −y/(V·T_y) จำกัด psi_max_deg; หลังล้อหลักแตะ สั่งกดหัวลงด้วยอัตรา (θ + 1°)/T_derot ไม่เกิน q_derot_dps (งานวิจัยเสนอ 1.6°/s เป็นค่าประมาณไม่มีแหล่ง) q_derot_dps จำกัดเฉพาะอัตราที่สั่ง เครื่องหมุนจริงเร็วกว่านั้น (ราว 3°/s) เพราะโมเมนต์จากแรงที่ล้อหลักไม่อยู่ใน feed-forward ของ trim [AL:M2]"
+   },
+   "limits": {
+    "v": {
+     "alpha_margin_deg": 5,
+     "nose_margin_deg": 1.5,
+     "h_nose": 3.05
+    },
+    "u": "deg, deg, m",
+    "scope": "aircraft",
+    "src": [
+     "AL:M2"
+    ],
+    "conf": "ต่ำ",
+    "est": true,
+    "note": "ค่าประมาณ: ขอบเขตของ pitch ที่สั่ง: ไม่ดึงขึ้นเมื่อ α ห่างจาก α stall ของแฟลปนั้นไม่ถึง alpha_margin_deg; ต่ำกว่า h_nose (10 ft) และตอนเด้ง หัวไม่ต่ำกว่าท่าที่สามล้อแตะพร้อมกันบวก nose_margin_deg เพื่อไม่ให้ล้อหน้าแตะก่อน [AL:M2]"
+   },
+   "handback": {
+    "v": {
+     "tau": 1,
+     "tau_flare": 0.3
+    },
+    "u": "s, s",
+    "scope": "aircraft",
+    "src": [
+     "AL:M2"
+    ],
+    "conf": "ต่ำ",
+    "est": true,
+    "note": "ค่าประมาณ: เมื่อนักบินคืนการควบคุม ออโต้ไพลอตเริ่มจากหางเสือและ pitch ที่เป็นอยู่ แล้วลดส่วนต่างจาก pitch ที่ต้องการลงด้วยค่าคงเวลานี้ (tau_flare ใช้ช่วง flare เพราะไม่มีเวลาให้ช้า) [AL:M2]"
+   }
   }
  },
  "gear": {
@@ -1809,6 +2046,10 @@
     "what": "AirfieldLab plan D1 (research round 1 task list item 13): the leaf controls.actuators, the rate limit and first-order lag the simulator gives each control surface; the numbers every type had before the plan, lag 0",
     "link": "docs/research/01-flight-physics/06-controls.md"
    },
+   "AL:M2": {
+    "what": "AirfieldLab plans M1, M2 and M5 (research round 3 topic 3.9, 09-afcs-autoland.md §3.9.9): the leaves afcs.laws, the numbers of the Autopilot's per-type laws; flare, retard, align and autothrust heights and poles from the research where it has them for the type (the ATR takes the A320's); theta_max_deg, tau_air, the Airbus retard timing and the other poles, limits and times chosen on this simulator (this generator's afcsLaws; see each note), and controls.ground_spoilers, the automatic ground spoilers of topic 3.10 §3.10.8 (spoilerLeaves)",
+    "link": "tools/aircraft/build_airliners.mjs"
+   },
    "B1": {
     "what": "Boeing Commercial Airplanes, 737 Airplane Characteristics for Airport Planning (737NG) D6-58325-7 Rev C, ตุลาคม 2025 (reference [B1] of docs/research/03-airliners/02-b737-800.md)",
     "link": "https://www.boeing.com/content/dam/boeing/boeingdotcom/commercial/airports/acaps/737NG_REV_C.pdf"
@@ -1973,6 +2214,10 @@
     "what": "PPRuNe Tech Log, Wind additives and landing speed (reference [K28] of docs/research/03-airliners/10-fctm-technique.md)",
     "link": "https://www.pprune.org/tech-log/485837-wind-additives-landind-speed.html"
    },
+   "K31": {
+    "what": "AVSIM Forums, Pitch attitude on approach and touchdown (หน้า 6, ยก FCTM 737) (reference [K31] of docs/research/03-airliners/10-fctm-technique.md)",
+    "link": "https://www.avsim.com/forums/topic/345789-pitch-attitude-on-approach-and-touchdown/page/6/"
+   },
    "K35": {
     "what": "code7700 (E. Haskel), Approach speed additives (ยก 737NG FCTM Rev 12 30 มิ.ย. 2013 p.1.11 และ A330/340 FCTM §6.30.2) (reference [K35] of docs/research/03-airliners/10-fctm-technique.md)",
     "link": "https://code7700.com/approach_speed_additives.htm"
@@ -1992,6 +2237,30 @@
    "K9": {
     "what": "D. Carbaugh (Boeing), Tail Strikes: Prevention, Boeing AERO Q1 2007, สำเนา (reference [K9] of docs/research/03-airliners/10-fctm-technique.md)",
     "link": "https://www.leonardo-in-flight.nl/PDF/Boeing%20AERO%20Tailstrikes].pdf"
+   },
+   "O13": {
+    "what": "A. A. Lambregts and R. Hansen (The Boeing Company), US Patent 4,354,237 \"Method and apparatus for producing an aircraft flare path control signal\", ยื่น 24 JUN 1980, ออก 12 OCT 1982 (reference [O13] of docs/research/03-airliners/09-afcs-autoland.md)",
+    "link": "https://uspto.report/patent/grant/4354237"
+   },
+   "O15": {
+    "what": "N. Halyo, NASA CR-3074 \"Development of a Digital Guidance and Control Law for Steep Approach Automatic Landings Using Modern Control Techniques\", FEB 1979 (reference [O15] of docs/research/03-airliners/09-afcs-autoland.md)",
+    "link": "https://ntrs.nasa.gov/api/citations/19790008653/downloads/19790008653.pdf"
+   },
+   "O16": {
+    "what": "Dutch Safety Board (Onderzoeksraad voor Veiligheid), \"Crashed during approach, Boeing 737-800, near Amsterdam Schiphol Airport, 25 February 2009\", final report, MAY 2010, project M2009LV0225_01; อ่านผ่านข้อความที่ยกใน (reference [O16] of docs/research/03-airliners/09-afcs-autoland.md)",
+    "link": "https://code7700.com/case_study_turkish_airlines_1951.htm"
+   },
+   "O19": {
+    "what": "L. Andre, Smartcockpit \"Boeing 737 Systems Review: Automatic Flight\" (737-300 ถึง -900, version 00), ไม่ลงวันที่, สำเนาบน flaps2approach (reference [O19] of docs/research/03-airliners/09-afcs-autoland.md)",
+    "link": "https://www.flaps2approach.com/s/737-Automatic-Flight-Systems-Summary.pdf"
+   },
+   "O30": {
+    "what": "FlyByWire Simulations, A32NX Pilot's Corner \"Autoland\" (reference [O30] of docs/research/03-airliners/09-afcs-autoland.md)",
+    "link": "https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-advanced-guides/flight-guidance/autoland/"
+   },
+   "O40": {
+    "what": "AirfieldLab, src/20-flight.js (class Autopilot บรรทัด 343 ถึง 424, FIELD.locDot, FIELD.gsDot) โค้ดของโครงการเอง (reference [O40] of docs/research/03-airliners/09-afcs-autoland.md)",
+    "link": "docs/research/03-airliners/09-afcs-autoland.md"
    },
    "R1:V19": {
     "what": "AirfieldLab, src/20-flight.js, src/10-atmo.js, test/.mjs (commit cabf0f0) และสคริปต์ของหัวข้อนี้ใน scripts/ (v10_modes.mjs, v10_modes_condensed.mjs, v10_timeresp.mjs, v10_perf.mjs, v10_extra.mjs, v10_misc.mjs, v10_jsb_c172.py; สคริปต์ตรวจทาน v10rev_json.mjs, v10rev_snippet.mjs, v10rev_expected.mjs) (reference [V19] of docs/research/01-flight-physics/10-validation.md)",

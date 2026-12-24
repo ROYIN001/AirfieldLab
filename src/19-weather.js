@@ -269,8 +269,9 @@ function wxW20(s) {
 }
 // From this W20 on the setup pane calls the landing a danger: moderate turbulence (MIL-F-8785C). ค่าประมาณ from 20 straight-in
 // autolands per wind of the trainer and the light types (10 of an airliner), 15 to 40 kt with gusts up to 20 kt more, along
-// and across 21R, 23 Dec 2026. From 30 kt up a wind crashed up to 12 of 20 on c172s, da40d and da40_180, up to 3 on the
-// others, and failed the pass mark in 4 to 20 of every one's; airliners crashed 3 to 10 of 10. At 26 kt and less: up to 2 of 20
+// and across 21R, 23 and 24 Dec 2026. From 30 kt up a wind crashed up to 12 of 20 on c172s, da40d and da40_180, up to 3 on the
+// others, and failed the pass mark in 4 to 20 of every one's. At 26 kt and less: up to 2 of 20. The airliners' own laws crashed
+// the 737 only, from 35 kt across the runway (up to 8 of 10), but failed the pass mark in 1 of 3 from 30 kt up, 2 of 3 from 36
 const WX_ROUGH_W20 = 30;
 
 // The state from its measured parts (§8.1), with everything that follows from them: rain rate, haze, runway, turbulence

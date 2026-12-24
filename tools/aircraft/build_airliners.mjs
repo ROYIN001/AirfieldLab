@@ -23,9 +23,15 @@
 //    (the A320 figure) and rudder (the 30° of the research's VMCA build-up);
 //  - controls.actuators (plan D1; AC.act): the rates every type has flown with, 70 / 80 / 60 deg/s and no lag. The researched
 //    numbers (737, A320 family, ATR) stay in the research's own leaves and in this leaf's note until plan L1, whose per-axis
-//    architecture (research round 3 items 17 and 18) flies them for all types at once. The 737's and the A320 family's would
-//    move the pinned autolands (seed 5, plan D3's Evaluator: A320ceo 03L headwind 35 → 17, 21R gusty crosswind 17 → 42); the ATR's would not (60 for 70 deg/s on the elevator only, the
-//    research's own choice for a type with no actuator: same scores and touchdowns);
+//    architecture (research round 3 items 17 and 18) flies them for all types at once. With the per-type laws below they hardly
+//    move an autoland (seed 5, calm, head, xr and xl: at most 5 m, 30 fpm and one point), but in moderate turbulence (W20 30 kt)
+//    the slower elevator takes its toll: re-check omega_ratio then;
+//  - afcs.laws (plans M1, M2 and M5; research topic 3.9 §3.9.9; AC.afcs): the numbers of the Autopilot's per-type laws. The
+//    flare, retard, align and autothrust heights and poles are the research's where it has them for the type; the ATR takes the
+//    A320's; theta_max_deg, tau_air and the Airbus retard timing are chosen here (see each note). The other poles are chosen here
+//    too, as ratios of the type's own short period, so no gain is written in a card (src/20-flight.js typeGains works them out
+//    in flight);
+//  - controls.ground_spoilers and, on the A330, aero.spoilers.ground_* (plan M2; topic 3.10 §3.10.8; AC.spoil);
 //  - gear.legacy (three linear struts at the default mass) and gear.layout;
 //  - plan C7 (research round 3 task item 6, R3-6; 05-airport-geometry.md §3.5.6, §3.5.9 item 1): the eye and the
 //    glide-slope antenna in the reference approach attitude (eyeAntenna below): the Airbus eye height refitted to the
@@ -84,22 +90,22 @@ export const COPIED3 = [
   'aero.ref.S', 'aero.ref.b', 'aero.ref.c', 'aero.legacy', 'aero.flaps.detents', ...DER.map((k) => 'aero.derivatives.' + k),
   'propulsion.legacy', 'propulsion.layout', 'controls.surfaces.elevator', 'controls.surfaces.aileron', 'controls.surfaces.rudder',
   'speeds.icao_approach_category', 'turbofan.engine_default', 'wind.wake.category',
-  'ops.tailstrike_pitch_deg', 'ops.flare_height_m', 'ops.gs_mini',
+  'ops.tailstrike_pitch_deg', 'ops.flare_height_m', 'ops.gs_mini', 'aero.spoilers.ground_dCL', 'aero.spoilers.ground_dCD',
 ];
 // leaves a type may lack in the research card (this script writes the surfaces, the rest stay out)
 const OPTIONAL = new Set(['airframe.weights.default_sim', 'controls.surfaces.elevator', 'controls.surfaces.aileron', 'controls.surfaces.rudder',
-  'turbofan.engine_default', 'wind.wake.category', 'ops.gs_mini']);
+  'turbofan.engine_default', 'wind.wake.category', 'ops.gs_mini', 'aero.spoilers.ground_dCL', 'aero.spoilers.ground_dCD']);
 const ENGINE_LEAVES = ['F00', 'Tflat_C', 'bpr'];
 const LEGACY_U = { 'aero.legacy': '-, 1/rad, deg, deg/f, s', 'propulsion.legacy': 'W, -, N, -', 'gear.legacy': 'm FRD, N/m, N s/m, m' };
 
 // The note rules of build_cards (an empty note names its source, an estimate says ค่าประมาณ, every code a note cites
 // is in src), with round 3's code forms
-const CODE_RE = /\[(R1:[A-Z]\d+|[RBLHDJYZOK]\d+|AL:(?:C[457]|D1))\]/g;   // a code the note cites in brackets
+const CODE_RE = /\[(R1:[A-Z]\d+|[RBLHDJYZOK]\d+|AL:(?:C[457]|D1|M2))\]/g;   // a code the note cites in brackets
 const codesIn = (s) => uniq([...String(s || '').matchAll(CODE_RE)].map((m) => m[1]));
 function noteRules(l) {
   if (!String(l.note || '').trim()) l.note = `${l.est ? EST + ': ' : ''}ค่าตามแหล่ง ${l.src.map((s) => `[${s}]`).join('')}`;
   if (l.est && !l.note.includes(EST)) l.note = `${EST}: ${l.note}`;
-  l.src = uniq([...l.src, ...codesIn(l.note).filter((c) => /^AL:(?:C[457]|D1)$/.test(c) || /^R1:/.test(c) || hasRef(c))]);
+  l.src = uniq([...l.src, ...codesIn(l.note).filter((c) => /^AL:(?:C[457]|D1|M2)$/.test(c) || /^R1:/.test(c) || hasRef(c))]);
   return l;
 }
 const mk = (v, u, scope, src, note, { conf = 'ต่ำ', est = true } = {}) => noteRules({ v, u, scope, src: uniq(src), conf, est, note: est && !note.includes(EST) ? `${EST}: ${note}` : note });
@@ -216,6 +222,72 @@ function actuatorLeaf3(id, card) {
   return mk({ elevator: { rate_dps: 70, tau_s: 0 }, aileron: { rate_dps: 80, tau_s: 0 }, rudder: { rate_dps: 60, tau_s: 0 } }, 'deg/s, s', 'aircraft', ['R1:V19', 'AL:D1'],
     `อัตราเคลื่อนสูงสุดของพื้นผิวบังคับที่ซิมใช้กับทุกแบบก่อนแผน D1 (ค่าของเครื่องฝึกรอบที่ 1) และไม่มี lag; ${got.length ? `ค่าของงานวิจัยคือ ${got.join(', ')} ซึ่งยังไม่ใช้บิน` : 'งานวิจัยไม่มีค่าของแบบนี้'}`
       + ' รอ architecture ต่อแกนของแผน L1 (งานวิจัยรอบที่ 3 ข้อ 17 และ 18); ซิมอ่านเป็น AC.act [AL:D1]');
+}
+
+// afcs.laws (plans M1, M2, M5): what Autopilot.updateType flies. Heights are radio heights of the main wheels in m.
+const PITCH_CALLOUT_ATR = 5.5;   // deg, the ATR's row of the pitch callout table in topic 3.10 (its leaf has no pitch_callout)
+function afcsLaws(id, card) {
+  const air = AIRBUS.has(id), atr = id === 'atr72_600', a320 = research('a320ceo');   // the A330's flare rule is "as a320ceo"
+  const S = (...ls) => ls.flatMap((l) => l?.src ?? []), out = {}, L = (k, v, u, src, note, o) => { out[k] = mk(v, u, 'aircraft', [...src, 'AL:M2'], `${note} [AL:M2]`, o); };
+  const est = 'ไม่มีผู้ผลิตรายใดเผยแพร่ gain ของ autopilot (หัวข้อ 3.9.9)';
+  L('pitch', { omega_ratio: atr ? 2.8 : 3.2, zeta: 0.8, integral_ratio: 0.1 }, '-', [],
+    `ขั้วของวง pitch: ω = omega_ratio × ความถี่ short period ของแบบนั้นเอง (ซิมคำนวณจาก Cmα, Cmq, CLα, Iyy, มวล และความเร็วขณะนั้น), ζ และขั้วอินทิกรัล = integral_ratio × ω; ${est};`
+      + ` omega_ratio เลือกจากการกวาดค่าในชุด Monte Carlo ของซิม: 3.0 ถึง 3.5 ให้ผลเท่ากัน ที่ 2.5 flare ตามไม่ทันและแตะแรงขึ้น ที่ 4.0 หางเสือชนขีดอัตราและระยะขยับในอากาศปั่นป่วนปานกลาง (เด้งและแตะแรงขึ้น)${atr ? '; แบบนี้ใช้ 2.8: ในอากาศปั่นป่วนปานกลาง (W20 30 kt, 200 เที่ยว) หางเสือชนขีดอัตรา 3.4 % ของเวลา และห่างจาก G/S ไม่เกิน 0.9 dot เทียบกับ 9.2 % และ 1.7 dot ที่ 3.2' : ''}`);
+  L('path', { omega_ratio: 0.28, trim_lag_ratio: 0.4, hddot_max: 1.5, hddot_flare: 2.94, hdot_corr: 2.5 }, '-, -, m/s2, m/s2, m/s', [],
+    `วงอัตราจมช้ากว่าวง pitch: ω = omega_ratio × ω ของ pitch (ห่างกันราว 3.5 เท่า) วง G/S = omega_ratio² × ω; trim_lag_ratio คือค่าคงเวลาของตัวกรอง α ทรงตัว เป็นสัดส่วนของ 2ζ/ω; hddot_max จำกัดความเร่งแนวดิ่งด้านกดลงราว 0.15 g, hddot_flare คือขีดด้านดึงขึ้น 0.3 g ทุกช่วงของแนวร่อน ไม่เฉพาะตอน flare (ด้วย 0.15 g เครื่องที่รับคืนจากนักบินขณะจมเร็วหยุดไม่ทันก่อนถึงพื้น), hdot_corr จำกัดอัตราจมที่เพิ่มเมื่ออยู่เหนือ G/S ส่วนเมื่ออยู่ใต้ G/S ลดอัตราจมได้จนบินระดับ; ${est}`);
+  const rt = leaf(card, 'afcs.autoland.RETARD_ft'), al = leaf(card, 'afcs.autoland.ALIGN_ft'), td = leaf(card, 'ops.touchdown_pitch_deg');
+  const call = atr ? PITCH_CALLOUT_ATR : td.v.pitch_callout, theta_max_deg = call - 0.5;
+  const cap = `; theta_max_deg = pitch callout ${call}° ของแบบนี้ (หัวข้อ 3.10) − 0.5° เผื่อการเลยค่าเมื่อเจอ gust (ขีดหางแตะเมื่อโช้คยุบ ${val(card, 'ops.tailstrike_pitch_deg').gear_compressed}°)`;
+  if (air) {
+    const f = leaf(a320, 'afcs.laws.flare'), m = f.v.h_flare_rule.match(/^clamp\(([\d.]+) s \* \|hdot\|, ([\d.]+) m, ([\d.]+) m\)$/);
+    if (!m) throw new Error(`${id}: the flare rule of the a320ceo card is not in the form the generator reads (${f.v.h_flare_rule})`);
+    L('flare', { t_go: +m[1], h_min: +m[2], h_max: +m[3], sink_TD: f.v.sink_TD, theta_max_deg }, 's, m, m, m/s, deg', S(f, td),
+      `กฎ flare แบบเอ็กซ์โพเนนเชียลของ Airbus ในงานวิจัย: เริ่มที่ t_go วินาทีของอัตราจมบน beam (จำกัด h_min ถึง h_max), τ = h_F/(อัตราจม − sink_TD) [O32]${id === 'a330_300' ? '; A330 ใช้กฎของ A320 ตามบัตรวิจัย' : ''}${cap}`);
+  } else if (atr) {
+    const h = leaf(a320, 'ops.flare_height_m');
+    L('flare', { h_flare: h.v, sink_TD: val(a320, 'afcs.laws.flare').sink_TD, theta_max_deg }, 'm, m/s, deg', [...S(leaf(card, 'ops.flare_height_m'), leaf(a320, 'afcs.laws.flare'), td), 'O33'],
+      `ATR 72-600 จริงไม่มี autoland และไม่มี autothrottle [O33] การลงอัตโนมัติของแบบนี้ในซิมเป็นการสาธิต; นักบินเริ่ม flare ที่ 20 ft แต่กฎเอ็กซ์โพเนนเชียลต้องใช้ ${h.v} m (30 ft) จึงจะเหลืออัตราจม sink_TD ที่ล้อ${cap}`);
+  } else {
+    const f = leaf(card, 'afcs.laws.flare');
+    L('flare', { h_flare: f.v.h_flare, h_B: f.v.h_B, theta_max_deg }, 'm, m, deg', S(f, td),
+      `กฎ flare ของสิทธิบัตร Boeing 4,354,237: อัตราจมสั่ง = (h + h_B)/τ, τ = (h_flare + h_B)/(V_G·tan 3°) [O13]; h_flare 50 ft [O19]${cap}`);
+  }
+  L('retard', { h: atr ? val(card, 'ops.flare_height_m') : isObj(rt.v) ? rt.v.thrust_idle : rt.v }, 'm', atr ? S(leaf(card, 'ops.flare_height_m')) : S(rt),
+    `เริ่มลดคันเร่งที่ความสูงนี้ ${atr ? '(นักบิน ATR ลดเป็น flight idle ที่ 20 ft [K22][K23])' : ''} และถึง idle ตอนแตะพื้นที่คาดไว้ (t = τ·ln((h + h_B)/h_B) ตามหัวข้อ 3.9.9 ของ 737; ลดหมดใน 2 s ตามที่งานวิจัยเสนอสำหรับ Airbus ทำให้ความเร็วตกมากกว่าและแตะแรงกว่าในซิมนี้)`);
+  const at = leaf(card, 'afcs.laws.athr_speed') ?? leaf(a320, 'afcs.laws.athr_speed');
+  L('athr_speed', { omega: at.v.omega, zeta: at.v.zeta, tau_air: 5 }, 'rad/s, -, s', atr ? [...S(at), 'O33'] : S(at),
+    `วงความเร็วแบบวางขั้วบน m·V̇ = T − D [O40] อินทิกรัลหยุดเมื่อคันเร่งชนขีด; tau_air คือค่าคงเวลาที่ความเร็วลมจากท่อ pitot แก้ความเร็วเฉื่อย (ค่าเดียวกับ Autopilot เดิม)${atr ? '; ATR จริงไม่มี autothrottle [O33] ใช้ค่าของ A320' : ''}`);
+  const h0 = atr ? val(a320, 'afcs.autoland.ALIGN_ft').start : isObj(al.v) ? al.v.start : al.v;
+  const h1 = atr ? val(a320, 'afcs.autoland.ALIGN_ft').end : isObj(al.v) ? al.v.end : r4(h0 / 3);
+  L('align', { h_align: h0, h_full: h1 }, 'm', S(al ?? leaf(a320, 'afcs.autoland.ALIGN_ft')),
+    `หันหัวออกจากมุม crab ด้วย rudder ตั้งแต่ h_align จนเต็มที่ h_full; ${atr ? 'ไม่พบค่าของ ATR ใช้ของ A320 (20 ถึง 10 ft [O30])' : isObj(al.v) ? '20 ถึง 10 ft [O30]' : 'งานวิจัยให้ความสูงเริ่มค่าเดียว จบที่หนึ่งในสามตามหัวข้อ 3.9.9'}`);
+  L('lateral', { phi_flare_deg: 5, h_flare_bank: 15.24, tau_beta: 0.7 }, 'deg, m, s', ['O15'],
+    'bank ไม่เกิน phi_flare_deg 5° ต่ำกว่า h_flare_bank 50 ft [O15]; tau_beta กรองมุมลื่นไถลก่อนป้อนชดเชยแรงบิดที่หันหัวเข้าลมและโมเมนต์ roll จากมุมลื่นไถล; กฎ LOC (T_y 8 s, T_χ 3 s) เป็นของ Autopilot เดิมตามหัวข้อ 3.9.9');
+  L('roll', { omega: 1.6, zeta: 0.8 }, 'rad/s, -', [], `ขั้วของมุม bank ที่สั่ง aileron; ${est}`);
+  L('yaw', { omega: 0.9, zeta: 0.8 }, 'rad/s, -', [], `ขั้วของหัวเครื่องที่ rudder คุมช่วง ALIGN และบนทางวิ่ง และค่าหน่วงของ yaw damper ช่วง approach; ${est}`);
+  L('rollout', { T_y: 5, psi_max_deg: 4, q_derot_dps: 2.5, T_derot: 2 }, 's, deg, deg/s, s', [],
+    'ค่าประมาณ: บนทางวิ่ง หัวเครื่องที่สั่ง = −y/(V·T_y) จำกัด psi_max_deg; หลังล้อหลักแตะ สั่งกดหัวลงด้วยอัตรา (θ + 1°)/T_derot ไม่เกิน q_derot_dps (งานวิจัยเสนอ 1.6°/s เป็นค่าประมาณไม่มีแหล่ง) q_derot_dps จำกัดเฉพาะอัตราที่สั่ง เครื่องหมุนจริงเร็วกว่านั้น (ราว 3°/s) เพราะโมเมนต์จากแรงที่ล้อหลักไม่อยู่ใน feed-forward ของ trim');
+  L('limits', { alpha_margin_deg: 5, nose_margin_deg: 1.5, h_nose: 3.05 }, 'deg, deg, m', [],
+    'ขอบเขตของ pitch ที่สั่ง: ไม่ดึงขึ้นเมื่อ α ห่างจาก α stall ของแฟลปนั้นไม่ถึง alpha_margin_deg; ต่ำกว่า h_nose (10 ft) และตอนเด้ง หัวไม่ต่ำกว่าท่าที่สามล้อแตะพร้อมกันบวก nose_margin_deg เพื่อไม่ให้ล้อหน้าแตะก่อน');
+  L('handback', { tau: 1, tau_flare: 0.3 }, 's, s', [],
+    'เมื่อนักบินคืนการควบคุม ออโต้ไพลอตเริ่มจากหางเสือและ pitch ที่เป็นอยู่ แล้วลดส่วนต่างจาก pitch ที่ต้องการลงด้วยค่าคงเวลานี้ (tau_flare ใช้ช่วง flare เพราะไม่มีเวลาให้ช้า)');
+  return out;
+}
+
+// controls.ground_spoilers (plan M2; topic 3.10 §3.10.8) with aero.spoilers.ground_*: what Aircraft.groundSpoilers and deriv()
+// read (AC.spoil). The ATR has no ground spoilers (its research value is 0): no leaf, so no term in the model.
+function spoilerLeaves(id, card) {
+  if (id === 'atr72_600') return {};
+  const a320 = research('a320ceo'), out = {}, b737 = id === 'b737_800', own = (p) => leaf(card, p), a = (p) => own(p) || leaf(a320, p);
+  const est = (p, v, u, src, note) => { out[p] = mk(v, u, 'aircraft', [...src, 'AL:M2'], note + ' [AL:M2]'); };
+  for (const p of ['aero.spoilers.ground_dCL', 'aero.spoilers.ground_dCD']) if (!own(p)) est(p, leaf(a320, p).v, '-', leaf(a320, p).src, 'งานวิจัยไม่มีของ A330 ใช้สัมประสิทธิ์ของ A320 (กางเต็ม)');
+  const g = a('controls.surfaces.ground_spoiler'), logic = a('ops.ground_spoilers');
+  const rest = ' ส่วนที่เลือกเอง: ต้องแตะครบสองข้าง, คันเร่ง idle คือไม่เกิน idle_band เหนือ idle, เด้งแล้วยังกางอยู่ตราบที่คันเร่ง idle, ดันคันเร่งหรือล้อสูงเกิน h_stow แล้วเก็บ';
+  if (b737) est('controls.ground_spoilers', { time_s: 0.6, min_gs: r2(60 * KT_R), h_stow: 3.048, idle_band: 0.05 }, 's, m/s, m, -', [...g.src, ...logic.src],
+    `ตามแหล่ง: กางเองเมื่อ RA ต่ำกว่า 10 ft และล้อหลักหมุนเกิน 60 kt (หรือคันเร่ง idle) [K15][K58]; กางเต็มใน 0.6 s ตามโมเดล [Y15];${rest} (h_stow ใช้ 10 ft เดียวกัน) และต้องครบทั้ง 60 kt และคันเร่ง idle`);
+  else est('controls.ground_spoilers', { time_s: r2(g.v.travel_deg.up / leaf(a320, 'controls.surfaces.roll_spoiler').v.rate_dps), min_gs: 0, h_stow: 3.048, idle_band: 0.05 }, 's, m/s, m, -', [...g.src, ...logic.src],
+    `ตามแหล่ง: กางเองเมื่อล้อหลักแตะพื้นกับคันเร่ง idle [K32][K6]${own('ops.ground_spoilers') ? '' : ' (ของ A320 งานวิจัยไม่มีของ A330)'}; เวลา = 50° ที่อัตราของ roll spoiler 35°/s [Y28] เพราะงานวิจัยไม่ให้อัตราของ ground spoiler;${rest} (h_stow ใช้ 10 ft ของ 737)`);
+  return out;
 }
 
 // Control travels the research card lacks, from the research's own text
@@ -508,6 +580,10 @@ const FIXED3 = {
     + ' transcription, in knots, of the wind rules of research topic 3.10 (the 737 additive and its two caps, the Airbus APPR COR, the ATR wind factor)', link: SELF },
   'AL:D1': { what: 'AirfieldLab plan D1 (research round 1 task list item 13): the leaf controls.actuators, the rate limit and first-order lag the'
     + ' simulator gives each control surface; the numbers every type had before the plan, lag 0', link: 'docs/research/01-flight-physics/06-controls.md' },
+  'AL:M2': { what: 'AirfieldLab plans M1, M2 and M5 (research round 3 topic 3.9, 09-afcs-autoland.md §3.9.9): the leaves afcs.laws, the numbers of the'
+    + ' Autopilot\'s per-type laws; flare, retard, align and autothrust heights and poles from the research where it has them for the type (the ATR'
+    + ' takes the A320\'s); theta_max_deg, tau_air, the Airbus retard timing and the other poles, limits and times chosen on this simulator (this'
+    + ' generator\'s afcsLaws; see each note), and controls.ground_spoilers, the automatic ground spoilers of topic 3.10 §3.10.8 (spoilerLeaves)', link: SELF },
   'AL:C7': { what: 'AirfieldLab plan C7 (research round 3 task item 6, R3-6) and the owner decisions OD-A320-PITCH and OD-A330-VISUAL: the pilot\'s eye'
     + ' and the glide-slope antenna placed from the manufacturers\' approach distances H1 and H2 of research topic 3.5 at a reference approach'
     + ' attitude (this generator\'s eyeAntenna)', link: SELF },
@@ -606,6 +682,8 @@ export function buildAirliner(id) {
   for (const [k, l] of Object.entries(speedLeaves(id, card))) put(doc, 'speeds.' + k, l);
   for (const [k, l] of Object.entries(surfaceLeaves(id, card))) { if (leaf(doc, 'controls.surfaces.' + k)) throw new Error(`${id}: controls.surfaces.${k} exists`); put(doc, 'controls.surfaces.' + k, l); }
   put(doc, 'controls.actuators', actuatorLeaf3(id, card));   // plan D1
+  for (const [k, l] of Object.entries(afcsLaws(id, card))) put(doc, 'afcs.laws.' + k, l);   // plans M1, M2, M5
+  for (const [p, l] of Object.entries(spoilerLeaves(id, card))) put(doc, p, l);   // plan M2
   lemacFix(id, doc);
   if (id === 'a330_300') a330Body(doc, card);
   // gear, layout, antenna

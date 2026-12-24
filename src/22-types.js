@@ -26,18 +26,16 @@ const TYPE_TEXT = {
 // tools/aircraft/build_airliners.mjs, in its order: by the number of each type based at Don Mueang (03-airliners.md).
 // The explore mode always flies the trainer.
 const AIRLINER_TYPES = ['a320ceo', 'b737_800', 'a320neo', 'a330_300', 'a321neo', 'atr72_600', 'a321ceo'];
-// ap: what the trainer's Autopilot does with the type (measured, test/r3cards.test.mjs AIRLINER_AUTOLAND; phase M of the plan, the AFCS and the flare law per type, tunes it)
-const AP_CALM = 'ออโต้ไพลอตของเครื่องฝึกพาแบบนี้กระแทกพื้นแรงเกินไปแม้ลมสงบ ทุกทางวิ่ง ให้บินเอง';
-const AP_CALM_SOME = 'ออโต้ไพลอตของเครื่องฝึกพาแบบนี้กระแทกพื้นแรงเกินไปแม้ลมสงบ ในบางทางวิ่ง และในลมบางแบบ ให้บินเอง';
-const AP_WIND = 'ออโต้ไพลอตของเครื่องฝึกพาแบบนี้กระแทกพื้นแรงเกินไปในลมบางแบบ';
+// ap: a line about the type's Autopilot, kept in sight. Every type lands with its own laws (plans M1, M2, M5; afcs.laws;
+// test/r3cards.test.mjs AIRLINER_AUTOLAND), so only the ATR has one.
 const AIRLINER_TEXT = {
   a320ceo: { name: 'Airbus A320ceo', desc: 'Airbus A320ceo เจ็ตลำตัวแคบสองเครื่องยนต์ (CFM56-5B)' },
-  b737_800: { name: 'Boeing 737-800', desc: 'Boeing 737-800 เจ็ตลำตัวแคบสองเครื่องยนต์ (CFM56-7B)', note: 'flat rating ของ CFM56-7B 30 °C ทุก rating (ซิมยังไม่ลดแรงขับตามอุณหภูมิอากาศ)', ap: AP_CALM },
-  a320neo: { name: 'Airbus A320neo', desc: 'Airbus A320neo เจ็ตลำตัวแคบสองเครื่องยนต์ (LEAP-1A)', ap: AP_WIND },
-  a330_300: { name: 'Airbus A330-300', desc: 'Airbus A330-300 เจ็ตลำตัวกว้างสองเครื่องยนต์ (Trent 772B)', note: 'derivative ด้านข้างของ A330 แปลงจากแกน stability เป็นแกนตัวเครื่อง (ค่าประมาณ) ระยะ aileron และ rudder ยังไม่พบในแหล่งสาธารณะ', ap: 'ออโต้ไพลอตของเครื่องฝึกพาแบบนี้ stall ระหว่างร่อน ทุกทางวิ่งและทุกลม ให้บินเอง' },
-  a321neo: { name: 'Airbus A321neo', desc: 'Airbus A321neo เจ็ตลำตัวแคบสองเครื่องยนต์ (LEAP-1A)', note: 'LEMAC ของ A321 จาก FAA TCDS A28NM ความเชื่อมั่นต่ำ', ap: AP_CALM_SOME },
-  atr72_600: { name: 'ATR 72-600', desc: 'ATR 72-600 ใบพัดเทอร์โบสองเครื่องยนต์ ปีกสูง', note: 'ซิมยังไม่จำลองใบพัดสองข้าง แรงบิด และ governor ของ ATR', ap: AP_WIND },
-  a321ceo: { name: 'Airbus A321ceo', desc: 'Airbus A321ceo เจ็ตลำตัวแคบสองเครื่องยนต์ (CFM56-5B)', note: 'LEMAC ของ A321 จาก FAA TCDS A28NM ความเชื่อมั่นต่ำ', ap: AP_CALM },
+  b737_800: { name: 'Boeing 737-800', desc: 'Boeing 737-800 เจ็ตลำตัวแคบสองเครื่องยนต์ (CFM56-7B)', note: 'flat rating ของ CFM56-7B 30 °C ทุก rating (ซิมยังไม่ลดแรงขับตามอุณหภูมิอากาศ)' },
+  a320neo: { name: 'Airbus A320neo', desc: 'Airbus A320neo เจ็ตลำตัวแคบสองเครื่องยนต์ (LEAP-1A)' },
+  a330_300: { name: 'Airbus A330-300', desc: 'Airbus A330-300 เจ็ตลำตัวกว้างสองเครื่องยนต์ (Trent 772B)', note: 'derivative ด้านข้างของ A330 แปลงจากแกน stability เป็นแกนตัวเครื่อง (ค่าประมาณ) ระยะ aileron และ rudder ยังไม่พบในแหล่งสาธารณะ' },
+  a321neo: { name: 'Airbus A321neo', desc: 'Airbus A321neo เจ็ตลำตัวแคบสองเครื่องยนต์ (LEAP-1A)', note: 'LEMAC ของ A321 จาก FAA TCDS A28NM ความเชื่อมั่นต่ำ' },
+  atr72_600: { name: 'ATR 72-600', desc: 'ATR 72-600 ใบพัดเทอร์โบสองเครื่องยนต์ ปีกสูง', note: 'ซิมยังไม่จำลองใบพัดสองข้าง แรงบิด และ governor ของ ATR', ap: 'ATR 72-600 จริงไม่มีระบบลงจอดอัตโนมัติ (autoland) และไม่มี autothrottle การที่ออโต้ไพลอตของซิมพาแบบนี้ลงจอดจึงเป็นการสาธิตเท่านั้น' },
+  a321ceo: { name: 'Airbus A321ceo', desc: 'Airbus A321ceo เจ็ตลำตัวแคบสองเครื่องยนต์ (CFM56-5B)', note: 'LEMAC ของ A321 จาก FAA TCDS A28NM ความเชื่อมั่นต่ำ' },
 };
 for (const [id, t] of Object.entries(AIRLINER_TEXT)) TYPE_TEXT[id] = { ...t, exp: true };
 const EXP_SWITCH = 'รุ่นทดลอง';
@@ -45,8 +43,12 @@ const EXP_NOTES = [
   'รุ่นทดลอง: ซิมบินเครื่องบินโดยสารด้วยสมการเดิมของเครื่องฝึก (โหมด legacy) ค่าทุกตัวเป็นค่าประมาณจากงานวิจัยรอบที่ 3 ยังไม่มีแบบจำลองเครื่องยนต์ ระบบบังคับ และตารางอากาศพลศาสตร์ของแบบนี้',
   'แฟลปตำแหน่งกลางเป็นค่าประมาณ (CLmax ในโหมดนี้ต่ำกว่าของจริง) เที่ยวบินเริ่มที่แฟลปลงจอด',
   'สายการบินไม่เผยแพร่มวลและ rating เครื่องยนต์จริงของแต่ละลำ มวลและ rating ข้างบนจึงเป็นค่าตั้งต้นของบัตร เปลี่ยนได้ (สปริงและแดมเปอร์ของขาล้อคิดที่มวลตั้งต้นของบัตร ไม่เปลี่ยนตามมวลที่เลือก)',
-  'ออโต้ไพลอตและระบบช่วยบังคับยังตั้งไว้สำหรับเครื่องฝึก อาจลงจอดแข็งหรือเสียการทรงตัวกับเครื่องบินโดยสาร จนกว่าจะปรับรายแบบ',
+  'ออโต้ไพลอตลงจอดเครื่องบินโดยสารได้เอง ด้วยกฎการควบคุม (control law) ที่คำนวณจากค่าของแต่ละแบบในซิม (ค่าประมาณ ไม่ใช่ของผู้ผลิต) ระบบช่วยบังคับปรับเฉพาะการก้มเงยและการเอียงตามแบบ ส่วนคันเร่งอัตโนมัติและหางเสือยังเป็นของเครื่องฝึก',
+  'ground spoiler (ATR ไม่มี) กางเองเมื่อล้อหลักแตะพื้นและคันเร่งอยู่ที่ idle',
+  'ลมแรงหรืออากาศปั่นป่วนอาจทำให้แตะพื้นแรงหรือเด้งได้ และอาจได้ยินเสียงเตือน stall หรือถูกแจ้งว่าร่อนช้าเกินเกณฑ์ ถ้าให้ออโต้ไพลอตรับช่วงต่อตอนใกล้พื้นมาก เครื่องอาจกระแทกพื้นหรือแตะพื้นก่อนถึงทางวิ่ง ซิมยังไม่มี go-around อัตโนมัติ',
 ];
+// every airliner: the Evaluator still marks the touchdown's place and speed by the light aircraft's rules (until plan M3)
+const AIRLINER_TD_NOTE = 'คะแนนจุดแตะพื้นและความเร็วตอนแตะพื้นยังใช้เกณฑ์ของเครื่องบินเล็กไปก่อน จึงอาจถูกแจ้งว่าแตะพื้นเลยช่วงที่กำหนดหรือเร็วไป แม้ออโต้ไพลอตลงจอดตามปกติในลมสงบ';
 const TRAINER_LEDE = 'เครื่องฝึกใบพัดเทอร์โบสองที่นั่ง (แบบสมมติ) เริ่มบนแนวร่อน 3° ใส่ล้อและแฟลปลงจอดแล้ว';
 const TRAINER_NOTES = [
   'เครื่องฝึกเทอร์โบพร็อปสองที่นั่งแบบสมมติของ AirfieldLab ไม่ใช่เครื่องบินของผู้ผลิตจริง ค่าทุกตัวเป็นค่าประมาณ',
@@ -108,7 +110,7 @@ function airlinerInfo(id, T, card, ac, out) {
   out.em = `${bus ? 'VLS' : 'Vref'} ${Math.round(ac.Vref)} · ${bus ? 'VAPP' : 'Vapp'} ${Math.round(ac.Vapp)} KCAS`;
   out.span = `${EXP_SWITCH} · ค่าประมาณ · มวล ${Math.round(ac.m).toLocaleString('en-US')} kg`;
   out.lede = `${T.desc} (${EXP_SWITCH}) เริ่มบนแนวร่อน 3° ใส่ล้อและแฟลปลงจอด (${flap}) แล้ว`;
-  out.notes.push(...EXP_NOTES);
+  out.notes.push(...EXP_NOTES, AIRLINER_TD_NOTE);
   if (T.note) out.notes.push(T.note);
   if (T.ap) out.notes.push(out.warn = T.ap);     // warn: kept in sight beside the folded notes
   out.notes.push(`HUD แสดงความเร็วเป็น KCAS เพราะบัตรไม่มีตาราง IAS–CAS ของแบบนี้ (${bus ? 'VLS' : 'Vref'} ${Math.round(ac.Vref)} KCAS ที่มวล ${Math.round(ac.m).toLocaleString('en-US')} kg)`);
