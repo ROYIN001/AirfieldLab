@@ -134,8 +134,8 @@ test('a lost graphics context pauses the flight; a restored one draws the land-u
 });
 
 test('the picture is not drawn out of sight, the light map follows the time in frame(), and the same panel text is not written again', () => {
-  assert.match(APP, /new IntersectionObserver\(\(l\) => \{ seen = l\[l\.length - 1\]\.isIntersecting; \}\)\.observe\(viewport\);/);
-  assert.match(APP, /if \(seen \|\| firstFrame\) renderer\.render\(scene, camera\);/);
+  assert.match(APP, /new IntersectionObserver\(\(l\) => \{[^\n]*seen = l\[l\.length - 1\]\.isIntersecting;[^\n]*\}\)\.observe\(viewport\);/);
+  assert.match(APP, /const draw = seen \|\| firstFrame;/); assert.match(APP, /if \(draw\) \{[^\n]*renderer\.render\(scene, camera\);/);
   assert.doesNotMatch(between(APP, '  function applyTime() {', '\n  }\n'), /updateEnv\(/);
   assert.match(APP, /\n\s*sky\.updateEnv\(\);/);
   const setText = new Function(`${APP.match(/const setText = [^\n]*/)[0]}\nreturn setText;`)();

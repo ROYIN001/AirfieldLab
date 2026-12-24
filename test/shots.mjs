@@ -2,7 +2,8 @@
 //   node test/shots.mjs <set> [views] [--dist <dir>] [--out <dir>] [--pin <three-pin.mjs>]
 //   sets: ci (the small set CI runs on every pull request), explore, train, layout, phone, final,
 //         vtbd [overview,terminal,...], vis (visibility by day and night), wx (weather scenes, pasted METAR, the
-//         weather in the training setup, a flight in fog, phone width), all (explore + train + phone)
+//         weather in the training setup, a flight in fog, phone width), quality (the three quality levels by day and night,
+//         the frame meter in explore, in a flight and on a phone), all (explore + train + phone)
 // Builds the working tree into .cache/shots-dist unless --dist names a built page (for example a build of main, to
 // compare before and after). PNGs go to shots/ unless --out says otherwise. three.js is served from
 // .cache/three-<version> (test/lib/three-pin.mjs downloads it once and checks its SHA-256), so a run does not depend on
@@ -28,7 +29,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const argv = process.argv.slice(2), opt = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv.splice(i, 2)[1] : null; };
 const distArg = opt('--dist'), outArg = opt('--out'), pinArg = opt('--pin');
 const [set = 'explore', views] = argv;
-const SETS = ['ci', 'explore', 'train', 'layout', 'phone', 'final', 'vtbd', 'vis', 'wx', 'all'];
+const SETS = ['ci', 'explore', 'train', 'layout', 'phone', 'final', 'vtbd', 'vis', 'wx', 'quality', 'all'];
 if (!SETS.includes(set)) { console.error(`unknown set "${set}"; sets: ${SETS.join(', ')}`); process.exit(2); }
 
 const DIST = distArg ? path.resolve(distArg) : path.join(ROOT, '.cache/shots-dist');
@@ -47,7 +48,7 @@ let failed = false;
 const fail = (msg) => { failed = true; logs.push('FAIL ' + msg); };
 const TYPES = { '.html': 'text/html', '.json': 'application/json', '.png': 'image/png', '.js': 'text/javascript' };
 
-async function open(browser, vp, quality = 'balanced') {
+async function open(browser, vp, quality = 'balanced') {   // the old name of medium: a build from before plan P1 (the base of a pull request) knows only this one
   const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: 1, hasTouch: vp.width < 700, isMobile: false });
   await ctx.addInitScript((q) => { try { localStorage.setItem('afl-quality', q); } catch (e) {} }, quality);
   // a seeded generator (mulberry32) in place of Math.random, the same sequence in every run; __shotsSeed() starts it again
@@ -104,7 +105,7 @@ async function shot(page, name, full = false) {
 }
 const ev = (page, fn, arg) => page.evaluate(fn, arg);
 // one page per viewport; its context is closed afterwards so an idle page does not keep rendering on the CPU
-async function withPage(browser, vp, fn) { const page = await open(browser, vp); try { await fn(page); } finally { await page.context().close(); } }
+async function withPage(browser, vp, fn, quality) { const page = await open(browser, vp, quality); try { await fn(page); } finally { await page.context().close(); } }
 const evening = () => { const a = __app; const lp = a.localParts(a.app.date); a.app.date = a.makeDate(lp.y, lp.m, lp.d, 19 * 60 + 40); a.applyTime(); };
 // picks the visibility whose label the panel shows (e.g. '5 กม.'), so one script drives builds with different choices;
 // false if this build does not offer it
@@ -168,6 +169,47 @@ const SHOTS = {
       await card(page, 'wxExplore', 'ts_sep_evening'); await tap(page, '#wxExplore summary'); await frames(page, 4); await shot(page, 'w10-phone-explore.png', true);
       await ev(page, () => __app.setMode('train')); await shot(page, 'w11-phone-train.png', true);
     });
+  },
+  // plan P1: each quality level at the same views by day and at night, then the frame meter where space is short. The meter's
+  // own numbers are SwiftShader's, so they say nothing about a real machine: these images are for the layout
+  async quality(b) {
+    for (const q of ['low', 'medium', 'high']) await withPage(b, { width: 960, height: 600 }, async (page) => {
+      const c = await ev(page, () => ({ q: __app.app.q, buildings: __app.city.bldCount, trees: __app.city.trees, parked: __app.city.parked.length, triangles: __app.renderer.info.render.triangles }));
+      logs.push(JSON.stringify(c));
+      await shot(page, `q1-${q}-day.png`);
+      await ev(page, evening); await frames(page, 6); await shot(page, `q2-${q}-night.png`);
+      await ev(page, () => __app.setView('terminal', true)); await frames(page, 4); await shot(page, `q3-${q}-night-terminal.png`);
+    }, q);
+    // desktop Chrome reports GPU times, so the browser of this set does too (GPU_ARGS); phones do not, so there the page gets none
+    const noGpuTime = () => { const P = WebGL2RenderingContext.prototype, get = P.getExtension; P.getExtension = function (n) { return n === 'EXT_disjoint_timer_query_webgl2' ? null : get.call(this, n); }; };
+    const meterOn = () => document.querySelector('#chkMeter').click(), report = () => document.querySelector('.meter button').click();
+    const fly = (cam) => { const a = __app; a.setMode('train'); a.app.train.pilot = 'man'; a.startFlight(); const f = a.app.flight; while (f.ac.t < 40) f.tick(f.dt); a.app.train.warp = 0; a.setTrainCam(cam); };
+    // a picture small enough for the software renderer to stay under the meter's 1 s per frame, then the report by itself
+    const measure = async (page, name) => { await ev(page, report); await page.waitForSelector('.mrep', { timeout: 120000 }); await shot(page, name); };
+    await withPage(b, { width: 1366, height: 820 }, async (page) => {
+      await ev(page, () => { __app.selectSpot('papi', true); document.querySelector('#btnShot').hidden = false; document.querySelector('#segQ').scrollIntoView({ block: 'center' }); });
+      await ev(page, meterOn); await frames(page, 24); await shot(page, 'q4-meter-explore.png');
+      const got = await ev(page, () => Object.fromEntries([...document.querySelectorAll('.meter [data-k]')].map((c) => [c.dataset.k, c.querySelector('b').textContent])));
+      for (const k of ['frame', 'script', 'gpu', 'weather']) if (!/^\d/.test(got[k] ?? '')) fail(`the meter shows no ${k}: ${JSON.stringify(got)}`);
+      await ev(page, fly, 'cockpit'); await frames(page, 6); await shot(page, 'q5-meter-cockpit.png');
+      await ev(page, () => __app.setTrainCam('chase')); await frames(page, 6); await shot(page, 'q6-meter-chase.png');
+    });
+    // 390 × 664: what the browser's own bars leave of a phone 844 px high, so the picture is 412 px high and the room is short
+    await withPage(b, { width: 390, height: 664 }, async (page) => {
+      await ev(page, noGpuTime); await ev(page, meterOn); await ev(page, () => __app.selectSpot('papi', true)); await frames(page, 8); await shot(page, 'q7-phone-explore.png');
+      await measure(page, 'q8-phone-report.png');
+      await ev(page, () => document.querySelector('.mrep .ghost').click()); await ev(page, fly, 'cockpit'); await frames(page, 6); await shot(page, 'q9-phone-cockpit.png');
+      // the HUD's localizer scale stands clear above the camera buttons, which the meter has moved up (hudLocY in 80-hud.js)
+      const lit = await ev(page, () => { const h = document.querySelector('#hud'), k = h.width / h.clientWidth, top = document.querySelector('#dock').offsetTop, im = h.getContext('2d').getImageData((h.clientWidth / 2 - 42) * k, (top - 20) * k, 84 * k, 16 * k).data; let n = 0; for (let i = 3; i < im.length; i += 4) if (im[i] > 120) n++; return n; });
+      if (!(lit > 60)) fail(`the localizer scale is not above the camera buttons (${lit} lit pixels)`);
+      await ev(page, () => document.querySelector('#btnFs').click()); await frames(page, 6); await shot(page, 'q10-phone-full.png');
+    }, 'low');
+    await withPage(b, { width: 844, height: 390 }, async (page) => {
+      await ev(page, noGpuTime); await ev(page, meterOn); await ev(page, () => { document.querySelector('#btnFs').click(); __app.selectSpot('papi', true); }); await frames(page, 8); await shot(page, 'q11-landscape-explore.png');
+      await measure(page, 'q12-landscape-report.png');
+      await ev(page, () => document.querySelector('.mrep .ghost').click()); await ev(page, fly, 'cockpit'); await frames(page, 6); await shot(page, 'q13-landscape-cockpit.png');
+      await ev(page, () => __app.setTrainCam('chase')); await frames(page, 6); await shot(page, 'q14-landscape-chase.png');
+    }, 'low');
   },
   async vtbd(b) {
     await withPage(b, { width: 1100, height: 680 }, async (page) => {
@@ -235,9 +277,11 @@ const SHOTS = {
 };
 
 const ch = process.env.SHOTS_CHROME;
+// the software renderer has the GPU timer of desktop Chrome only as a developer extension; the page asks for it when the meter is on
+const GPU_ARGS = set === 'quality' ? ['--enable-webgl-developer-extensions'] : [];
 const browser = await chromium.launch({
   ...(ch === 'chrome' ? { channel: 'chrome' } : ch ? { executablePath: ch } : {}),
-  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl'],
+  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl', ...GPU_ARGS],
 });
 const t0 = Date.now();
 try { await SHOTS[set](browser); } catch (e) { fail('harness: ' + e.message.split('\n')[0]); }

@@ -370,11 +370,12 @@ function groundShare(site, b) {
 // one house (on a bank line, an eighth of it on water); every other house with its centre in water has the share too.
 const WET_MAX = 0.2;
 // It may reach into a road, which the map draws wider than it is, but not with a third of its footprint (our choice).
-// Measured on 2026-11-26 in the balanced quality: a third drops 2,334 of 57,895 buildings (4 %), nearly all of them
-// shophouses; 1,898 stand alone and no group of them (linked at 25 m) is larger than five, so no row of houses goes.
+// Measured on 2026-11-26 in the medium quality (called balanced before plan P1): a third drops 2,334 of 57,895
+// buildings (4 %), nearly all of them shophouses; 1,898 stand alone and no group of them (linked at 25 m) is larger
+// than five, so no row of houses goes.
 // A half would drop 812 and leave houses that a road cuts in two (a twentieth of the footprint or more beyond the
 // road; ground that hangs on by a neck under half a metre wide counts as beyond, and by one up to 0.9 m it may,
-// by the slant of the neck): 10 in the balanced quality and 23 in the high one. At a third it is one in balanced,
+// by the slant of the neck): 10 in the medium quality and 23 in the high one. At a third it is one in medium,
 // with 6 % beyond a lane that turns under it, and one more in high, with a quarter beyond two lanes that meet corner
 // to corner (test/siting.test.mjs looks at every kept building).
 // The centre is not asked: the city data never puts one inside a road cell, only on a cell border, and a house with
