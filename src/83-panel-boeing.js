@@ -164,10 +164,8 @@ const bxKg = (v) => pkInt(Math.round(v / 10) * 10);
 function bxTank(g, x, y, r, name, v, cap, low) { const a0 = -140, q = clamp(v / Math.max(cap, 1), 0, 1), c = low ? PK.amber : PK.white; pkArc(g, x, y, r, a0, 140, '#6f7a86', 3); if (q > 0.004) pkArc(g, x, y, r, a0, a0 + 280 * q, c, 9); pkText(g, bxKg(v), x, y + 2, 25, c); pkText(g, name, x, y - 27, 17, BX.cyan); if (low) pkText(g, 'LOW', x, y + 30, 19, PK.amber); }
 pkPanel('b_eicas', 800, 800, 8, (g, S, mem) => {
   const X = [160, 412], D = bxN1(S), T = bxEgt(S), lim = S.b7 ? S.b7.n1 : 98, tat = S.oat + (S.oat + 273.15) * 0.2 * S.mach ** 2;
-  pkStill(g, mem, 'face', 0, 0, 800, 800, (q) => {
-    for (const x of X) { bxDialFace(q, x, 200, 104, D); bxDialFace(q, x, 452, 96, T); }
-    pkText(q, 'N1', 286, 252, 23, BX.cyan); pkText(q, 'EGT', 286, 498, 23, BX.cyan); pkText(q, 'FF', 286, 612, 23, BX.cyan); pkText(q, 'FUEL', 672, 424, 21, BX.cyan); pkText(q, 'KG', 672, 772, 20, BX.cyan); pkLine(q, 548, 20, 548, 780, '#3a424c', 2);
-  }, S.type);
+  pkStill(g, mem, 'face', 36, 78, 500, 494, (q) => { q.translate(-36, -78); for (const x of X) { bxDialFace(q, x, 200, 104, D); bxDialFace(q, x, 452, 96, T); } pkText(q, 'N1', 286, 252, 23, BX.cyan); pkText(q, 'EGT', 286, 498, 23, BX.cyan); }, S.type);   // no larger than the dials: copying it is most of the work
+  pkText(g, 'FF', 286, 612, 23, BX.cyan); pkText(g, 'FUEL', 672, 424, 21, BX.cyan); pkText(g, 'KG', 672, 772, 20, BX.cyan); pkLine(g, 548, 20, 548, 780, '#3a424c', 2);
   pkText(g, 'TAT', 18, 28, 20, BX.cyan, 'l'); pkText(g, `${tat < 0 ? '−' : '+'}${pkInt(Math.abs(tat))}°C`, 64, 27, 25, PK.white, 'l'); pkText(g, 'G/A', 286, 27, 27, PK.green);   // the thrust limit of an approach is the go-around's
   X.forEach((x, i) => {
     const e = bxEng(S, i); pkText(g, lim.toFixed(1), x + 100, 72, 25, PK.green, 'r');
