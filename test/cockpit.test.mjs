@@ -369,14 +369,16 @@ test('from outside nothing that the page adds to a cockpit comes out through the
   assert.deepEqual(covers, { 'models/trainer.json': [], 'models/c172s.json': ['rootcovers', 'strutboxes', 'toeboard'], 'models/da40.json': ['ledges'], 'models/da42ng.json': [], 'models/da42_tae125.json': [] }, 'what this test would have found');
 });
 
-test('a phone held upright: the look at the panel shows the whole of the pilot\'s own primary display, and it fills the width', async () => {
+test('a phone held upright: the look at the panel shows the whole of the pilot\'s own primary display, it fills the width and begins under the lever buttons', async () => {
+  const css = fs.readFileSync(new URL('../src/template.html', import.meta.url), 'utf8'), low = +css.match(/\.viewport\.lev\.away\[data-cam="cockpit"\] \.levers \{ top: (\d+)px; \}/)[1] + +css.match(/\n\.levers \{ [^}]*height: (\d+)px;/)[1];   // px under the top of the picture
+  assert.match(css, /\n\.viewport\[data-cam="cockpit"\] \.instr \{ [^}]*pointer-events: none; \}/, 'the strip lets a finger through to a lever, also when it has faded out');
   for (const url of Object.keys(ROWS)) {
     const { ck, top, N } = await open(url), L = new LookAround(ck.look), eye = seat(N, top), s = ck.screens.find((x) => x.spec.id === 'pfd'), T = solids(top, N).find(([m]) => m === s.o)[1];
     // of the screens of one drawing the pilot's own: on the pilot's side of the middle, ahead of the eye
     const mine = []; for (let i = 0; i < T.length; i += 9) { const c = [0, 3, 6].map((j) => [T[i + j], T[i + j + 1], T[i + j + 2]]); if (c.every((p) => p[0] > eye[0] + 0.2 && p[2] < 0.2)) mine.push(...c); } assert.ok(mine.length > 0, url);
     for (const aspect of [390 / 844, 412 / 700, 0.8]) { L.aspect = aspect; L.preset('panel'); L.settle(); const q = mine.map((p) => onPicture(L, eye, p, aspect)), w = Math.max(...q.map((p) => Math.abs(p[0]))), h = Math.max(...q.map((p) => Math.abs(p[1]))); assert.ok(w <= 1 && w > (aspect < 0.7 ? 0.8 : 0.6) && h < 0.9, `${url} at ${aspect.toFixed(2)}: ${w.toFixed(2)} of the width, ${h.toFixed(2)} of the height`); }
-    // on 390 × 844 the picture is 390 × 523 and the lever buttons end 96 px under its top (template.html, .lev.away): the mode line, in the top line of the display, stands under them
-    L.aspect = 390 / 523; L.preset('home'); L.preset('panel'); L.settle(); const y = mine.map((p) => (1 - onPicture(L, eye, p, L.aspect)[1]) / 2 * 523), top0 = Math.min(...y); assert.ok(top0 > 88, `${url}: the display begins at ${top0.toFixed(0)} px`);
+    // on 390 × 844 the picture is 390 × 523; its mode line stands in the top 20 px of the display, 8 px and more under its edge
+    L.aspect = 390 / 523; L.preset('home'); L.preset('panel'); L.settle(); const y = mine.map((p) => (1 - onPicture(L, eye, p, L.aspect)[1]) / 2 * 523), top0 = Math.min(...y); assert.ok(top0 > low - 8, `${url}: the display begins at ${top0.toFixed(0)} px, the buttons end at ${low}`);
     L.aspect = 1.6; L.preset('home'); L.preset('panel'); L.settle(); assert.deepEqual([L.yaw, L.pitch, L.fov], ck.look.presets.panel.slice(0, 3), 'a wide picture keeps the whole panel');
   }
 });
