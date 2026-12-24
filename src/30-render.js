@@ -63,7 +63,7 @@ function pcg2d(x, y) {
 const SU = {
   uNoise: { value: null },
   uFogHz: { value: Array.from({ length: 16 }, () => new THREE.Vector3(0.5, 0.6, 0.7)) },
-  uHazeH: { value: 1600 },
+  uHazeH: { value: 1600 },                                    // height over which the haze thins to 1/e, m (SkySystem.setWeather)
   uBeta: { value: morBeta(SKY_VIS_M) },        // extinction at the ground (1/m) from the visibility (SkySystem.setWeather)
   uBetaSky: { value: 0 },                      // the part of it the sky dome and clouds do not already show (skyHazeBeta)
   uSunW: { value: new THREE.Vector3(0, 1, 0) },
@@ -118,6 +118,10 @@ uint pcg2d(uvec2 v) {
 float hash2i(ivec2 c) { return float(pcg2d(uvec2(c + 4096))) / 4294967296.0; }
 `;
 
+// For the physical sky (SkyLut, 39-skylut.js), which draws its own haze: glsl is what it adds to the prelude of every hazed
+// material ('' with the analytic sky), encode three.js's sRGB encode without the haze that patchShaderChunks puts before it.
+const SKY_PRELUDE = { glsl: '', encode: '' };
+
 function patchShaderChunks() {
   const C = THREE.ShaderChunk;
   if (C.__airfieldPatched) return; C.__airfieldPatched = true;
@@ -133,6 +137,7 @@ function patchShaderChunks() {
   C.fog_pars_vertex += '\n#ifdef USE_HZFOG\nvarying vec3 vFogW;\n#endif';
   C.fog_vertex += '\n#ifdef USE_HZFOG\nvFogW = ( vec4( mvPosition.xyz, 0.0 ) * viewMatrix ).xyz;\n#endif';
   C.fog_pars_fragment += '\n#ifdef USE_HZFOG\nvarying vec3 vFogW;\n#endif';
+  SKY_PRELUDE.encode = C.colorspace_fragment;
   C.colorspace_fragment = `#if defined( USE_FOG ) && defined( USE_HZFOG ) && defined( FOG_EXP2 )
   {
     vec3 fogC = hzFogColor( normalize( vFogW ) );
@@ -165,7 +170,7 @@ function enhance(mat, { key = 'std', frag = null, vert = null, uniforms = null, 
   mat.defines = Object.assign({}, mat.defines, { USE_HZFOG: '' }, cloud ? { USE_CLOUDSHADOW: '' } : {});
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, SU, uniforms || {});
-    sh.fragmentShader = GLSL_PRELUDE + sh.fragmentShader;
+    sh.fragmentShader = GLSL_PRELUDE + SKY_PRELUDE.glsl + sh.fragmentShader;
     if (vert) sh.vertexShader = vert(sh.vertexShader);
     if (frag) sh.fragmentShader = frag(sh.fragmentShader);
   };

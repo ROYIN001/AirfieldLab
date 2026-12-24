@@ -1,7 +1,7 @@
 // Quality levels and the frame meter (plan item P1; research R4-14, docs/research/04-weather.md §7.6):
 // src/28-quality.js, src/87-meter.js and their wiring in the page.
 // The level table is compared with the table of §7.6, read from the report, and with the numbers the page used before the
-// plan item (own pins: medium = the old `balanced`, high = the old `high`). Then the stored choice, the statistics on
+// plan item (own pins: medium = the old `balanced`, high = the old `high`; the sky is plan P6's). Then the stored choice, the statistics on
 // worked numbers, the GPU timer on a stand-in for WebGL2 that breaks when a rule of the timer extension is broken, the
 // words of the overlay and of the report, the real city and trees at the low level, every line of the code that looks at
 // the level, the overlay on a small stand-in for the DOM, and the HUD's localizer scale above it. No time of a real frame is
@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { M } from './harness.mjs';
 import { readGray } from './lib/png.mjs';
-const { QUALITY, QUALITY_BUILT, qualityKey, runwayGap, thinCity, thinTrees, METER_N, METER_SKIP_MS, METER_RUN_MS, METER_PARTS, METER_LABELS,
+const { QUALITY, QUALITY_BUILT, SKY_PLAIN, qualityKey, runwayGap, thinCity, thinTrees, METER_N, METER_SKIP_MS, METER_RUN_MS, METER_PARTS, METER_LABELS,
   MeterStats, MeterSet, GPU_POOL, GpuMeter, meterFigures, meterCells, meterReport, RUNWAYS } = M;
 const ROOT = new URL('../', import.meta.url), read = (p) => fs.readFileSync(new URL(p, ROOT), 'utf8');
 const strip = (t) => t.replace(/\/\*(?! glsl \*\/)[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1'), code = (p) => strip(read(p));
@@ -43,7 +43,7 @@ test('the levels against the table of §7.6: every feature and budget, the secti
   }
   assert.match(sec, /เป้า 60 fps = 16\.7 ms ต่อเฟรม/);
 });
-test('medium draws what `balanced` drew before the plan item and high what `high` drew; low goes no higher than medium', () => {
+test('but for the sky, medium draws what `balanced` drew before the plan item and high what `high` drew; low goes no higher than medium', () => {
   const now = ({ pr, shadow, bake, trees, city, floods }) => ({ pr, shadow, bake: { ...bake }, trees, city, floods });
   assert.deepEqual(now(QUALITY.medium), { pr: 1.25, shadow: 2048, bake: { inner: 0.5, outer: 0.6 }, trees: 1, city: Infinity, floods: 4 });
   assert.deepEqual(now(QUALITY.high), { pr: 2, shadow: 4096, bake: { inner: 1, outer: 1 }, trees: 1, city: Infinity, floods: 4 });
@@ -51,20 +51,25 @@ test('medium draws what `balanced` drew before the plan item and high what `high
   const sharp = (q) => [q.pr, q.shadow, q.bake.inner, q.bake.outer, q.trees, q.city, q.floods, q.rain, q.budgetMs];
   for (const [a, b] of [['low', 'medium'], ['medium', 'high']]) sharp(QUALITY[a]).forEach((v, i) => assert.ok(v <= sharp(QUALITY[b])[i], `${a} ≤ ${b}, field ${i}`));
 });
-test('the table: worst level first, every level the same fields, frozen; the words name only what is drawn now', () => {
+test('the table: worst level first, every level the same fields, frozen; the words of a level name only what it draws now', () => {
   assert.deepEqual(Object.keys(QUALITY), LEVELS); assert.deepEqual(LEVELS.map((k) => QUALITY[k].name), ['ต่ำ', 'กลาง', 'สูง']);
-  assert.ok(Object.isFrozen(QUALITY) && Object.isFrozen(QUALITY_BUILT));
+  assert.ok(Object.isFrozen(QUALITY) && Object.isFrozen(QUALITY_BUILT)); assert.deepEqual(Object.keys(QUALITY_BUILT), LEVELS);
   for (const k of LEVELS) {
-    const q = QUALITY[k]; assert.deepEqual(Object.keys(q), Object.keys(QUALITY.high), k); assert.ok(Object.isFrozen(q) && Object.isFrozen(q.bake), k);
-    assert.ok(/[ก-๙]/.test(q.hint) && q.hint.length <= 90 && !q.hint.includes('\n'), `${k}: one short Thai line`);
+    const q = QUALITY[k]; assert.deepEqual(Object.keys(q), Object.keys(QUALITY.high), k); assert.ok(Object.isFrozen(q) && Object.isFrozen(q.bake) && Object.isFrozen(QUALITY_BUILT[k]), k);
+    assert.ok(/[ก-๙]/.test(q.hint) && q.hint.length <= 105 && !q.hint.includes('\n'), `${k}: one short Thai line`);
   }
   // the features drawn today: a plan item that draws another (P6, P7, P8) moves this pin with it, after looking at the picture
-  assert.deepEqual(QUALITY_BUILT, ['sky:analytic', 'clouds:flat']);
-  // `field:value`, a value some level of the table has, or `field`, one that some level has
-  for (const b of QUALITY_BUILT) { const [f, v] = b.split(':'); assert.ok(LEVELS.some((k) => (v ? QUALITY[k][f] === v : QUALITY[k][f])), b); }
-  const built = (f) => QUALITY_BUILT.some((b) => b.split(':')[0] === f && b !== 'sky:analytic' && b !== 'clouds:flat');
-  const words = LEVELS.map((k) => QUALITY[k].hint).join(' ') + read('src/template.html').match(/id="segQ">[\s\S]*?<\/label>/)[0];
-  for (const [f, re] of [['sky', /ท้องฟ้า|บรรยากาศ/], ['clouds', /เมฆ/], ['rain', /ฝน/], ['drops', /หยด/], ['aerial', /หมอก|aerial/], ['wetReflect', /สะท้อน|เปียก/], ['shafts', /ลำแสง/]]) if (!built(f)) assert.doesNotMatch(words, re, `${f} is not drawn yet`);
+  assert.deepEqual(QUALITY_BUILT, { low: ['sky:analytic', 'clouds:flat'], medium: ['sky:lut', 'aerial', 'clouds:flat'], high: ['sky:lut', 'aerial', 'clouds:flat'] });
+  const pane = read('src/template.html').match(/id="segQ">[\s\S]*?<\/label>/)[0];
+  for (const k of LEVELS) {
+    // `field:value`, a value this level or a lower one has in the table (`clouds:flat` still stands for the later clouds), or `field`, one it has
+    for (const b of QUALITY_BUILT[k]) { const [f, v] = b.split(':'); assert.ok(v ? LEVELS.slice(0, LEVELS.indexOf(k) + 1).some((l) => QUALITY[l][f] === v) : QUALITY[k][f], `${k}: ${b}`); }
+    const built = (f) => QUALITY_BUILT[k].some((b) => b.split(':')[0] === f && b !== 'clouds:flat');
+    for (const [f, re] of [['sky', /ท้องฟ้า|บรรยากาศ/], ['clouds', /เมฆ/], ['rain', /ฝน/], ['drops', /หยด/], ['aerial', /หมอก|aerial/], ['wetReflect', /สะท้อน|เปียก/], ['shafts', /ลำแสง/]]) if (!built(f)) assert.doesNotMatch(QUALITY[k].hint + pane, re, `${k}: ${f} is not drawn yet`);
+    // the sky of the table is the one drawn, its haze comes with it, and the hint says which of the two it is
+    assert.ok(QUALITY_BUILT[k].includes('sky:' + QUALITY[k].sky), k); assert.equal(QUALITY[k].aerial, QUALITY[k].sky === 'lut', k); assert.equal(QUALITY_BUILT[k].includes('aerial'), QUALITY[k].aerial, k);
+    assert.match(QUALITY[k].hint, QUALITY[k].sky === 'lut' ? /ท้องฟ้าสมจริงขึ้น/ : /ท้องฟ้าแบบง่าย/, k);
+  }
 });
 test('qualityKey: a level as stored, `balanced` as medium, anything else the default of the device', () => {
   for (const touch of [true, false]) {
@@ -117,32 +122,48 @@ class StubGL {
     assert.equal(p, this.QUERY_RESULT); assert.ok(ready, 'reading a result that is not there waits for the GPU'); q.state = 'read'; return q.ns;
   }
 }
-// a frame as the page draws it: the render with the sky and the clouds inside it, each taking its own GPU time
-const NS = { frame: 9e6, sky: 2e6, clouds: 5e5 };
-function drawn(gl, m, parts = ['sky', 'clouds']) {
+// a frame as the page draws it: the tables of the sky, then the picture with the dome and the clouds inside it, each taking its
+// own GPU time (the sky 1.5 ms + 0.5 ms in two places); draws: [label, ns] in the order drawn
+const DRAWS = [['sky', 15e5], ['sky', 5e5], ['clouds', 5e5]];
+function drawn(gl, m, draws = DRAWS) {
   m.frame(); gl.tick();
-  const timed = m.label; gl.ns = NS[timed] ?? 1;
-  m.begin('frame'); for (const p of parts) { m.begin(p); m.end(p); } m.end('frame');
+  const timed = m.label;
+  m.begin('frame'); for (const [p, ns] of draws) { gl.ns = ns; m.begin(p); m.end(p); } gl.ns = 9e6; m.end('frame'); m.close();
   return timed;
 }
 const rig = (o) => { const gl = new StubGL(o), got = [], m = new GpuMeter(gl, (label, ms) => got.push([label, ms])); return { gl, got, m }; };
-test('GpuMeter: one label a frame in turn, one query at a time, results some frames later in milliseconds', () => {
+test('GpuMeter: one label a frame in turn, one query at a time, the two draws of the sky added up, results some frames later in milliseconds', () => {
   const { gl, got, m } = rig(); m.start(); assert.ok(m.supported);
   assert.deepEqual(METER_LABELS, ['frame', 'sky', 'clouds']);
   assert.deepEqual(Array.from({ length: 7 }, () => drawn(gl, m)), ['frame', 'sky', 'clouds', 'frame', 'sky', 'clouds', 'frame']);
-  assert.equal(gl.log.filter((c) => c === 'beginQuery').length, 7, 'one query a frame'); assert.equal(gl.active, null);
+  assert.equal(gl.log.filter((c) => c === 'beginQuery').length, 9, 'one query a frame, two in the two frames of the sky'); assert.equal(gl.active, null);
   for (let i = 0; i < 293; i++) drawn(gl, m);
-  assert.deepEqual(got.slice(0, 4), [['frame', 9], ['sky', 2], ['clouds', 0.5], ['frame', 9]]);
-  assert.ok(got.length >= 296 && got.length < 300, `${got.length} results of 300 frames`); assert.ok(gl.most <= 4, `queries are used again: ${gl.most} made`);
+  assert.deepEqual(got.slice(0, 4), [['frame', 9], ['sky', 2], ['clouds', 0.5], ['frame', 9]], 'one result for the sky, its tables and its dome');
+  assert.ok(got.length >= 296 && got.length < 300, `${got.length} results of 300 frames`); assert.ok(gl.most <= 5, `queries are used again: ${gl.most} made`);
+});
+test('GpuMeter: the sum of a part waits for its last draw, and a sum that lacks one is no result', () => {
+  // the tables' result is there three frames before the dome's
+  const { gl, got, m } = rig({ late: 1 }); m.start(); m.frame(); gl.tick(); m.close(); m.frame(); assert.equal(m.label, 'sky');
+  m.begin('sky'); gl.ns = 15e5; m.end('sky'); gl.late = 4; m.begin('sky'); gl.ns = 5e5; m.end('sky'); m.close(); gl.late = 1;
+  for (let i = 0; i < 3; i++) { gl.tick(); m.frame(); m.close(); assert.deepEqual(got, [], 'the first query alone'); }
+  gl.tick(); m.frame(); assert.deepEqual(got, [['sky', 2]]);
+  // one query object left when the turn of the sky comes: the tables would be timed and the dome not
+  const p = rig({ late: 1e9 }); p.m.start(); p.m.pending = Array.from({ length: GPU_POOL - 1 }, () => { const q = p.gl.createQuery(); q.state = 'ended'; q.at = 1e9; return { q, sum: { label: null, n: 1, ms: 0 } }; });
+  p.m.turn = 0; assert.equal(drawn(p.gl, p.m), 'sky'); assert.equal(p.gl.most, GPU_POOL); assert.equal(p.gl.log.filter((c) => c === 'beginQuery').length, 1);
+  for (const w of p.m.pending) w.q.at = 0; p.m.frame(); assert.deepEqual([p.got, p.m.pending.length], [[], 0]);
+});
+test('GpuMeter: what is drawn between two frames (the PNG button) is not timed', () => {
+  const { gl, m } = rig(); m.start(); for (let i = 0; i < 4; i++) drawn(gl, m);
+  for (let i = 0; i < 3; i++) { drawn(gl, m, []); const n = gl.log.length; for (const l of METER_LABELS) { m.begin(l); m.end(l); } assert.equal(gl.log.length, n, METER_LABELS[i]); }
 });
 test('GpuMeter: late results are never waited for, and the pool has a cap', () => {
   const { gl, got, m } = rig({ late: 1e9 }); m.start();
   for (let i = 0; i < 100; i++) drawn(gl, m);   // the stand-in throws if a result is read before it is there
-  assert.equal(got.length, 0); assert.equal(gl.most, GPU_POOL); assert.equal(gl.log.filter((c) => c === 'beginQuery').length, GPU_POOL, 'no new query while the pool is out');
+  assert.equal(got.length, 0); assert.equal(gl.most, GPU_POOL); assert.equal(gl.log.filter((c) => c === 'beginQuery').length, GPU_POOL, 'no new query while the pool is out');   // frame, sky, sky, clouds, twice
   // one check a frame, not one per query waiting
   const n = gl.log.length; m.frame(); assert.ok(gl.log.slice(n).filter((c) => c === 'available').length === 1);
   for (const p of m.pending) p.q.at = 0;
-  drawn(gl, m); assert.equal(got.length, GPU_POOL, 'all that is there is read'); for (let i = 0; i < 5; i++) drawn(gl, m); assert.equal(gl.most, GPU_POOL);
+  drawn(gl, m); assert.deepEqual(got.map(([l]) => l), [...METER_LABELS, ...METER_LABELS], 'all that is there is read'); for (let i = 0; i < 5; i++) drawn(gl, m); assert.equal(gl.most, GPU_POOL);
 });
 test('GpuMeter: a mark from the driver (GPU_DISJOINT) drops everything under way, one from before the start nothing', () => {
   const { gl, got, m } = rig(); gl.disjoint = true; m.start(); assert.equal(gl.disjoint, false, 'the old mark is read away');
@@ -165,7 +186,7 @@ test('GpuMeter: a context lost and back between two frames (a hidden tab draws n
   // the page's lost event comes while no frame runs; when the next frame looks, the context is there again and the old queries are dead
   gl.lost = true; gl.alive.clear(); gl.log.length = 0; m.lose(); gl.lost = false; assert.deepEqual(gl.log, [], 'no call to the lost context');
   const n = got.length; for (let i = 0; i < 30; i++) drawn(gl, m);   // the stand-in throws on a dead query
-  assert.equal(gl.log.filter((c) => c === 'getExtension').length, 1); assert.ok(got.length >= n + 26 && gl.most <= 4, `${got.length - n} results of 30 frames`);
+  assert.equal(gl.log.filter((c) => c === 'getExtension').length, 1); assert.ok(got.length >= n + 26 && gl.most <= 5, `${got.length - n} results of 30 frames`);
   m.stop(); gl.log.length = 0; m.lose(); for (let i = 0; i < 5; i++) drawn(gl, m); assert.deepEqual(gl.log, [], 'and off it stays off');
 });
 test('GpuMeter: off means no call to WebGL at all, and stopping leaves no query behind', () => {
@@ -180,10 +201,10 @@ test('GpuMeter: without the extension, or with a counter of no bits, it only say
     assert.deepEqual([got.length, gl.most], [0, 0]); assert.ok(gl.log.slice(3).every((c) => c === 'isContextLost'), 'and asks for it once'); m.stop();
   }
 });
-test('GpuMeter: a part drawn twice counts once, one not drawn leaves its frame without a query, a new scene drops what is under way', () => {
+test('GpuMeter: a part not drawn leaves its frame without a query, a new scene drops what is under way', () => {
   const { gl, got, m } = rig(); m.start();
-  for (let i = 0; i < 9; i++) drawn(gl, m, ['sky', 'sky']);
-  assert.ok(got.length >= 4 && got.every(([l]) => l !== 'clouds')); assert.equal(gl.log.filter((c) => c === 'beginQuery').length, 6);
+  for (let i = 0; i < 9; i++) drawn(gl, m, [['sky', 5e5]]);
+  assert.ok(got.length >= 4 && got.every(([l, ms]) => l !== 'clouds' && ms === { frame: 9, sky: 0.5 }[l])); assert.equal(gl.log.filter((c) => c === 'beginQuery').length, 6);
   m.end('sky'); m.end('frame');   // an end without its begin is ignored
   const n = got.length, under = m.pending.length; assert.ok(under > 0); m.drop(); gl.tick(); gl.tick(); gl.tick(); m.frame(); assert.equal(got.length, n, 'of the scene before'); assert.equal(m.pending.length, 0);
   for (let i = 0; i < 6; i++) drawn(gl, m); assert.ok(got.length > n);
@@ -247,6 +268,8 @@ test('the report: over the budget, slow, on the lowest level, no GPU time, nothi
   assert.match(none, /ผล: เทียบกับงบเวลา GPU ไม่ได้ เพราะเบราว์เซอร์นี้ไม่บอกเวลา GPU/); assert.match(none, /ผล: ภาพลื่น เฉลี่ย 60 fps\n/); assert.match(none, /การ์ดจอ \(GPU\): เบราว์เซอร์ไม่บอกชื่อ\n/); assert.match(none, /pixel ratio 1 คือ/);
   assert.doesNotMatch(none, /เวลา GPU (ทั้งเฟรม|ท้องฟ้า|เมฆ)|อยู่ในงบ|เกินงบ/, 'no verdict without a measurement');
   assert.match(rep({ sky: null, clouds: null }), /ผล: เทียบกับงบเวลา GPU ไม่ได้ เพราะยังไม่ได้เวลา GPU ลองวัดใหม่\n[\s\S]*เวลา GPU เมฆ: วัดไม่ได้$/);
+  // a device that cannot draw the sky of its level: the report says so beside the level, else nothing
+  assert.match(rep({}, DESK, true, { ...AT, note: SKY_PLAIN }), /\nระดับคุณภาพ: กลาง \(เครื่องนี้แสดงท้องฟ้าได้แค่แบบง่าย\)\n/); assert.match(rep({}, DESK, true, { ...AT, note: '' }), /\nระดับคุณภาพ: กลาง\n/);
   const empty = meterReport(meterFigures(new MeterSet(), DESK, true), AT); assert.match(empty, /ผล: วัดความลื่นไม่ได้ แต่ละเฟรมใช้เวลานานกว่า 1 วินาที/); assert.match(empty, /· 0 เฟรม\nเวลาต่อเฟรม: วัดไม่ได้\n/);
   for (const r of [rep({}), none, empty, rep({ sky: null })]) assert.doesNotMatch(r, /NaN|undefined|null|Infinity|\[object|[<>]|\bp95\b/, r);
   // it names the parts that are timed, no more: rain and the rest of the weather come with the plan item that draws them
@@ -297,7 +320,7 @@ test('thinCity and thinTrees draw no random number, and thinTrees spreads the sh
 test('the choice of a level outlives the reload where the browser keeps nothing for the page', () => {
   const APP = code('src/90-app.js'), get = APP.match(/q: (qualityKey\(store\.get[^\n]*isTouch\)),/)[1], press = APP.match(/b\.onclick = \(\) => \{ (if \(b\.dataset\.q === app\.q\) return; [^\n]*) toast\(/)[1];
   const page = (kept) => {
-    const box = {}, store = { get: (k, d) => (kept && k in box ? box[k] : d), set: (k, v) => { if (kept) box[k] = v; } }, location = { h: '', get hash() { return this.h; }, set hash(v) { this.h = '#' + v; } };
+    const box = {}, store = { get: (k, d) => (kept && k in box ? box[k] : d), set: (k, v) => { if (kept) box[k] = v; } }, location = { h: '', get hash() { return this.h; }, replace(v) { this.h = v; } };   // replace: no step more for the Back button
     const open = () => new Function('qualityKey', 'store', 'location', 'isTouch', `return ${get};`)(qualityKey, store, location, false);
     return { location, box, open, pick: (q) => new Function('b', 'app', 'store', 'location', press)({ dataset: { q } }, { q: open() }, store, location) };
   };
@@ -339,6 +362,7 @@ test('nothing a trainee needs depends on the level: every use of it in the code'
     ['87-meter.js', /budget|level/],
     ['90-app.js', /^mode: 'explore', q: qualityKey\(store\.get\('afl-quality', null\) \?\? \/\^#q=\(\\w\+\)\$\/\.exec\(location\.hash\)\?\.\[1\], isTouch\),$/],
     ['90-app.js', /^const Q = QUALITY\[app\.q\];$/],
+    ['90-app.js', /^const sky = new SkySystem\(renderer, scene, Q\), skyPlain = Q\.sky === 'lut' && !sky\.lut;$/],        // the sky and the colour of the haze, not the visibility
     ['90-app.js', /^ratio = window\.devicePixelRatio \|\| 1; const pr = Math\.min\(ratio, Q\.pr\); if \(pr !== renderer\.getPixelRatio\(\)\) renderer\.setPixelRatio\(pr\);$/],
     ['90-app.js', /^sky\.sun\.shadow\.mapSize\.set\(Q\.shadow, Q\.shadow\);$/],
     ['90-app.js', /^const field = buildAirfield\(scene, renderer, data, app\.q\);$/],
@@ -346,8 +370,8 @@ test('nothing a trainee needs depends on the level: every use of it in the code'
     ['90-app.js', /^const floods = field\.masts\.slice\([^\n]*Q\.floods \/ 2\)\)\.slice\(0, Q\.floods\)\.map\(/],          // light on the apron, not the masts
     ['90-app.js', /^b\.setAttribute\('aria-pressed', String\(b\.dataset\.q === app\.q\)\);$/],
     ['90-app.js', /^b\.title = QUALITY\[b\.dataset\.q\]\.hint;$/],
-    ['90-app.js', /^b\.onclick = \(\) => \{ if \(b\.dataset\.q === app\.q\) return; store\.set\('afl-quality', b\.dataset\.q\); if \(store\.get\('afl-quality', null\) !== b\.dataset\.q\) location\.hash = 'q=' \+ b\.dataset\.q;/],
-    ['90-app.js', /^\$\('#qHint'\)\.textContent = Q\.hint;$/],
+    ['90-app.js', /^b\.onclick = \(\) => \{ if \(b\.dataset\.q === app\.q\) return; store\.set\('afl-quality', b\.dataset\.q\); if \(store\.get\('afl-quality', null\) !== b\.dataset\.q\) location\.replace\('#q=' \+ b\.dataset\.q\);/],
+    ['90-app.js', /^\$\('#qHint'\)\.textContent = Q\.hint \+ \(skyPlain \? ` · แต่\$\{SKY_PLAIN\}` : ''\);$/],
     ['90-app.js', /^renderer, meshes: \{ sky: sky\.dome, clouds: sky\.clouds \}, level: app\.q,/],
   ];
   const free = uses.filter((u) => !known.some(([f, re]) => u.startsWith(f + ' ') && re.test(u.slice(f.length + 1)))); assert.deepEqual(free, [], 'a use of the quality level this test does not know');
@@ -358,6 +382,10 @@ test('nothing a trainee needs depends on the level: every use of it in the code'
   assert.deepEqual([...at].sort((a, b) => a - b), at, 'the order in buildCity'); assert.match(CITY.slice(at[0], at[1]), /^= siteBuildings\(site, list\)\);\s*$/);
   assert.match(CITY, /for \(const \[geo, arr\] of \[\[geos\.broad, drawn\.broad\], \[geos\.palm, drawn\.palm\]\]\)/); assert.match(CITY, /out\.trees = drawn\.broad\.length \+ drawn\.palm\.length; out\.bldCount = n;/);
   const FIELD_JS = code('src/50-airfield.js'); assert.match(FIELD_JS, /const clI = classTexture\(data\.landIn\), clO = classTexture\(data\.landOut\);\s*const rtI = bakeLand\(renderer, clI, LAND\.in, bake\.inner\), rtO = bakeLand\(renderer, clO, LAND\.out, bake\.outer\);\s*out\.rebake = \(\) => \{ bakeLand\(renderer, clI, LAND\.in, bake\.inner, rtI\); bakeLand\(renderer, clO, LAND\.out, bake\.outer, rtO\); \};/, 'again at the same scale after a lost context'); assert.equal(FIELD_JS.split('bakeLand(').length, 6, 'its definition and these four');
+  // SkySystem reads the sky and the size of its tables from the row, by their names in the table; both sizes exist
+  const SKY = code('src/40-sky.js'), sizes = code('src/39-skylut.js').match(/const SKY_SIZES = \{ (\w+): \{[^}]*\}, (\w+): \{[^}]*\} \};/).slice(1);
+  assert.match(SKY, /constructor\(renderer, scene, \{ sky = 'lut', skyLut = 'pc' \} = \{\}\) \{/); assert.match(SKY, /this\.lut = sky === 'lut' && SkyLut\.works\(renderer\) \? new SkyLut\(renderer, skyLut\) : null;/);
+  for (const k of LEVELS) assert.ok(QUALITY[k].sky === 'lut' ? sizes.includes(QUALITY[k].skyLut) : QUALITY[k].skyLut === null, k);
   // the airfield's lights and the HUD are built with no level at all
   for (const f of ['60-lights.js', '80-hud.js', '70-aircraft.js', '40-sky.js']) assert.ok(!uses.some((u) => u.startsWith(f)), f);
   // the lamps of the masts are drawn at every level: only the lights on the ground follow Q.floods, and the middle two are among the four
@@ -398,8 +426,9 @@ function page({ stored, gl = new StubGL(), clipboard = true, copy = true } = {})
     store: { get: (k, d) => P.store.get(k) ?? d, set: (k, v) => { P.saved.push([k, v]); P.store.set(k, v); } }, key: () => [P.view, ...P.scene], place: () => `สำรวจ · ${P.view}`, flying: () => P.fly, toast: (t) => P.toasts.push(t),
   });
   P.at = (ms, script = 3) => {
-    P.t += ms; const t0 = P.t; P.m.frame(t0 - LATE); gl.tick(); P.m.begin('frame');
-    for (const k of ['sky', 'clouds']) { P.meshes[k].onBeforeRender(); P.meshes[k].onAfterRender(); }
+    P.t += ms; const t0 = P.t, ns = gl.ns; P.m.frame(t0 - LATE); gl.tick(); P.m.begin('frame');
+    gl.ns = ns / 2; P.m.begin('sky'); P.m.end('sky');   // half of the sky's time in its tables, half in the dome
+    for (const k of ['sky', 'clouds']) { P.meshes[k].onBeforeRender(); P.meshes[k].onAfterRender(); gl.ns = ns; }
     P.m.end('frame'); P.t = t0 + script; P.m.done(); P.t = t0;
   };
   P.run = (n, ms = 16, script) => { for (let i = 0; i < n; i++) P.at(ms, script); };
@@ -415,6 +444,7 @@ test('the overlay: off by default with no cost, on from either pane, kept per vi
   assert.deepEqual([P.gl.log, P.viewport.kids, P.saved], [[], [], []], 'off: no call to WebGL, nothing on the picture, nothing saved'); assert.ok(!Object.hasOwn(P.meshes.sky, 'onBeforeRender'));
   P.click(true, 1); assert.deepEqual(P.boxes.map((b) => b.checked), [true, true], 'one switch in two places'); assert.deepEqual(P.saved, [['afl-meter', '1']]); assert.ok(P.viewport.cls.has('metered'));
   P.run(200); assert.match(P.cell('level'), /กลาง/); assert.match(P.cell('frame'), /16\.0 ms/); assert.match(P.cell('script'), /3\.0/); assert.match(P.cell('gpu'), /1\.0/); assert.match(P.cell('weather'), /2\.0 งบ ~3 ms/); assert.equal(P.cell('size').trim(), '1600×900'); assert.match(P.cell('fps'), /6[23]/);
+  P.gl.log.length = 0; for (const m of Object.values(P.meshes)) { m.onBeforeRender(); m.onAfterRender(); } assert.deepEqual(P.gl.log, [], 'the PNG button draws between two frames: not timed');
   P.click(false); assert.deepEqual([P.viewport.kids.length, P.viewport.cls.has('metered'), P.boxes[1].checked, P.gl.alive.size], [0, false, false, 0]); assert.ok(!Object.hasOwn(P.meshes.sky, 'onBeforeRender') && !Object.hasOwn(P.meshes.clouds, 'onAfterRender'), 'the hooks of three.js are back');
   P.gl.log.length = 0; P.run(20); assert.deepEqual(P.gl.log, []);
   assert.ok(page({ stored: '1' }).bar(), 'on again at the next visit'); for (const v of ['0', 'junk', '']) assert.ok(!page({ stored: v }).bar(), v); assert.deepEqual(page({ stored: '1' }).saved, [], 'loading saves nothing');
@@ -497,7 +527,7 @@ test('the page wiring: three level buttons with their hint, the meter around the
   for (const id of ['chkMeter', 'chkMeterT']) { assert.equal(html.split(`id="${id}"`).length, 2, id); assert.match(html, new RegExp(`<label class="toggle"><input type="checkbox" id="${id}">แสดงตัววัดความลื่น \\(แถบล่างสุดของภาพ\\)</label>\\s*<p class="hint">[^<]*p95 คือ[^<]*งบเวลา GPU เป็นค่าประมาณ</p>`), 'where the numbers are (the picture is far above on a phone) and what they mean'); }
   const train = html.slice(html.indexOf('id="paneTrain"')), before = train.slice(0, train.indexOf('id="chkMeterT"')).replace(/<!--[\s\S]*?-->/g, '');
   assert.ok(html.indexOf('id="chkMeter"') < html.indexOf('id="paneTrain"')); assert.equal(before.slice(before.indexOf('>') + 1).split(/<div\b/).length, before.slice(before.indexOf('>') + 1).split('</div>').length, 'not inside a part of the pane');
-  assert.match(APP, /const meter = mountMeter\(viewport, \{\s*renderer, meshes: \{ sky: sky\.dome, clouds: sky\.clouds \}, level: app\.q, boxes: \[\$\('#chkMeter'\), \$\('#chkMeterT'\)\], store, toast,/);
+  assert.match(APP, /const meter = mountMeter\(viewport, \{\s*renderer, meshes: \{ sky: sky\.dome, clouds: sky\.clouds \}, level: app\.q, note: skyPlain \? SKY_PLAIN : '', boxes: \[\$\('#chkMeter'\), \$\('#chkMeterT'\)\], store, toast,/);
   // the figures start again with the mode, the view, the state of the training, its camera and the size of the picture
   // and with what the report states of the scene and what the sky and the clouds cost: time, visibility, cloud, weather
   const key = new Function('app', 'canvas', `return (${APP.match(/\n\s*key: (\(\) => \[[^\n]*\]),\n/)[1]})();`), wxs = {};
@@ -514,7 +544,9 @@ test('the page wiring: three level buttons with their hint, the meter around the
   // only the frames that are drawn: on a phone the picture may be scrolled out of sight, and the figures start again when it comes back
   assert.match(frame, /\n {2}function drawFrame\(now\) \{\n\s*const draw = seen \|\| firstFrame; if \(draw\) meter\.frame\(now\);\n/, 'first thing in the frame'); assert.match(frame, /if \(draw\) meter\.done\(\);\n {2}\}$/, 'last thing');
   assert.match(APP, /new IntersectionObserver\(\(l\) => \{ const was = seen; seen = l\[l\.length - 1\]\.isIntersecting; if \(seen && !was\) app\.looks\+\+; \}\)\.observe\(viewport\);/);
-  assert.equal(frame.split('renderer.render(').length, 2, 'one render a frame'); assert.match(frame, /if \(draw\) \{ meter\.begin\('frame'\); renderer\.render\(scene, camera\); meter\.end\('frame'\); \}/);
+  assert.equal(frame.split('renderer.render(').length, 2, 'one render a frame'); assert.equal(frame.split('updateLuts(').length, 2);
+  // the tables of the sky count for the sky and, with the picture, for the whole frame; the camera does not move after them
+  assert.match(frame, /if \(draw\) \{\s*meter\.begin\('frame'\);\s*meter\.begin\('sky'\); sky\.updateLuts\(camera\); meter\.end\('sky'\);\s*renderer\.render\(scene, camera\); meter\.end\('frame'\);\s*\}/);
   assert.doesNotMatch(METER, /innerHTML|outerHTML|insertAdjacentHTML|document\.write|createContextualFragment|\beval\b/); assert.doesNotMatch(METER + PURE, /fetch\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|new Image/, 'nothing is sent anywhere');
   assert.doesNotMatch(PURE, /\bdocument\b|\bwindow\b|\bTHREE\b|localStorage/, 'pure');
   // the later plan items name their part once: METER_PARTS and a mesh with the same key
@@ -536,6 +568,6 @@ test('the HUD: the localizer scale stays above the camera buttons, which the met
   assert.match(code('src/90-app.js'), /drawHUD\(hctx, hud\.width, hud\.height, dpr, camera, fl, [^\n]*, \$\('#dock'\)\.offsetTop \* dpr\);/);
 });
 test('the screenshot set: the three levels and the meter', () => {
-  const s = code('test/shots.mjs'); assert.match(s, /const SETS = \[[^\]]*'quality'/); assert.match(s, /for \(const q of \['low', 'medium', 'high'\]\)/);
+  const s = code('test/shots.mjs'); for (const set of ['quality', 'sky']) assert.match(s, new RegExp(`const SETS = \\[[^\\]]*'${set}'`)); assert.match(s, /for \(const q of \['low', 'medium', 'high'\]\)/);
   assert.match(s, /const GPU_ARGS = set === 'quality' \? \['--enable-webgl-developer-extensions'\] : \[\];/, 'the other sets keep their browser');
 });

@@ -4,8 +4,8 @@
 // T-O-13 and T-O-22 are 6-DOF. Where the simulator misses a research value the test says "known gap", logs the research
 // value and pins what the simulator does (our own regression pin). The other bands are regression pins too (estimates),
 // those of the sample and of the bounce, hand-back and robustness cases from the review of the two prototypes of the laws.
-// The bit identity of the trainer and the light types against earlier versions is pinned elsewhere; here only that flying an
-// airliner first does not change a landing of the trainer or the c172s.
+// For the trainer and the light types there is one test here: flying an airliner first does not change a landing by one bit,
+// and that landing is where it was in earlier versions to a micrometre.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

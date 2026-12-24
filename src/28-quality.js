@@ -1,43 +1,52 @@
 // ───────────────────────── Quality levels and the frame meter (pure parts; no DOM, no three.js) ─────────────────────────
 // Plan item P1, research R4-14, docs/research/04-weather.md §7.6 "ระดับคุณภาพและงบเวลา". The overlay is in 87-meter.js.
 
-// One row per level, worst first. The page uses pr, shadow, bake, trees, city and floods today; the fields from `sky` on
-// are the weather features of §7.6 for the plan items that draw them (QUALITY_BUILT says which exist).
+// One row per level, worst first. The page uses pr, shadow, bake, trees, city, floods, sky and skyLut today; from `clouds` on
+// the fields are the weather features of §7.6 for the plan items that draw them (QUALITY_BUILT says which exist).
 //   pr       cap of the pixel ratio (WebGL canvas only; the HUD canvas stays sharp)
 //   shadow   side of the sun's shadow map, texels
 //   bake     scale of the land-use textures (50-airfield.js): inner 2.5 m map, outer 8 m map
 //   trees    share of the placed trees that is drawn (thinTrees)
 //   city     generated city buildings are drawn up to about this many metres from a runway (thinCity)
 //   floods   apron flood lights that light the ground at night (the masts are drawn at every level)
-//   sky      'analytic' (10-atmo.js, 40-sky.js) or 'lut' (Hillaire 2020); skyLut: which LUT sizes of §7.1, 'mobile'
-//            (sky view 96×50, aerial perspective 32²×16) or 'pc' (200×100, 32³); aerial: aerial perspective in the haze
+//   sky      'analytic' (10-atmo.js, 40-sky.js) or 'lut' (Hillaire 2020: 12-skylut.js, 39-skylut.js); skyLut: which LUT
+//            sizes of §7.1, 'mobile' (sky view 96×50, aerial perspective 32²×16) or 'pc' (200×100, 32³); aerial: aerial
+//            perspective in the haze, which comes with the 'lut' sky and is no switch of its own
 //   clouds   'flat' one 2D layer, 'layers' several with Cb impostors, 'volume' ray marched at a quarter of the resolution
 //   rain     streaks around the camera; drops: on the cockpit glass; wetReflect: runway reflections; shafts: light shafts
 //   budgetMs most GPU time per frame for those weather features (§7.6, ค่าประมาณ; the frame has 16.7 ms at 60 fps)
-// `medium` draws exactly what `balanced` drew before plan P1, and `high` what `high` drew: the density of the trees and of
-// the far city behind that difference stays in placeTrees (17-siting.js) and buildCity (55-city.js), whose random stream
-// test/siting.test.mjs pins. `low` thins medium's further. No level takes away what a trainee needs: runways and their
-// markings, every airfield light, PAPI, windsocks, taxiways, the terminal, mapped buildings, viaducts, stations, the HUD.
+// But for the sky and the haze (plan P6), `medium` draws exactly what `balanced` drew before plan P1, and `high` what `high`
+// drew: the density of the trees and of the far city behind that difference stays in placeTrees (17-siting.js) and buildCity
+// (55-city.js), whose random stream test/siting.test.mjs pins. `low` thins medium's further. No level takes away what a
+// trainee needs: runways and their markings, every airfield light, PAPI, windsocks, taxiways, the terminal, mapped buildings,
+// viaducts, stations, the HUD; and at every level an object at the reported visibility keeps the 5 % contrast of the MOR.
 const QUALITY = Object.freeze({
   low: Object.freeze({
-    name: 'ต่ำ', hint: 'ภาพและเงาหยาบลง ต้นไม้ เมืองที่ไกลสนาม และไฟส่องลานจอดน้อยลง · สำหรับเครื่องที่ภาพกระตุก',
+    name: 'ต่ำ', hint: 'ภาพและเงาหยาบลง ใช้ท้องฟ้าแบบง่าย และลดต้นไม้ เมืองที่ไกลสนาม และไฟส่องลานจอด · สำหรับเครื่องที่ภาพกระตุก',
     pr: 1, shadow: 1024, bake: Object.freeze({ inner: 0.5, outer: 0.6 }), trees: 0.5, city: 1500, floods: 2,
     sky: 'analytic', skyLut: null, aerial: false, clouds: 'flat', rain: 2000, drops: false, wetReflect: false, shafts: false, budgetMs: 1,
   }),
   medium: Object.freeze({
-    name: 'กลาง', hint: 'ภาพและเงาคมปานกลาง · เหมาะกับมือถือ',
+    name: 'กลาง', hint: 'ภาพและเงาคมปานกลาง ท้องฟ้าสมจริงขึ้น · เหมาะกับมือถือ',
     pr: 1.25, shadow: 2048, bake: Object.freeze({ inner: 0.5, outer: 0.6 }), trees: 1, city: Infinity, floods: 4,
     sky: 'lut', skyLut: 'mobile', aerial: true, clouds: 'layers', rain: 8000, drops: true, wetReflect: false, shafts: false, budgetMs: 3,
   }),
   high: Object.freeze({
-    name: 'สูง', hint: 'ภาพและเงาคมที่สุด ต้นไม้และเมืองหนาแน่นขึ้น · เหมาะกับคอมพิวเตอร์ที่มีการ์ดจอ',
+    name: 'สูง', hint: 'ภาพและเงาคมที่สุด ท้องฟ้าสมจริงขึ้น ต้นไม้และเมืองหนาแน่นขึ้น · เหมาะกับคอมพิวเตอร์ที่มีการ์ดจอ',
     pr: 2, shadow: 4096, bake: Object.freeze({ inner: 1, outer: 1 }), trees: 1, city: Infinity, floods: 4,
     sky: 'lut', skyLut: 'pc', aerial: true, clouds: 'volume', rain: 20000, drops: true, wetReflect: true, shafts: true, budgetMs: 6,
   }),
 });
-// The weather features of the table that are drawn now, as `field:value` ('sky:lut') or `field` ('rain'). Every level draws
-// these until a later item (P6 sky, P7 clouds, P8 rain and wet runway) adds its own; the UI and the documents may name no other.
-const QUALITY_BUILT = Object.freeze(['sky:analytic', 'clouds:flat']);
+// The weather features each level draws now, as `field:value` ('sky:lut') or `field` ('aerial'). A later item (P7 clouds, P8
+// rain and wet runway) adds its own; the UI and the documents may name no other.
+const QUALITY_BUILT = Object.freeze({
+  low: Object.freeze(['sky:analytic', 'clouds:flat']),
+  medium: Object.freeze(['sky:lut', 'aerial', 'clouds:flat']),
+  high: Object.freeze(['sky:lut', 'aerial', 'clouds:flat']),
+});
+// A device that cannot draw into half floats (SkyLut.works, 39-skylut.js) gets low's sky and haze at every level. The hint of
+// its level and the meter's report then say so.
+const SKY_PLAIN = 'เครื่องนี้แสดงท้องฟ้าได้แค่แบบง่าย';
 
 // The level of a viewer: the stored choice, `balanced` (the name of medium before plan P1) as medium, and for anything
 // else the default of the device, as before: medium on touch devices, high otherwise.
@@ -97,8 +106,10 @@ class MeterStats {   // ring buffer of times in ms
   }
 }
 
-// What is timed on the GPU: the whole renderer.render() of a frame (`frame`, shadows included) and the weather parts, whose
-// sum is held against budgetMs. A later plan item adds its part here and brackets its draws with begin(label) / end(label).
+// What is timed on the GPU: all that a frame draws (`frame`: the tables of the sky, the shadows, the picture) and the weather
+// parts, whose sum is held against budgetMs. `sky` is the tables of the physical sky and the dome; what reading them for the
+// haze costs is part of the shader of the ground and of every other surface, so it is in `frame` only. A later plan item adds
+// its part here and brackets its draws with begin(label) / end(label).
 const METER_PARTS = { sky: 'ท้องฟ้า', clouds: 'เมฆ' };
 const METER_LABELS = ['frame', ...Object.keys(METER_PARTS)];
 
@@ -123,12 +134,14 @@ class MeterSet {   // the statistics of one scene
 //
 // Only one TIME_ELAPSED query can run at a time, and on a tiled GPU a query inside a render pass may split the pass and add
 // to what it measures. So one label is timed per frame, in turn: `frame` in one, `sky` in the next, `clouds` in the next.
+// A part that draws in two places has two queries in its frame, one after the other, and their sum is its one result: the sky
+// draws its tables before the picture and the dome inside it. So its median and 95th percentile are those of the whole part.
 // Results arrive some frames later and are only polled, never waited for. While off, no call reaches gl.
-const GPU_POOL = 8;   // most query objects alive (three labels, results a few frames late)
+const GPU_POOL = 8;   // most query objects alive (three labels, four queries, results a few frames late)
 class GpuMeter {
   constructor(gl, onResult, labels = METER_LABELS) {
     this.gl = gl; this.onResult = onResult; this.labels = labels;
-    this.on = false; this.ext = null; this.turn = -1; this.label = null; this.active = null; this.pending = []; this.free = [];
+    this.on = false; this.ext = null; this.turn = -1; this.label = null; this.sum = null; this.active = null; this.pending = []; this.free = [];
   }
   get supported() { return !!this.ext; }
   start() {
@@ -149,7 +162,7 @@ class GpuMeter {
   // hidden tab none is, and after the restore every old query would raise an error and hold its place in the pool.
   lose() { this.forget(); this.lost = true; }
   // the results still under way belong to a scene that is gone
-  drop() { for (const p of this.pending) p.label = null; }
+  drop() { for (const p of this.pending) p.sum.label = null; }
   // forgets every query without a gl call: they died with the context, or stop() has deleted them
   forget() { this.active = this.label = this.ext = null; this.pending = []; this.free = []; }
   open() {
@@ -160,15 +173,17 @@ class GpuMeter {
   }
   // Once at the start of a frame, before anything is drawn: collects results and picks the label of this frame.
   frame() {
-    this.label = null;
+    this.close();
     if (!this.on) return;
     if (this.gl.isContextLost()) { this.lose(); return; }
     if (this.lost) { this.lost = false; this.open(); }   // restored: the extension must be asked for again
     if (!this.ext) return;
     this.poll();
     this.turn = (this.turn + 1) % this.labels.length;
-    if (this.pending.length < GPU_POOL) this.label = this.labels[this.turn];
+    if (this.pending.length < GPU_POOL) this.sum = { label: this.label = this.labels[this.turn], n: 0, ms: 0 };   // n: its queries with no result yet
   }
+  // After the last draw of the frame: what is drawn between two frames (the PNG button) is not timed.
+  close() { this.label = null; }
   poll() {
     const { gl, ext, pending } = this;
     let n = 0;
@@ -177,16 +192,17 @@ class GpuMeter {
     // set when the GPU's clock jumped (another program, a change of clock rate) since it was last read: every query
     // under way is then worthless. It stays set until read, so it is read only when a result is there to be judged.
     if (gl.getParameter(ext.GPU_DISJOINT_EXT)) { for (const p of pending) gl.deleteQuery(p.q); this.pending = []; return; }
-    for (const p of pending.splice(0, n)) {
-      if (p.label) this.onResult(p.label, gl.getQueryParameter(p.q, gl.QUERY_RESULT) / 1e6);   // ns → ms
-      this.free.push(p.q);
+    for (const { q, sum } of pending.splice(0, n)) {
+      if (sum.label) sum.ms += gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6;   // ns → ms
+      this.free.push(q);
+      if (--sum.n === 0 && sum.label) this.onResult(sum.label, sum.ms);   // its frame is over, so no query of it is still to come
     }
   }
   begin(label) {
     if (label !== this.label || this.active) return;
-    this.label = null;   // once per frame, also when a mesh is drawn twice
-    const q = this.free.pop() ?? this.gl.createQuery(); if (!q) return;
-    this.gl.beginQuery(this.ext.TIME_ELAPSED_EXT, q); this.active = { label, q };
+    const q = this.free.pop() ?? (this.pending.length < GPU_POOL ? this.gl.createQuery() : null);
+    if (!q) { this.label = this.sum.label = null; return; }   // none left: a sum without one of its draws would be too low
+    this.gl.beginQuery(this.ext.TIME_ELAPSED_EXT, q); this.sum.n++; this.active = { label, q, sum: this.sum };
   }
   end(label) {
     if (!this.active || this.active.label !== label) return;
@@ -224,7 +240,8 @@ function meterCells(f) {
   ];
 }
 // The report of a measurement as plain text, for a reader who is no programmer: the verdict first, smoothness before the
-// budget. It names the parts that are timed (METER_PARTS), no more. at: { place (view or flight), gpuName, seconds }.
+// budget. It names the parts that are timed (METER_PARTS), no more. at: { place (view or flight), gpuName, seconds, note (what
+// to add to the level: SKY_PLAIN, or nothing) }.
 function meterReport(f, at) {
   const line = (t) => (t ? `ค่ากลาง ${msText(t.med)} ms · 95% ของเฟรมไม่เกิน ${msText(t.p95)} ms` : 'วัดไม่ได้');
   const smooth = !f.frame ? 'วัดความลื่นไม่ได้ แต่ละเฟรมใช้เวลานานกว่า 1 วินาที'
@@ -238,7 +255,7 @@ function meterReport(f, at) {
     'รายงานความลื่น Airfield Lab ดอนเมือง',
     `ผล: ${smooth}`,
     `ผล: ${verdict}`,
-    `ระดับคุณภาพ: ${f.name}`,
+    `ระดับคุณภาพ: ${f.name}${at.note ? ` (${at.note})` : ''}`,
     `ขนาดภาพ: ${f.w}×${f.h} พิกเซล (pixel ratio ${+f.pr.toFixed(2)} คือละเอียด ${+f.pr.toFixed(2)} เท่าของขนาดบนหน้าเว็บ)`,
     `การ์ดจอ (GPU): ${at.gpuName || 'เบราว์เซอร์ไม่บอกชื่อ'}`,
     `มุมมอง: ${at.place}`,

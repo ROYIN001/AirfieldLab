@@ -276,7 +276,7 @@ test('visibility choices: 500 m to 40 km, default 20 km, lights by value not by 
   assert.deepEqual(VIS_T.map((t) => { const x = t.match(/^([\d.]+) (ม\.|กม\.)$/); return x && +x[1] * (x[2] === 'กม.' ? 1000 : 1); }), VIS);
   // the choice reaches the sky; a weather state in use (app.wxs, plan B10) gives its own visibility in its place (test/wxstate.test.mjs)
   assert.match(app, /const visNow = \(\) => \(app\.wxs \? app\.wxs\.visibility_m : VIS\[app\.visIdx\]\);\s*const cloudNow = \(\) => \(app\.wxs \? wxCover\(app\.wxs\) : CLOUD\[app\.cloudIdx\]\);/);
-  assert.match(app, /sky\.setWeather\(\{ cloud: cloudNow\(\), visibility: visNow\(\) \}\);/, 'the choice reaches the sky');
+  assert.match(app, /sky\.setWeather\(\{ cloud: cloudNow\(\), visibility: visNow\(\), relight \}\);/, 'the choice reaches the sky');
   const idx = +app.match(/visIdx: (\d+),/)[1];
   assert.equal(VIS[idx], 20000, 'default');
   assert.match(html, new RegExp(`<input type="range" id="inVis" min="0" max="${VIS.length - 1}" step="1"><output id="outVis">${VIS_T[idx]}</output>`));

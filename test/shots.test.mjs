@@ -81,6 +81,8 @@ test('the harness fails fast, fetches through the proxy and seeds each flight', 
   win.__shotsSeed();
   assert.deepEqual([M.random(), M.random(), M.random()], first, 'the stream starts again');
   assert.match(shots, /^  await page\.evaluate\(\(\) => \{ const go = __app\.startFlight; __app\.startFlight = \(\.\.\.a\) => \{ __shotsSeed\(\); return go\(\.\.\.a\); \}; \}\);$/m);
+  // CI holds the shaders of the sky to their functions in the tree it tests, never the base's (--dist) to this tree's
+  assert.match(shots, /async ci\(b\) \{\n[^\n]*\n[^\n]*\n\s+if \(!distArg\) await skyChecks\(page, 'medium'\);/);
 });
 
 test('a failed three.js download says why, without the proxy credentials', () => {

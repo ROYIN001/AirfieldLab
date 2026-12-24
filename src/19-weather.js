@@ -556,8 +556,9 @@ function wxWindVar(flight, state, seed = 1) {
 
 // Sky cover for sky.setWeather({ cloud }): the threshold uCloud.x of cloudDensity (30-render.js) that hides 1.5/8, 3.5/8,
 // 6/8 and 8/8 of the sky (§8.2) by the one cloud layer the renderer has, counting as covered where the cloud is at least
-// half opaque (alpha 1.25·density ≥ 0.5). Measured on the page's noise texture (test/wxstate.test.mjs). The largest
-// amount reported counts; an obscured sky (VV) is 8/8; layers without an amount do not count.
+// half opaque (alpha 1.25·density ≥ 0.5; the clouds of the physical sky are as opaque there). Measured on the page's
+// noise texture (test/wxstate.test.mjs). The largest amount reported counts; an obscured sky (VV) is 8/8; layers without an
+// amount do not count.
 const WX_COVER = { FEW: 0.498, SCT: 0.614, BKN: 0.726, OVC: 1.05 };
 const wxCover = (state) => (state.vv_ft !== null ? WX_COVER.OVC : Math.max(0, ...state.clouds.map((c) => WX_COVER[c.amt] ?? 0)));
 
