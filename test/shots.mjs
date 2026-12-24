@@ -7,7 +7,7 @@
 //         the frame meter in explore, in a flight and on a phone), sky (the physical sky: its tables on the GPU and the pixels
 //         drawn from them against the functions of src/12-skylut.js, which fails the run, and the views by hour and
 //         visibility), cloud (the clouds of a report: their base measured in the picture at every quality level, which fails
-//         the run, then the scenes, a low layer from below, inside and above, a CB, the
+//         the run, then the scenes, a low layer from below, inside and above, a CB (how it stands out from the sky, foot and all, and what storms with no thunder change of the view of them), the
 //         aircraft over the tops of a deck and a device without half floats), all (explore + train + phone)
 // Builds the working tree into .cache/shots-dist unless --dist names a built page (for example a build of main, to
 // compare before and after). PNGs go to shots/ unless --out says otherwise. three.js is served from
@@ -319,22 +319,44 @@ async function stormFar(page, tag, far) {
   const msg = `${tag}: the storm ${Math.round(want)} m off is drawn ${Math.round(got)} m off${bytes ? ' (bytes)' : ''}`; if (Math.abs(got / want - 1) < 0.33) logs.push(msg); else fail(msg);
 }
 
-// A storm on the sun's side by day, 11 km off with nothing before it: its tower against the sky beside it, in L*, by the picture with it and without it; the middle of a strip
-// up its axis, at eight heights. As far from the sky as the clouds of a layer have to be (CLOUD_TONE; it was a pale ghost, 2 to 5)
+// A storm by day, 11 km off with nothing before it, `off` degrees round from the sun: its tower against the sky beside it, in L*, by the picture with it and without it; the middle
+// of a strip up its axis, at each of `at` (a share of the picture's height, or metres over the ground). Its anvil blows away from the sun and shades none of it
+const stormStrip = (page, off, at) => ev(page, async ([off, at]) => {
+  const a = __app, { app, sky, renderer, scene, camera, controls, ac3 } = a, gl = renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, cl = structuredClone(app.clouds), c = cl.cells[0], az = ((sky.sunPos.az + off) * Math.PI) / 180;
+  Object.assign(c, { dist_m: 11000, e: 11000 * Math.sin(az), n: 11000 * Math.cos(az) }); const lean = Math.hypot(...c.anvil.lean), sun = (sky.sunPos.az * Math.PI) / 180; c.anvil.lean = [-lean * Math.sin(sun), -lean * Math.cos(sun)]; cl.layers = []; cl.cells = [c]; ac3.group.visible = false;
+  a.setView('runway', true); controls.enableDamping = false; controls.maxPolarAngle = Math.PI; camera.position.set(0, 40, 0); controls.target.set(c.e, 3340, -c.n); camera.fov = 62; camera.updateProjectionMatrix();
+  const lin = (b) => { const v = b / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }, L = (d, i) => { const Y = 0.2126 * lin(d[i]) + 0.7152 * lin(d[i + 1]) + 0.0722 * lin(d[i + 2]); return Y > 0.008856 ? 116 * Math.cbrt(Y) - 16 : 903.3 * Y; };
+  const draw = async (cells) => { sky.setWeather({ clouds: { ...cl, cells }, visibility: app.wxs.visibility_m }); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); renderer.toneMappingExposure = sky.state.exposure; sky.updateLuts(camera); sky.clouds.draw(camera, 0); renderer.render(scene, camera); const d = new Uint8Array(4 * w * h); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, d); return d; };
+  const p = await draw([c]), q = await draw([]), up = (m) => camera.position.clone().set(c.e, m, -c.n).project(camera).y * 0.5 + 0.5, out = [];
+  for (const k of at) { const y = Math.round(h * (k > 1 ? up(k) : k)), s = []; for (let x = Math.round(0.45 * w); x < 0.55 * w; x++) { const i = 4 * (y * w + x); s.push(L(p, i) - L(q, i)); } out.push(s.sort((a, b) => a - b)[s.length >> 1]); }
+  ac3.group.visible = true; return out;
+}, [off, at]);
+// Before the sun's side of the sky it stands as far from it as the clouds of a layer have to (CLOUD_TONE; it was a pale ghost, 2 to 5). On every side the rain and the foot of the cloud
+// are darker than the horizon, so that base and ground hang together and the tower stands on no pale band (the rain was 3 to 4 darker; STORM_FOOT is ours, ค่าประมาณ)
+const STORM_FOOT = 6;
 async function stormSeen(page, tag) {
-  const got = await ev(page, async () => {
-    const a = __app, { app, sky, renderer, scene, camera, controls, ac3 } = a, gl = renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, cl = structuredClone(app.clouds), c = cl.cells[0], az = (sky.sunPos.az * Math.PI) / 180;
-    Object.assign(c, { dist_m: 11000, e: 11000 * Math.sin(az), n: 11000 * Math.cos(az) }); cl.layers = []; cl.cells = [c]; ac3.group.visible = false;
-    a.setView('runway', true); controls.enableDamping = false; controls.maxPolarAngle = Math.PI; camera.position.set(0, 40, 0); controls.target.set(c.e, 3340, -c.n); camera.fov = 62; camera.updateProjectionMatrix();
-    const lin = (b) => { const v = b / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }, L = (d, i) => { const Y = 0.2126 * lin(d[i]) + 0.7152 * lin(d[i + 1]) + 0.0722 * lin(d[i + 2]); return Y > 0.008856 ? 116 * Math.cbrt(Y) - 16 : 903.3 * Y; };
-    const draw = async (cells) => { sky.setWeather({ clouds: { ...cl, cells }, visibility: app.wxs.visibility_m }); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); renderer.toneMappingExposure = sky.state.exposure; sky.updateLuts(camera); sky.clouds.draw(camera, 0); renderer.render(scene, camera); const d = new Uint8Array(4 * w * h); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, d); return d; };
-    const p = await draw([c]), q = await draw([]), out = [];
-    for (let k = 0; k < 8; k++) { const y = Math.round(h * (0.41 + 0.07 * k)), s = []; for (let x = Math.round(0.45 * w); x < 0.55 * w; x++) { const i = 4 * (y * w + x); s.push(L(p, i) - L(q, i)); } out.push(s.sort((a, b) => a - b)[s.length >> 1]); }
-    ac3.group.visible = true; return out;
-  });
-  const msg = `${tag}, a storm before the sun's side of the sky at noon, L* from foot to top: ${got.map((x) => x.toFixed(1)).join(', ')}`; if (got.every((x) => Math.abs(x) > CLOUD_TONE)) logs.push(msg); else fail(msg);
+  const got = await stormStrip(page, 0, [0, 1, 2, 3, 4, 5, 6, 7].map((k) => 0.41 + 0.07 * k)), f = (a) => a.map((x) => x.toFixed(1)).join(', ');
+  const msg = `${tag}, a storm before the sun's side of the sky at noon, L* from foot to top: ${f(got)}`; if (got.every((x) => Math.abs(x) > CLOUD_TONE)) logs.push(msg); else fail(msg);
+  for (const [name, off] of [['toward the sun', 0], ['across', 90], ['away from it', 180]]) {
+    const foot = await stormStrip(page, off, [150, 300, 750]), m = `${tag}, the foot of a storm at noon ${name}, L* of the rain at 150 and 300 m and of the cloud over its base: ${f(foot)}`; if (foot.every((x) => x < -STORM_FOOT)) logs.push(m); else fail(m);
+  }
 }
-// The storm of the evening scene stands 21 km off behind two layers, in the dark: its lightning has to show, from the button that looks at the storm and from the approach, and may
+// What a storm that no thunder brings near changes of the view "storm" by more than 3 L*, at noon in 13 km of visibility: a CB under a closed layer, a CB and a TCU alone. The few
+// clouds of the storm's own group are left out: one of them may pass before it at any time. Measured on 2026-12-24 in the wide picture of this window: 6.7, 11.3 and 3.8 %;
+// 0.8, 6.9 and 0.1 % while they stood 20 to 30 km off. The limits are no goal: a storm that fills the view is as wrong
+async function stormShare(page, report, tag) {
+  for (const [clouds, least] of [['FEW018CB BKN080', 5], ['FEW018CB', 9], ['FEW020TCU', 1.2]]) {
+    await report(page, `21008KT 9999 ${clouds} 31/24 Q1009`, 720);
+    const [got, km] = await ev(page, async () => {
+      const a = __app, { sky, renderer, scene, camera, ac3 } = a, wait = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); a.setWeather({ ...a.app.wxs, visibility_m: 13000 }); a.setView('storm', true); await wait(); ac3.group.visible = false;
+      const gl = renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, cb = sky.clouds.cb, cells = cb.cells, few = sky.clouds.layers[0].mesh, lin = Float64Array.from({ length: 256 }, (_, b) => (b / 255 <= 0.04045 ? b / 255 / 12.92 : ((b / 255 + 0.055) / 1.055) ** 2.4)), L = (d, i) => { const Y = 0.2126 * lin[d[i]] + 0.7152 * lin[d[i + 1]] + 0.0722 * lin[d[i + 2]]; return Y > 0.008856 ? 116 * Math.cbrt(Y) - 16 : 903.3 * Y; };
+      few.visible = false; const [p, q] = [cells, []].map((c) => { cb.set(c); renderer.toneMappingExposure = sky.state.exposure; sky.updateLuts(camera); sky.clouds.draw(camera, 0); renderer.render(scene, camera); const d = new Uint8Array(4 * w * h); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, d); return d; }); cb.set(cells); few.visible = ac3.group.visible = true;
+      let n = 0; for (let i = 0; i < p.length; i += 4) n += Math.abs(L(p, i) - L(q, i)) > 3; return [(400 * n) / p.length, cells[0].dist_m / 1000];
+    });
+    const msg = `${tag}, ${clouds} at noon in 13 km: the storm, ${km.toFixed(1)} km off, changes ${got.toFixed(1)} % of the view of it`; if (got > least && got < 60) logs.push(msg); else fail(msg);
+  }
+}
+// The storm of the evening scene stands 12 km off behind two layers and the haze, in the dark: its lightning has to show, from the button that looks at the storm and from the approach, and may
 // not fill the picture. The share of the pixels that a flash at its brightest changes by more than 8 levels (it was 0.1 %)
 async function flashSeen(page, tag) {
   for (const v of ['storm', 'approach']) {
@@ -343,7 +365,7 @@ async function flashSeen(page, tag) {
       for (const k of [0, 1]) { gate.at = () => ({ k, x: 0.2, y: 0.35 }); sky.updateLuts(camera); sky.clouds.draw(camera); renderer.render(scene, camera); const d = new Uint8Array(4 * w * h); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, d); out.push(d); }
       delete gate.at; let n = 0; for (let i = 0; i < out[0].length; i += 4) n += Math.max(...[0, 1, 2].map((k) => Math.abs(out[0][i + k] - out[1][i + k]))) > 8; return n / (w * h);
     }, v);
-    const msg = `${tag}, a flash of the far storm of the evening scene lights ${(100 * got).toFixed(1)} % of the view ${v}`; if (got > 0.02 && got < 0.5) logs.push(msg); else fail(msg);
+    const msg = `${tag}, a flash of the storm of the evening scene lights ${(100 * got).toFixed(1)} % of the view ${v}`; if (got > 0.02 && got < 0.5) logs.push(msg); else fail(msg);
   }
 }
 
@@ -457,7 +479,7 @@ const SHOTS = {
         await stand(page, [0, 60, 0], [c.e, 0.4 * c.top_m, -c.n], 60); await snap(page, `k8-cb-${name}`); if (name === 'noon' && !distArg) await stormFar(page, 'medium', CB_FAR);
       }
       await ev(page, () => { const g = __app.sky.clouds.cb.gate; g.at = () => ({ k: 0.8, x: 0.2, y: 0.45 }); }); await snap(page, 'k8-cb-night-flash');
-      if (!distArg) { await ev(page, () => { delete __app.sky.clouds.cb.gate.at; }); await report(page, '21008KT 9999 VCTS FEW018CB 31/24 Q1009', 720); await stormSeen(page, 'medium'); await scene(page, 'ts_sep_evening'); await flashSeen(page, 'medium'); }
+      if (!distArg) { await ev(page, () => { delete __app.sky.clouds.cb.gate.at; }); await report(page, '21008KT 9999 VCTS FEW018CB 31/24 Q1009', 720); await stormSeen(page, 'medium'); await stormShare(page, report, 'medium'); await scene(page, 'ts_sep_evening'); await flashSeen(page, 'medium'); }
     });
     // a device that draws into no half floats: the analytic sky, and the storms in bytes
     if (!distArg) await withPage(b, size, async (page) => {

@@ -143,7 +143,7 @@ test('lightning on the screen: only with thunder in the report, inside the tower
 // ── the shaders and the wiring ──
 test('the readings of a texture in the shaders are those of the table at the head of the file', () => {
   const { CB_FRAG: F, CB_STEPS } = rig(), n = (t) => (t.match(/texture(Lod|2D)?\(/g) ?? []).length, body = (a, b) => F.slice(F.indexOf(a), F.indexOf(b, F.indexOf(a) + a.length)), map = body('float cbMap(vec3 p, float pix, out', '\nfloat cbMap(vec3 p, float pix) {'), heaps = n(map.slice(map.indexOf('if (pix > 0.0 && d < 1800.0)'))), anvil = n(map) - heaps, main = F.slice(F.indexOf('void main()'));
-  assert.deepEqual([anvil, heaps], [1, 2]); assert.match(map, /if \(uB\.w > 0\.0\) \{[^\n]*\n[^\n]*textureLod\(uCldTex/, 'the anvil only where there is one');
+  assert.deepEqual([anvil, heaps], [1, 2]); assert.match(map, /if \(uB\.w > 0\.0\) \{[^}]*?textureLod\(uCldTex/, 'the anvil only where there is one');
   const march = main.slice(main.indexOf('for (int i = 0; i < CB_N; i++)'), main.indexOf('float alpha =')); assert.equal(march.match(/cbMap\(/g).length, 1); assert.equal(n(march), 0);
   const lit = main.slice(main.indexOf('if (alpha > 0.002)'), main.indexOf('// ── the rain')), calls = [...lit.matchAll(/cbMap\((?:[^()]|\([^()]*\))*, (pix|[\d.]+)\)/g)].map((m) => m[1]), near1 = calls.filter((p) => p !== '0.0').length, plain = calls.length - near1; assert.deepEqual([calls.length, plain], [lit.match(/cbMap\(/g).length, 2]);
   const rain = main.slice(main.indexOf('// ── the rain')); assert.match(rain, /for \(int i = 0; i < 5; i\+\+\)/); assert.equal(n(rain), 1);

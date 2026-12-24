@@ -144,7 +144,7 @@ test('kind, thickness and grain: inside the ranges of the cloud atlas, and a lay
 });
 
 // ── The pattern the layers are drawn with ──
-const NOISE = M.cloudNoise(), MIPS = M.cloudMips(NOISE), glsl = (f, name) => { const t = read(f); const i = t.indexOf(name); return t.slice(i, t.indexOf('`;', i)).replace(/\$\{cldF\((\w+)\)\}/g, (_, n) => (Number.isInteger(M[n]) ? M[n].toFixed(1) : String(M[n]))); };
+const NOISE = M.cloudNoise(), MIPS = M.cloudMips(NOISE), glsl = (f, name) => { const t = read(f); const i = t.indexOf(name); return t.slice(i, t.indexOf('`;', i)).replace(/\$\{cldF\((CLOUD_\w+)(?: ([*/]+) (\w+))?\)\}/g, (_, n, op, k) => { const b = M[k] ?? +k, x = op === '/' ? M[n] / b : op === '**' ? M[n] ** b : op === '*' ? M[n] * b : M[n]; return Number.isInteger(x) ? x.toFixed(1) : String(x); }); };
 // x where a line straight up is half blocked, the edge of the cloud (cloudShape sets it on the threshold of the cover)
 const edgeOf = (S, l) => M.cloudZ(l.cover) - S.z;
 test('cover: the share of the sky each layer hides on its own pattern, and the length of its clouds, kind by kind (own tolerances)', (t) => {
@@ -176,7 +176,10 @@ test('the shape: half blocked straight up at the edge, a base where the report h
     const l = cloudScene(wx(g)).layers[0], S = M.cloudShape(l, MIPS), H = S.H, tau = (x, a, b) => { let t = 0; for (let i = 0; i < 400; i++) t += M.cloudRho(S, x, (a + (b - a) * (i + 0.5) / 400) / H); return t * S.sigma * (b - a) / 400; };
     near(Math.exp(-tau(edgeOf(S, l), 0, H)), 0.5, 0.01, `${g}: straight up at the edge`); assert.equal(tau(3, -50, 0), 0, `${g}: nothing under the base`); assert.equal(tau(3, H, H + 50), 0, 'nothing over the top');
     for (const x of [1.5, 2.5]) { assert.ok(M.cloudRho(S, x, (M.CLOUD_FOOT + M.CLOUD_BASE_SOFT + 0.01) / H) >= 0.999, `${g}: full cloud 27 m up`); assert.ok(Math.exp(-tau(x, 0, 100 * FT) / Math.sin(3 * DEG)) < 0.001, `${g}: the runway at 3 degrees down`); }
-    for (let x = -1, w = -1; x < 4; x += 0.1) { const y = M.cloudTop(S, x); assert.ok(y >= Math.min(w, 1) - 1e-12 && y <= 1.0001, `${g}: the thicker the pattern, the higher the top`); w = y; }
+    // a shred of a heap at the edge is a low bank, not a pillar 200 m tall: its side is no steeper than 4 to 1, and thin at the foot
+    if (l.kind !== 'st') for (const x of [0.05, 0.1, 0.2]) assert.ok(M.cloudTop(S, x) * H < 4 * x * M.CLOUD_SIDE, `${g}: ${x} inside the edge the top is at ${(M.cloudTop(S, x) * H).toFixed(0)} m`); assert.ok(Math.exp(-tau(0.1, 0, H)) > 0.5, `${g}: a thin foot`);
+    near(M.cloudIn(S, 3, 0.5), (M.cloudTop(S, 3) - 0.5) * H, 0.2 * H, 'the depth: straight up on the flat of a top'); assert.ok(M.cloudIn(S, 0.1, 0) < 0.65 * M.cloudTop(S, 0.1) * H, 'sideways on a side');
+    for (let x = -1, w = -Infinity; x < 4; x += 0.1) { const y = M.cloudTop(S, x); assert.ok(y >= Math.min(w, 1) - 1e-12 && y <= 1.0001, `${g}: the thicker the pattern, the higher the top`); w = y; }
   }
 });
 test('the light of a cloud: dark bases under thick cloud, sunlit edges, more through a broken layer than a closed one, dark at night', () => {
@@ -187,16 +190,19 @@ test('the light of a cloud: dark bases under thick cloud, sunlit edges, more thr
 test('the shaders draw this pattern, this shape and this light', () => {
   // the GLSL twins, their numbers filled in; when a line here changes, the function of the same name in 13-clouds.js changes with it
   const G = glsl('src/30-render.js', 'const CLOUD_GLSL'), F = glsl('src/41-clouds.js', 'const CLOUD_FRAG');
-  for (const t of ['return (sqrt(1.01 - exp(-D.x * max(x, 0.0))) - 0.1) * 1.105 * (1.0 - D.y * (1.0 - smoothstep(-1.5, 1.5, x + A.x)));', `foot = D.y > 0.0 ? ${M.CLOUD_FOOT.toFixed(1)} / H * (1.0 - smoothstep(-1.5, 1.5, x + A.x)) : 0.0;`,
-    `return clamp(min((cloudTop(A, D, x) - h) * B.w, (h - foot) * H / ${M.CLOUD_BASE_SOFT.toFixed(1)}), 0.0, 1.0) * clamp(x / ${M.CLOUD_WISP}, 0.0, 1.0);`,
+  for (const t of [`return (x > 0.0 ? ${M.CLOUD_DOME_K} * (sqrt(1.0 - exp(-D.x * x) + ${M.CLOUD_DOME ** 2}) - ${M.CLOUD_DOME}) : ${M.CLOUD_DOME_0} * D.x * x) * (1.0 - D.y * (1.0 - smoothstep(-1.5, 1.5, x + A.x)));`,
+    `s = H * ${M.CLOUD_DOME_0 / M.CLOUD_SIDE} * D.x * exp(-1.5 * D.x * max(x, 0.0)); return (cloudTop(A, D, x) - h) * H / sqrt(1.0 + s * s);`, `foot = D.y > 0.0 ? ${M.CLOUD_FOOT.toFixed(1)} / H * (1.0 - smoothstep(-1.5, 1.5, x + A.x)) : 0.0;`,
+    `return clamp(min(cloudIn(A, D, x, h) * B.w, (h - foot) * H / ${M.CLOUD_BASE_SOFT.toFixed(1)}), 0.0, 1.0) * smoothstep(0.0, ${M.CLOUD_WISP}, x);`,
     'return C.w * (dot(textureLod(uCldTex, u, lod).rba, C.xyz) - 0.5 + B.z * (textureLod(uCldTex, CLD_TURN * u, max(3.0, lod - 2.0)).a - 0.5)) - A.x;']) assert.ok(G.includes(t), t);
   const [c, s] = M.CLOUD_NOISE.turn, m = M.CLOUD_NOISE.macro; assert.ok(read('src/30-render.js').includes('const mat2 CLD_TURN = mat2(${cldF(CLOUD_NOISE.macro * CLOUD_NOISE.turn[0])}, ${cldF(CLOUD_NOISE.macro * CLOUD_NOISE.turn[1])}, ${cldF(-CLOUD_NOISE.macro * CLOUD_NOISE.turn[1])}, ${cldF(CLOUD_NOISE.macro * CLOUD_NOISE.turn[0])});')); near(c * c + s * s, 1, 1e-12, 'a turn'); assert.ok(m > 0.1 && m < 0.5);
   assert.equal(M.CLOUD_WIDE, 3); assert.ok(F.includes('(dot(textureLod(uCldTex, u, l).rba, uC.xyz) - 0.5 + uB.z * wide) - uA.x;'));
-  assert.ok(F.includes(`q0 = 0.0, gb = H / ${M.CLOUD_BASE_SOFT.toFixed(1)};`) && F.includes(`clamp(0.5 * (x0 + x1) / ${M.CLOUD_WISP}, 0.0, 1.0)`), 'the walk through the slab'); assert.doesNotMatch(F, /hash|random|uTime/, 'nothing in it changes from frame to frame but the place of the pattern');
+  assert.ok(F.includes(`q0 = 0.0, gb = H / ${M.CLOUD_BASE_SOFT.toFixed(1)};`) && F.includes(`float cldThin(float x) { return smoothstep(0.0, ${M.CLOUD_WISP}, x); }`), 'the walk through the slab'); assert.ok(F.includes(`gb = H / (${M.CLOUD_BASE_SOFT.toFixed(1)} + min(0.5 * (shellS(shU + 0.5) - shellS(shU - 0.5)) * abs(dy) * H, 30.0));`), 'far off the base thickens over up to 30 m more');
+  assert.ok(F.includes('bool back = (viewMatrix * vec4(v, 0.0)).z > 0.0; if (back) d = -d;') && F.includes('if (uIn > 0.5 && !back && vFace * d.y < 0.0) discard;'), 'a pixel half on the edge of the layer at the horizon looks forward, not at the cloud behind the eye');
+  const roof = read('src/41-clouds.js'); assert.match(roof, /const CLOUD_ROOF_M = 20;/); for (const h of ['h1', 'FH']) assert.ok(roof.includes(`(1.0 - ${h}) * H / \${cldF(CLOUD_ROOF_M)}`), 'and every cloud ends under the top of the slab, heaps and the clouds beyond the last shell too: none stands cut off over an eye in it'); assert.doesNotMatch(F, /hash|random|uTime/, 'nothing in it changes from frame to frame but the place of the pattern');
 });
 
 // ── Cb and TCU ──
-test('cells: how many, how far for TS, VCTS and a CB without thunder, how high, and which side the anvil leans', () => {
+test('cells: how many, how far for TS, VCTS, a CB without thunder and a TCU, how high, and which side the anvil leans', (t) => {
   const cells = (g, m) => checkScene(wx(g, m), {}, g).cells, n = (g) => cells(g).map((c) => c.type + (c.flash ? '!' : '')).join(' ');
   assert.deepEqual(['9999 FEW020', '9999 FEW020CB', '9999 SCT020CB', '9999 BKN020CB', '9999 SCT020TCU', '9999 FEW020CB SCT025TCU', '4000 SHRA FEW018CB', '4000 TSRA FEW018CB SCT040', '9999 VCTS SCT020TCU', '3000 TSRA SCT040', '9999 RETS FEW020', '3000 SHRA SCT020'].map(n),
     ['', 'CB', 'CB CB', 'CB CB CB', 'TCU TCU', 'CB TCU TCU', 'CB', 'CB!', 'CB! CB', 'CB!', '', '']);
@@ -205,16 +211,35 @@ test('cells: how many, how far for TS, VCTS and a CB without thunder, how high, 
   const min = (a) => Math.min(...a), max = (a) => Math.max(...a), at = (g, i) => paste(`VTBD ${String(1 + (i % 28)).padStart(2, '0')}${String(i % 24).padStart(2, '0')}00Z 21008KT ${g} ${24 + (i % 11)}/22 Q10${String(4 + (i % 9)).padStart(2, '0')}`, 1 + (i % 12));
   const many = (g) => seq(400, (i) => { const s = at(g, i); return checkScene(s, {}, g).cells.map((c) => ({ ...c, month: s.month })); });
   const ts = many('4000 TSRA BKN018CB'), vc = many('9999 VCTS FEW018CB'), far = many('9999 SCT018CB BKN020TCU');
-  assert.ok(ts.every((c) => c[0].dist_m <= 8000 && c[0].flash && c.slice(1).every((x) => x.dist_m >= 20000 && !x.flash)), 'TS: one within 8 km, the others beyond 16');
+  assert.ok(ts.every((c) => c[0].dist_m <= 8000 && c[0].flash && c.slice(1).every((x) => x.dist_m >= 11500 && !x.flash)), 'TS: one within 8 km, the others well outside');
   assert.ok(vc.every(([c]) => c.dist_m - c.r_m >= 8000 && c.dist_m <= 16000 && c.flash), 'VCTS: 8 to 16 km, the whole tower beyond 8');
-  assert.ok(far.flat().every((c) => c.dist_m - c.r_m > 15000 && c.dist_m <= 30000 && !c.flash));
+  // no thunder: round the 15 km of an observer (a CB), and never at the field. Near enough to be seen, and still farther off on average than the storms with thunder
+  assert.ok(far.flat().every((c) => !c.flash && (c.type === 'CB' ? c.dist_m >= 11500 && c.dist_m <= 15500 : c.dist_m >= 9000 && c.dist_m <= 12000)));
+  const mean = (a) => a.reduce((x, c) => x + c.dist_m, 0) / a.length / 1000, T = ts.map((c) => c[0]), V = vc.map((c) => c[0]), B = far.flat().filter((c) => c.type === 'CB'), U = far.flat().filter((c) => c.type === 'TCU');
+  t.diagnostic(`mean distance, km: TS ${mean(T).toFixed(1)}, VCTS ${mean(V).toFixed(1)}, CB without thunder ${mean(B).toFixed(1)}, TCU ${mean(U).toFixed(1)}`); assert.ok(mean(B) > mean(V) && mean(V) > mean(T) && mean(U) > (mean(T) + mean(V)) / 2);
   for (const c of [...ts, ...vc].map((x) => x[0])) { const E = c.month >= 5 && c.month <= 10 ? -1 : 1; assert.equal(Math.sign(c.anvil.lean[0]), E); assert.equal(Math.sign(c.e * RWY_END['21R'].u[0] - c.n * RWY_END['21R'].u[1]), Math.sign(E * RWY_END['21R'].u[0]), 'the anvil leans away from the field'); }
   const tall = [...ts, ...vc].flat(), cu = far.flat().filter((c) => c.type === 'TCU'); assert.ok(min(tall.map((c) => c.top_m)) >= 11000 && max(tall.map((c) => c.top_m)) <= 15000 && min(cu.map((c) => c.top_m)) >= 4500 && max(cu.map((c) => c.top_m)) <= 6500);
   const off = vc.map(([c]) => ((c.brg_deg - RWY_END['21R'].hdg + 720) % 180)); assert.ok(min(off) < 60 && max(off) > 120, `bearings ${min(off)}…${max(off)}° off the axis`);
   // a tower near the field needs more than the 30°: the lane is a strip of 2.5 km either side of the further centre line
-  near(cbOffAxis(1e6, 4000), 30, 1e-9, 'far away'); assert.ok(cbOffAxis(7500, 4500) > 75 && cbOffAxis(7500, 4500) < 90); assert.deepEqual([4, 5, 10, 11].map(cbUpper), [90, 270, 270, 90]);
-  // at 9 km visibility the top of the furthest and lowest Cb still keeps a fifth of its light through the haze of the page
-  assert.ok(Math.exp(-hazeDepth(morBeta(9000), 2, [CB.far[1], CB.top.CB[0], 0], hazeH(9000))) > 0.2);
+  near(cbOffAxis(1e6, 4000), 30, 1e-9, 'far away'); assert.ok(cbOffAxis(7500, 4500) > 75 && cbOffAxis(7500, 4500) < 90); assert.deepEqual([4, 5, 10, 11].map((m) => [cbUpper(m, 0), cbUpper(m, 1)]), [[90, 50], [270, 230], [270, 230], [90, 50]], 'the upper wind: to the west and south-west in the monsoon, else to the east and north-east');
+  // at 9 km visibility the top of the furthest and lowest Cb still keeps over a third of its light through the haze of the page, and in 10 km that of a TCU a quarter
+  const through = (V, d, top) => Math.exp(-hazeDepth(morBeta(V), 2, [d, top, 0], hazeH(V))); assert.ok(through(9000, CB.far[1], CB.top.CB[0]) > 0.35, `${through(9000, CB.far[1], CB.top.CB[0])}`); assert.ok(through(10000, CB.tcu[1], CB.top.TCU[0]) > 0.25, `${through(10000, CB.tcu[1], CB.top.TCU[0])}`);
+  // the anvil is seen from the side more often than end on: the angle between the way it leans and the line of sight from the field (0 or 180° looks like the cap of a mushroom)
+  const side = [...T, ...V, ...B].map((c) => Math.abs((c.anvil.lean[0] * c.n - c.anvil.lean[1] * c.e) / Math.hypot(...c.anvil.lean) / c.dist_m)), share = side.filter((x) => x > 0.5).length / side.length; t.diagnostic(`anvils more than 30° off the line of sight: ${(100 * share).toFixed(0)} %`); assert.ok(share > 0.45);
+});
+test('no tower and no rain over the field, or over the circuit of any type, in still air or in 25 kt from any side', (t) => {
+  const card = (id) => JSON.parse(read(`data/aircraft/${id}.json`)), path = [], seen = { n: 0 };
+  try {   // the circuits of every type and end; in wind the turns and the downwind stand farther out
+    for (const id of Object.keys(M.CIRCUIT_TYPES)) { M.setAircraft(card(id)); for (const end of ['21L', '03R', '03L', '21R']) for (const w of [null, ...[0, 90, 180, 270].map((rel) => ({ fromDeg: Math.round(RWY_END[end].hdg + rel) % 360, kt: 25 }))]) {
+      let o = {}; if (w) { const a = new M.Aircraft(); a.wind = new M.Wind({ ...w, seed: 5 }); o = M.circuitAir(a, card(id), id); } const c = M.circuitFor(end, id, o); path.push(...M.circuitPoints(c, 250).map((p) => [p.e, p.n])); } }
+  } finally { M.setAircraft(card('trainer')); }
+  for (const E of ENDS) for (let i = 0; i <= 10; i++) path.push([E.thr[1] + E.u[1] * 350 * i, E.thr[0] + E.u[0] * 350 * i]);
+  assert.ok(path.length > 5000); const reach = Math.max(...path.map((p) => Math.hypot(...p)));
+  const least = {}; for (const [k, g] of [['TS', '4000 TSRA BKN018CB'], ['VCTS', '9999 VCTS FEW018CB'], ['CB', '9999 BKN018CB'], ['TCU', '9999 BKN020TCU']]) for (let i = 0; i < 336; i++) {
+    const s = paste(`VTBD ${String(1 + (i % 28)).padStart(2, '0')}${String(i % 24).padStart(2, '0')}00Z 21008KT ${g} 30/24 Q10${String(4 + (i % 9)).padStart(2, '0')}`, 1 + (i % 12));
+    for (const [j, c] of cloudScene(s).cells.entries()) { const key = k === 'TS' && j ? 'CB' : k; seen.n++; least[key] ??= Infinity; if (c.dist_m - c.r_m - reach > least[key]) continue; for (const [e, n] of path) least[key] = Math.min(least[key], Math.hypot(e - c.e, n - c.n) - c.r_m); }
+  }
+  t.diagnostic(`from the edge of the nearest tower to a path or a runway, m: ${Object.entries(least).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(', ')}`); assert.ok(seen.n > 2500 && least.TS > 50 && Math.min(least.VCTS, least.CB, least.TCU) > 700);
 });
 test('one state, one picture: the sliders leave the storms and the pattern where they are, another report moves them', () => {
   const s = paste('VTBD 011430Z 25015KT 9000 4000S -RA FEW007 FEW018CB SCT040 BKN080 27/25 Q1006'), a = cloudScene(s), before = JSON.stringify(s);
@@ -229,10 +254,10 @@ test('one state, one picture: the sliders leave the storms and the pattern where
   const b = cloudScene(paste('VTBD 011500Z 25015KT 9000 4000S -RA FEW007 FEW018CB SCT040 BKN080 27/25 Q1006')); assert.notEqual(b.seed, a.seed); assert.notDeepEqual(b.cells, a.cells); assert.equal(cloudSeed(null), 1);
 });
 
-test('lightning: with thunder now, or in the TREND of the report, and only in a CB; a storm still to come stands as far off as one that nobody hears', () => {
-  const first = (g) => cloudScene(paste(`VTBD 011400Z 23015KT 9000 ${g}`)).cells.map((c) => [c.type, c.flash, c.dist_m > 16000]);
-  assert.deepEqual(first('FEW018CB SCT040 27/25 Q1006 TEMPO TL1450 4000 TSRA'), [['CB', true, true]]); assert.deepEqual(first('FEW018CB SCT040 27/25 Q1006 TEMPO TL1450 4000 RA'), [['CB', false, true]]); assert.deepEqual(first('FEW018CB SCT040 27/25 Q1006 NOSIG'), [['CB', false, true]]);
-  assert.deepEqual(first('VCTS FEW018CB 27/25 Q1006'), [['CB', true, false]]); assert.deepEqual(first('FEW018TCU 27/25 Q1006 TEMPO TSRA'), [['TCU', false, true]]); assert.deepEqual(first('SCT040 27/25 Q1006 TEMPO TSRA'), []);
+test('lightning: with thunder now, or in the TREND of the report, and only in a CB; a storm still to come stands where it would without the TREND', () => {
+  const first = (g) => cloudScene(paste(`VTBD 011400Z 23015KT 9000 ${g}`)).cells.map((c) => [c.type, c.flash]);
+  assert.deepEqual(first('FEW018CB SCT040 27/25 Q1006 TEMPO TL1450 4000 TSRA'), [['CB', true]]); assert.deepEqual(first('FEW018CB SCT040 27/25 Q1006 TEMPO TL1450 4000 RA'), [['CB', false]]); assert.deepEqual(first('FEW018CB SCT040 27/25 Q1006 NOSIG'), [['CB', false]]);
+  assert.deepEqual(first('VCTS FEW018CB 27/25 Q1006'), [['CB', true]]); assert.deepEqual(first('FEW018TCU 27/25 Q1006 TEMPO TSRA'), [['TCU', false]]); assert.deepEqual(first('SCT040 27/25 Q1006 TEMPO TSRA'), []);
   const a = cloudScene(sceneState('ts_sep_evening')).cells[0], b = cloudScene({ ...sceneState('ts_sep_evening'), trend: [] }).cells[0]; assert.deepEqual({ ...a, flash: false }, b, 'the same storm in the same place');
 });
 

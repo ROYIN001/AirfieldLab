@@ -93,7 +93,7 @@ float hazeDepthUp(float beta, float h0, float dy) {
 }
 `;
 // The cloud layers (13-clouds.js, 41-clouds.js) for everything that is not a cloud: their shadows and what they hide.
-//   uCldA  threshold · base m · top m · 1 / width of the texture      uCldB  the pattern's place now (x, z, in widths) · k · density per share of the thickness
+//   uCldA  threshold · base m · top m · 1 / width of the texture      uCldB  the pattern's place now (x, z, in widths) · k · density per m inside the cloud
 //   uCldC  shares of r, b, a · norm[0]                                 uCldD  grow · relief · sigma · share of the sky it hides
 //   uCldN  layers in use · how many of them, from the lowest, draw their shadow
 const cldF = (x) => (Number.isInteger(x) ? x.toFixed(1) : String(x));
@@ -101,11 +101,14 @@ const CLOUD_GLSL = /* glsl */`
 uniform sampler2D uCldTex; uniform vec2 uCldN; uniform vec4 uCld[${CLOUD_PARTS.length * CLOUD_MAX}];
 ${CLOUD_PARTS.map((k, i) => `#define ${k}(i) uCld[${i * CLOUD_MAX} + (i)]`).join('\n')}
 const mat2 CLD_TURN = mat2(${cldF(CLOUD_NOISE.macro * CLOUD_NOISE.turn[0])}, ${cldF(CLOUD_NOISE.macro * CLOUD_NOISE.turn[1])}, ${cldF(-CLOUD_NOISE.macro * CLOUD_NOISE.turn[1])}, ${cldF(CLOUD_NOISE.macro * CLOUD_NOISE.turn[0])});
-// cloudTop and cloudRho, 13-clouds.js: the top over a point, and the density at the share h of the thickness H, m
-float cloudTop(vec4 A, vec4 D, float x) { return (sqrt(1.01 - exp(-D.x * max(x, 0.0))) - 0.1) * 1.105 * (1.0 - D.y * (1.0 - smoothstep(-1.5, 1.5, x + A.x))); }
+// cloudTop, cloudIn and cloudRho, 13-clouds.js: the top over a point, how deep the height h (a share of the thickness) lies inside the cloud, m, and the density there
+float cloudTop(vec4 A, vec4 D, float x) {
+  return (x > 0.0 ? ${cldF(CLOUD_DOME_K)} * (sqrt(1.0 - exp(-D.x * x) + ${cldF(CLOUD_DOME ** 2)}) - ${cldF(CLOUD_DOME)}) : ${cldF(CLOUD_DOME_0)} * D.x * x) * (1.0 - D.y * (1.0 - smoothstep(-1.5, 1.5, x + A.x)));
+}
+float cloudIn(vec4 A, vec4 D, float x, float h) { float H = A.z - A.y, s = H * ${cldF(CLOUD_DOME_0 / CLOUD_SIDE)} * D.x * exp(-1.5 * D.x * max(x, 0.0)); return (cloudTop(A, D, x) - h) * H / sqrt(1.0 + s * s); }
 float cloudRho(vec4 A, vec4 B, vec4 D, float x, float h) {
   float H = A.z - A.y, foot = D.y > 0.0 ? ${cldF(CLOUD_FOOT)} / H * (1.0 - smoothstep(-1.5, 1.5, x + A.x)) : 0.0;
-  return clamp(min((cloudTop(A, D, x) - h) * B.w, (h - foot) * H / ${cldF(CLOUD_BASE_SOFT)}), 0.0, 1.0) * clamp(x / ${cldF(CLOUD_WISP)}, 0.0, 1.0);
+  return clamp(min(cloudIn(A, D, x, h) * B.w, (h - foot) * H / ${cldF(CLOUD_BASE_SOFT)}), 0.0, 1.0) * smoothstep(0.0, ${cldF(CLOUD_WISP)}, x);
 }
 // How far the pattern is over the threshold at the place u (widths of the texture), from the averages over 2^lod texels
 float cloudX(vec4 A, vec4 B, vec4 C, vec2 u, float lod) {
@@ -119,9 +122,10 @@ float cloudClear(vec3 p, vec3 eye) {
     if (float(i) >= uCldN.x || max(p.y, eye.y) <= A.y || min(p.y, eye.y) >= A.z) continue;
     float a = 0.0, b = 1.0;                             // the part of the way inside the layer
     if (abs(v.y) > 1e-3) { float m = (A.y - eye.y) / v.y, n = (A.z - eye.y) / v.y; a = clamp(min(m, n), 0.0, 1.0); b = clamp(max(m, n), 0.0, 1.0); }
-    for (int j = 0; j < 4; j++) {
-      vec3 q = eye + v * mix(a, b, (float(j) + 0.5) / 4.0);
-      t += 0.25 * (b - a) * r * D.z * cloudRho(A, B, D, cloudX(A, B, C, q.xz * A.w + B.xy, 1.0), (q.y - A.y) / (A.z - A.y));
+    float lod = clamp(log2(${cldF(0.0875 * CLOUD_NOISE.size)} * (b - a) * r * A.w + 1e-6), 1.0, 5.0);   // averages as wide as the steps, as the picture has them: a cloud between two of them is not missed
+    for (int j = 0; j < 8; j++) {
+      vec3 q = eye + v * mix(a, b, (float(j) + 0.5) / 8.0);
+      t += 0.125 * (b - a) * r * D.z * cloudRho(A, B, D, cloudX(A, B, C, q.xz * A.w + B.xy, lod), (q.y - A.y) / (A.z - A.y));
     }
   }
   return exp(-t);

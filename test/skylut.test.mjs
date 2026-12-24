@@ -608,7 +608,25 @@ test('clouds against the sky: contrast raised only before a bright sky, never tu
   for (const y of [0.05, 0.3, 0.4]) for (const r of [0.2, 0.9, 3]) assert.equal(out(r, y), r, 'dusk, night and a deep blue sky: the clouds as they are');
   for (const y of [0.5, 0.8, 1.1]) { assert.equal(out(1, y), 1); let was = 0; for (let r = 0.1; r < 5; r += 0.1) { const x = out(r, y); assert.ok(x > was && (r > 1.0001 ? x > r : r < 0.9999 ? x < r : true)); was = x; } }
   assert.ok(out(2, 1, 0.5) < out(2, 1) && out(2, 1, 0) === 2, 'the peach clouds of a low sun do not bleach');
-  const K = read('41-clouds.js'); assert.match(K, /vec3 sky = skyDome\(d\.y, skyAz\(d\)\);/); assert.match(K, /col \*= mix\(skyOwnK\(col\), skyBesideK\(col, sky\), smoothstep\(/, 'before a bright sky; before a dark one and the ground a shoulder of its own');
+  const K = read('41-clouds.js'); assert.match(K, /vec3 sky = skyDome\(d\.y, skyAz\(d\)\);/); assert.match(K, /bright = smoothstep\(0\.4, 1\.0, [^;]*;\s*col \*= mix\(skyOwnK\(col\), skyBesideK\(col, sky\), bright\);/, 'before a bright sky; before a dark one and the ground a shoulder of its own');
+  // and no more of its colour left by the tone curve than that sky keeps, or a grey underside toward a low sun is olive (cloudLook)
+  assert.match(K, /return mix\(vec3\(dot\(col, vec3\(0\.2126, 0\.7152, 0\.0722\)\)\), col, mix\(1\.0, min\(skyBleach\(sky \* k\) \/ skyBleach\(col\), 1\.0\), bright\)\);/); assert.match(K, /col = cloudLook\(col, sky, d\.y\);/);
+});
+
+test('the side light on the clouds: half of what a wall facing the sun gets more of the sky than one facing away; red at sunset, next to nothing at night', () => {
+  for (const kind of ['lut', 'analytic']) {
+    const sky = gpu().system({ sky: kind, skyLut: 'pc' }), sunOf = (el, az) => { const e = el * Math.PI / 180, z = az * Math.PI / 180; return [Math.cos(e) * Math.sin(z), Math.sin(e), -Math.cos(e) * Math.cos(z)]; };
+    for (const [el, az] of [[40, 200], [8, 250], [0, 246], [-3, 246]]) {
+      const z = az * Math.PI / 180, sun = sunOf(el, az); sky.setSunDir(sun); const got = sky.sideLight(sun);
+      // the same, over the whole dome in fine steps: the light on a wall that faces the sun less that on one that faces away, by the cosine to each
+      const NE = 24, NA = 48, W = [0, 0, 0], a = [Math.sin(z), -Math.cos(z)];
+      for (let j = 0; j < NE; j++) for (let i = 0; i < NA; i++) { const y = (j + 0.5) / NE, r = Math.sqrt(1 - y * y), p = ((i + 0.5) / NA) * 2 * Math.PI, d = [r * Math.sin(p), y, -r * Math.cos(p)], L = sky.lut ? M.skyPage(sky.lut.air, 1000, d, sun, undefined, 16) : M.skyFull(d, sun); for (let k = 0; k < 3; k++) W[k] += (L[k] * (d[0] * a[0] + d[2] * a[1]) * 2 * Math.PI) / (NE * NA); }
+      const want = W.map((w) => w / (2 * Math.PI)), top = Math.max(...want); for (let k = 0; k < 3; k++) near(got[k], want[k], 0.15 * top, `${kind}, sun ${el}°, channel ${k}`);
+      if (el === 0) assert.ok(got[0] / got[2] > 2 * sky.state.ambUp[0] / sky.state.ambUp[2], `${kind}: redder than the light from above`);
+    }
+    sky.setSunDir(sunOf(-20, 246)); assert.ok(sky.sideLight(sunOf(-20, 246)).every((x, k) => Math.abs(x) < 0.12 * (sky.state.ambUp[k] / Math.PI) + 1e-4), `${kind}: ${sky.sideLight(sunOf(-20, 246))}, ${sky.state.ambUp}`);
+  }
+  const K = read('40-sky.js'); assert.match(K, /this\.lut \? \(h\) => \(\{ \.\.\.this\.lut\.lightAt\(s, h\), west \}\) : [^\n]* amb: this\.state\.ambUp, west \}\)/, 'with both skies');
 });
 
 test('the shaders: no smoothstep with its edges the wrong way round (undefined in GLSL ES 3.00 §8.3), and a mirrored sky under the shoulder of the sky', () => {

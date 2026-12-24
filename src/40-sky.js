@@ -184,10 +184,21 @@ class SkySystem {
     }
   }
 
+  // How one-sided the light of the sky is, 1 km up: half the difference between what a wall gets that faces the sun and one that faces away, as radiance: the sum of the sky over
+  // the dome, each part by how far it lies toward the sun
+  sideLight(sun, NE = 8, NA = 6) {
+    const E = [0, 0, 0], q = Math.hypot(sun[0], sun[2]) || 1, ax = sun[0] / q, az = sun[2] / q;
+    for (let j = 0; j < NE; j++) for (let i = 0; i < NA; i++) {
+      const y = (j + 0.5) / NE, r = Math.sqrt(1 - y * y), a = ((i + 0.5) / NA) * Math.PI, c = Math.cos(a), n = Math.sin(a), d = [r * (ax * c - az * n), y, r * (az * c + ax * n)];   // half the dome: the other half is alike
+      const L = this.lut ? skyPage(this.lut.air, 1000, d, sun, undefined, 16) : skyFull(d, sun); for (let k = 0; k < 3; k++) E[k] += (L[k] * r * c * 2 * Math.PI) / (NE * NA);
+    }
+    return E.map((x) => x / (2 * Math.PI));
+  }
+
   // The light on the clouds, at the height of each layer: in the physical sky above the haze below it, else that of the ground
   lightClouds() {
-    const s = this.state.sunDir, dusk = smoothstep(-0.05, 0.25, s[1]);
-    this.clouds.light(s[1], this.lut ? (h) => this.lut.lightAt(s, h) : () => ({ sun: this.state.sunCol.map((c) => c * dusk), amb: this.state.ambUp }), this.state.night);
+    const s = this.state.sunDir, dusk = smoothstep(-0.05, 0.25, s[1]), west = this.sideLight(s);
+    this.clouds.light(s[1], this.lut ? (h) => ({ ...this.lut.lightAt(s, h), west }) : () => ({ sun: this.state.sunCol.map((c) => c * dusk), amb: this.state.ambUp, west }), this.state.night);
   }
 
   // clouds: what cloudScene gives (13-clouds.js). relight: false when setTime follows at once and makes the light of the new air itself

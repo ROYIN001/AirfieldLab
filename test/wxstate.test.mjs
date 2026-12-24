@@ -796,6 +796,13 @@ test('the page: a change of the clouds never shuts the camera of explore off fro
   // the storm: the camera follows it, and leaves when it has gone; from the far side of the field, looking at it and up
   const s = C('FEW018CB SCT040'), t = M.cloudScene(paste('VTBD 030700Z 21006KT 9999 FEW020TCU 25/24 Q1008').state); assert.deepEqual([F.cloudView('storm', 60, false, s, s), F.cloudView('storm', 60, false, t, s), F.cloudView('storm', 60, false, few, s), F.cloudView('storm', 60, true, C('OVC003'), s)], [null, 'storm', 'overview', 'runway']);
   const { p, t: at } = F.stormView(s.cells), c = s.cells[0]; near(Math.atan2(at[0] - p[0], at[1] - p[1]), Math.atan2(c.e, c.n), 1e-9, 'towards it'); near(Math.hypot(p[0], p[1]), 900, 1e-6, 'm'); assert.ok(at[2] > p[2] && p[2] === 60);
+  // the whole storm in the picture: 7 degrees of ground (12 on a phone, whose buttons lie there) under the horizon, and over it the top of the tower; of its anvil at least the far half, and mostly half of the near one (74 degrees do not hold one that comes overhead)
+  let whole = 0, all = 0; for (let d = 1; d < 28; d++) for (const g of ['FEW018CB', 'FEW020TCU', 'TSRA FEW018CB']) for (const tall of [false, true]) {
+    const [k] = M.cloudScene(paste(`VTBD ${String(d).padStart(2, '0')}0700Z 21006KT 9999 ${g} 31/24 Q1008`).state).cells, { p: a, t: b, fov } = F.stormView([k], tall), mid = (Math.atan2(b[2] - a[2], Math.hypot(b[0] - a[0], b[1] - a[1])) * 180) / Math.PI;
+    near(fov / 2 - mid, tall ? 12 : 7, 1e-6, 'degrees of ground'); assert.ok(fov >= 46 && fov <= 74, `${fov}`); const top = (Math.atan2(k.top_m - 60, k.dist_m + 900) * 180) / Math.PI; assert.ok(mid + fov / 2 > top, `${g}: the top of the tower at ${top.toFixed(0)} degrees`); if (!k.anvil) { assert.ok(fov < 60, 'a TCU fills more of a narrower picture'); continue; }
+    const lean = (k.anvil.lean[0] * k.e + k.anvil.lean[1] * k.n) / k.dist_m, el = (r) => (Math.atan2(k.top_m, k.dist_m + 900 + lean - r * k.anvil.r_m) * 180) / Math.PI; if (!tall) { all++; whole += mid + fov / 2 > el(0.5); assert.ok(mid + fov / 2 > el(0), `${g}: the middle of the anvil`); }
+  }
+  assert.ok(whole > 0.85 * all, `${whole} of ${all} with half of its near side`);
   // where the page asks
   assert.match(A, /const own = !placed \|\| \(!tween\.on && camera\.position\.distanceTo\(placed\) > 1\), to = cloudView\(app\.view, tween\.on \? placed\.y : camera\.position\.y, own, app\.clouds, cloudsWere\);/); assert.match(A, /cloudsWere = app\.clouds; app\.clouds = cloudNow\(\);/);
   assert.match(A, /mountWeather\(\$\('#wxExplore'\), wxApi, \{ open: [^}]*look: lookAtStorm \}/); assert.ok(!/mountWeather\(\$\('#wxTrain'\), wxApi, /.test(A));

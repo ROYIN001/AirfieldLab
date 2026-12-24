@@ -34,10 +34,12 @@ function cloudView(view, y, own, now, were) {
   if (view === 'overview' && !own) return under === 'runway' || Math.abs(overviewY(now) - y) > 1 ? under : null;
   return over(now) && !over(were) ? under : null;
 }
-// The view of the storm of the scene, from the far side of the field, 60 m up: as much of the first tower as the picture holds
-function stormView([c]) {
-  const u = [c.e / c.dist_m, c.n / c.dist_m], up = Math.min(0.6, (0.42 * c.top_m) / c.dist_m);
-  return { p: [-900 * u[0], -900 * u[1], 60], t: [-300 * u[0], -300 * u[1], 60 + 600 * up] };
+// The view of the storm of the scene, from the far side of the field, 60 m up: the whole of the first storm from the ground to its top or, where the anvil comes nearer, to the near edge of that, with
+// 7 degrees of ground under the horizon (tall: 12, as the buttons lie over the foot of a phone's picture). fov: up to 74 degrees from edge to edge; a wider one would bend the field
+function stormView([c], tall = false) {
+  const u = [c.e / c.dist_m, c.n / c.dist_m], A = c.anvil, near = c.dist_m + 900 + (A ? A.lean[0] * u[0] + A.lean[1] * u[1] - A.r_m : 0), low = tall ? 12 : 7;
+  const fov = clamp(low + 3 + Math.atan2(c.top_m, Math.max(near, 0.35 * c.dist_m)) * RAD, 46, 74);
+  return { p: [-900 * u[0], -900 * u[1], 60], t: [-300 * u[0], -300 * u[1], 60 + 600 * Math.tan((fov / 2 - low) * DEG)], fov };
 }
 // the Thai point of the compass of (e, n) seen from the reference point, one of eight
 function compass(e, n) { return ['ทางเหนือ', 'ทางตะวันออกเฉียงเหนือ', 'ทางตะวันออก', 'ทางตะวันออกเฉียงใต้', 'ทางใต้', 'ทางตะวันตกเฉียงใต้', 'ทางตะวันตก', 'ทางตะวันตกเฉียงเหนือ'][Math.round(wrap360(Math.atan2(e, n) * RAD) / 45) % 8]; }
@@ -47,7 +49,7 @@ const obstKm = (o) => Math.hypot(o.e, o.n) / 1000;
 const portrait = () => { const v = $('#viewport'); return v.clientWidth < v.clientHeight; };   // a card covers the lower part, not the left
 const PRESETS = {
   overview: { name: 'ภาพรวมสนาม', p: () => { const y = overviewY(app.clouds) || OVERVIEW_M, k = Math.max(0.5, y / OVERVIEW_M); return RE('03L', 1750 - 3250 * k, 120 - 1370 * k, y); }, t: () => RE('03L', 1750, 120, 0), fov: 46 },
-  storm: { name: 'พายุ (CB/TCU) ในฉาก', p: () => stormView(app.clouds.cells).p, t: () => stormView(app.clouds.cells).t, fov: 62 },
+  storm: { name: 'พายุ (CB/TCU) ในฉาก', p: () => stormView(app.clouds.cells).p, t: () => stormView(app.clouds.cells, portrait()).t, get fov() { return stormView(app.clouds.cells, portrait()).fov; } },
   approach: { name: 'บนแนวร่อน 3°', p: () => { const id = inUse(); return RE(id, -2600, 0, (2600 + RWY_END[id].aim) * Math.tan(3 * DEG) + 2); }, t: () => RE(inUse(), 450, 0, 0), fov: 36 },
   runway: { name: 'หัวทางวิ่ง 21R', p: () => RE('21R', -240, -14, 11), t: () => RE('21R', 900, 0, 0), fov: 46 },
   disp: { name: 'หัวทางวิ่ง 21L ที่เลื่อนเข้ามา', p: () => RE('21L', -520, 30, 30), t: () => RE('21L', 60, 0, 0), fov: 46 },
@@ -381,7 +383,7 @@ async function main() {
   const wxApi = { state: () => app.wxs, set: (s) => setWeather(s), clock: () => { const lp = localParts(app.date); return { month: lp.m + 1, min: lp.min }; }, runway: () => inUse(), features: QUALITY_BUILT[app.q], clouds: cloudNow, base: () => app.cloudBase, still: () => !!sky.clouds.cb?.calm?.matches,
     // the panel stands in explore and in the setup only, so no flight runs under a change of rule; the setup's flight is made again: a low overcast of the LCL is IMC
     setBase: (rule) => { app.cloudBase = rule; store.set('afl-cloudbase', rule); applyWeather(); refreshWx(); keepOverview(); if (app.mode === 'train') { fitRunway(); refreshSetup(); previewFlight(); } } };
-  // The panel's button. A storm with no thunder in the report stands 20 to 30 km off, and at noon a BKN, the haze or a low cloud often hides nearly all of it: so say where it is
+  // The panel's button. A layer, a single near cloud, the haze or the dark can hide most of the storm (of one under a BKN only the base and the rain show): so say where it is
   function lookAtStorm() {
     const [c] = app.clouds.cells; setView('storm'); selectSpot(null); intoSight(viewport);
     toast(`${c.type} อยู่กลางภาพ ห่างราว ${wxNum(c.dist_m / 1000)} กม. (ค่าประมาณ) · ถ้ามองไม่เห็น อาจเป็นเพราะชั้นเมฆ หมอก หรือความมืดบังอยู่`, 5000);

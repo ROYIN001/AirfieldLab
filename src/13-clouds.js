@@ -16,6 +16,12 @@
 //         reference point", https://old.wmo.int/extranet/pages/prog/www/ISS/Meetings/CT-MTDCF-ET-DRC_Geneva2008/Annex3_16ed_AMD74.pdf
 //         (the 21st ed. of 2025 no longer prints it). FAA Order JO 7900.5E, 9.7: 5 to 10 statute miles, the same ring,
 //         https://www.faa.gov/documentLibrary/media/Order/Order_JO_7900.5E.pdf
+//   [KN]  KNMI, WR2010-04, https://cdn.knmi.nl/knmi/pdf/bibliotheek/knmipubWR/WR2010-04.pdf, and WR2015-01, …/WR2015-01.pdf: how near a CB or TCU must
+//         stand to be reported is read differently, from "a circle of 15 km radius around the airport" to all the way at which "both cloud top and cloud base
+//         can be observed"; KNMI's own automatic report takes the 15 km. UK CAA, CAP 746, https://caa.co.uk/publication/download/12602: CB and TCU are
+//         reported whatever their base, with no distance given.
+//   [TH]  Environment Canada, https://www.canada.ca/en/environment-climate-change/services/lightning/science/how-thunder-sounds.html: thunder is heard
+//         from as far as 20 km or as near as 8 km; US National Weather Service, https://www.weather.gov/safety/lightning-science-thunder: about 10 miles.
 //   [M21] Mahavik and Tantanee 2021, Geographia Technica 16(1), 48, https://mail.technicalgeography.org/pdf/1_2021/05_mahavik.pdf:
 //         TRMM radar 1998–2013 over inland Indochina: mean height of the storms above 13 km for intense mesoscale systems, close
 //         to 10 km for smaller ones before the monsoon; the highest over 18 km. No figure for Bangkok alone was found.
@@ -174,30 +180,37 @@ function cloudPick(layers) {
 // How many: FEW 1, SCT 2, BKN and OVC 3 (§8.2: 1–3 cells), at most three in all, CB before TCU. Where the middle of a cell
 // stands, m from the ARP:
 //   near  TS at the aerodrome: inside the 8 km that count as "at the aerodrome" [A3], as near as the lanes below allow
-//   vc    VCTS: 8–16 km [A3], the whole tower beyond 8 km
-//   far   every other cell, no thunder heard: beyond the 16 km, and near enough that its top still shows over the haze of a
-//         9 km visibility. Where the report's TREND has a TS, the first of them has lightning already: a storm that will be heard soon
-// r: radius of the tower, about 10 km across [S17], a TCU half of it. top: heights drawn evenly from this range. Cb: radar
+//   vc    VCTS: 8–16 km [A3], the whole tower beyond 8 km; its middle within 14 km (ค่าประมาณ), so that it still shows
+//   far   any other CB, no thunder heard: no rule says how far it may stand, and observers take 15 km or as far as they see its base [KN]. So round those
+//         15 km, where thunder is often not heard any more [TH]: on average a little farther than a VCTS. Twice as far off
+//         nothing of it shows in the 10 km of visibility of a usual report
+//   tcu   a TCU, which is half as big and vanishes in the haze first: on average a little farther than a storm with thunder (TS and VCTS)
+// None of them depends on the visibility: a slider would move the storm. Where the report's TREND has a TS, the first CB has lightning already: a storm
+// that will be heard soon.
+// r: radius of the tower, about 10 km across [S17], a TCU half of it; the TS at the field a little less, or it would reach the circuits. top: heights drawn evenly from this range. Cb: radar
 // tops of about 10 and 13 km [M21] and 15–16 km [J99], where the cloud itself stands a little higher; TCU: 5 km [J99].
 // anvil: its depth, m, its radius in tower radii, and how far the upper wind moves its middle, in its own radii.
 // All of it but [A3] is ค่าประมาณ.
 const CB = {
-  count: { FEW: 1, SCT: 2, BKN: 3, OVC: 3 }, near: [7500, 8000], vc: [8000, 16000], far: [20000, 30000],
-  r: { CB: [3500, 4500], TCU: [1500, 2500] }, top: { CB: [11000, 15000], TCU: [4500, 6500] }, deep: { CB: 5000, TCU: 2000 },
-  anvil: { deep: 2500, r: [2.2, 2.6], lean: 0.5 },
-  // The lanes of the approach and the departure: the middle of a tower stands at least 30° off them, seen from the ARP (its edge comes nearer, to 13° from a storm
-  // 8 km off), and no tower and no rain touches a strip of 2.5 km either side of each extended centre line. The four runway ends share one direction (28.7° /
+  count: { FEW: 1, SCT: 2, BKN: 3, OVC: 3 }, near: [7500, 8000], vc: [8000, 14000], far: [11500, 15500], tcu: [9000, 12000],
+  r: { near: [3200, 3800], CB: [3500, 4500], TCU: [2250, 2750] }, top: { CB: [11000, 15000], TCU: [4500, 6500] }, deep: { CB: 5000, TCU: 2000 },
+  anvil: { deep: 2500, r: [1.9, 2.3], lean: 0.5 },
+  // The lanes of the approach and the departure: the middle of a tower stands at least 30° off them, seen from the ARP (its edge comes nearer, to 12° from a storm
+  // 15 km off), and no tower and no rain touches a strip of 2.5 km either side of each extended centre line. The four runway ends share one direction (28.7° /
   // 208.7°, taken as parallel: they differ by 0.03°), so the lanes are the same whatever runway is in use. An anvil, 8 km up
-  // and more, may reach over them. (ค่าประมาณ)
-  lane: { deg: 30, half: 2500 },
+  // and more, may reach over them. The TS at the field keeps off 3.3 km: so the circuit of every type (22-circuit.js) is clear of it up to 25 kt of crosswind,
+  // which carries the downwind of the trainer 3.2 km out; any other tower is clear of them all in 30 kt too. (ค่าประมาณ)
+  lane: { deg: 30, half: 2500, near: 3300 },
 };
-// The way the upper wind blows (degrees true, towards): westward from May to October, the south-west monsoon with its
-// easterlies at 200 hPa [CU]; eastward in the other months. The months and the west wind are ค่าประมาณ.
-const cbUpper = (month) => (month >= 5 && month <= 10 ? 270 : 90);
+// The way the upper wind blows (degrees true, towards), u 0…1: from May to October toward the west to south-west, the south-west monsoon with its easterlies at
+// 200 hPa on the south-east side of the Tibetan high [CU], round which the air goes clockwise; in the other months toward the east to north-east. Months, angles
+// and the west wind are ค่าประมาณ. The lanes leave a storm only the east and the west of the field, so an anvil that blows due east or west is seen end on, as the
+// cap of a mushroom; the turn of up to 40° shows its side.
+const cbUpper = (month, u) => (month >= 5 && month <= 10 ? 270 : 90) - 40 * u;
 // The smallest angle, degrees at the ARP, between the runway axis and a tower of radius r_m whose middle is dist_m away
-function cbOffAxis(dist_m, r_m) {
+function cbOffAxis(dist_m, r_m, half = CB.lane.half) {
   const aside = Math.max(...RUNWAYS.map((R) => Math.abs(R.p0[0] * R.r[0] + R.p0[1] * R.r[1])));   // the further runway's distance from the ARP
-  return Math.max(CB.lane.deg, Math.asin(Math.min(1, (CB.lane.half + aside + r_m) / dist_m)) * RAD);
+  return Math.max(CB.lane.deg, Math.asin(Math.min(1, (half + aside + r_m) / dist_m)) * RAD);
 }
 
 function cbCells(state, storms, seed) {
@@ -206,15 +219,16 @@ function cbCells(state, storms, seed) {
   let from = [...storms].sort((a, b) => a.cb.localeCompare(b.cb));   // CB before TCU
   // thunder without a CB in the report: the TCU has become one, or a CB at the usual base
   if (ts.length && from[0]?.cb !== 'CB') from = [from.length ? { ...from[0], cb: 'CB' } : { cb: 'CB', amt: 'FEW', base_m: CLOUD_CB_FT * FT, baseEst: true }, ...from.slice(1)];
-  // The storm of the report stands on the side its anvil leans away from the field, any other on the side the seed gives; the
-  // second cell on the other side, the third behind the first in another third of the arc between the lanes.
-  const line = RWY_END['21R'].hdg, to = cbUpper(state.month), away = Math.sin((to - line) * DEG) > 0 ? 1 : -1;
+  // The storm of the report stands on the side its anvil leans away from the field, any other on the side the seed gives; the second cell on the other side.
+  // The third shares the side of the first, or that of the second when the first is a TS so near the field that it fills its side: the one of the two stands in
+  // the third of the arc between the lanes at one end, the third cell in the sixth at the other end, so that no two towers meet.
+  const line = RWY_END['21R'].hdg, to = cbUpper(state.month, rnd()), away = Math.sin((to - line) * DEG) > 0 ? 1 : -1;
   const pick = rnd() < 0.5 ? 1 : -1, side = ts.length ? away : pick, third = rnd() < 0.5 ? 0 : 2;
   return from.flatMap((l) => Array(CB.count[l.amt]).fill(l)).slice(0, CLOUD_MAX).map((l, i) => {
-    const type = l.cb, flash = i === 0 && type === 'CB' && (ts.length > 0 || soon), r_m = mix(CB.r[type], rnd());
-    const dist_m = mix(i > 0 || !ts.length ? CB.far : near ? CB.near : [CB.vc[0] + r_m, CB.vc[1]], rnd());
-    const u = rnd(), arc = i === 1 ? u : ((i === 0 ? third : 2 - third) + u) / 3, off = cbOffAxis(dist_m, r_m);
-    const brg_deg = wrap360(line + (i === 1 ? -side : side) * mix([off, 180 - off], arc)), [e, n] = disc(dist_m, brg_deg);
+    const type = l.cb, flash = i === 0 && type === 'CB' && (ts.length > 0 || soon), at = near && i === 0, r_m = mix(at ? CB.r.near : CB.r[type], rnd());
+    const dist_m = mix(type === 'TCU' ? CB.tcu : at ? CB.near : i > 0 || !ts.length ? CB.far : [CB.vc[0] + r_m, CB.vc[1]], rnd());
+    const u = rnd(), arc = i === 2 ? (third ? u / 6 : 1 - u / 6) : i === (near ? 1 : 0) ? (third + u) / 3 : u, off = cbOffAxis(dist_m, r_m, at ? CB.lane.near : CB.lane.half);
+    const brg_deg = wrap360(line + (i === 1 || (i === 2 && near) ? -side : side) * mix([off, 180 - off], arc)), [e, n] = disc(dist_m, brg_deg);
     const top_m = Math.max(mix(CB.top[type], rnd()), l.base_m + CB.deep[type]), ra = r_m * mix(CB.anvil.r, rnd());
     const anvil = type === 'CB' ? { base_m: top_m - CB.anvil.deep, r_m: ra, lean: disc(ra * CB.anvil.lean, to) } : null;
     return { type, dist_m, brg_deg, e, n, r_m, base_m: l.base_m, top_m, anvil, rain: type === 'CB', flash, baseEst: l.baseEst, seed: rnd() };
@@ -222,15 +236,15 @@ function cbCells(state, storms, seed) {
 }
 
 // The body of a cell, for the shader of 42-cb.js: the main tower on the side the anvil goes, and lower ones in steps down to the other side, as new towers
-// grow on one flank of a storm; each foot inside r_m, so that the lanes above hold for the picture too (only high up the body leans over and spreads into the anvil).
+// grow on one flank of a storm, so the foot is the broadest part and nothing stands on a waist; each foot inside r_m, so that the lanes above hold for the picture too (only high up the body leans over and spreads into the anvil).
 // Each tower is an upright capsule with a round top.
 //   t      CB_TOWERS times [x, z, radius, top], m from the middle of the cell (render axes) and above the ground
 //   shear  [x, z] m by which the top of the body stands over from its foot, the way the anvil goes
 // Rows, each drawn evenly within its range (ค่าประมาณ, set by eye): how far from the middle (r_m); on what side, degrees from the flank with the low towers;
 // radius (r_m); height of the top, of the whole (0 base … 1 top_m)
 const CB_BODY = {
-  CB: [[0.18, 0.24, 160, 200, 0.68, 0.74, 1, 1], [0.3, 0.38, 40, 110, 0.56, 0.62, 0.84, 0.94], [0.36, 0.42, -110, -50, 0.52, 0.58, 0.72, 0.86], [0.44, 0.5, -20, 40, 0.44, 0.5, 0.58, 0.74],
-    [0.56, 0.6, 60, 100, 0.34, 0.4, 0.4, 0.54], [0.58, 0.62, -80, -40, 0.32, 0.38, 0.3, 0.44], [0.66, 0.7, -10, 40, 0.26, 0.3, 0.16, 0.26], [0.6, 0.64, 120, 170, 0.3, 0.36, 0.26, 0.4]],
+  CB: [[0.28, 0.34, 160, 200, 0.6, 0.65, 1, 1], [0.34, 0.4, 50, 110, 0.5, 0.55, 0.78, 0.9], [0.42, 0.48, -110, -50, 0.47, 0.51, 0.62, 0.76], [0.52, 0.56, -20, 40, 0.42, 0.44, 0.44, 0.58],
+    [0.58, 0.62, 60, 110, 0.36, 0.38, 0.34, 0.46], [0.58, 0.62, -100, -50, 0.36, 0.38, 0.26, 0.38], [0.66, 0.7, -10, 40, 0.28, 0.3, 0.14, 0.22], [0.56, 0.6, 120, 170, 0.38, 0.4, 0.4, 0.54]],
   TCU: [[0.18, 0.24, 150, 210, 0.66, 0.72, 1, 1], [0.32, 0.4, 30, 100, 0.52, 0.58, 0.74, 0.9], [0.4, 0.46, -100, -40, 0.46, 0.52, 0.56, 0.74], [0.5, 0.56, -20, 40, 0.38, 0.44, 0.42, 0.6],
     [0.56, 0.62, 60, 110, 0.32, 0.38, 0.32, 0.46], [0.6, 0.66, -80, -40, 0.28, 0.34, 0.26, 0.38], [0.66, 0.7, 0, 50, 0.24, 0.3, 0.2, 0.3], [0.62, 0.68, 120, 170, 0.26, 0.32, 0.24, 0.38]],
 };
@@ -283,7 +297,10 @@ const CLOUD_SHAPE = {
 // The base thickens over CLOUD_BASE_SOFT m and a sheet's goes up and down by at most CLOUD_FOOT m, so a pilot loses the ground within 100 ft of
 // the reported height (ค่าประมาณ)
 const CLOUD_BASE_SOFT = 12, CLOUD_FOOT = 15;
-const CLOUD_WISP = 0.25;   // the outermost edge, up to this far over the threshold, is thin cloud (ค่าประมาณ)
+const CLOUD_DOME = 0.5;    // how round the top of a heap is: near 0 its sides stand upright, at 1 and more they lean like a hill's (ค่าประมาณ)
+const CLOUD_ROOM = 0.87;   // the share of the thickness the round tops reach, so that the heaps on them have room under the lid of the layer (ค่าประมาณ)
+const CLOUD_WISP = 0.35;   // up to this far over the threshold a cloud is thin: the foot of its edge, and all of a small shred (ค่าประมาณ)
+const CLOUD_SIDE = 300;    // m on the ground over which the pattern rises by 1, about, with the averages the layers are read from (measured: 250 to 340 for cu, 210 to 290 for st)
 function cloudNoise(S = CLOUD_NOISE.size) {
   const N = S * S, rnd = makeRng(4021), sum = [0, 1, 2, 3].map(() => new Float32Array(N)), tmp = new Float32Array(N);
   const add = (w) => { let m = 0, v = 0; for (let i = 0; i < N; i++) m += tmp[i]; m /= N; for (let i = 0; i < N; i++) v += (tmp[i] - m) ** 2; v = 1 / Math.sqrt(v / N);   // each octave with the spread 1
@@ -357,17 +374,22 @@ const CLOUD_WIDE = 3;
 // A layer as the shaders take it (cloudX, 30-render.js; 41-clouds.js): z the threshold, set so that a line straight up is half blocked exactly where the pattern
 // crosses the threshold of the cover; norm[l]: what makes the sum of the two readings normal again at step l of the averages.
 function cloudShape(l, mips) {
-  const S = { ...CLOUD_SHAPE[l.kind], H: l.thick_m, z: 0 }, tau = (x) => { let t = 0; for (let i = 0; i < 48; i++) t += cloudRho(S, x, (i + 0.5) / 48); return (t * S.sigma * S.H) / 48; };
+  const S = { ...CLOUD_SHAPE[l.kind], H: l.thick_m, z: 0 }, tau = (x) => { let t = 0; for (let i = 0; i < 200; i++) t += cloudRho(S, x, (i + 0.5) / 200); return (t * S.sigma * S.H) / 200; };
   const z = cloudZ(l.cover); let a = 0, b = 1;
   for (let i = 0; i < 24; i++) { const m = (a + b) / 2; S.z = z - m; if (tau(m) < Math.LN2) a = m; else b = m; }
   if (mips) S.norm = mips.sd[0].map((_, i) => { const m = clamp(i - CLOUD_WIDE + 1, CLOUD_WIDE, mips.sd[0].length - 1), at = (c, j) => mips.sd[c][j]; return (2 * CLOUD_NOISE.z) / Math.max(0.05, Math.hypot(S.ch.reduce((s, w, c) => s + w * at(c, i), 0), S.k * at(2, m))); });
   return S;
 }
-// The density, 0…1, at the share h of the thickness where the pattern is x over the threshold: between the foot and the top
-const cloudTop = (S, x) => (Math.sqrt(1.01 - Math.exp(-S.grow * Math.max(x, 0))) - 0.1) * 1.105 * (1 - S.relief * smoothstep(1.5, -1.5, x + S.z));
+// The top over a point where the pattern is x over the threshold, in shares of the thickness: 0 at the edge, below it outside the cloud, so that what goes over the edge
+// can be told from what stays under it
+const CLOUD_DOME_K = CLOUD_ROOM / (Math.hypot(1, CLOUD_DOME) - CLOUD_DOME), CLOUD_DOME_0 = CLOUD_DOME_K / (2 * CLOUD_DOME);   // so that the top reaches CLOUD_ROOM; its slope at the edge
+const cloudTop = (S, x) => (x > 0 ? CLOUD_DOME_K * (Math.sqrt(1 - Math.exp(-S.grow * x) + CLOUD_DOME ** 2) - CLOUD_DOME) : CLOUD_DOME_0 * S.grow * x) * (1 - S.relief * smoothstep(1.5, -1.5, x + S.z));
+// How far a height h under the top is from the outside of the cloud, m: straight up on the flat of a top, sideways on a steep side
+const cloudIn = (S, x, h) => ((cloudTop(S, x) - h) * S.H) / Math.hypot(1, (S.H * CLOUD_DOME_0 * S.grow * Math.exp(-1.5 * S.grow * Math.max(x, 0))) / CLOUD_SIDE);
+// The density, 0…1, at the share h of the thickness: between the foot and the top
 function cloudRho(S, x, h) {
   const foot = S.relief > 0 ? (CLOUD_FOOT / S.H) * smoothstep(1.5, -1.5, x + S.z) : 0;
-  return clamp(Math.min(((cloudTop(S, x) - h) * S.H) / S.soft, ((h - foot) * S.H) / CLOUD_BASE_SOFT), 0, 1) * clamp(x / CLOUD_WISP, 0, 1);
+  return clamp(Math.min(cloudIn(S, x, h) / S.soft, ((h - foot) * S.H) / CLOUD_BASE_SOFT), 0, 1) * smoothstep(0, CLOUD_WISP, x);
 }
 // x at a place of the layer, [x, z] in widths of the texture (cloudX without the averages): for the air round the camera and for the tests
 function cloudAt(S, d, wide, [u, v], n = CLOUD_NOISE.size) {

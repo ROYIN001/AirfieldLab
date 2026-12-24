@@ -7,7 +7,8 @@
 // through the distance to the surface of the cloud (cbMap): long steps outside, short ones where the edge begins, and between two steps the edge counts as straight and
 // its depth is worked out exactly. So few steps do, and there is no random shift that would crawl while the eye moves. The light is worked out once a pixel, at
 // the mean depth of what the eye sees: how open that place is toward the sun over 170, 700 and 2,600 m and upward over 420 and 1,800 m, times the sunlight and the light
-// of the sky at its height. So a top is still in the sun when the ground is not. Then the haze over the distance, as everywhere on the page.
+// of the sky at its height. So a top is still in the sun when the ground is not. Then the haze over the distance, as everywhere on the page, but darker where it stands in the shade of the
+// storm itself (cbDim): 12 km off in 13 km of visibility hardly anything else of a storm comes through to the eye near the horizon.
 // One full-screen sheet lays that picture on the page's, with the depth of the cloud; the layers (41-clouds.js) and the lights (60-lights.js) read it too.
 //
 // Readings of a texture for a pixel of the small picture (counted in the shader by test/cb.test.mjs; the haze's not counted):
@@ -36,7 +37,7 @@ float smin(float a, float b, float k) { float h = max(k - abs(a - b), 0.0) / k; 
 // Metres to the surface of the cloud (below 0 inside) at p, m from the middle of the cell and above the ground. soft: over how many metres the edge
 // thickens; dens: extinction inside, 1/m. pix: width of a pixel there, m; 0 leaves the heaps out
 float cbMap(vec3 p, float pix, out float soft, out float dens) {
-  float H = uB.y - uB.x, h = clamp((p.y - uB.x) / H, 0.0, 1.0), R = uA.z, d = 1e9, wide = uB.w > 0.0 ? 1.0 + 0.5 * smoothstep(0.25, 1.0, h) : 1.0;
+  float H = uB.y - uB.x, h = clamp((p.y - uB.x) / H, 0.0, 1.0), R = uA.z, d = 1e9, wide = uB.w > 0.0 ? 1.0 + 0.22 * smoothstep(0.5, 0.95, h) : 1.0;
   vec3 q = p; q.xz -= uShear * h * h;
   for (int i = 0; i < ${CB_TOWERS}; i++) {
     vec4 T = uT[i]; float u = clamp((q.y - uB.x) / (T.w - uB.x), 0.0, 1.0), r = T.z * (1.0 - 0.15 * u) * wide;
@@ -44,19 +45,22 @@ float cbMap(vec3 p, float pix, out float soft, out float dens) {
   }
   float ice = uB.w > 0.0 ? smoothstep(0.5, 0.8, h) : 0.0;
   soft = 50.0; dens = 0.03;
-  if (uB.w > 0.0) {                                   // the anvil: a disc that thins outward, its underside rising
-    vec2 a = p.xz - uC.xy, w = normalize(uC.xy); float n = textureLod(uCldTex, vec2(dot(p.xz, w) / 45000.0 + uA.w, dot(p.xz, vec2(-w.y, w.x)) / 24000.0), 1.0).a - 0.5, e = length(a) / uB.w + n * 0.45;   // drawn out along the upper wind
-    float yb = mix(uB.z - 1500.0, uB.y - 500.0, clamp(e, 0.0, 1.0)) - 900.0 * n, yt = uB.y - 350.0 - 500.0 * e * e;
-    float da = max(max(yb - p.y, p.y - yt), (e - 1.0) * uB.w * 0.5);
-    float k = smoothstep(-300.0, 900.0, d - da);      // how much of the place is the anvil's
-    gUp = max(yt - p.y, 0.0); d = smin(d, da, 2600.0); soft = mix(mix(50.0, 160.0, ice), 420.0, k); dens = mix(mix(0.03, 0.012, ice), 0.004, k); gAnvil = k;
+  if (uB.w > 0.0) {                                   // the anvil: flat on top, thickest over the tower, thinner and thinner the way the upper wind blows, with threads along it
+    float L0 = length(uC.xy), R0 = uB.w; vec2 w = uC.xy / L0, a = vec2(dot(p.xz, w), dot(p.xz, vec2(-w.y, w.x)));
+    float n = textureLod(uCldTex, a / vec2(55000.0, 18000.0) + uA.w, 2.5).a - 0.5, e = length(vec2(a.x - L0, a.y * 1.25)) / R0 + 0.3 * n, far = clamp(length(p.xz - uShear) / (L0 + R0), 0.0, 1.0);
+    float yt = uB.y - 700.0 - 300.0 * far * far, yb = yt - mix(uB.y - uB.z, 450.0, sqrt(far)) - 900.0 * n;
+    float da = max(max(yb - p.y, p.y - yt), (e - 1.0) * R0 * 0.5);
+    float k = smoothstep(-300.0, 700.0, d - da);      // how much of the place is the anvil's
+    gUp = max(yt - p.y, 0.0); d = smin(d, da, 1200.0); soft = mix(mix(50.0, 160.0, ice), mix(140.0, 420.0, smoothstep(100.0, 700.0, yt - p.y)), k); dens = mix(mix(0.03, 0.012, ice), 0.004, k); gAnvil = k;
   } else gAnvil = 0.0;
   gHeap = 0.6; float foot = uB.x;                     // the base, a little ragged
   if (pix > 0.0 && d < 1800.0) {
     float n1 = smoothstep(0.3, 0.88, textureLod(uVol, p / (3.6 * R) + uA.w, log2(max(pix * 18.0 / R, 1.0))).r), n2 = smoothstep(0.2, 0.95, textureLod(uVol, vec3(p.x + 0.6 * p.y, p.y - 0.6 * p.x, p.z) / (0.6 * R), log2(max(pix * 107.0 / R, 1.0))).r);
-    d += (mix(0.25, uB.w > 0.0 ? 0.37 : 0.34, smoothstep(0.05, 0.4, h)) * R * (1.0 - n1) + 0.095 * R * (1.0 - n2)) * mix(1.0, 0.45, ice); gHeap = 0.4 * n1 + 0.6 * n2; foot += 110.0 * (1.0 - n2);
+    d += (mix(0.2, uB.w > 0.0 ? 0.3 : 0.34, smoothstep(0.05, 0.4, h)) * R * (1.0 - n1) + 0.095 * R * (1.0 - n2)) * mix(1.0, 0.45, ice); gHeap = 0.4 * n1 + 0.6 * n2; foot += 110.0 * (1.0 - n2);
   } else if (pix > 0.0) d += 0.1 * R; else d += 0.13 * R;
-  return max(d, foot - p.y);
+  // the sides of the foot thicken over some hundred metres, as rain and shreds hang round it: cut off sharp, it stood on the horizon as a grey card. The base itself stays where it is reported
+  float low = 1.0 - smoothstep(200.0, 2200.0, p.y - uB.x), z = foot - p.y; soft = mix(soft, 700.0, low); dens = mix(dens, 0.005, low);
+  return max(d, clamp(z, -25.0, 25.0) * (soft / 50.0 - 1.0) + z);
 }
 float cbMap(vec3 p, float pix) { float a, b; return cbMap(p, pix, a, b); }
 vec2 cbTube(vec2 o, vec2 d, vec2 c, float r) {        // where a level line goes through a circle
@@ -64,6 +68,41 @@ vec2 cbTube(vec2 o, vec2 d, vec2 c, float r) {        // where a level line goes
   k = sqrt(k); return vec2(-b - k, -b + k) / a;
 }
 vec3 cbAt(vec3 a[${CB_LIT}], float y) { float x = clamp(y / ${(CB_LIT_TOP / (CB_LIT - 1)).toFixed(1)}, 0.0, ${(CB_LIT - 1.001).toFixed(3)}); int i = int(x); return mix(a[i], a[i + 1], x - float(i)); }
+// The share of the light of the point v (from the eye) that comes through the haze
+float cbPathT(vec3 v) {
+  #ifdef USE_SKYLUT
+  return skyPathT(cameraPosition.y, v).g;
+  #else
+  return exp(-hazeDepth(uBetaSky, cameraPosition.y, v) - pow(length(v) / 24000.0, 2.0));
+  #endif
+}
+// The share of the way to the sun from p, o m across from the middle of the cell, that meets the anvil; l: m across for each m up toward the sun
+float cbUnder(float y, vec2 o, vec2 l) { return uB.w > 0.0 ? 1.0 - smoothstep(0.5, 1.1, length(o + l * max(uB.z + 1200.0 - y, 0.0) - uC.xy) / uB.w) : 0.0; }
+// How open the place p of the page is to the sun: 0 in the shade of the tower, half in that of the anvil, as cbSun has it for the ground (30-render.js)
+float cbOpen(vec3 p) {
+  vec2 o = p.xz - uA.xy, l = uSunW.xz / max(uSunW.y, 0.02);
+  float y0 = max(uB.x - p.y, 0.0), y = clamp(-dot(o, l) / max(dot(l, l), 1e-4), y0, max(y0, uB.y - 0.3 * uA.z - p.y)), k = smoothstep(0.6, 1.1, length(o + l * y) / uA.z);
+  return k * (1.0 - 0.5 * cbUnder(p.y, o, l));
+}
+// What a storm takes from the haze c before it: air in the shade of a tower does not shine, and that is what makes the rain and the foot of a storm dark from far off, where hardly any
+// light of their own comes through. The way to the point s m off is cut into six, each part counts by its share of the haze that is seen, and dark is what stands in the shade of the
+// storm or near it, where the storm fills half the sky. At most 0.36 of the light goes, the rest is that of the whole sky and so greyer than a low sun's (ค่าประมาณ); nothing at night
+vec3 cbDim(vec3 c, vec3 d, float s, float mid) {
+  float T = 1.0, a = 0.0, day = smoothstep(-0.02, 0.06, uSunW.y);
+  for (int i = 0; i < 6; i++) {
+    float t = s * (float(i) + 1.0) / 6.0, k = cbPathT(d * t); vec3 p = cameraPosition + d * (t - s / 12.0);
+    a += (T - k) * (1.0 - cbOpen(p) * (0.5 + 0.5 * smoothstep(0.8, 2.2, length(p.xz - uA.xy) / uA.z))); T = k;
+  }
+  a *= 0.36 * mid * day / max(1.0 - T, 1e-3); return (1.0 - a) * mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), 1.6 * a);
+}
+// The storm c before the sky, whose light is s. Low over the horizon the haze leaves a storm little contrast of its own, and the tone curve presses that little into the white of the sky.
+// So it gets more, as a cloud of a layer does (skyBesideK, 39-skylut.js), the more the less it has: what is darker than the sky by the share k, for the rain and the foot, what is brighter
+// a little. But a tower that a low sun lights from behind the eye is many times brighter than the sky, and was burnt to one white: there its brightness over the sky's grows more
+// slowly. All of it is ค่าประมาณ
+vec3 cbBeside(vec3 c, float s, float k) {
+  float x = log(max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 1e-6) / max(s, 1e-6)), low = (1.0 - smoothstep(0.1, 0.4, uSunW.y)) * smoothstep(-0.12, 0.0, uSunW.y), a = abs(x);
+  return c * exp(x < 0.0 ? (3.2 - 1.9 * low) * k * max(x, -1.6) / (1.0 + 7.0 * a) : mix(3.0 * x / (1.0 + 12.0 * a) * smoothstep(0.1, 0.4, uSunW.y), -0.45 * min(x, 3.0), low));
+}
 void main() {
   vec3 d = normalize(vWP - cameraPosition), eye = cameraPosition, o = vec3(eye.x - uA.x, eye.y, eye.z - uA.y);
   float dy = abs(d.y) < 1e-6 ? 1e-6 : d.y, ground = d.y < 0.0 ? -eye.y / dy : 1e9;
@@ -71,6 +110,12 @@ void main() {
   vec2 y0 = (vec2(0.0, uB.y) - o.y) / dy, a = cbTube(o.xz, d.xz, vec2(0.0), uA.z * 1.4); a = vec2(max(a.x, min(y0.x, y0.y)), min(a.y, max(y0.x, y0.y)));
   if (uB.w > 0.0) { vec2 y1 = (uB.zy + vec2(-600.0, 0.0) - o.y) / dy, b = cbTube(o.xz, d.xz, uC.xy, uB.w * 1.2); b = vec2(max(b.x, min(y1.x, y1.y)), min(b.y, max(y1.x, y1.y))); if (b.x < b.y) a = a.x < a.y ? vec2(min(a.x, b.x), max(a.y, b.y)) : b; }
   a = vec2(max(a.x, 0.0), min(a.y, ground)); if (a.x >= a.y) discard;
+  #ifdef USE_SKYLUT
+  vec3 sky = skyDome(max(d.y, 0.004), skyAz(d));
+  #else
+  vec3 sky = hzFogColor(d);
+  #endif
+  float skyY = dot(sky, vec3(0.2126, 0.7152, 0.0722)), mid = 1.0 - 0.7 * smoothstep(0.25, 1.05, abs(o.x * d.z - o.z * d.x) / (length(d.xz) * uA.z));   // mid: 1 where the look goes through the middle of the cell, less toward its sides
   // ── the cloud: steps as long as the way to its surface, short ones inside; between two the edge is taken as straight and its depth worked out exactly
   float t = a.x, T = 1.0, e0 = 0.0, g0 = 0.0, s0 = t, at = 0.0;
   for (int i = 0; i < CB_N; i++) {
@@ -82,7 +127,7 @@ void main() {
     }
     if (T < 0.02 || t >= a.y) break;
     e0 = e1; g0 = dens; s0 = t;
-    t = min(t + max(m > 0.5 * w ? 0.5 * m : 0.4 * w, 1.2 * pix), a.y);
+    float late = float(i) / float(CB_N); t = min(t + max(max(m > 0.5 * w ? 0.5 * m : 0.4 * w, 1.2 * pix), (a.y - t) * late * late * late / float(CB_N - i)), a.y);   // a line that runs along a tower would spend its steps there and miss the anvil behind: the last ones are longer
   }
   float alpha = 1.0 - T; at = alpha > 0.0 ? at / alpha : a.y; if (T < 0.03) { alpha = 1.0; T = 0.0; }
   vec3 col = vec3(0.0), L = uSunW;
@@ -91,40 +136,43 @@ void main() {
     cbMap(p, pix); float heap = smoothstep(0.2, 0.8, gHeap), veil = gAnvil, over = gUp;
     // toward the sun and straight up: how open the place is over a short, a middle and a long way
     vec3 s = vec3(cbMap(p + L * 170.0, pix) / 170.0, cbMap(p + L * 700.0, 60.0) / 700.0, cbMap(p + L * 2600.0, 0.0) / 2600.0);
-    float far = smoothstep(-0.9, 0.7, s.y) * smoothstep(-0.7, 0.4, s.z), lit = clamp(0.42 + 0.42 * s.x, 0.0, 1.0) * far;
+    float ct = dot(d, L), back = smoothstep(-0.6, 0.5, ct), far = smoothstep(-0.9, 0.7, s.y) * smoothstep(-0.7, 0.4, s.z);
+    float lit = mix(clamp(0.42 + 0.42 * s.x, 0.0, 1.0) * far, (0.18 + 0.82 * smoothstep(-1.5, 1.4, s.x)) * (0.16 + 0.84 * far), 1.0 - back);   // on the side toward the sun the walls of a dent light it: with no light in it a tower had black eyes
     float open = 0.5 * smoothstep(-1.0, 1.0, cbMap(p + vec3(0.0, 420.0, 0.0), pix) / 420.0) + 0.5 * smoothstep(-0.9, 0.6, cbMap(p + vec3(0.0, 1800.0, 0.0), 0.0) / 1800.0);
-    vec3 sun = cbAt(uSunH, p.y), amb = cbAt(uAmbH, p.y);
-    float ct = dot(d, L), back = smoothstep(-0.6, 0.5, ct), rim = (0.3 * pow(max(ct, 0.0), 8.0) + 1.4 * pow(max(ct, 0.0), 60.0)) * T * far;
+    // the anvil takes some of the sunlight of the lower tower; higher up more comes in from beside it
+    vec3 sun = cbAt(uSunH, p.y) * (1.0 - 0.6 * cbUnder(p.y, p.xz, L.xz / max(L.y, 0.02)) * (1.0 - 0.7 * smoothstep(0.2, 0.7, (p.y - uB.x) / (uB.y - uB.x))) * (1.0 - veil)), amb = cbAt(uAmbH, p.y);
+    float rim = (0.3 * pow(max(ct, 0.0), 8.0) + 1.4 * pow(max(ct, 0.0), 60.0)) * T * far;
     col = sun * ${cldF(CLOUD_LIT.face)} * (lit * (0.4 + 0.6 * heap) + rim + mix(0.015 + 0.045 * open, 0.9 * max(L.y, 0.25) / (1.0 + 0.0011 * over), veil)) + amb * mix(mix(0.12, 0.75, open), 0.7, veil) * (0.6 + 0.4 * heap) + uCity * exp(-(p.y - uB.x) / 2500.0) * (0.4 + 0.6 * (1.0 - open));
-    col *= mix(mix(0.6, 0.3, back), 1.0, smoothstep(0.0, mix(1800.0, 2600.0, back), p.y - uB.x));   // the foot stands in the shade of all that is over it, most of all on the side away from the sun (back 1)
+    col *= mix(mix(0.45, 0.25, back), 1.0, smoothstep(0.0, mix(1800.0, 2600.0, back), p.y - uB.x));   // the foot stands in the shade of all that is over it, most of all on the side away from the sun (back 1)
     vec3 f = p - uFlash.xyz; col += ${CB_FLASH_RGB} * uFlash.w * (0.35 + 0.65 * heap) / pow(1.0 + dot(f, f) / 4.0e6, 2.0);
     #ifdef USE_SKYLUT
-    vec3 Tr = skyPathT(eye.y, d * at); col = skyFog(d * at, Tr) * (1.0 - 0.6 * back * Tr) * (1.0 - Tr) + col * Tr;   // toward the sun the haze before it stands in its shade
+    vec3 Tr = skyPathT(eye.y, d * at); col = cbBeside(cbDim(skyFog(d * at, Tr), d, at, mid) * (1.0 - Tr) + col * Tr, skyY, 1.0 - 0.9 * smoothstep(300.0, 3500.0, p.y - uB.x));
     #else
-    col = mix(hzFogColor(d), col, exp(-hazeDepth(uBetaSky, eye.y, d * at) - pow(at / 24000.0, 2.0)));
+    col = cbBeside(mix(cbDim(sky, d, at, mid), col, cbPathT(d * at)), skyY, 1.0 - 0.9 * smoothstep(300.0, 3500.0, p.y - uB.x));
     #endif
   }
   // ── the rain: a curtain from the base to the ground, before the cloud where the line meets it first
   float ra = 0.0, rat = at; vec3 rc = vec3(0.0);
   if (uC.z > 0.5) {
-    vec2 r = cbTube(o.xz, d.xz, uShear * -0.3, 0.75 * uA.z), y1 = (vec2(0.0, uB.x + 150.0) - o.y) / dy; r = vec2(max(max(r.x, min(y1.x, y1.y)), 0.0), min(min(r.y, max(y1.x, y1.y)), min(ground, alpha > 0.5 ? at : 1e9)));
+    vec2 r = cbTube(o.xz, d.xz, uShear * -0.3, 0.85 * uA.z), y1 = (vec2(0.0, uB.x + 150.0) - o.y) / dy; r = vec2(max(max(r.x, min(y1.x, y1.y)), 0.0), min(min(r.y, max(y1.x, y1.y)), min(ground, alpha > 0.97 ? at : 1e9)));
     if (r.y > r.x) {
       float tau = 0.0, w = (r.y - r.x) / 5.0;
       for (int i = 0; i < 5; i++) {
-        vec3 p = o + d * (r.x + (float(i) + 0.5) * w); vec2 x = p.xz + uShear * 0.3; float k = 1.0 - dot(x, x) / (0.5625 * uA.z * uA.z);
-        tau += max(k, 0.0) * smoothstep(0.35, 0.75, textureLod(uCldTex, (p.xz + uA.xy + vec2(0.35, 0.2) * p.y) / 9000.0, 1.0).a + 0.35 * k) * w;
+        vec3 p = o + d * (r.x + (float(i) + 0.5) * w); vec2 x = p.xz + uShear * 0.3; float k = 1.0 - dot(x, x) / (0.7225 * uA.z * uA.z);
+        tau += k * smoothstep(0.35, 0.85, textureLod(uCldTex, (p.xz + uA.xy + vec2(0.35, 0.2) * p.y) / 9000.0, 1.0).a + 0.45 * k) * w;
       }
-      ra = 1.0 - exp(-0.005 * tau); rat = r.x + 0.35 * (r.y - r.x); vec3 p = o + d * rat;
-      rc = cbAt(uAmbH, p.y) * 0.12 + cbAt(uSunH, p.y) * 0.004 + uCity * 0.6;
+      ra = 1.0 - exp(-0.0012 * tau); rat = r.x + 0.35 * (r.y - r.x); vec3 p = o + d * rat;
+      rc = cbAt(uAmbH, p.y) * 0.12 + cbAt(uSunH, p.y) * (0.004 + 0.2 * smoothstep(0.5, 1.0, cbOpen(eye + d * r.x)) * (1.0 - smoothstep(0.08, 0.3, L.y))) + uCity * 0.6;   // a low sun behind the eye lights it; a high one stands over the cloud
       #ifdef USE_SKYLUT
-      vec3 Tr = skyPathT(eye.y, d * rat); rc = skyFog(d * rat, Tr) * (1.0 - 0.6 * Tr) * (1.0 - Tr) + rc * Tr;      // the haze near the rain stands in the shade of the storm
+      vec3 Tr = skyPathT(eye.y, d * rat); rc = cbBeside(cbDim(skyFog(d * rat, Tr), d, rat, mid) * (1.0 - Tr) + rc * Tr, skyY, 1.0);
       #else
-      rc = mix(hzFogColor(d), rc, exp(-hazeDepth(uBetaSky, eye.y, d * rat) - pow(rat / 24000.0, 2.0)));
+      rc = cbBeside(mix(cbDim(sky, d, rat, mid), rc, cbPathT(d * rat)), skyY, 1.0);
       #endif
     }
   }
   float sum = ra + (1.0 - ra) * alpha; if (sum < 0.003) discard;
-  col = (rc * ra + col * (1.0 - ra) * alpha) / sum; float dist = (rat * ra + at * (1.0 - ra) * alpha) / sum;
+  float wr = rat < at ? ra : ra * (1.0 - alpha), wc = sum - wr;      // the nearer of the two lies over the other
+  col = (rc * wr + col * wc) / sum; float dist = (rat * wr + at * wc) / sum;
   col *= uCbOn.w; outColor = vec4(sqrt(col / (1.0 + col)) * sum, sum); outDist = vec4(sqrt(min(dist / CB_FAR, 1.0)) * sum, 0.0, 0.0, sum);   // as cbRead takes them (30-render.js)
 }`;
 

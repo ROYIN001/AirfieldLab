@@ -52,7 +52,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
     and the Monte Carlo reference of `test/lib/skymc.mjs`, whose fixture `test/fixtures/sky_reference.json` holds the
     coefficients it was made with: after a change to them `node test/lib/skymc.mjs`, 4 threads, about 8 min. It runs no shader:
     the `ci` and `sky` screenshot sets do), `clouds` (plan P7, the scene as data: every report printed in `04-weather.md`, bases,
-    amounts as shares of the pattern, storms clear of the runway lanes, at most three flashes a second), `layers` and `cb`
+    amounts as shares of the pattern, storms clear of the runway lanes and of every type's circuit, at most three flashes a second), `layers` and `cb`
     (`CloudSystem` and `CbTowers` on a stand-in for three.js: what the shaders get, the draw order, the texture readings of a pixel,
     the flash gate; no shader runs: the `ci` and `cloud` screenshot sets measure the picture).
   - `flight` (start trim, `setParked` of every card, the trainer's autoland in each wind on 21R), `runways` (calm and `xl` on
@@ -130,10 +130,11 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   when they differ from `src/12-skylut.js` (the tables read back, within 1.2 %; pixels of the dome and of hazed objects
   toward and away from a low sun), when the clouds FEW, SCT and BKN differ from the sky in their gaps by 7 L* or less
   (2 to 32° up in eight directions, 20 km, at 12:00, 15:00 and 17:30 of 15 February; `cloudProbe`), or when the page drew the
-  analytic sky (on 2026-12-24: tables at most 0.80 %, dome 1.7 %, haze 0.6 %, screen 2.3 %, clouds at least 9.4 L*). The `ci` set
+  analytic sky (on 2026-12-24: tables at most 0.80 %, dome 1.7 %, haze 0.6 %, screen 2.3 %, clouds at least 8.3 L*). The `ci` set
   (again without `--dist`) and the `cloud` set also exit 1 when a layer hangs more than 100 ft from the base of its report in the
   picture (`cloudBase`: `ci` OVC008 and FEW018 at medium, `cloud` eight skies), and `cloud` when the aircraft vanishes over a closed deck,
-  a line crosses the picture, a storm stands at the wrong distance or does not stand out from the sky, or its flash does not show or fills the view.
+  a line crosses the picture, a storm stands at the wrong distance, does not stand out from the sky, has a foot less than 6 L* darker than the horizon on
+  any side, or shows too little in its own view (`stormShare`), or its flash does not show or fills the view.
   `.github/workflows/shots.yml` runs the `ci` set (5 images, about 3 min) on the PR and on its base
   (with the base's pin) for pull requests that touch `src/`, `data/`, `build.mjs` or the harness (`test/harness.mjs` and
   `test/lib/skymc.mjs` included), and keeps them as the Actions
@@ -600,8 +601,8 @@ render target: anything new of that kind must be added there. The 3D picture is 
     image-based light turns as grey by 0.8 of the share of the sky that all layers hide, and keeps its strength.
   - **Clouds against the sky** (`skyBesideK`; estimates, ค่าประมาณ): a cloud takes the shoulder of the sky behind it, and before a bright
     sky its contrast to that sky is raised before the tone curve, whose flat end pressed the two into one white (`SKY_BESIDE`;
-    less for a coloured cloud, so that sunset clouds stay peach). Before a dark sky and the ground it has a shoulder of its own
-    (`cloudLook`, 41-clouds.js). The hazy sky itself is right: 12 to 40° up at 15:00 and 17:30 of 15 January it is 0.92–1.06 of the
+    less for a coloured cloud, so that sunset clouds stay peach), and it keeps no more of its colour than the tone curve leaves that sky
+    (`skyBleach`; else undersides turn olive). Before a dark sky and the ground it has a shoulder of its own (`cloudLook`, 41-clouds.js). The hazy sky itself is right: 12 to 40° up at 15:00 and 17:30 of 15 January it is 0.92–1.06 of the
     Monte Carlo reference. The clouds themselves are in "Clouds and storms".
   - **Tables:** column 128×64 and Ψ 64×32 (32-bit float, made in JavaScript: a few ms in Node, 15 ms once per haze
     height); sky view 200×100 (medium 96×50), redrawn when sun or haze change or the camera's height by more than 0.5 %
@@ -640,40 +641,49 @@ render target: anything new of that kind must be added there. The 3D picture is 
   or 3,363 ft. The same under both rules: a CB with no base 1,800 ft, VV/// 100 ft, and the storm, rain and fog of a random day.
 - **Amounts:** the slider has the steps of a METAR, ไม่มี / FEW / SCT / BKN / OVC, on the default day (it starts at FEW, the usual
   lowest layer of VTBD) and on a weather state. `WX_COVER` hides 1.5, 3, 6 and 8 oktas straight up; an observer sees the sides of the
-  clouds too, so more than 5° up the picture has (low / medium / high) FEW 1.3 / 1.8 / 2.2, SCT 2.7 / 3.6 / 4.0, BKN 5.7 / 6.5 / 6.7.
+  clouds too, so more than 5° up the picture has (low / medium / high) FEW 1.7 / 1.9 / 2.2, SCT 3.0 / 3.5 / 3.8, BKN 5.5 / 6.1 / 6.3
+  (base 2,000 ft, mean over the sky and ten skies, 2026-12-24).
 - **Layers:** a slab by kind (st 200 m thick, sc 600, cu 700, ac 400), drifting with the reported wind, lit by the sun and sky at its
-  height less what the layers above it take. The lowest two shade the ground, a third dims the sunlight. A layer hides what is
-  behind it, the airfield lights too, and an eye inside a cloud sees 55 to 100 m. A pixel with cloud costs 7 / 13 / 18 texture readings a
-  layer (low / medium / high; `layers` holds the count).
+  height less what the layers above it take, by the sky on the sun's side (`uWest`), and at night by Bangkok from below (`uCity`, 20 km off on
+  200°). The lowest two shade the ground, a third dims the sunlight. A layer hides what is behind it, the airfield lights too, and an eye
+  inside a cloud sees 55 to 100 m. A pixel with cloud costs 7 / 13 / 18 texture readings a layer (low / medium / high; `layers` holds the
+  count). At medium and high the steps lie on shells round the eye, and one of the readings (`CLOUD_RING_M`) stands for everything beyond
+  the last of them; the heaps push the surface out more than in (`cldHeap`), or they cut holes; tops stop at `CLOUD_ROOM` of the
+  thickness, or the lid of the slab cuts them flat; from inside a broken layer the clouds of that one reading are blurred, paler and soft at
+  the foot (`LOOSE`), or they boil as the eye moves.
 - **CB and TCU:** one for FEW, two for SCT, three for BKN and OVC. Where they stand and how high they go no report says (ค่าประมาณ, and the
-  panel's row "CB/TCU ในฉาก" says so): the storm of a TS 7.5–8 km from the ARP, of a VCTS 8–16 km (ICAO Annex 3), any other 20–30 km;
-  tops 11–15 km, a TCU 4.5–6.5 km. The middle stands at least 30° off the runway axis, and tower and rain keep off 2.5 km either side of
-  every extended centre line; an anvil may reach over it. The place comes from a hash of the report: no slider moves a storm or
-  takes it away (`cb` of the state).
+  panel's row "CB/TCU ในฉาก" says so): the middle of the storm of a TS 7.5–8 km from the ARP, of a VCTS up to 14 km with the whole tower
+  beyond 8 (ICAO Annex 3: 8–16 km), of any other CB 11.5–15.5 km, of a TCU 9–12 km; tops 11–15 km, a TCU 4.5–6.5 km. The middle stands at
+  least 30° off the runway axis, and tower and rain keep off 2.5 km either side of every extended centre line (3.3 km for a TS at the
+  field, which clears the circuit of every type in up to 25 kt of crosswind); an anvil (1.9–2.3 tower radii) may reach over it. The place
+  comes from a hash of the report: no slider moves a storm or takes it away (`cb` of the state).
 - **Lightning** only with a TS or VCTS in the report or a TS in its TREND, about four flashes a minute, at most three in any second
   (WCAG 2.3.1; `CbFlashGate` holds it on the clock of the wall, whatever that clock does), none with `prefers-reduced-motion`.
 - **Camera:** the overview stands 150 m under the lowest layer that would hide the field, at most 820 m up (460 m on the default day);
   under SCT or more with a base below 170 m the page shows the runway view instead. A camera that a new layer shuts off from the field
-  comes down under it (`cloudView`). The view `storm`, from the panel's button "หันกล้องไปทาง CB ในฉาก", looks at the first storm, and a
-  message says how far off it stands and what may hide it (`lookAtStorm`).
-- Measured on 2026-12-24 (`ci`, `sky` and `cloud` sets): cloud against its gaps at least 9.4 L* at medium and 12.6 at high (`cloudProbe`); a
-  storm 11 km off before the sun's side of the sky at noon 10 L* (foot) to 21 (top) darker than the sky; a flash of the evening scene's storm
-  changes 9 % of the storm view and 16 % of the approach view; going down into a closed deck the chase view keeps at least 71 % of the aircraft.
+  comes down under it (`cloudView`). The view `storm`, from the panel's button "หันกล้องไปทาง CB ในฉาก", looks at the first storm with an
+  angle that takes in the top at the near edge of its anvil (`stormView`, 46–74°; the anvil of a TS at the field still runs out of the
+  sides), and a message says how far off it stands and what may hide it (`lookAtStorm`).
+- Measured on 2026-12-24 (`ci`, `sky` and `cloud` sets): cloud against its gaps at least 8.3 L* at medium and 11.6 at high (`cloudProbe`); a
+  storm 11 km off before the sun's side of the sky at noon 26 L* (foot) to 13 (top) darker than the sky, its foot 8 to 10 L* darker than the
+  horizon on the other sides; at noon in 13 km of visibility a CB with no thunder changes 11 % of the view `storm` (7 % under BKN080), a TCU
+  4 %; a flash of the evening scene's storm changes 14 % of the view `storm` and 9 % of the approach view; going down into a closed deck
+  the chase view keeps at least 71 % of the aircraft.
 - Known gaps:
-  - A line of sight is followed through a layer for 3 km only (`CLOUD_WAY_M`), so an eye inside a broken layer, or up to about 100 m
-    over its tops, sees no cloud of it farther off: at medium and high the sky looks empty there though the shadows lie on the
-    ground, at low flat slabs stand at the height of the eye.
-  - From above, the sides of cumulus break into level chips at medium and high, and all tops are pale with little contrast.
-  - Between 5 and 15° up SCT hides 5.2 oktas at medium and 5.9 at high, so toward the horizon it reads as BKN.
-  - Toward a low sun the undersides are olive-brown.
-  - The rain under a storm 11 km off in 13 km of visibility is only 3 to 6 L* darker than the haze, so the tower seems to stand on a pale band.
-  - A storm with no thunder in its report (20–30 km off) hardly shows from the field: at noon in 13 km of visibility it changes 0.1 to 8 % of the view
-    `storm` with a BKN in the report, 3 to 16 % without; a TCU there at most 0.5 %. One of a TS changes 26 to 35 %.
-  - The storm of `ts_sep_evening` (21.5 km off, night) shows only in its flashes, and the overview looks the other way.
+  - Front-lit storms are one flat white, with little shape in the body.
+  - Under a BKN or OVC at medium distance the foot of a storm shows only in scraps between the near clouds and reads as a rain shaft; in
+    10 km of visibility it is faint. A near cumulus of the report's own FEW can hide a storm for minutes.
+  - Small clouds far off are still flat pads, at low all of them; from inside a layer low ends them at 3 km (`CLOUD_WAY_M`).
+  - From inside a broken layer a thin light or dark line follows a near cloud's edge over the far ones, and clouds still change a little as
+    the eye passes them; just over a layer a few near clouds end on a soft but level foot.
+  - At high a fold stands on a cloud here and there (07:00, 21R approach); inside a low OVC the brightness steps at the horizon.
+  - Between 5 and 15° up SCT hides 4.6 oktas at medium and 5.5 at high, so toward the horizon it reads as BKN.
+  - In more than 25 kt of crosswind the trainer's downwind reaches the edge of the storm of a TS at the field (a picture only).
+  - The storm of `ts_sep_evening` (11.8 km off, night) shows only in its flashes, and the overview looks the other way.
   - A device without half floats keeps the layers and storms of its level, but draws the aircraft black (the image-based light, older than P7).
   - One wind for all heights; no cirrus of its own (it is drawn as ac).
 - Estimates (ค่าประมาณ): thickness, size, pattern and light of the clouds, their speed aloft and the shade they give; the number, shape, rain and
-  light of the storms, their lean (west from May to October, else east) and the rate of the lightning. The header of `13-clouds.js`
+  light of the storms, their lean (toward 230–270° from May to October, else 50–90°) and the rate of the lightning. The header of `13-clouds.js`
   has the sources of the ranges.
 
 ## Weather state (current)
