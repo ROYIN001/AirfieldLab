@@ -3,7 +3,6 @@ const $ = (s) => document.querySelector(s);
 const isTouch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const store = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage unavailable */ } } };
-const QUALITY = { balanced: { pr: 1.25, shadow: 2048 }, high: { pr: 2, shadow: 4096 } };
 const TZ = FIELD.tzH * 3600e3;
 const localParts = (date) => { const d = new Date(date.getTime() + TZ); return { y: d.getUTCFullYear(), m: d.getUTCMonth(), d: d.getUTCDate(), min: d.getUTCHours() * 60 + d.getUTCMinutes() }; };
 const makeDate = (y, m, d, min) => new Date(Date.UTC(y, m, d, 0, 0) - TZ + min * 60e3);
@@ -75,7 +74,7 @@ const SPOTS = [
 ];
 
 const app = {
-  mode: 'explore', q: store.get('afl-quality', isTouch ? 'balanced' : 'high'),
+  mode: 'explore', q: qualityKey(store.get('afl-quality', null), isTouch),   // a level of QUALITY (28-quality.js)
   view: 'overview', trainCam: 'chase', spot: null,
   wind: { fromDeg: 40, kt: 9 }, visIdx: 5, cloudIdx: 1,
   train: { state: 'setup', scn: 'xr', dist: 5556, pilot: 'ap', assist: true, autoThr: true, warp: 1, rwy: '03L', type: 'trainer', scene: 'straight' },
@@ -83,7 +82,6 @@ const app = {
   wxs: null,               // the WeatherState in use (19-weather.js), null = the default day
   input: { x: 0, y: 0, rud: 0, thr: 0.25, brake: 0, trim: 0 }, keys: new KeyState(), pin: new PilotInput(), padIndex: null,
 };
-if (!QUALITY[app.q]) app.q = 'balanced';
 // visibility (MOR, m); 500 m to 3 km are the morning fog and haze of research round 4 (§1, §5.7)
 const VIS = [500, 1500, 3000, 5000, 10000, 20000, 40000], VIS_T = ['500 ม.', '1.5 กม.', '3 กม.', '5 กม.', '10 กม.', '20 กม.', '40 กม.'];
 const CLOUD = [0, 0.32, 0.5, 0.68], CLOUD_T = ['ไม่มี', 'บางส่วน', 'มาก', 'ครึ้ม'];
@@ -175,10 +173,10 @@ async function main() {
     let best = null; for (const p of data.af.tollway) { const d = Math.hypot(p[0] - PTS.term[0], p[1] - PTS.term[1]); if (!best || d < best.d) best = { d, p }; } PTS.toll = best.p;
     const b = llToNE(13.9180, 100.6217); PTS.bts = [b[1], b[0]];
   }
-  // apron flood lights (real lights on at night) on four masts mid-apron
+  // apron flood lights (real lights on at night) on the masts mid-apron, four of them (two at the low level)
   const nightAmb = new THREE.HemisphereLight(0x9fb3ff, 0x262320, 0); scene.add(nightAmb);
   const R0 = RUNWAYS[0];
-  const floods = field.masts.slice(Math.max(0, Math.floor(field.masts.length / 2) - 2)).slice(0, 4).map(([e, n]) => {
+  const floods = field.masts.slice(Math.max(0, Math.floor(field.masts.length / 2) - Q.floods / 2)).slice(0, Q.floods).map(([e, n]) => {
     const L = new THREE.SpotLight(0xf3f1ff, 0, 0, 62 * DEG, 0.6, 2);
     L.position.set(e, 29.4, -n); L.target.position.set(e + R0.r[1] * 90, 0, -(n + R0.r[0] * 90)); scene.add(L, L.target); return L;
   });
@@ -328,8 +326,10 @@ async function main() {
   wxPanels.push(mountWeather($('#wxExplore'), wxApi, { open: matchMedia('(min-width: 1001px)').matches }), mountWeather($('#wxTrain'), wxApi));   // details open beside the scene, closed under it (phone) and in the long training setup
   for (const b of $('#segQ').querySelectorAll('button')) {
     b.setAttribute('aria-pressed', String(b.dataset.q === app.q));
+    b.title = QUALITY[b.dataset.q].hint;
     b.onclick = () => { if (b.dataset.q === app.q) return; store.set('afl-quality', b.dataset.q); toast('กำลังโหลดใหม่ตามคุณภาพที่เลือก…'); setTimeout(() => location.reload(), 300); };
   }
+  $('#qHint').textContent = Q.hint;
   // snapshot via the downloads capability (button appears only where saving is possible)
   (async () => {
     try {
@@ -646,10 +646,10 @@ async function main() {
     if (act === 'restart' && app.train.state !== 'setup') startFlight();
   }
   // Text fields, sliders and selects keep their keys; a checkbox (the #chkHorn mute in the flight pane) must not
-  // swallow the flight keys after a click leaves focus on it.
+  // swallow the flight keys after a click leaves focus on it, nor the read-only text of the meter's report.
   window.addEventListener('keydown', (e) => {
     const tg = e.target;
-    if (tg && (/^(select|textarea)$/i.test(tg.tagName) || (/^input$/i.test(tg.tagName) && !/^(checkbox|radio)$/i.test(tg.type)))) return;
+    if (tg && (/^(select|textarea)$/i.test(tg.tagName) && !tg.readOnly || (/^input$/i.test(tg.tagName) && !/^(checkbox|radio)$/i.test(tg.type)))) return;
     const k = app.keys.down(e, { train: app.mode === 'train', flying: app.mode === 'train' && app.train.state === 'fly' });
     if (k.prevent) e.preventDefault();   // arrows, PageUp/PageDown must not scroll the page while flying
     if (!k.fire) return;                 // held keys are tracked by app.keys; toggles fire once per press
@@ -1024,6 +1024,15 @@ async function main() {
   }
   new ResizeObserver(resize).observe(viewport); resize();
 
+  // ── the frame meter (87-meter.js), off until switched on in either pane ──
+  const FLY_TXT = { setup: 'ก่อนเริ่มบิน', fly: 'กำลังบิน', result: 'หลังลงจอด', replay: 'เล่นซ้ำ' };
+  const meter = mountMeter(viewport, {
+    renderer, meshes: { sky: sky.dome, clouds: sky.clouds }, level: app.q, boxes: [$('#chkMeter'), $('#chkMeterT')], store, toast,
+    key: () => [app.mode, app.view, app.trainCam, app.train.state, app.train.warp, app.flight, canvas.width, canvas.height, +app.date, app.visIdx, app.cloudIdx, app.wxs],
+    place: () => `${app.mode === 'explore' ? `สำรวจ · ${PRESETS[app.view].name}` : `ฝึกบิน (${app.train.state === 'fly' && !app.train.warp ? 'หยุดชั่วคราว' : FLY_TXT[app.train.state]}) · ${trainCamName(app.trainCam)}`} · เวลาในฉาก ${hhmm(localParts(app.date).min)} · ทัศนวิสัย ${wxVisTh(visNow())}`,
+    flying: () => app.mode === 'train' && app.train.state === 'fly',
+  });
+
   // ── initial state ──
   applyWeather(); applyTime();
   setMode('explore'); setView('overview', true);
@@ -1046,6 +1055,7 @@ async function main() {
   const shadowFocus = new THREE.Vector3();
   function frame(now) {
     requestAnimationFrame(frame);
+    meter.frame(now);
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     const T = (now - t0) / 1000;
     SU.uTime.value = T;
@@ -1169,12 +1179,12 @@ async function main() {
       }
       if (uiT > 0.09) $('#roLights').textContent = onAF ? 'เปิด' : 'ปิด (กลางวัน)';
     }
-    renderer.render(scene, camera);
+    meter.begin('frame'); renderer.render(scene, camera); meter.end('frame');
     // HUD layer
     hctx.clearRect(0, 0, hud.width, hud.height);
     if (app.mode === 'train' && fl) {
       const showAc = recF ? null : fl;
-      if (showAc && app.trainCam === 'cockpit' && app.train.state !== 'setup') drawHUD(hctx, hud.width, hud.height, dpr, camera, fl, fl.pilot === 'man' ? fl.cue(fl.guide()) : null);
+      if (showAc && app.trainCam === 'cockpit' && app.train.state !== 'setup') drawHUD(hctx, hud.width, hud.height, dpr, camera, fl, fl.pilot === 'man' ? fl.cue(fl.guide()) : null, $('#dock').offsetTop * dpr);
       else if (showAc && !(fl.run && !fl.run.final)) { const e = fl.ac.air.eye; drawILSWidget(hctx, hud.width - 182 * dpr, 50 * dpr, dpr, fl, papiFar(e) ? [-1, -1, -1, -1] : papiSeen(e[0], e[1], e[2])); }
     }
     if (performance.now() > calloutUntil) $('#callout').classList.remove('on');
@@ -1223,6 +1233,7 @@ async function main() {
     }
     if (firstFrame) { firstFrame = false; $('#loading').classList.add('done'); }
     frames++;
+    meter.done();
   }
   requestAnimationFrame(frame);
   window.__app = { app, scene, camera, renderer, sky, field, city, setMode, setView, setTrainCam, startFlight, selectSpot, applyTime, applyWeather, makeDate, localParts, lights, ac3, setType: selectType, TYPES, setWeather, sceneState, climoState, readReport, flightOpts };

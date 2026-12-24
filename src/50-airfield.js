@@ -335,9 +335,9 @@ function buildAirfield(scene, renderer, data, quality) {
   const out = { root, dyn: { socks: [] }, papiPos: [] };
   const af = data.af;
   // ── ground: baked land use (inner 2.5 m, outer 8 m) over a procedural fallback ──
-  const scale = quality === 'high' ? 1 : 0.5;
-  const rtI = bakeLand(renderer, classTexture(data.landIn), LAND.in, scale);
-  const rtO = bakeLand(renderer, classTexture(data.landOut), LAND.out, quality === 'high' ? 1 : 0.6);
+  const bake = QUALITY[quality].bake;   // 28-quality.js
+  const rtI = bakeLand(renderer, classTexture(data.landIn), LAND.in, bake.inner);
+  const rtO = bakeLand(renderer, classTexture(data.landOut), LAND.out, bake.outer);
   out.landRT = [rtI, rtO];
   const boxV = (b) => new THREE.Vector4(b.e0, b.n1, b.w * b.res, b.h * b.res);
   const groundMat = procMat('ground', GROUND_FRAG, { uLandI: { value: rtI.texture }, uLandO: { value: rtO.texture }, uBoxI: { value: boxV(LAND.in) }, uBoxO: { value: boxV(LAND.out) } },
