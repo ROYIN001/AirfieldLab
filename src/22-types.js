@@ -31,7 +31,8 @@ const AIRLINER_TYPES = ['a320ceo', 'b737_800', 'a320neo', 'a330_300', 'a321neo',
 const AIRLINER_TEXT = {
   a320ceo: { name: 'Airbus A320ceo', desc: 'Airbus A320ceo เจ็ตลำตัวแคบสองเครื่องยนต์ (CFM56-5B)' },
   b737_800: { name: 'Boeing 737-800', desc: 'Boeing 737-800 เจ็ตลำตัวแคบสองเครื่องยนต์ (CFM56-7B)', note: 'flat rating ของ CFM56-7B 30 °C ทุก rating (ซิมยังไม่ลดแรงขับตามอุณหภูมิอากาศ)' },
-  a320neo: { name: 'Airbus A320neo', desc: 'Airbus A320neo เจ็ตลำตัวแคบสองเครื่องยนต์ (LEAP-1A)' },
+  a320neo: { name: 'Airbus A320neo', desc: 'Airbus A320neo เจ็ตลำตัวแคบสองเครื่องยนต์ (LEAP-1A)',
+    ownNote: 'โมเดลกว้าง 35.80 m เมื่อรวม sharklet ส่วนบัตรใช้ 34.10 m เป็นความกว้างปีกอ้างอิง' },
   a330_300: { name: 'Airbus A330-300', desc: 'Airbus A330-300 เจ็ตลำตัวกว้างสองเครื่องยนต์ (Trent 772B)', note: 'การเอียงและปัดหัวของ A330 เป็นค่าประมาณ ระยะ aileron และ rudder ยังไม่พบในแหล่งสาธารณะ' },
   a321neo: { name: 'Airbus A321neo', desc: 'Airbus A321neo เจ็ตลำตัวแคบสองเครื่องยนต์ (LEAP-1A)', note: 'LEMAC ของ A321 จาก FAA TCDS A28NM ความเชื่อมั่นต่ำ' },
   atr72_600: { name: 'ATR 72-600', desc: 'ATR 72-600 เทอร์โบพร็อปสองเครื่องยนต์ ปีกสูง', note: 'ซิมยังไม่จำลองใบพัดสองข้าง แรงบิด และ governor ของ ATR', ap: 'ATR 72-600 จริงไม่มีระบบลงจอดอัตโนมัติ (autoland) และไม่มี autothrottle การที่ออโต้ไพลอตของซิมพาแบบนี้ลงจอดจึงเป็นการสาธิตเท่านั้น' },
@@ -123,6 +124,7 @@ function airlinerInfo(id, T, card, ac, out, own) {
   out.notes.push(`HUD แสดงความเร็วเป็น KCAS${bus ? ' · VLS ที่แฟลปเต็มคือ Vref ของ Airbus' : ''}`);
   if (T.note) out.notes.push(T.note);
   out.notes.push(`ตัวเลขทุกตัวพร้อมที่มาอยู่ใน aircraft/${id}.json`, own ? OWN_MODEL_NOTE : MODEL_NOTE);
+  if (own && T.ownNote) out.notes.push(T.ownNote);   // where the model leaves the card
   out.links.push({ text: `aircraft/${id}.json`, href: `aircraft/${id}.json` });
   return out;
 }
