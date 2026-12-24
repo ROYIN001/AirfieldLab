@@ -244,13 +244,8 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
 .looks button { position: relative; flex: none; pointer-events: auto; background: rgba(9, 14, 21, 0.62); border: 1px solid var(--line); border-radius: 999px; padding: 3px 11px; font-size: 12.5px; color: var(--text); white-space: nowrap; } .looks button::after { content: ""; position: absolute; inset: -9px 0; }
 .looks button[aria-pressed="true"] { border-color: var(--cyan); color: var(--cyan); } .looks .tools { display: flex; gap: 5px; padding-left: 6px; border-left: 1px solid var(--line-2); }
 #lookList { display: flex; gap: 5px; }
-/* a large picture: under the levers, over the sky, so that the row does not lie on the pilot's screens (a circuit's panel stands there) */
-@media (min-width: 1001px) and (min-height: 600px) {
-  .viewport:not(:has(.circ:not([hidden]))) .looks { left: auto; right: 10px; bottom: auto; top: 100px; transform: none; width: 210px; margin: 0; }
-  .viewport:not(:has(.circ:not([hidden]))) :is(.looks, #lookList, .looks .tools) { flex-wrap: wrap; justify-content: flex-end; overflow: visible; } .viewport:not(:has(.circ:not([hidden]))) .looks .tools { border: 0; padding: 0; }
-}
 /* a picture less than about 790 px wide: the levers under the heading tape, which reaches 175 px to each side */
-@media (min-width: 1001px) and (max-width: 1160px) and (min-height: 600px) { .viewport.lev[data-cam="cockpit"] .levers { top: calc(12% + 38px); } .viewport.lev[data-cam="cockpit"] :is(.circ, .looks) { top: calc(12% + 90px); } }
+@media (min-width: 1001px) and (max-width: 1160px) and (min-height: 600px) { .viewport.lev[data-cam="cockpit"] .levers { top: calc(12% + 38px); } .viewport.lev[data-cam="cockpit"] .circ { top: calc(12% + 90px); } }
 .levtip { z-index: 5; transform: translate(14px, 16px); background: rgba(5, 8, 12, 0.88); border: 1px solid var(--line-2); border-radius: 7px; padding: 2px 9px; font-size: 12.5px; white-space: nowrap; pointer-events: none; }
 .levtip.left { transform: translate(calc(-100% - 10px), 16px); }
 .app[data-mode="train"] .viewport[data-cam="cockpit"] > canvas { cursor: grab; } .app[data-mode="train"] .viewport[data-cam="cockpit"].on-lever > :is(canvas, .stick) { cursor: pointer; } .app[data-mode="train"] .viewport[data-cam="cockpit"].drag > canvas { cursor: grabbing; }
@@ -299,12 +294,21 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
 /* flown by hand in the cockpit view: the strip stands under the HUD's heading tape (0.12 of the height), without the speed, V/S and heading that the HUD itself shows */
 .viewport.manual[data-cam="cockpit"] .instr { top: calc(12% + 38px); }
 .viewport.manual[data-cam="cockpit"] .instr div:is(:nth-child(1), :nth-child(3), :nth-child(4)) { display: none; }
-.viewport.manual.nohud[data-cam="cockpit"] .instr div:is(:nth-child(1), :nth-child(3), :nth-child(4)) { display: block; }   /* HUD off, and no working instruments in this type's picture */
+.viewport.manual.nohud[data-cam="cockpit"] .instr div:is(:nth-child(1), :nth-child(3), :nth-child(4)) { display: block; }   /* HUD off: the strip is all there is to fly by with the head up */
 /* the same while the Autopilot flies (.auto); before the start, without the HUD, all of it stands at the top, clear of the instruments */
 .viewport.auto[data-cam="cockpit"] .instr { top: calc(12% + 38px); bottom: auto; } .viewport.auto:not(.nohud)[data-cam="cockpit"] .instr div:is(:nth-child(1), :nth-child(3), :nth-child(4)) { display: none; }
 .app[data-mode="train"] .viewport:not(.manual, .auto)[data-cam="cockpit"] .instr { top: 52px; bottom: auto; }
 @media (min-height: 810px), (min-width: 1001px) and (min-height: 600px) { .viewport.manual[data-cam="cockpit"] .circ { top: calc(12% + 38px); } }   /* the circuit panel too, where it still ends above the throttle rail */
 @media (min-height: 810px), (min-width: 1001px) and (min-height: 600px) { .viewport.lev[data-cam="cockpit"] .circ { top: max(104px, calc(12% + 38px)); } }
+/* a large picture (888 px and wider): the looks in the upper left corner, over the strip and left of the FMA, where no type has an instrument, looking ahead or at its panel. The camera bar already names the camera. The hint and the levers' answers stand between the strip and the levers */
+@media (min-width: 1260px) and (min-height: 600px) {
+  .app[data-mode="train"] .viewport[data-cam="cockpit"] #viewName { display: none; }
+  .looks { left: 12px; right: auto; bottom: auto; top: 10px; transform: none; padding: 0; max-width: calc(50% - 190px); flex-wrap: wrap; overflow: visible; } .looks :is(#lookList, .tools) { display: contents; }
+  .looks button { padding: 2px 9px; font-size: 12px; } .looks button::after { inset: -2px 0; }
+  .viewport.metered .looks { margin-bottom: 0; }
+  .app[data-mode="train"] .viewport:not(.manual, .auto)[data-cam="cockpit"] .instr { top: calc(12% + 38px); }
+  .viewport[data-cam="cockpit"] .toast { top: calc(12% + 38px); max-width: calc(100% - 548px); }
+}
 /* the frame meter (87-meter.js): one line along the bottom edge, two (.m2) where the cells need them; what stands above it moves up. It lies under every other overlay, so where the larger touch area of its button reaches one of them, that one takes the tap */
 .meter { z-index: 2; left: 0; right: 0; bottom: 0; height: 22px; padding-left: 12px; display: flex; align-items: center; gap: 12px; background: rgba(5, 8, 12, 0.78); font-size: 11px; line-height: 16px; color: var(--muted); pointer-events: none; }
 .meter .cells { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 0 12px; max-height: 100%; overflow: hidden; }
@@ -336,8 +340,8 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
 }
 @media (max-width: 1000px) and (max-height: 720px), (max-height: 480px) { .viewport.manual[data-cam="cockpit"]:not(.fs) .instr .vor { display: none; } } @media (max-width: 1000px) and (max-height: 720px), (max-height: 480px) { .viewport.auto[data-cam="cockpit"]:not(.fs) .instr .vor { display: none; } }   /* a low picture: the row would lie over the HUD's airspeed */
 @media (max-width: 1000px) and (max-height: 480px) {   /* a phone on its side, where the picture fills the window: a finger can still move the page to the tabs and the panel */
-  .app[data-mode="explore"] .viewport { min-height: min(330px, calc(100svh - 44px)); }
-  .app[data-mode="train"] .viewport:not(.fs):not([data-cam="free"]), .app[data-mode="train"] .viewport:not(.fs):not([data-cam="free"]) > canvas { touch-action: pan-y !important; }   /* over the one OrbitControls writes on the canvas; explore and หมุนรอบเครื่อง turn the picture with the finger */
+  .viewport { min-height: min(330px, calc(100svh - 44px)); }
+  .app[data-mode="train"] .viewport:not(.fs):not([data-cam="free"], [data-cam="cockpit"]), .app[data-mode="train"] .viewport:not(.fs):not([data-cam="free"], [data-cam="cockpit"]) > canvas { touch-action: pan-y !important; }   /* over the one OrbitControls writes on the canvas; explore and หมุนรอบเครื่อง turn the picture with the finger, and the cockpit view the head, so there the edge below is what moves the page */
 }
 @media (max-width: 560px) {
   .brand span { display: none; }
@@ -496,7 +500,7 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
           <div class="blk"><h2>ผู้บังคับ</h2>
             <div class="seg" id="segPilot"><button type="button" data-p="ap">ออโต้ไพลอตบินให้ดู</button><button type="button" data-p="man">บินเอง</button></div>
             <p class="hint" id="startH">การตั้งค่าเครื่องตอนเริ่ม</p>
-            <div class="seg" id="segStart" role="group" aria-labelledby="startH"><button type="button" data-start="land">พร้อมลงจอด</button><button type="button" data-start="clean">ตั้งเอง: ล้อเก็บ แฟลปยังไม่กาง</button></div>
+            <div class="seg" id="segStart" role="group" aria-labelledby="startH"><button type="button" data-start="land">พร้อมลงจอด</button><button type="button" data-start="clean">ตั้งเอง: กางล้อและแฟลปเอง</button></div>
             <p class="hint" id="cleanTxt"></p>
             <p class="hint" id="pilotTxt" hidden>ในวงจรฝึกต้องบินเองตั้งแต่ downwind ออโต้ไพลอตของซิมบินได้เฉพาะแนวร่อนตรง จึงรับช่วงได้เมื่ออยู่บน final แล้ว</p>
             <label class="toggle"><input type="checkbox" id="chkAssist" checked>ระบบช่วยบังคับ (คันบังคับสั่งมุมเอียงและมุมเงย)</label>
@@ -518,8 +522,8 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
           <div class="brief" id="brief"></div>
           <div class="startbar"><p id="startTxt"></p><button class="primary" id="btnStart" type="button">เริ่มบิน</button></div>
           <p class="foot">ฟิสิกส์: บรรยากาศมาตรฐาน US 1976 (จาก Orbitlab) ปรับตาม QNH อุณหภูมิ และความชื้น · พลศาสตร์ 6 องศาอิสระ อินทิเกรต RK4 ที่ 240 Hz · ลมเฉือนตามความสูงและความปั่นป่วนแบบ Dryden · ผลของพื้นต่อแรงยก (ground effect) · ล้อและโช้คแบบสปริง-แดมเปอร์</p>
-          <p class="hint" id="keyHelp">คีย์บอร์ด: <kbd>↑</kbd><kbd>↓</kbd> หรือ <kbd>W</kbd><kbd>S</kbd> ก้ม/เงย · <kbd>←</kbd><kbd>→</kbd> หรือ <kbd>A</kbd><kbd>D</kbd> เอียง · <kbd>Q</kbd><kbd>E</kbd> หางเสือ · <kbd>=</kbd>/<kbd>-</kbd> หรือ <kbd>PgUp</kbd>/<kbd>PgDn</kbd> คันเร่ง (เมื่อปิดคันเร่งอัตโนมัติ) · <kbd>[</kbd>/<kbd>]</kbd> หรือ <kbd>Home</kbd>/<kbd>End</kbd> trim หัวลง/หัวขึ้น (เมื่อปิดระบบช่วยบังคับ) · <kbd>B</kbd> เบรก · <kbd>F</kbd>/<kbd>V</kbd> กาง/เก็บแฟลปทีละขั้น · <kbd>G</kbd> กาง/เก็บล้อ · <kbd>C</kbd> เปลี่ยนกล้อง · <kbd>J</kbd><kbd>L</kbd><kbd>I</kbd><kbd>K</kbd> หันมองซ้าย ขวา ขึ้น ลงในห้องนักบิน · <kbd>O</kbd> กลับมามองหน้า · <kbd>U</kbd> ดูแผงหน้าปัดใกล้ ๆ และกลับ · <kbd>H</kbd> เปิด/ปิด HUD · <kbd>N</kbd> เปิด/ปิดไฟลงจอด · <kbd>T</kbd> สลับออโต้ไพลอต · <kbd>P</kbd> พัก/บินต่อ · <kbd>R</kbd> เริ่มเที่ยวบินใหม่ทันที · ยิ่งกดค้างนานคันยิ่งโยกมาก ปล่อยแล้วคันกลับกลางเอง กด <kbd>Shift</kbd> ค้างไว้เพื่อบังคับทีละน้อย</p>
-          <p class="hint">จอยเกม: ก้านซ้าย เอียง/ก้มเงย · ไกซ้าย/ขวา หางเสือ · ก้านขวาดันขึ้น/ดึงลง คันเร่ง (เมื่อปิดคันเร่งอัตโนมัติ) · ปุ่มไหล่ เบรก · D-pad ลง/ขึ้น trim หัวขึ้น/หัวลง · <kbd>A</kbd>/<kbd>✕</kbd> สลับออโต้ไพลอต · <kbd>B</kbd>/<kbd>○</kbd> เปลี่ยนกล้อง · <kbd>Start</kbd> พัก/บินต่อ · D-pad ขวา/ซ้าย กาง/เก็บแฟลปทีละขั้น · <kbd>Y</kbd>/<kbd>△</kbd> กาง/เก็บล้อ · ในห้องนักบิน ก้านขวาเอียงซ้าย/ขวาค้างไว้เพื่อหันมอง กดก้านขวาเพื่อมองหน้า กดก้านซ้ายเพื่อดูแผงหน้าปัด</p>
+          <p class="hint" id="keyHelp">คีย์บอร์ด: <kbd>↑</kbd><kbd>↓</kbd> หรือ <kbd>W</kbd><kbd>S</kbd> ก้ม/เงย · <kbd>←</kbd><kbd>→</kbd> หรือ <kbd>A</kbd><kbd>D</kbd> เอียง · <kbd>Q</kbd><kbd>E</kbd> หางเสือ · <kbd>=</kbd>/<kbd>-</kbd> หรือ <kbd>PgUp</kbd>/<kbd>PgDn</kbd> คันเร่ง (เมื่อปิดคันเร่งอัตโนมัติ) · <kbd>[</kbd>/<kbd>]</kbd> หรือ <kbd>Home</kbd>/<kbd>End</kbd> trim หัวลง/หัวขึ้น (เมื่อปิดระบบช่วยบังคับ) · <kbd>B</kbd> เบรก · <kbd>F</kbd>/<kbd>V</kbd> กาง/เก็บแฟลปทีละขั้น · <kbd>G</kbd> กาง/เก็บล้อ · <kbd>C</kbd> เปลี่ยนกล้อง · <kbd>J</kbd><kbd>L</kbd><kbd>I</kbd><kbd>K</kbd> หันมองซ้าย ขวา ขึ้น ลงในห้องนักบิน · <kbd>O</kbd> กลับมามองตรงไป · <kbd>U</kbd> ดูแผงหน้าปัดใกล้ ๆ และกลับ · <kbd>H</kbd> เปิด/ปิด HUD · <kbd>N</kbd> เปิด/ปิดไฟลงจอด · <kbd>T</kbd> สลับออโต้ไพลอต · <kbd>P</kbd> พัก/บินต่อ · <kbd>R</kbd> เริ่มเที่ยวบินใหม่ทันที · ยิ่งกดค้างนานคันยิ่งโยกมาก ปล่อยแล้วคันกลับกลางเอง กด <kbd>Shift</kbd> ค้างไว้เพื่อบังคับทีละน้อย</p>
+          <p class="hint">จอยเกม: ก้านซ้าย เอียง/ก้มเงย · ไกซ้าย/ขวา หางเสือ · ก้านขวาดันขึ้น/ดึงลง คันเร่ง (เมื่อปิดคันเร่งอัตโนมัติ) · ปุ่มไหล่ เบรก · D-pad ลง/ขึ้น trim หัวขึ้น/หัวลง · <kbd>A</kbd>/<kbd>✕</kbd> สลับออโต้ไพลอต · <kbd>B</kbd>/<kbd>○</kbd> เปลี่ยนกล้อง · <kbd>Start</kbd> พัก/บินต่อ · D-pad ขวา/ซ้าย กาง/เก็บแฟลปทีละขั้น · <kbd>Y</kbd>/<kbd>△</kbd> กาง/เก็บล้อ · ในห้องนักบิน ก้านขวาเอียงซ้าย/ขวาค้างไว้เพื่อหันมอง กดก้านขวาเพื่อกลับมามองตรงไป กดก้านซ้ายเพื่อดูแผงหน้าปัด</p>
           <p class="hint" id="cabHelp"></p>
           <p class="hint" id="padTxt">จอยเกม: ต่อจอยแล้วกดปุ่มใดก็ได้บนจอยเพื่อเริ่มใช้</p>
         </div>
@@ -529,6 +533,7 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
           <div class="blk"><h2>PAPI ที่นักบินเห็น</h2><p class="hint" id="papiTxt">—</p></div>
           <div class="btns"><button class="ghost wide" id="btnTake" type="button">รับช่วงบังคับเอง</button><button class="ghost" id="btnRestart" type="button">เริ่มใหม่</button><button class="ghost" id="btnLeave" type="button">เปลี่ยนสถานการณ์</button></div>
           <div class="row"><span class="hint">ความเร็วเวลา</span><div class="seg" id="segWarp"><button type="button" data-w="1">×1</button><button type="button" data-w="2">×2</button><button type="button" data-w="0">พัก</button></div></div>
+          <p class="hint" id="cabEst" hidden></p>
           <label class="toggle"><input type="checkbox" id="chkLand" checked>ไฟลงจอด (เห็นผลตอนกลางคืน)</label>
           <label class="toggle"><input type="checkbox" id="chkHorn" checked>เสียงเตือน stall (แตรเตือนก่อน stall ราว 7 kt)</label>
           <details class="more" id="keysLive"><summary>ปุ่มบังคับ</summary><p class="hint"></p></details>

@@ -480,7 +480,7 @@ test('page wiring: cards load with the scene data, AC is switched only by useTyp
   // merge of main's PAPI siting, PR #22: setAircraft re-solves the siting for the new eye and antenna, so useType then
   // places the PAPI housings, lights and hotspot pin again, the same three steps as a siting button; a mass or rating
   // choice goes through useType too)
-  assert.match(APP, /function useType\(id\) \{\s*const T = TYPES\[id\]; setAircraft\(T\.card, typeOpts\(id\)\); ac3\.fit\(modelSpec\(id, T\.card, AC\)\); flownType = id;\s*field\.placePapi\(\); lights\.placePapi\(\);\s*const sp = SPOTS\.find\(\(x\) => x\.id === 'papi'\), P = sp\.p\(\); sp\.w = W3\(P\[0\], P\[1\], P\[2\]\);\s*if \(app\.spot === 'papi'\) \$\('#cardP'\)\.textContent = spotText\(sp\);\s*\}/);
+  assert.match(APP, /function useType\(id\) \{\s*const T = TYPES\[id\]; setAircraft\(T\.card, typeOpts\(id\)\); ac3\.fit\(modelSpec\(id, T\.card, AC\)\); flownType = id;\s*field\.placePapi\(\); lights\.placePapi\(\);\s*const sp = SPOTS\.find\(\(x\) => x\.id === 'papi'\), P = sp\.p\(\); sp\.w = W3\(P\[0\], P\[1\], P\[2\]\);\s*if \(app\.spot === 'papi'\) \$\('#cardP'\)\.textContent = spotText\(sp\);\s*cabOver = false; [^\n]*\n\s*\}/);
   assert.match(APP, /const typeOpts = \(id\) => \{\s*const o = \(isLiner\(id\) && app\.train\.opts\[id\]\) \|\| \{\};/);
   // the saved choice, kept only when its card is good
   assert.match(APP, /app\.train\.type = store\.get\('afl-type', 'trainer'\);\s*if \(!typeOk\(app\.train\.type\)\) app\.train\.type = 'trainer';/);
@@ -519,8 +519,7 @@ test('page wiring: cards load with the scene data, AC is switched only by useTyp
   assert.match(APP, /const V = Approach\.brief\(\{ wind: sc, atOn: !man \|\| app\.train\.autoThr \}\);[^\n]*\n\s*const vb = new Evaluator\(V, [^\n]*\n[^\n]*\n\s*\$\('#brief'\)/);
   assert.match(APP, /ias = fl\.ac\.kias\(\), V = fl\.appr/);
   assert.match(HUD, /const ias = fl\.ac\.kias\(\);/);
-  assert.match(HUD, /const ap = fl\.appr;\s*box\([^\n]*fmt\(ias\), leg \? \[[^\n]*\] : \[`\$\{ap\.label\} \$\{fmt\(ap\.Vref\)\}\$\{[^`]*`/);
-  assert.match(HUD, /, `\$\{ap\.kind === 'airbus' \? 'VAPP' : 'Vapp'\} \$\{fmt\(ap\.cmd\)\}`/);
+  assert.match(HUD, /const ap = fl\.appr;\s*box\([^\n]*fmt\(ias\), hudSpeeds\(ap, leg\)\);/);   // hudSpeeds: test/flow.test.mjs
   for (const [f, t] of [['src/90-app.js', APP], ['src/80-hud.js', HUD]]) assert.doesNotMatch(t, /a\.ias \/ KT|AC\.V(?:ref|app|s0)\b/, `${f} reads the CAS or the card's CAS speeds for display`);
   for (const [f, t] of [['src/90-app.js', APP], ['src/80-hud.js', HUD]]) assert.doesNotMatch(t, /\$\{AC\.V(?:ref|app|s0)\}|' \+ AC\.V(?:ref|app|s0)\b/, `${f} shows a speed without fmt`);
   // the result names the type; the cockpit view hides a fitted type's model; shots.mjs can pick a type

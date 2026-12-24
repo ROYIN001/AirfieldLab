@@ -52,7 +52,10 @@ const EXP_NOTES = [
 const AIRLINER_TD_NOTE = 'คะแนนจุดแตะพื้นและความเร็วตอนแตะพื้นยังใช้เกณฑ์ของเครื่องบินเล็กไปก่อน จึงอาจถูกแจ้งว่าแตะพื้นเลยช่วงที่กำหนดหรือเร็วไป แม้ออโต้ไพลอตลงจอดตามปกติในลมสงบ';
 // the cockpit of a type with a model of its own (COCKPITS, 84-cockpit.js); what the figures on its screens are worth says PN_NOTE_TH (24-panel.js)
 const CAB_NOTE = 'ห้องนักบินใช้งานได้: จอ มาตรวัด คันแฟลป คันล้อ คันเร่ง และ trim ทำงานตามเที่ยวบิน ปุ่มและสวิตช์อื่นเป็นเพียงภาพ';
+const CAB_NOTE_FIXED = CAB_NOTE.replace(' คันล้อ', '');   // a type whose gear does not come up has no lever for it
 const CAB_GUEST = 'มุมมองห้องนักบินใช้ห้องนักบินของ A320 แทน ค่าบนจอเป็นของแบบที่บิน แต่หน้าตาจอและตำแหน่งคันของเครื่องจริงต่างออกไปบ้าง';   // COCKPIT_GUESTS, 71-model.js
+// in place of the notes on the model and the cockpit when its file could not be read; also said once on the picture. Choosing the type again asks for the file again, the trainer's is asked for only at the start
+const noModelTh = (id) => `โหลดโมเดลของแบบนี้ไม่สำเร็จ จึงเห็นเป็นภาพทั่วไปและห้องนักบินใช้งานไม่ได้ ส่วนการบินเหมือนเดิม ${id === 'trainer' ? 'โหลดหน้านี้ใหม่' : 'เลือกแบบนี้อีกครั้ง'}เพื่อลองใหม่`;
 const TRAINER_LEDE = 'เครื่องฝึกเทอร์โบพร็อปสองที่นั่ง (แบบสมมติ) เริ่มบนแนวร่อน 3° กางล้อและแฟลปลงจอดแล้ว';
 const TRAINER_NOTES = [
   'เครื่องฝึกเทอร์โบพร็อปสองที่นั่งแบบสมมติของ AirfieldLab ไม่ใช่เครื่องบินของผู้ผลิตจริง ค่าทุกตัวเป็นค่าประมาณ',
@@ -80,16 +83,16 @@ function mixed(T, users, n) {
 // em and the brief show Vref and Vapp in KIAS as the HUD does (plan C3: ac.kias, the card's own figures or its kt CAS read
 // back through speeds.ias_cas), rounded for display; note 4 says what the HUD reads and what the sim flies. They are not
 // all manual figures: the da42ng ones come from a school's deck, the C172 Vapp is the middle of the POH range.
-// own: the type has its own 3D model, which changes the last notes.
-function typeInfo(id, card, ac, own = false) {
+// own: the type has its own 3D model, which changes the last notes; lost: a model it should have could not be loaded.
+function typeInfo(id, card, ac, own = false, lost = false) {
   const T = TYPE_TEXT[id] || { name: String(id) }, real = id !== 'trainer';
   const out = { name: T.name, em: '', span: '', lede: '', notes: [], links: [], real, exp: !!T.exp };
   if (!card || !ac) return out;
-  if (T.exp) return airlinerInfo(id, T, card, ac, out, own);
+  if (T.exp) return airlinerInfo(id, T, card, ac, out, own, lost);
   const V = ac.kias || ac;
   out.em = `Vref ${Math.round(V.Vref)} · Vapp ${Math.round(V.Vapp)} KIAS`;
   if (!real) {
-    out.span = 'แบบสมมติ ค่าทุกตัวเป็นค่าประมาณ'; out.lede = TRAINER_LEDE; out.notes = [...TRAINER_NOTES];
+    out.span = 'แบบสมมติ ค่าทุกตัวเป็นค่าประมาณ'; out.lede = TRAINER_LEDE; out.notes = lost ? [...TRAINER_NOTES.slice(0, -1), noModelTh(id)] : [...TRAINER_NOTES];
     return out;
   }
   const det = landingDetent(card), flap = /^\d+$/.test(String(det.name)) ? `${det.name}°` : String(det.name);
@@ -108,7 +111,7 @@ function typeInfo(id, card, ac, own = false) {
   if (T.note) out.notes.push(T.note);
   if (ac.kias) out.notes.push(`HUD และคะแนนใช้ KIAS เหมือนมาตรวัดจริง ซิมบินด้วย KCAS (แฟลปลงจอด: Vref ${Math.round(ac.kias.Vref)} KIAS = ${Math.round(ac.Vref)} KCAS, Vapp ${Math.round(ac.kias.Vapp)} KIAS = ${Math.round(ac.Vapp)} KCAS)`);
   out.notes.push(`ตัวเลขการบินในซิมเป็นค่าประมาณจากเอกสารสาธารณะของผู้ผลิตและหน่วยงาน ดูที่มาทุกค่าใน aircraft/${id}.json`);
-  out.notes.push(SCENARIO_NOTE, own ? OWN_MODEL_NOTE : MODEL_NOTE); if (own) out.notes.push(CAB_NOTE);
+  out.notes.push(SCENARIO_NOTE, ...(lost ? [noModelTh(id)] : own ? [OWN_MODEL_NOTE, retract ? CAB_NOTE : CAB_NOTE_FIXED] : [MODEL_NOTE]));
   const reg = card._meta && card._meta.sources && card._meta.sources.LS1;
   if (reg && /^https:\/\//.test(reg.link)) out.links.push({ text: 'ทะเบียนอากาศยานของ กพท.', href: reg.link });
   out.links.push({ text: `aircraft/${id}.json`, href: `aircraft/${id}.json` });
@@ -117,7 +120,7 @@ function typeInfo(id, card, ac, own = false) {
 
 // An experimental airliner (plan C4): its speeds are kt CAS from the card's mass tables at the chosen mass (no IAS–CAS
 // table, so the HUD shows KCAS), the mass and the engine rating are the ones chosen (ac.m, the rating name given)
-function airlinerInfo(id, T, card, ac, out, own) {
+function airlinerInfo(id, T, card, ac, out, own, lost) {
   const det = landingDetent(card), flap = /^\d+$/.test(String(det.name)) ? `${det.name}°` : String(det.name);
   const bus = ac.spd && ac.spd.kind === 'airbus';   // an Airbus card's Vref is its VLS and its approach speed VAPP (as the brief and the HUD print them)
   out.em = `${bus ? 'VLS' : 'Vref'} ${Math.round(ac.Vref)} · ${bus ? 'VAPP' : 'Vapp'} ${Math.round(ac.Vapp)} KCAS`;
@@ -127,8 +130,8 @@ function airlinerInfo(id, T, card, ac, out, own) {
   out.notes.push(...EXP_NOTES, AIRLINER_TD_NOTE);
   out.notes.push(`HUD แสดงความเร็วเป็น KCAS${bus ? ' · VLS ที่แฟลปเต็มคือ Vref ของ Airbus' : ''}`);
   if (T.note) out.notes.push(T.note);
-  out.notes.push(`ตัวเลขทุกตัวพร้อมที่มาอยู่ใน aircraft/${id}.json`, own ? OWN_MODEL_NOTE : MODEL_NOTE); if (own || T.guest) out.notes.push(T.guest ? CAB_GUEST : CAB_NOTE);
-  if (own && T.ownNote) out.notes.push(T.ownNote);   // where the model leaves the card
+  out.notes.push(`ตัวเลขทุกตัวพร้อมที่มาอยู่ใน aircraft/${id}.json`, ...(lost ? [noModelTh(id)] : [own ? OWN_MODEL_NOTE : MODEL_NOTE, T.guest ? CAB_GUEST : own && CAB_NOTE].filter(Boolean)));
+  if (own && !lost && T.ownNote) out.notes.push(T.ownNote);   // where the model leaves the card
   out.links.push({ text: `aircraft/${id}.json`, href: `aircraft/${id}.json` });
   return out;
 }
