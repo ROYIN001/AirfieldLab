@@ -159,7 +159,7 @@ function pnBugs(T, m) {
 // S.bus: law 'NORMAL' or 'DIRECT' (the sim's direct mode has no protections and no automatic trim, which is what the direct law of the
 //   aircraft means), vls: the lowest speed to select now: the Approach's with the landing flaps out, else 1.23 times the 1-g stall speed of the aircraft
 //   flown (levStall says why not the card's table), lever: thrust levers, 0 idle … 1 TOGA (PN_BUS.cl: the CL gate, where they stand while the
-//   autothrust flies, until the pilot pulls them back at the RETARD call, 20 ft, 10 ft in an automatic landing: 09-afcs-autoland.md [O24], 10-fctm-technique.md [K20]),
+//   autothrust flies, until the pilot pulls them back at the RETARD call, 20 ft, 10 ft in an automatic landing: 09-afcs-autoland.md [O25][O42], [O30]),
 //   rating: the limit those levers give, n1c, n1lim, n1max: N1 for the levers, for that limit and for TOGA (%), ths: stabiliser trim shown on the wheel (° nose up;
 //   the sim trims with the elevator, so that angle stands in), gw: kg, brkT: brake temperature (°C), abrk: 'LO' or '' (armed, off again at the end of the stop), decel: the
 //   automatic brake is working, spl: '' | 'ARM' | 'OUT', twr { dirM, kt }: the wind the crew was given, tat: °C.

@@ -2,7 +2,7 @@
 // Drawn with 81-panel-kit.js from panelState (S.bus and S.stick are its Airbus part) for the A320 family, and for the A330-300, which sits in
 // the same cockpit here. What stands where, the colours of the marks and the words of the mode panel follow public descriptions of
 // the type: Airbus, "PFD Speed Indications" (Smartcockpit; research 03-a320-a321.md [L28]) and the operating manual as the research quotes
-// it (09-afcs-autoland.md [O24][O26][O30], 10-fctm-technique.md [K7][K20]); the rest is known from photographs (ค่าประมาณ).
+// it (09-afcs-autoland.md [O24][O26][O30]); the rest is known from photographs (ค่าประมาณ).
 // The drawing is ours. No airspeed figure stands beside the tape: the type has none, the yellow line on the scale is the reading.
 //
 // What the sim does not have is not lit: no flight plan beyond the approach, no managed descent, no failure pages. The modes shown are abModes().
@@ -286,7 +286,7 @@ pkPanel('a_baro', 525, 184, 4, (g, S, mem) => {
 // Master warning, flashing, for what the warning display has in red; caution for amber, 5 s long; the autoland light when the automatic landing leaves its
 // path under 200 ft: a quarter of a dot off the localizer, one off the glide path down to 100 ft (FCOM as quoted in 09-afcs-autoland.md; limits est)
 function abWarn(S) {
-  const w = S.warn, ra = S.ra ?? 9999, N = S.nav, air = !abGnd(S); return { red: ['VMO', 'VFE', 'VLE', 'VLO', 'GEAR', 'STALL'].some((k) => w.includes(k)), amber: abDirect(S) && air, land: S.modes.ap === 'AP' && N.appr === 'ILS' && air && ra < 200 && ((ra > 15 && Math.abs(N.loc ?? 9) > 0.25 * 2) || (ra > 100 && Math.abs(N.gs ?? 9) > 1)) };
+  const w = S.warn, ra = S.ra ?? 9999, N = S.nav, air = !abGnd(S); return { red: ['VMO', 'VFE', 'VLE', 'VLO', 'GEAR', 'STALL'].some((k) => w.includes(k)), amber: abDirect(S) && air, land: S.modes.ap === 'AP' && N.appr === 'ILS' && air && ra < 200 && ((ra > 15 && Math.abs(N.loc ?? 9) > 0.25) || (ra > 100 && Math.abs(N.gs ?? 9) > 1)) };
 }
 pkPanel('a_warn', 620, 184, 6, (g, S, mem) => {
   const W = abWarn(S), lit = Math.floor(S.t * 3) % 2 === 0; if (!W.amber || S.t < mem.t0) mem.t0 = S.t;

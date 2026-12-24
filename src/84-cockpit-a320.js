@@ -1,7 +1,7 @@
 // ───────────────────────── The flight deck of the A320 family (rows of COCKPITS, how-to in 84-cockpit.js) ─────────────────────────
 // One cockpit for the A320ceo and the A320neo, whose files hold the same pieces, and for the A321s and the A330-300, which sit in it
 // (77-model-a320.js). The screens are those of 83-panel-airbus.js. The way the controls work follows the type's manuals as the research quotes them
-// (09-afcs-autoland.md [O24], 08-fbw-laws.md) and public descriptions of the flight deck; travels and wheel turns without a source are estimates (ค่าประมาณ):
+// (09-afcs-autoland.md, 08-fbw-laws.md §3.8) and public descriptions of the flight deck; travels and wheel turns without a source are estimates (ค่าประมาณ):
 // - The sidesticks are not joined and nothing moves them but a hand: only the captain's moves here, with the pilot's stick, and not with the Autopilot.
 // - The thrust levers stand in the CL gate while the autothrust flies; the engines follow without them. Pulled back at RETARD.
 // - The flap lever has five gates and is lifted from one to the next. It stands on the picture a_ped, which has the marks at the same places.
@@ -9,7 +9,7 @@
 // - The trim wheels turn with the stabilizer, by themselves in normal law.
 {
   const WHITE = [0.0625, 0.9375], GREY = [0.3125, 0.6875], FO = [[0, 0, 1.0595]];   // places in the model's palette; from the captain's pedals to the co-pilot's
-  // angle of the thrust levers over their quadrant, degrees, from S.bus.lever: idle 0, CL 25 (0.8), MCT 35 (0.9), TOGA 45 (1); the file has them in CL
+  // angle of the thrust levers over their quadrant, degrees, from S.bus.lever: idle 0, CL 25 (0.8), MCT 35 (0.9), TOGA 45 (1) (09-afcs-autoland.md §3.9.6); the file has them in CL
   const TLA = (v) => (v < 0.8 ? 25 * v / 0.8 : 25 + 100 * (v - 0.8));
   const SLOPE = 0.0268;   // the pedestal rises forward: metres up for each metre ahead
   // a wheel's own marks show that it turns: ribs round the rim and one white bar
