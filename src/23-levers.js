@@ -20,7 +20,8 @@ const LEV = {
   vsK: 1.3, simK: 1.23, below: 8,       // speed of an airliner's detent (levSpeedOf), est
   locked: 0.98,                         // gear position at which the wheels carry (Aircraft.deriv)
   under: 5,                             // the autothrottle stays this many kt under VFE, est
-  wait: 5,                              // its integral waits while the speed is more than this over the target, kt, est
+  wait: 5, need: 3,                     // while the speed is more than wait kt over the target its integral follows the throttle that holds the speed, over need s, est
+  over: 10,                             // the speed held stays this many kt over the stall warning of the flaps as they are, est
   tol: 0.5,                             // kt over a limit before it counts, est: half a mark of a round gauge
   warnFt: 500, climb: 1,                // gear warning: below this height, unless climbing faster than this m/s (est: flown away)
   hold: 1,                              // s over a limit before the debrief tells it, est
@@ -111,18 +112,19 @@ function levMove(L, f, tgt, dt) {
   if (f === tgt) return f;
   const F = L.flaps, time = (x) => { const i = levPiece(L, x); return i === 0 ? 0 : F[i].at - F[i].t * (F[i].f - x) / (F[i].f - F[i - 1].f); };
   const a = time(f), b = time(tgt);
-  if (Math.abs(b - a) <= dt) return tgt;
+  if (Math.abs(b - a) <= dt + 1e-9) return tgt;
   const s = a + Math.sign(b - a) * dt;
   let i = 1; while (i < L.land && s > F[i].at) i++;
   return clamp(F[i].f - (F[i].at - s) / F[i].t * (F[i].f - F[i - 1].f), 0, 1);
 }
 // The lowest VFE of the flaps: of the detent the lever is in, and of the farthest one they still stand in or beyond
 function levVfe(L, i, f) { const v = Math.min(L.flaps[i].vfe ?? Infinity, L.flaps[levPiece(L, f)].vfe ?? Infinity); return v < Infinity ? v : null; }
-// The speed to hold with the lever at detent i and the flaps at f, HUD unit (vLand: the Approach's): the detent's own; while
-// the flaps are still on their way out, the speed of where they are; always under VFE. null with the landing flaps out.
+// The speed to hold with the lever at detent i and the flaps at f, HUD unit (vLand: the Approach's): the detent's own from the
+// moment it is selected, as crews set it, but at least LEV.over kt over the stall warning of the flaps as they are; always under
+// VFE. null with the landing flaps out.
 function levHold(L, i, f, vLand) {
   if (i === L.land && f >= 1 - 1e-9) return null;
-  const v = Math.max(L.flaps[i].v ?? vLand, levAt(L, f, 'v', vLand)), lim = levVfe(L, i, f);
+  const v = Math.max(L.flaps[i].v ?? vLand, levAt(L, f, 'vw') + LEV.over), lim = levVfe(L, i, f);
   return lim === null ? v : Math.min(v, lim - LEV.under);
 }
 
@@ -166,7 +168,8 @@ const LEV_TH = {
 };
 
 // From how far out (m) a 'clean' flight of the type in AC can be configured and stable at the 500 ft gate, by the robot of
-// test/levers.test.mjs; shorter starts are refused with the reason, '' when it can be flown
+// test/levers.test.mjs, also when it touches the first lever only after 10 s; shorter starts are refused with the reason, ''
+// when it can be flown
 const LEV_CLEAN_MIN = { fixed: 5556, boeing: 7408, airbus: 7408, atr: 5556 };
 function cleanRefused(dist, circuit = false) {
   if (circuit) return 'วงจรฝึกเริ่มที่ downwind และจัดท่าลงตามขาอยู่แล้ว';

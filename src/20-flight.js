@@ -1490,7 +1490,7 @@ const TRIM_RATE = 0.5 * DEG;
 const HOLD_IN = { x: 1.0, y: 0.5, rud: 1.0 };
 class PilotLaws {
   constructor(ac, trim, appr = null) {
-    this.ac = ac; this.appr = appr; this.thHold = trim.th; this.deI = trim.de; this.trimDe = trim.de; this.spdI = trim.thr; this.wasAssist = null;
+    this.ac = ac; this.appr = appr; this.thHold = trim.th; this.deI = trim.de; this.trimDe = trim.de; this.spdI = trim.thr; this.vWas = null; this.wasAssist = null;
     this.hold = { x: 0, y: 0, rud: 0 }; this.left = { x: 0, y: 0, rud: 0 };
   }
   // Hand-over without a bump, from the Autopilot (Flight.setPilot) or between ASSIST and DIRECT: the laws start from the
@@ -1500,7 +1500,7 @@ class PilotLaws {
   // `hold`, a part that does not act yet (stick()). A flight that starts by hand has none: its stick acts in full at once.
   takeOver() {
     const ac = this.ac;
-    this.thHold = ac.air.theta; this.deI = ac.de + (AC.afcs ? typeGains(ac.air).kq : -0.85) * ac.air.q; this.trimDe = ac.de; this.spdI = ac.thr;
+    this.thHold = ac.air.theta; this.deI = ac.de + (AC.afcs ? typeGains(ac.air).kq : -0.85) * ac.air.q; this.trimDe = ac.de; this.spdI = ac.thr; this.vWas = null;
     this.hold = null; this.left = { x: ac.da / AC.daMax, y: 0, rud: -ac.dr / AC.drMax };
   }
   // The deflection v of axis k (x, y, rud) that acts: v less what is left of the deflection held at the hand-over, plus what
@@ -1546,9 +1546,13 @@ class PilotLaws {
       } else c.dr = clamp(-1.6 * a.beta - rudUser, -AC.drMax, AC.drMax);
       if (opts.autoThr && !onG && a.hWheel > 6) {
         const err = (this.appr ? this.appr.target(a.hWheel) : lerp(AC.Vref, AC.Vapp, smoothstep(15, 61, a.hWheel))) - a.ias / KT;
-        // with the flaps in the pilot's hand (Approach.own, plan G3) the target drops 20 to 40 kt on the way in: the integral waits
-        // until the speed has come down to it, or it runs to idle and the speed then falls up to 8 kt under Vapp (levels in test/levers.test.mjs)
-        if (!(this.appr && this.appr.own && err < -LEV.wait)) this.spdI = clamp(this.spdI + 0.0045 * err * dt, AC.idle, 1);
+        // with the flaps in the pilot's hand (Approach.own, plan G3) the target drops 20 to 40 kt on the way in: while the speed is well
+        // over it the integral would run to idle and the speed then fall up to 8 kt under Vapp. It follows the throttle that would hold
+        // the speed as it is instead (from the deceleration, over LEV.need s), so it is right for the drag of the flaps and gear by then
+        if (this.appr && this.appr.own && err < -LEV.wait) {
+          if (this.vWas !== null) this.spdI += (clamp(ac.thr - (a.V - this.vWas) / dt * AC.m / thrustAvail(a.V), AC.idle, 1) - this.spdI) * dt / LEV.need;
+          this.vWas = a.V;
+        } else { this.spdI = clamp(this.spdI + 0.0045 * err * dt, AC.idle, 1); this.vWas = null; }
         c.thr = clamp(this.spdI + 0.035 * err, AC.idle, 1);
       } else if (opts.autoThr) c.thr = Math.max(0, c.thr - dt / AC.thrClose);   // on the runway too: a gust can leave it open at the touchdown
       else c.thr = onG ? Math.min(inp.thr, c.thr) : inp.thr;
