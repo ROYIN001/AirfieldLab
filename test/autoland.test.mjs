@@ -4,7 +4,8 @@
 // T-O-13 and T-O-22 are 6-DOF. Where the simulator misses a research value the test says "known gap", logs the research
 // value and pins what the simulator does (our own regression pin). The other bands are regression pins too (estimates),
 // those of the sample and of the bounce, hand-back and robustness cases from the review of the two prototypes of the laws.
-// The bit identity of the trainer and the light types is pinned elsewhere; here only one touchdown of the trainer.
+// For the trainer and the light types there is one test here: flying an airliner first does not change a landing by one bit,
+// and that landing is where it was in earlier versions to a micrometre.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -770,12 +771,22 @@ test('T-O-21 the trainer and a light card have no afcs laws and no ground spoile
 });
 
 // The same to the last bit after any airliner work: the per-type laws and the spoilers must not reach the trainer or a light
-// type. A change that moves these numbers on purpose (the trainer's law, a card, the air or the wind) takes the new ones.
-test('the old law is unchanged to the bit after an airliner was flown: trainer and c172s, 21R, gusty crosswind, seed 5, the touchdown point', () => {
+// type. The flight to compare with is flown in the same run, by a second copy of the simulator that never saw an airliner:
+// the last bits of Math.sin and the like change with the version of V8 (Node 24 puts this touchdown 1.6e-12 m further), so
+// the metres are pinned to a micrometre only. A change that moves them on purpose (the trainer's law, a card, the air or
+// the wind) takes the new ones.
+test('the old law is unchanged to the bit after an airliner was flown: trainer and c172s, 21R, gusty crosswind, seed 5, down to the stop', async () => {
+  const { M: CLEAN } = await import('./harness.mjs?clean'); assert.notEqual(CLEAN.AC, AC);
+  const down = (S, id) => {
+    S.setAircraft(card(id)); S.setActiveRunway('21R');
+    const f = new S.Flight({ wind: S.SCENARIOS.xl, pilot: 'ap', seed: 5, dist: 5500 });
+    while (f.ac.t < 300 && !f.ev.done && !f.crashed) f.tick(f.dt);
+    return { s: f.ev.td.s, t: f.ac.t, stop: f.ev.stopS, x: [...f.ac.x] };
+  };
   try {
-    fly('a330_300');
-    assert.equal(fly('trainer', { wind: SCENARIOS.xl }).s, 389.1305304893174);
-    fly('b737_800');
-    assert.equal(fly('c172s', { wind: SCENARIOS.xl }).s, 306.733859396805);
+    for (const [liner, id, s] of [['a330_300', 'trainer', 389.130530489], ['b737_800', 'c172s', 306.733859397]]) {
+      fly(liner); const after = down(M, id), want = down(CLEAN, id); assert.ok(after.x.length > 12 && after.stop > s, id);
+      assert.deepEqual(after, want, `${id} after ${liner}`); near(after.s, s, 1e-6, `${id} touchdown, m`);
+    }
   } finally { restore(); }
 });

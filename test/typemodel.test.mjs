@@ -67,6 +67,18 @@ test('a type chosen before the trainer\'s model is in gets its model all the sam
   }
 });
 
+test('a type\'s model does not wait for the trainer\'s, and stays as it is when that one arrives', async () => {
+  let open; const gate = new Promise((r) => { open = r; }), lampX = NODES.LT_TAIL.at[0], moved = edited(TRAINER, (json) => { json.nodes.find((n) => n.name === 'LT_TAIL').translation[0] -= 1; });
+  const r = await dress({ 'models/trainer.json': async () => { await gate; return TRAINER; }, 'models/x.json': moved }, { rows: ROW, wait: false }), { ac } = r, tail = () => ac.lights.geometry.attributes.position.array[6], near = (x, want, what) => assert.ok(Math.abs(x - want) < 1e-5, `${what}: ${x} (want ${want})`);
+  ac.fit(SPEC); await ac.typeReady; const x = typeNodes(ac, 'models/x.json').top; assert.ok(x.visible && !ac.root.visible && ac.model === undefined, 'the type first'); near(tail(), lampX - 1, 'its lamp');
+  open(); await ac.dressed; assert.ok(ac.model && x.visible && !ac.root.visible, 'the trainer comes in under it'); near(tail(), lampX - 1, 'its lamp still'); assert.equal(ac.body.position.y, 0);
+  ac.pose({ flaps: 1 }); ac.spin(1, true); ac.inCockpit(true); assert.ok(x.visible && !ac.root.visible); ac.inCockpit(false);
+  ac.fit(null); assert.ok(!x.visible && ac.root.visible); near(tail(), lampX, 'the lamp of the trainer\'s model, not of the drawn one'); assert.deepEqual(r.said, []);
+  // a trainer's model that cannot be fitted does not take the type's away
+  let late; const wait = new Promise((r2) => { late = r2; }), q = await dress({ 'models/trainer.json': async () => { await wait; return TRAINER; }, 'models/x.json': TRAINER }, { rows: ROW, wait: false });
+  q.ac.fit(SPEC); await q.ac.typeReady; q.ac.disc.geometry.parameters = null; late(); await q.ac.dressed; assert.equal(q.said.length, 1); assert.ok(typeNodes(q.ac, 'models/x.json').top.visible && !q.ac.root.visible);
+});
+
 test('a type\'s file that cannot be read or fitted leaves the generic model, with one warning, and the next choice tries again', async () => {
   const cases = { offline: [new TypeError('Failed to fetch'), /Failed to fetch/], missing: [undefined, /404/], noWing: [edited(TRAINER, rename({ wing: 'x' })), /parts missing: wing/], noProp: [edited(TRAINER, rename({ blades: 'x' })), /blades, spinner/], short: [{ ...TRAINER, glb: TRAINER.glb.slice(0, 40000) }, /cut short/] };
   for (const [k, [file, why]] of Object.entries(cases)) {

@@ -183,7 +183,7 @@ function fitModel(ac, top, N, screen) {
 async function dressTrainer(ac) {
   try {
     const { top, byName, mats } = await openModel(await fetch('models/trainer.json', FETCH_OPTS), ac.M, MODEL_PARTS, 'trainer-model');
-    fitModel(ac, top, byName, mats.AFL_display);
+    ac.aside(() => fitModel(ac, top, byName, mats.AFL_display));
   } catch (e) { console.warn('trainer model not loaded, the procedural one stays', e); }
   return ac;
 }
@@ -269,7 +269,9 @@ function typeRig(ac, row, { top, byName: N, mats }) {
 
 // Lets a type fly under its own model. A model is loaded when its type is first chosen and then kept; until it is in, and
 // if it cannot be read (one warning, and the next choice of the type tries again), the generic model stands there as
-// before. ac.typeReady resolves when the type chosen last has its model, or has failed to get it.
+// before. ac.typeReady resolves when the type chosen last has its model, or has failed to get it. The types do not wait for
+// the trainer's model: whichever file arrives first shows first. ac.aside(change) is for that late change to the generic
+// rig: the type's model steps aside and comes back on the new state (lamps, landing light).
 function dressTypes(ac) {
   const { pose, spin, fit, inCockpit } = ac, rigs = new Map(); let now = null, wanted = null;
   const load = async (row) => {
@@ -278,6 +280,7 @@ function dressTypes(ac) {
   };
   const loading = new Map(), get = (row) => { if (!loading.has(row)) loading.set(row, load(row).finally(() => loading.delete(row))); return loading.get(row); };
   const show = (row, spec) => { now = rigs.get(row) || null; if (now) now.show(spec); };
+  ac.aside = (change) => { if (now) now.hide(); try { change(); } finally { if (now) now.show(wanted); } };
   ac.pose = (state) => { pose(state); if (now) now.pose(state); };
   ac.spin = (rad, running) => { spin(rad, running); if (now) now.spin(rad, running); };
   ac.inCockpit = (on) => { inCockpit(on); if (now) now.inCockpit(on); };
@@ -288,10 +291,9 @@ function dressTypes(ac) {
     else if (row) ac.typeReady = get(row).then(() => { if (wanted === spec && !now) show(row, spec); return ac; });
     return out;
   };
-  if (ac.spec) ac.fit(ac.spec);   // a type chosen while the trainer's model was still on its way
   return ac;
 }
 
 // 90-app.js calls buildAircraft(); from here on it also starts the models' loading (ac.dressed resolves when the
-// trainer's is in and the types can have theirs)
-buildAircraft = ((draw) => () => { const ac = draw(); ac.dressed = dressTrainer(ac).then(dressTypes); return ac; })(buildAircraft);
+// trainer's is in; a type's model is asked for when the type is chosen, ac.typeReady)
+buildAircraft = ((draw) => () => { const ac = dressTypes(draw()); ac.dressed = dressTrainer(ac); return ac; })(buildAircraft);

@@ -27,9 +27,9 @@ test('T-S-10 Aircraft.step costs at most 20 µs at 240 Hz from the trimmed appro
   const ac = new Aircraft();
   ac.setApproach({ dist: 9000 });
   for (let i = 0; i < 2000; i++) ac.step(1 / 240);
-  const t0 = process.hrtime.bigint();
+  const c0 = process.cpuUsage();   // the CPU's time, as the budget says, not the clock's: other test files run beside this one
   for (let i = 0; i < 24000; i++) ac.step(1 / 240);
-  const us = Number(process.hrtime.bigint() - t0) / 1e3 / 24000;
+  const c = process.cpuUsage(c0), us = (c.user + c.system) / 24000;
   t.diagnostic(`${us.toFixed(2)} µs per step`);
   assert.ok(us <= 20, `${us.toFixed(2)} µs per step`);
   assert.ok(ac.air.h > 100 && Number.isFinite(ac.air.V), 'still flying');
