@@ -2,15 +2,16 @@
 // The sky's light reaches every surface of the page from all round. That is right outside; in a cockpit it makes a footwell
 // as bright as the glareshield. So once per model, when it is loaded, this file works out how the light goes round inside:
 // the walls round the pilot become voxels (glass left open), and light is swept through them along a fixed set of
-// directions (discrete ordinates: each cell takes the radiance of the slice before it, so there is no noise and no ray to cast). Of each cell the mean radiance and its first moment stay, which is spherical
-// harmonics L0 and L1 of the light that arrives (Ramamoorthi and Hanrahan 2001 for the step from radiance to irradiance).
+// directions (discrete ordinates: each cell takes the radiance of the slice before it, so there is no noise and no ray to
+// cast). Of each cell the mean radiance and its first moment stay, which is spherical harmonics L0 and L1 of the light that
+// arrives (Ramamoorthi and Hanrahan 2001 for the step from radiance to irradiance).
 // Three quantities, all of them per unit of the light they come from:
-//   sky    the share of a sky equally bright all round that reaches a surface, two bounces off the walls included
+//   sky    the share of a sky equally bright all round that reaches a surface, light off the walls included
 //   glow   the irradiance over π from displays of radiance 1, and their light off the walls
 //   sun    the irradiance off the walls that direct sunlight of irradiance 1 strikes, for a set of directions of the sun
 // A cell with a wall in it keeps what arrives from both sides, and L1 tells the two apart by the normal: so nothing has to be
-// spread into the walls and no seam shows. The cockpit's materials then read these on the GPU (CABIN_GLSL). The light of an outside view stays
-// as it was: the shader's switch is on only while the camera is inside the box (lightCabin).
+// spread into the walls and no seam shows. The cockpit's materials then read these on the GPU (CABIN_PARS, CABIN_AMBIENT).
+// The light of an outside view stays as it was: the shader's switch is on only while the camera is inside the box (lightCabin).
 // The first part is pure (test/cabin.test.mjs); three.js stands inside functions of the second part only.
 
 const CABIN = {
@@ -301,7 +302,6 @@ const cabinCast = (renderer, o, camera, shadowCamera, geometry, depth) => { if (
 
 // Nodes that move, or that the cockpit view hides: they take the light, but they are no walls of the volume.
 const CABIN_LOOSE = /^(pilot|yoke|stick|lever|blades|spinner|disc|nose|main|steer|jack|link|stay|damp|act|door[A-Z]|flap|ail|elev|rud|slat|eng|land|brace)/;
-const CABINS = [];
 
 // Runs a generator to its end in slices of 5 ms, so that the page goes on; where frames take long, a slice is a quarter of the time since the last one.
 const cabinSlices = (work) => new Promise((done, fail) => {
@@ -320,7 +320,7 @@ function lightCabin(model) {
   const { top, byName, mats } = model, seat = byName.DATUM_PILOT_EYE || byName.DATUM_EYE, v3 = () => new THREE.Vector3(), v4 = () => new THREE.Vector4();
   const U = { uCabVol: { value: null }, uCabLow: { value: null }, uCabM: { value: new THREE.Matrix4() }, uCabLo: { value: v4() }, uCabN: { value: v4() }, uCabLowLo: { value: v4() }, uCabLowN: { value: v3() }, uCabEye: { value: new THREE.Vector4(...CABIN_LOOK.eye) },
     uCabScreen: { value: v3() }, uCabFlood: { value: v3() }, uCabLampA: { value: v3() }, uCabLampB: { value: v3() } };
-  const cab = { on: false, display: mats.AFL_display, box: null, uniforms: U }, inv = new THREE.Matrix4(), sun = v3(), was = new THREE.Vector3(9, 9, 9), p = v3(), sets = []; let solved = null, frame = -1, eye = null;
+  const cab = { on: false, display: mats.AFL_display, box: null, uniforms: U }, inv = new THREE.Matrix4(), sun = v3(), was = v3(), p = v3(), sets = []; let solved = null, frame = -1, eye = null;
   const tex = (data, [w, h, d]) => { const t = new THREE.Data3DTexture(data, w, h, d); t.format = THREE.RGBAFormat; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
   const update = (renderer, scene, camera) => {
     if (!cab.box || (frame === renderer.info.render.frame && eye === camera)) return;
@@ -332,9 +332,9 @@ function lightCabin(model) {
     const g = cab.display ? cab.display.emissiveIntensity * lerp(1, L.screenGain, night) : 0, f = L.floodE * night * bright;
     U.uCabScreen.value.set(...L.screen).multiplyScalar(g); U.uCabFlood.value.set(...L.flood).multiplyScalar(f * Math.PI);
     sun.copy(SU.uSunW.value).transformDirection(inv);
-    if (sun.dot(was) < 0.99999) {   // turned by more than a quarter of a degree, or a set is new: the sun's light off the walls for its new place
+    if (sun.dot(was) < 0.99999) {   // turned by more than a quarter of a degree, or a set is new (then `was` is 0): the sun's light off the walls for its new place
       was.copy(sun); const out = U.uCabLow.value.image.data, use = []; let sum = 0;
-      cabinSunWeights([sun.x, sun.y, sun.z]).forEach((k, i) => { if (k <= 0) return; if (sets[i]) { use.push([k, sets[i]]); sum += k; } else if (sets[i] === undefined) { sets[i] = null; cabinSlices(solved.low.set(i)).then((v) => { sets[i] = v; was.set(9, 9, 9); }); } });
+      cabinSunWeights([sun.x, sun.y, sun.z]).forEach((k, i) => { if (k <= 0) return; if (sets[i]) { use.push([k, sets[i]]); sum += k; } else if (sets[i] === undefined) { sets[i] = null; cabinSlices(solved.low.set(i)).then((v) => { sets[i] = v; was.set(0, 0, 0); }); } });
       for (let q = 0; q < out.length / 2; q++) { let s = 0; for (const [k, set] of use) s += k * set[q]; out[q] = s / (sum || 1) + 0.5; }
       U.uCabLow.value.needsUpdate = true;
     }
@@ -362,7 +362,7 @@ function lightCabin(model) {
     cab.box = { lo, h, n };
   }).catch((err) => console.warn('cockpit light not made, it stays as it was', err)).then(() => cab);
   cab.shadow = () => (cab.box ? { focus: top.localToWorld(new THREE.Vector3(...cab.box.lo.map((v, k) => v + cab.box.n[k] * cab.box.h / 2))), ...CABIN_SHADOW } : null);
-  cab.top = top; top.userData.cabin = cab; CABINS.push(cab); model.cabin = cab; return model;
+  top.userData.cabin = cab; model.cabin = cab; return model;
 }
 
 // The sun's shadow map in the cockpit view. Round the ground under the aircraft, as outside views have it, it holds no part of an aircraft in
