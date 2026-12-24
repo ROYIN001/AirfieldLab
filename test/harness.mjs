@@ -1,7 +1,7 @@
 import fs from 'fs';
 // The pure (DOM-free) source files, evaluated in build order and in strict mode, as in the page (a
 // <script type="module"> is always strict), so a missing const/let throws here as it would in the browser.
-export const PURE = ['10-atmo.js', '12-skylut.js', '15-geo.js', '18-keys.js', '19-eval.js', '19-weather.js', '20-flight.js', '21-metar.js', '22-circuit.js', '25-input.js', '28-quality.js'];
+export const PURE = ['10-atmo.js', '12-skylut.js', '15-geo.js', '18-keys.js', '19-eval.js', '19-weather.js', '20-flight.js', '21-metar.js', '22-circuit.js', '25-input.js', '26-look.js', '28-quality.js'];
 const src = PURE.map(f => fs.readFileSync(new URL('../src/' + f, import.meta.url), 'utf8')).join('\n');
 // The aircraft flown (plan B3): the page loads data/aircraft/trainer.json and calls setAircraft before any Aircraft
 // exists; here the card is read from disk and set below, so M.AC holds the trainer as soon as this module is loaded.
@@ -11,6 +11,7 @@ return { FIELD, AC, setAircraft, acFromCard, table1, table2, toSI, UNIT_SI, pctM
   clamp, KeyState, INPUT_CFG, calBipolar, calUnipolar, restStats, suggestDeadzone, detectAxis, dzAxial, dzRadial, circleToSquare,
   expoCurve, powCurve, shapeAxis, shapeLever, keyRamp, KeyAxis, keyDir, flapNotch, brakePair, parseGamepadId, padLabel, readPad,
   Arbiter, InputAxis, PilotInput, tiltUp, upOnScreen, tiltRecline, tiltAngles, tiltGrip, pickScreenAngle, tiltAxis, TiltStick, wrap360,
+  LookAround, LOOK, LOOK_HOME, LOOK_LIMITS,
   papiFromMEHT, PAPI_MEHT_ANG, PAPI_SITINGS, eyeAboveBeam, eyeAboveWheels, setPapiSiting,
   EV_TH, EV_LEVEL, EV_RULES, EV_OFF, EV_OFF_AT, EV_WHY, EV_CAPS, evWindow, evGateList, evGustAdd, evLevelTh, evGateItems, evBand, evTouchdown, evDetect, evScore, evText, evHead, evPraise, evDev, evPts, evPapiTh, evCrash, evEyeWheel,
   CIRCUIT_LEGS, CIRCUIT_RULES, CIRCUIT_AIP, CIRCUIT_CLASS, CIRCUIT_TYPES, CIRCUIT_NONE, CIRCUIT_IMC, VTBD_CIRCUITS, turnRadius, turnBank, downwindOffset, pathSink, windLeg, circuitWind,

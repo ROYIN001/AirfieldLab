@@ -1,0 +1,215 @@
+// The cockpit that works (src/84-cockpit.js, the rows src/84-cockpit-….js, the hooks in src/71-model.js), on the real model files
+// and a small stand-in for three.js: every row fits its file, every lever moves the way the real one does, the screens are cut out
+// of the picture and drawn in turn, clicks find the lever and the side of it, and whatever does not fit stays as the file has it.
+// The picture itself is judged in the browser; here only places, numbers and order. A new row is added to ROWS and MOVES.
+// Run: node --test test/cockpit.test.mjs (about 3 s)
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { M as SIM } from './harness.mjs';
+import { read, openFile, edited, dress, typeNodes, placeIn, triangles, T3, Obj, Geo, Attr, V3 } from './lib/model.mjs';
+
+const { QUALITY, LookAround, clamp, DEG } = SIM, json = (p) => JSON.parse(read(p)), near = (a, b, tol, what = '') => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} against ${b}`);
+const files = fs.readdirSync(new URL('../src/', import.meta.url)).filter((f) => /^84-cockpit-.*\.js$/.test(f)).sort(), ENGINE = read('src/84-cockpit.js'), ROWS_TEXT = files.map((f) => read('src/' + f)).join('\n');   // in the page's order: the rows, then the engine
+const TY = new Function(`'use strict';\n${read('src/22-types.js')}\nreturn { modelSpec };`)();
+
+// ── the stand-in for the drawing side of the page: geometry with real corners, canvases that count what is drawn on them ──
+class Shape extends Geo {
+  constructor(P) { super(); this.setAttribute('position', new Attr(Float32Array.from(P.flat()), 3)); this.setAttribute('normal', new Attr(new Float32Array(P.length * 3), 3)); const uv = new Attr(new Float32Array(P.length * 2), 2); uv.setXY = (i, u, v) => uv.array.set([u, v], i * 2); this.setAttribute('uv', uv); this.setIndex(new Attr(Uint16Array.from(P, (_, i) => i), 1)); }
+  each(f) { const a = this.attributes.position.array; for (let i = 0; i < a.length; i += 3) a.set(f([a[i], a[i + 1], a[i + 2]]), i); return this; }
+  translate(x, y, z) { return this.each((p) => [p[0] + x, p[1] + y, p[2] + z]); }
+  rotateX(t) { const c = Math.cos(t), s = Math.sin(t); return this.each(([x, y, z]) => [x, y * c - z * s, y * s + z * c]); } rotateY(t) { const c = Math.cos(t), s = Math.sin(t); return this.each(([x, y, z]) => [x * c + z * s, y, z * c - x * s]); } rotateZ(t) { const c = Math.cos(t), s = Math.sin(t); return this.each(([x, y, z]) => [x * c - y * s, x * s + y * c, z]); }
+}
+const corners = (w, h, d) => [-1, 1].flatMap((x) => [-1, 1].flatMap((y) => [-1, 1].map((z) => [x * w / 2, y * h / 2, z * d / 2])));
+const boxGeo = (w, h, d, x = 0, y = 0, z = 0) => new Shape(corners(w, h, d)).translate(x, y, z), cylGeo = (a, b, h) => boxGeo(2 * Math.max(a, b), h, 2 * Math.max(a, b));
+const colour = (hex) => ({ hex, set(h) { this.hex = h; } }), mat = (o) => ({ ...o });
+class Tex { constructor(image) { Object.assign(this, { image, version: 0, repeat: { set: (...a) => { this.r = a; } }, offset: { set: (...a) => { this.o = a; } } }); } set needsUpdate(v) { if (v) this.version++; } }
+const THREE = { ...T3, BoxGeometry: class extends Shape { constructor(w, h, d) { super(corners(w, h, d)); } }, PlaneGeometry: class extends Shape { constructor(w, h) { super(corners(w, h, 0)); } }, MeshBasicMaterial: class { constructor(o) { Object.assign(this, o); } }, CanvasTexture: Tex };
+Obj.prototype.worldToLocal = (v) => v; Obj.prototype.localToWorld = (v) => v;   // the cockpit's node stands at the model's origin, not turned
+const ctx2d = (canvas) => new Proxy({ canvas }, { get: (t, k) => t[k] ?? (() => {}), set: (t, k, v) => { t[k] = v; return true; } });
+const document = { createElement: () => { const c = {}; c.getContext = () => (c.ctx ||= ctx2d(c)); return c; } };
+// every drawer the rows name, each noting the frames it was drawn in; without `panels` there is no registry at all
+const DRAWN = [...ROWS_TEXT.matchAll(/draw: '(\w+)'/g)].map((m) => m[1]);
+const drawers = (over = {}) => Object.fromEntries([...new Set(DRAWN)].map((id, i) => [id, { w: 400, h: 400, hz: [20, 10, 5][i % 3], n: 0, draw() { this.n++; }, ...over[id] }]));
+const page = (panels) => ({ THREE, QUALITY, document, boxGeo, cylGeo, stdMat: mat, lin: colour, mergeGeometries: (l) => new Shape(l.flatMap((g) => { const a = g.attributes.position.array; return Array.from({ length: a.length / 3 }, (_, i) => [...a.slice(i * 3, i * 3 + 3)]); })), canvasTex: () => ({}), AC: SIM.AC, ...(panels ? { PANELS: panels } : {}) });
+const PURE = new Function('THREE', 'clamp', `'use strict';\n${ENGINE}\nreturn { ckPieces, ckPick, ckCut, ckAspect, ckMoved, ckHand, CK_REDRAWS };`)(THREE, clamp);
+
+const ROWS = { 'models/trainer.json': { type: null, model: '' }, 'models/c172s.json': { type: 'c172s', model: read('src/72-model-c172s.js') } };
+const TRAINER = json('data/models/trainer.json');
+const COCKPIT_TEXT = { rows: `${ROWS_TEXT}\n${ENGINE}` };
+async function open(url, { file = json('data/' + url), panels = drawers(), quality = 'high' } = {}) {
+  const { type, model } = ROWS[url], r = await dress({ 'models/trainer.json': type ? TRAINER : file, [url]: file }, { rows: `${model}\n${COCKPIT_TEXT.rows}`, more: page(panels), change: (ac) => { ac.quality = quality; } }), { ac } = r;
+  if (type) { const c = json(`data/aircraft/${type}.json`); ac.fit(TY.modelSpec(type, c, SIM.acFromCard(c))); await ac.typeReady; }
+  const { top, N } = type ? typeNodes(ac, url) : { top: ac.model, N: r.N }; ac.pose({ flaps: 1 });
+  return { ...r, ac, top, N, ck: ac.cockpit, panels };
+}
+const state = (over = {}) => ({ cfg: { flap: 0, flapDeg: 0, gear: 1, gearPos: 1, gearLocked: true, ...over.cfg }, eng: [{ thr: over.thr ?? 0 }, { thr: over.thr ?? 0 }], trim: over.trim ?? 0, brake: over.brake ?? 0, nav: {} });
+// where the middle of a part stands: part, which copy, the state, the pose
+const mid = (ck, top, id, copy = 0) => { const o = ck.parts.get(id).o[copy], m = o.meshes[0] || o.made[0], a = m.geometry.attributes.position.array, lo = [9, 9, 9], hi = [-9, -9, -9]; for (let i = 0; i < a.length; i++) { lo[i % 3] = Math.min(lo[i % 3], a[i]); hi[i % 3] = Math.max(hi[i % 3], a[i]); } return placeIn(m, lo.map((v, k) => (v + hi[k]) / 2), top); };
+
+// the triangles still in the big mesh the parts came from
+const kept = (ck, N) => { const { material } = ck.parts.values().next().value.o[0].meshes[0]; return N.fuselage.children.find((c) => c.geometry && c.material === material).geometry.index.array.length / 3; };
+
+test('the connected pieces of a mesh, against a plain flood over shared corners', () => {
+  for (const url of Object.keys(ROWS)) {
+    const m = openFile(json('data/' + url)), p = m.json.meshes[m.NODES.fuselage.n.mesh].primitives.find((q) => m.json.materials[q.material].name === 'AFL_palette'), P = m.glb.accessor(p.attributes.POSITION).array, I = m.glb.accessor(p.indices).array, got = PURE.ckPieces(P, I);
+    const key = (v) => [0, 1, 2].map((k) => Math.round(P[v * 3 + k] * 1e4)).join(), at = new Map(); for (let i = 0; i < I.length; i++) { const k = key(I[i]); if (!at.has(k)) at.set(k, []); at.get(k).push(i / 3 | 0); }
+    const seen = new Int32Array(I.length / 3).fill(-1); let n = 0; for (let t = 0; t < seen.length; t++) { if (seen[t] >= 0) continue; const todo = [t]; seen[t] = n; while (todo.length) { const u = todo.pop(); for (let k = 0; k < 3; k++) for (const w of at.get(key(I[u * 3 + k]))) if (seen[w] < 0) { seen[w] = n; todo.push(w); } } n++; }
+    assert.equal(got.n, n); assert.ok(n > 100); assert.deepEqual([...got.of], [...seen]); assert.equal(got.tris.reduce((a, b) => a + b, 0), I.length / 3);
+  }
+});
+
+test('cutting a face along a rectangle of the picture: nothing lost, nothing doubled, every corner stays on the face', () => {
+  const area = (S) => { let a = 0; for (let t = 0; t < S.length; t += 3) a += Math.abs((S[t + 1][6] - S[t][6]) * (S[t + 2][7] - S[t][7]) - (S[t + 2][6] - S[t][6]) * (S[t + 1][7] - S[t][7])) / 2; return a; };
+  const corner = (u, v) => [1, 2 - 3 * v, 5 + 4 * u, 1, 0, 0, u, v], quad = [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]].map(([u, v]) => corner(u, v));
+  for (const [u0, v0, u1, v1] of [[0.2, 0.3, 0.7, 0.9], [0, 0, 1, 1], [0, 0, 0.5, 1], [0.5, 0, 1, 1], [-1, -1, 0.25, 0.25], [0.4, 0.4, 0.6, 0.6], [2, 2, 3, 3]]) {
+    const c = PURE.ckCut(quad, [u0, v0, u1, v1]), want = Math.max(0, Math.min(1, u1) - Math.max(0, u0)) * Math.max(0, Math.min(1, v1) - Math.max(0, v0)); near(area(c.in), want, 1e-12, `${[u0, v0, u1, v1]} in`); near(area(c.out), 1 - want, 1e-12, 'out');
+    for (const p of [...c.in, ...c.out]) corner(p[6], p[7]).forEach((x, k) => near(p[k], x, 1e-12)); for (const p of c.in) assert.ok(p[6] >= u0 - 1e-6 && p[6] <= u1 + 1e-6 && p[7] >= v0 - 1e-6 && p[7] <= v1 + 1e-6);
+  }
+  near(PURE.ckAspect(quad, [0, 0, 0.5, 0.5]), 4 / 3, 1e-12, 'the face is 4 wide and 3 high'); near(PURE.ckAspect(quad, [0, 0, 1, 0.5]), 8 / 3, 1e-12);
+});
+
+test('the turns of a part are worked out as three.js makes them, and a hand never passes the place it goes to', () => {
+  const o = new Obj(); [o.rotation.x, o.rotation.y, o.rotation.z] = [0.3, -0.5, 0.9]; o.position.set(1, 2, 3); const want = placeIn(o, [0.4, -0.2, 0.7]); PURE.ckMoved(['rx', 'ry', 'rz', 'tx', 'ty', 'tz'], [0.3, -0.5, 0.9, 1, 2, 3], [0.4, -0.2, 0.7]).forEach((v, k) => near(v, want[k], 1e-12));
+  for (const fps of [20, 60, 144]) for (const [from, to] of [[0, 1], [3, 0], [0.4, 0.45]]) { let v = from, t = 0; while (v !== to && t < 3) { const w = PURE.ckHand(v, to, 5, 1 / fps); assert.ok(Math.sign(to - from) * (w - v) > 0 && Math.sign(to - from) * (to - w) >= 0, `${v} → ${w}`); v = w; t += 1 / fps; } assert.ok(t < 1.2, `${from} → ${to} at ${fps} fps: ${t} s`); }
+});
+
+test('every row fits its file: all parts and screens found, no triangle lost or taken twice, the picture has the size the row says', async () => {
+  for (const url of Object.keys(ROWS)) {
+    const file = json('data/' + url), m = openFile(file), image = m.glb.image(m.json.images.findIndex((i) => i.name === 'cockpit')).bytes; const { ck, N, said } = await open(url); assert.equal(new DataView(image.buffer, image.byteOffset).getUint32(16), ck.row.atlas, 'the width in the PNG\'s header'); assert.deepEqual([said, ck.lost], [[], []]);
+    assert.deepEqual([...ck.parts.keys()], ck.row.parts.map((p) => p.id)); assert.deepEqual(ck.screens.map((s) => s.spec.id), ck.row.screens.map((s) => s.id)); assert.deepEqual(ck.hots.map((h) => h.spec.id), ck.row.hot.map((h) => h.id));
+    for (const p of ck.row.parts) assert.equal(ck.parts.get(p.id).o.length, 1 + (p.also || []).length, p.id);
+    // each lever's triangles stand where they stood in the file
+    const was = triangles(m, ['fuselage'], 'AFL_palette'), taken = [...ck.parts.values()].flatMap((p) => p.o.flatMap((o) => o.meshes)), sum = taken.reduce((s, x) => s + x.geometry.index.array.length / 3, 0); assert.equal(kept(ck, N) + sum, was.length, 'palette triangles');
+    const key = (tri) => tri.map((p) => p.map((v) => Math.round(v * 1e4 + 0.137)).join()).join('|'), old = new Set(was.map(key));   // to 0.1 mm, off the round figures so that no corner sits on the edge of a step
+    for (const p of ck.parts.values()) for (const o of p.o) for (const x of o.meshes) { const a = x.geometry.attributes.position.array, ix = x.geometry.index.array; for (let i = 0; i < ix.length; i += 3) assert.ok(old.has(key([0, 1, 2].map((k) => [0, 1, 2].map((j) => a[ix[i + k] * 3 + j] + o.at[j])))), `${p.spec.id}: triangle ${i / 3}`); }
+    // the screens: each cut to its rectangle, the canvas texture brings that rectangle to 0…1
+    ck.update(state(), 0.02); for (const s of ck.screens) {
+      const uv = s.o.geometry.attributes.uv.array, [u0, v0, u1, v1] = s.uv, pad = (s.spec.pad || 0) / ck.row.atlas + 1e-6; for (let i = 0; i < uv.length; i += 2) assert.ok(uv[i] >= u0 - pad && uv[i] <= u1 + pad && uv[i + 1] >= v0 - pad && uv[i + 1] <= v1 + pad, s.spec.id);
+      assert.ok(Math.min(...uv.filter((_, i) => !(i % 2))) < u0 + 0.01 && Math.max(...uv.filter((_, i) => !(i % 2))) > u1 - 0.01, `${s.spec.id} reaches both edges`);
+      near(u0 * s.tex.r[0] + s.tex.o[0], 0, 1e-9); near(u1 * s.tex.r[0] + s.tex.o[0], 1, 1e-9); near(v0 * s.tex.r[1] + s.tex.o[1], 0, 1e-9); near(v1 * s.tex.r[1] + s.tex.o[1], 1, 1e-9); assert.equal(s.tex.flipY, false);
+      const c = s.ctx.canvas; near(c.width / c.height, s.aspect, s.aspect * 0.02, `${s.spec.id}: the canvas has the shape of the face`);
+    }
+  }
+});
+
+// How the levers move, by the middle of the part (metres: x forward, y up, z right) between two states of the panel or the aircraft.
+// [part, from { S, pose }, to { S, pose }, axis, least, most]: the change along the axis lies between the two
+const P0 = {}, MOVES = {
+  'models/trainer.json': [
+    ['stick', P0, { pose: { de: -22 * DEG } }, 0, -0.09, -0.03], ['stick', P0, { pose: { de: 15 * DEG } }, 0, 0.02, 0.07], ['stick', P0, { pose: { da: 20 * DEG } }, 2, 0.02, 0.07], ['stick', P0, { pose: { da: -20 * DEG } }, 2, -0.07, -0.02],
+    ['power', P0, { S: { thr: 1 } }, 0, 0.05, 0.12], ['power', { S: { thr: 0.4 } }, { S: { thr: 0.6 } }, 0, 0.01, 0.03], ['flaps', P0, { S: { cfg: { flap: 1 } } }, 0, -0.04, -0.01], ['flaps', { S: { cfg: { flap: 1 } } }, { S: { cfg: { flap: 2 } } }, 0, -0.04, -0.01],
+    ['gear', { S: { cfg: { gear: 0 } } }, P0, 1, -0.05, -0.02], ['pedalR', P0, { pose: { dr: -25 * DEG } }, 0, 0.03, 0.04], ['pedalL', P0, { pose: { dr: -25 * DEG } }, 0, -0.04, -0.03], ['brakeR', P0, { pose: { dr: -25 * DEG } }, 0, 0.03, 0.04], ['brakeL', P0, { S: { brake: 1 } }, 0, 0.005, 0.03], ['brakeR', P0, { S: { brake: 1 } }, 0, 0.005, 0.03],
+  ],
+  'models/c172s.json': [
+    ['throttle', P0, { S: { thr: 1 } }, 0, 0.06, 0.08], ['pedalR', P0, { pose: { dr: -17 * DEG } }, 0, 0.005, 0.03], ['pedalL', P0, { pose: { dr: -17 * DEG } }, 0, -0.03, -0.005], ['pedalL', P0, { pose: { dr: 17 * DEG } }, 0, 0.005, 0.03], ['brakeL', P0, { S: { brake: 1 } }, 0, 0.005, 0.03], ['brakeR', P0, { pose: { dr: -17 * DEG } }, 0, 0.015, 0.05],
+    // the marks of the file's scale are 14 mm apart; the pointer follows the flaps, not the lever
+    ...[1, 2, 3].map((i) => ['flaps', { S: { cfg: { flap: i - 1 } } }, { S: { cfg: { flap: i } } }, 1, -0.0141, -0.0138]), ['pointer', { S: { cfg: { flap: 3 } } }, { S: { cfg: { flap: 3, flapDeg: 30 } } }, 1, -0.0421, -0.0417], ['flaps', P0, { S: { cfg: { flapDeg: 30 } } }, 1, 0, 0],
+  ],
+};
+test('every lever moves the way the real one does, on both pilots\' sides', async () => {
+  for (const [url, moves] of Object.entries(MOVES)) {
+    const { ac, ck, top, said } = await open(url), go = ({ S = {}, pose = {} }) => { ac.pose({ de: 0, da: 0, dr: 0, flaps: 1, gearPos: 1, ...pose }); for (let i = 0; i < 120; i++) ck.update(state(S), 1 / 60); };
+    for (const [id, from, to, axis, least, most] of moves) for (let copy = 0; copy < ck.parts.get(id).o.length; copy++) { go(from); const a = mid(ck, top, id, copy); go(to); const d = mid(ck, top, id, copy)[axis] - a[axis]; assert.ok(d >= least - 1e-9 && d <= most + 1e-9, `${url} ${id} (${copy}): ${d.toFixed(4)} m, ${least} to ${most}`); }
+    // in its rest state a lever is still drawn where the file has it only if its row says so; a wild or missing number leaves it where it is
+    go(P0); const all = () => [...ck.parts.keys()].map((id) => mid(ck, top, id).map((v) => +v.toFixed(6))), at = all(); for (const bad of [null, { cfg: null, eng: null }, { cfg: { flap: NaN }, eng: [{ thr: NaN }], trim: NaN, brake: undefined }]) ck.update(bad, 0.5); assert.deepEqual(all(), at); assert.deepEqual(said, []);
+    go({ S: { thr: 9, trim: 900, brake: 9, cfg: { flap: 40, gear: 5 } }, pose: { de: 5, da: 9, dr: -9 } }); for (const p of ck.parts.values()) if (p.v) for (const v of p.v) assert.ok(v >= p.range[0] && v <= p.range[1], `${p.spec.id} stays inside its range`);
+  }
+});
+
+test('the 172: the knobs keep in front of the panel, the flap lever stands at its mark and goes round the stops to the right', async () => {
+  const { ck, top } = await open('models/c172s.json'), box = (id) => { const o = ck.parts.get(id).o[0]; let hi = -9; for (const m of o.meshes) { const a = m.geometry.attributes.position.array; for (let i = 0; i < a.length; i += 3) if (Math.abs(a[i + 2] - o.mid[2]) > 0.008) hi = Math.max(hi, placeIn(m, [a[i], a[i + 1], a[i + 2]], top)[0]); } return hi; };
+  for (const thr of [0, 1]) { ck.update(state({ thr }), 1); assert.ok(box('throttle') < 0.634, `the throttle's knob at ${thr}: ${box('throttle')}, the collar on the panel starts at 0.635`); }
+  // the quad with the scale: uv 1065…1304.6 of 2048 over y −0.179…−0.231; its lines stand at 1088, 1153, 1217 and 1281 px in the picture
+  [1088, 1153, 1217, 1281].forEach((px, i) => { for (let k = 0; k < 90; k++) ck.update(state({ cfg: { flap: i, flapDeg: i * 10 } }), 1 / 60); const y = -0.179 - (px - 1065) / 239.6 * 0.052; near(mid(ck, top, 'flaps')[1], y, 0.0012, `flap lever ${i}`); near(mid(ck, top, 'pointer')[1], y, 0.0012, `pointer ${i}`); });
+  let right = 0; const z = mid(ck, top, 'flaps')[2]; for (let k = 0; k < 90; k++) { ck.update(state({ cfg: { flap: 2 } }), 1 / 60); right = Math.max(right, mid(ck, top, 'flaps')[2] - z); } assert.ok(right > 0.004 && right < 0.007, `${right} m to the right on the way`); near(mid(ck, top, 'flaps')[2], z, 1e-6, 'and back in the slot');
+});
+
+test('the trainer\'s gear lamps: green down and locked, red on the way and with the handle against the legs, dark when up', async () => {
+  const { ck, ac } = await open('models/trainer.json'), lamp = (cfg) => { ck.update(state({ cfg }), 0.02); return ck.parts.get('lamps').o.map((o) => { const l = o.made.filter((m) => m.name === 'lamp'); assert.equal(l.length, 3); return l.map((m) => (m.material.emissiveIntensity > 0 ? (m.material.emissive.hex > 0xff0000 ? 'red' : 'green') : 'dark')).join(); }); };
+  assert.deepEqual(lamp({}), ['green,green,green', 'green,green,green']); assert.equal(lamp({ gear: 0, gearPos: 0.6, gearLocked: false })[0], 'red,red,red'); assert.equal(lamp({ gear: 1, gearPos: 0, gearLocked: false })[0], 'red,red,red'); assert.equal(lamp({ gear: 0, gearPos: 0, gearLocked: false })[0], 'dark,dark,dark');
+  ac.lightMat.uniforms.uNightF.value = 1; ac.pose({}); lamp({}); assert.ok(ck.parts.get('lamps').o[0].made[0].material.emissiveIntensity < 0.1, 'dimmed at night');
+});
+
+test('the screens: all drawn at the first look, then each at its own rate, never more than two in a frame; none without a look', async () => {
+  for (const url of Object.keys(ROWS)) for (const fps of [30, 60]) {
+    const { ck, ac } = await open(url), n = () => ck.screens.map((s) => s.tex?.version || 0); ac.pose({}); assert.ok(n().every((v) => v === 0) && ck.screens.every((s) => s.o.material === s.base), 'nothing drawn yet: the picture of the file');
+    ck.update(null, 0.02); assert.ok(n().every((v) => v === 0), 'no flight, nothing to show'); ck.update(state(), 1 / fps); assert.ok(n().every((v) => v === 1) && ck.screens.every((s) => s.o.material === s.mat));
+    const a = n(); for (let i = 0; i < 10 * fps; i++) { const b = n(); ck.update(state(), 1 / fps); const c = n(); assert.ok(c.reduce((s, v, k) => s + v - b[k], 0) <= PURE.CK_REDRAWS); }
+    const want = ck.screens.map((s) => Math.min(s.drawer.hz, fps)), got = n().map((v, k) => (v - a[k]) / 10), load = want.reduce((s, x) => s + x, 0); if (load <= PURE.CK_REDRAWS * fps * 0.8) got.forEach((v, k) => assert.ok(v >= want[k] * 0.7 && v <= want[k] * 1.05, `${ck.screens[k].spec.id}: ${v} Hz of ${want[k]} at ${fps} fps`)); else assert.ok(got.every((v, k) => v >= want[k] * 0.3), `${got}`);
+  }
+  for (const [q, k] of [['low', 0.5], ['medium', 0.75], ['high', 1]]) { const { ck } = await open('models/c172s.json', { quality: q }); ck.update(state(), 0.1); assert.equal(ck.screens[0].ctx.canvas.width, 1024 * k, q); }
+});
+
+test('the screens dim with the picture of the file; a printed dial shines a tenth as much by day', async () => {
+  const { ck, ac } = await open('models/c172s.json'); ck.update(state(), 0.1); const [pfd, asi] = ['pfd', 'asi'].map((id) => ck.screens.find((s) => s.spec.id === id)); ac.pose({}); near(pfd.mat.emissiveIntensity, 0.9, 1e-9); assert.ok(asi.mat.emissiveIntensity < 0.1 && asi.mat.map === asi.tex);
+  ac.lightMat.uniforms.uNightF.value = 1; ac.pose({}); near(pfd.mat.emissiveIntensity, 0.05, 1e-9); near(asi.mat.emissiveIntensity, 0.02, 1e-9, 'lit enough to be read');
+});
+
+test('the drawers the rows name are all in the registry, in the shape of the glass they are for', async (t) => {
+  const kits = fs.readdirSync(new URL('../src/', import.meta.url)).filter((f) => /^8[123]-panel-/.test(f)).sort(); if (!kits.length) return t.skip('no 81-panel-kit.js in this tree');
+  const panels = new Function(...Object.keys(SIM), `'use strict';\n${kits.map((f) => read('src/' + f)).join('\n')}\nreturn PANELS;`)(...Object.values(SIM));
+  for (const id of new Set(DRAWN)) assert.ok(panels[id], `${id} is not in PANELS`);
+  for (const url of Object.keys(ROWS)) for (const s of (await open(url)).ck.screens) if (typeof s.spec.draw === 'string') near(panels[s.spec.draw].w / panels[s.spec.draw].h, s.aspect, s.aspect * 0.03, `${url} ${s.spec.id}`);
+});
+
+test('what does not fit stays as it is: no drawers, one that fails, a file that has changed', async () => {
+  const url = 'models/c172s.json';
+  const bare = await open(url, { panels: null }); assert.deepEqual(bare.said, []); assert.deepEqual(bare.ck.screens.map((s) => s.spec.id), ['strip'], 'without the registry only the drawing of the row itself'); bare.ck.update(state(), 0.1);
+  // a drawer that throws: one warning, the picture stays there, the other screens go on
+  const panels = drawers({ g1000_mfd: { draw() { throw new Error('no map'); } } }), r = await open(url, { panels }); for (let i = 0; i < 60; i++) r.ck.update(state(), 1 / 20); assert.equal(r.said.length, 1); assert.match(String(r.said[0]), /no map/); const mfd = r.ck.screens.find((s) => s.spec.id === 'mfd'); assert.ok(mfd.o.material === mfd.base && mfd.off); assert.ok(panels.g1000_pfd.n > 20);
+  // a file whose flap lever has moved 3 cm, whose throttle has lost a corner: those two stay in the mesh, one warning names them
+  const file = json('data/' + url), whole = await open(url), m = openFile(file), pr = m.json.meshes[m.NODES.fuselage.n.mesh].primitives.find((q) => m.json.materials[q.material].name === 'AFL_palette'), v = m.json.accessors[pr.attributes.POSITION], view = m.json.bufferViews[v.bufferView], from = 20 + m.bin.readUInt32LE(12) + 8 + (view.byteOffset || 0) + (v.byteOffset || 0), bin = Buffer.from(m.bin);
+  for (let i = 0; i < v.count; i++) { const p = [0, 4, 8].map((k) => bin.readFloatLE(from + i * 12 + k)); if (p[0] > 0.594 && p[0] < 0.645 && p[1] > -0.186 && p[1] < -0.17 && p[2] > 0.16 && p[2] < 0.192) bin.writeFloatLE(p[2] + 0.05, from + i * 12 + 8); }
+  const moved = await open(url, { file: { ...file, glb: bin.toString('base64') } }); assert.deepEqual([...moved.ck.parts.keys()], [...whole.ck.parts.keys()].filter((k) => k !== 'flaps')); assert.equal(moved.ck.lost.length, 2, 'the part and its place to click'); assert.equal(moved.ck.hots.some((h) => h.spec.id === 'flaps'), false); moved.ck.update(state({ cfg: { flap: 2 } }), 1);
+  assert.equal(kept(moved.ck, moved.N) - kept(whole.ck, whole.N), 88, 'its triangles are still in the big mesh');
+  // a file whose cockpit has another material: the model flies, no lever moves, one warning
+  const none = await open(url, { file: edited(file, (j) => { j.materials.find((x) => x.name === 'AFL_palette').name = 'AFL_paint'; }) }); assert.ok(none.top.visible); assert.deepEqual(none.ck.screens.map((s) => s.spec.id), whole.ck.screens.map((s) => s.spec.id)); assert.ok([...none.ck.parts.values()].every((p) => !p.spec.pick)); assert.equal(none.said.length, 1);
+});
+
+test('a click: the lever under it, the side of its knob, the way it goes on the screen; the glow comes and goes', async () => {
+  // the ray's hits as three.js gives them, the nearest first
+  const ray = (...at) => ({ intersectObjects: (list) => at.filter(([o]) => list.includes(o)).map(([object, p]) => ({ object, point: new V3(...p) })) });
+  for (const [url, id, S, plus, minus] of [
+    ['models/trainer.json', 'flaps', { cfg: { flap: 1 } }, [-0.02, 0, 0], [0.02, 0, 0]], ['models/trainer.json', 'gear', { cfg: { gear: 1 } }, [0, -0.01, 0], [0, 0.01, 0]], ['models/trainer.json', 'thr', { thr: 0.5 }, [0.02, 0, 0], [-0.02, 0, 0]], ['models/trainer.json', 'trim', {}, [-0.02, 0.01, 0], [0.02, 0.01, 0]],
+    ['models/c172s.json', 'flaps', { cfg: { flap: 2 } }, [0, -0.01, 0], [0, 0.01, 0]], ['models/c172s.json', 'thr', { thr: 0.5 }, [0.02, 0, 0], [-0.02, 0, 0]], ['models/c172s.json', 'trim', {}, [-0.06, -0.03, 0], [-0.06, 0.03, 0]],
+  ]) {
+    const { ck, top } = await open(url); for (let i = 0; i < 60; i++) ck.update(state(S), 0.05); const h = ck.hots.find((x) => x.spec.id === id), part = h.parts[0].spec.id, c = mid(ck, top, part), o = h.parts[0].o[0], solid = o.meshes[0] || o.made[0];
+    for (const [d, want] of [[plus, 1], [minus, -1]]) { const p = c.map((v, k) => v + d[k]); for (const target of [h.boxes[0], solid]) { const got = ck.hit(target === solid ? ray([h.boxes[0], p], [solid, p]) : ray([target, p])); assert.deepEqual([got.id, got.part, got.side], [id, part, want], `${url} ${id} ${d}`); } }
+    // the box covers the part with room round it, and is never drawn
+    const b = h.boxes[0]; assert.equal(b.visible, false); const a = b.geometry.attributes.position.array; for (const k of [0, 1, 2]) { let lo = 9, hi = -9, plo = 9, phi = -9; for (let i = k; i < a.length; i += 3) { lo = Math.min(lo, a[i]); hi = Math.max(hi, a[i]); } for (const m of o.meshes.length ? o.meshes : o.made) { const q = m.geometry.attributes.position.array; for (let i = k; i < q.length; i += 3) { plo = Math.min(plo, q[i]); phi = Math.max(phi, q[i]); } } assert.ok(hi - lo > phi - plo + 0.02, `${id}: room along ${k}`); }
+    ck.hover(id); const lit = () => o.pivot.children.filter((x) => x.material.transparent && x.visible).length; assert.ok(lit() > 0); ck.hover(id); ck.hover(null); assert.equal(lit(), 0);
+  }
+  const { ck } = await open('models/trainer.json'); assert.equal(ck.hit(ray()), null); V3.prototype.project = function () { return this; };
+  const t = ck.travel('gear', null, 1000, 800); assert.deepEqual(t.range, [0, 1]); assert.ok(t.y > 5, 'the handle goes down on the screen'); assert.equal(ck.travel('trim', null, 1000, 800), null, 'a wheel turns on the spot'); assert.equal(ck.travel('nothing', null, 1, 1), null); delete V3.prototype.project;
+});
+
+test('what the cockpit adds takes the light inside it, where the model has one', async () => {
+  const lit = new Set(), CABIN = { light: (m) => { lit.add(m); return m; } };
+  const r = await dress({ 'models/trainer.json': TRAINER }, { rows: `${COCKPIT_TEXT.rows}\nbuildCockpit = ((f) => (...a) => f(...a.slice(0, 5), CABIN))(buildCockpit);`, more: { ...page(drawers()), CABIN } }), ck = r.ac.cockpit; ck.update(state(), 0.1);
+  for (const s of ck.screens) assert.ok(lit.has(s.mat), s.spec.id); for (const p of ck.parts.values()) for (const o of p.o) for (const m of o.made) assert.ok(lit.has(m.material) || m.material === ck.parts.get('stick').o[0].meshes[0].material, `${p.spec.id}: a material of its own or the model's palette`);
+});
+
+test('whose cockpit it is: the trainer\'s, the type\'s, none for a type with only the generic picture', async () => {
+  const r = await open('models/c172s.json'), { ac } = r; assert.equal(ac.cockpit.row, r.ck.row); assert.ok(r.ck.row.screens.some((s) => s.id === 'mfd')); const c = json('data/aircraft/da42_tae125.json');
+  ac.fit(null); assert.ok(ac.cockpit.parts.has('stick'), 'the trainer again'); ac.fit({ ...TY.modelSpec('da42_tae125', c, SIM.acFromCard(c)), id: 'other' }); assert.equal(ac.cockpit, null); const d = await dress({ 'models/trainer.json': new Error('gone') }, { ...COCKPIT_TEXT, more: page(drawers()) }); assert.equal(d.ac.cockpit, null, 'the drawn trainer has none');
+});
+
+test('the A321 and the A330 in the A320\'s flight deck: only in the cockpit view, the pilot\'s eye at the card\'s eye, and the A320 itself unmoved by it', async () => {
+  const A320 = json('data/models/a320ceo.json'), rows = `${read('src/77-model-a320.js')}\n${COCKPIT_TEXT.rows}`, spec = (id) => { const c = json(`data/aircraft/${id}.json`), a = SIM.acFromCard(c); return { spec: TY.modelSpec(id, c, a), eye: a.eye }; };
+  for (const id of ['a321ceo', 'a321neo', 'a330_300']) {
+    const AC = {}, r = await dress({ 'models/trainer.json': TRAINER, 'models/a320ceo.json': A320 }, { rows, more: { ...page(drawers()), AC } }), { ac } = r, { spec: s, eye } = spec(id), lamps = [...ac.lights.geometry.attributes.position.array]; AC.eye = eye;
+    ac.fit(s); assert.ok(ac.typeReady !== undefined); await ac.typeReady; assert.deepEqual(r.asked, ['models/trainer.json', 'models/a320ceo.json']); const { top, N } = typeNodes(ac, 'models/a320ceo.json'), seat = () => placeIn(N.DATUM_PILOT_EYE, [0, 0, 0], ac.group);
+    const frame = (on) => { ac.pose({ flaps: 1, gearPos: 1 }); ac.inCockpit(false); if (on) ac.inCockpit(true); };
+    frame(false); assert.ok(!top.visible && ac.root.visible && ac.body.position.y === s.lift && ac.viewScale === 1, `${id} outside: the generic picture`); frame(true); assert.ok(top.visible && !ac.root.visible && !N.pilotF.visible); seat().forEach((v, k) => near(v, [eye[0], -eye[2], eye[1]][k], 1e-6, `${id} seat`));
+    frame(false); assert.ok(!top.visible && ac.root.visible); assert.deepEqual([...ac.lights.geometry.attributes.position.array], lamps, 'the lamps stay the generic model\'s');
+    frame(true); ac.fit(spec('a320ceo').spec); for (const go of [() => {}, () => frame(false)]) { go(); assert.deepEqual([top.position.x, top.position.y, top.position.z].map((v) => v + 0), [0, 0, 0], 'back at its own place'); } assert.ok(top.visible && !ac.root.visible && N.pilotF.visible, 'the A320 itself'); ac.fit(s); frame(false); assert.ok(!top.visible && ac.root.visible); ac.fit(null); frame(true); assert.ok(!top.visible && ac.root.visible, 'and the trainer after it'); assert.deepEqual(r.said, []);
+  }
+});
+
+test('the looks of each row fit its own limits, and lead to the panel, the levers and both sides', async () => {
+  for (const url of Object.keys(ROWS)) {
+    const { ck } = await open(url), L = new LookAround(ck.look); for (const k of ['home', 'panel', 'levers', 'left', 'right']) { const p = ck.look.presets[k]; assert.ok(p, `${url} ${k}`); L.preset(k); L.settle(); assert.deepEqual([L.yaw, L.pitch, L.fov], p, `${url} ${k}: inside the limits`); }
+    assert.deepEqual(ck.look.presets.home, SIM.LOOK_HOME, 'the start is the view the page had'); assert.ok(ck.look.presets.left[0] < -45 && ck.look.presets.right[0] > 45 && ck.look.presets.panel[2] < 58);
+  }
+});

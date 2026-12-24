@@ -5,8 +5,8 @@
 // read, the procedural trainer stays and the page goes on.
 // The model adds what the drawn one lacks: gear doors, a turning spinner, struts that give way on the ground and wheels
 // that roll. Its shape is this project's own fictional aeroplane; only the card's numbers (span, area, length, wheels,
-// eye, glide slope antenna) are matched. test/model.test.mjs checks them. The cockpit screens are a fixed picture, not
-// live readings.
+// eye, glide slope antenna) are matched. test/model.test.mjs checks them. The cockpit screens of a file are a fixed picture
+// and its levers do not move; 84-cockpit.js makes both live for a file with a row in COCKPITS.
 // The second half of the file does the same for the other types of the training pane: a type with a model of its own
 // adds one row to TYPE_MODELS (72-model-….js and on), and the model stands in for the generic one while that type flies.
 
@@ -70,6 +70,11 @@ async function modelMaterials(glb, M) {
     AFL_lens_beacon: stdMat({ color: lin(0xff2a1a), roughness: 0.15 }), AFL_lens_strobe: stdMat({ color: lin(0xf6f4ec), roughness: 0.15 }),
   };
 }
+
+// The cockpits that work: a row per model file, set by 84-cockpit-….js and on (how to write one: 84-cockpit.js). A file without a
+// row keeps its fixed picture and its levers.
+const COCKPITS = {};
+const cockpitOf = (file, { byName, mats, cabin }, ac) => (COCKPITS[file] ? buildCockpit(COCKPITS[file], file, byName, mats, ac, cabin) : null);
 
 // glTF nodes → three.js objects by name (the node tree is kept)
 function modelTree(glb, mats, parts, title) {
@@ -135,7 +140,7 @@ function rollSet(ac, wheels) {
 
 // Hands the model's parts to the rig: the objects pose(), spin() and inCockpit() already turn are swapped or refilled.
 // Everything that can fail comes first and touches only the model, so an error leaves the drawn trainer whole.
-function fitModel(ac, top, N, screen) {
+function fitModel(ac, top, N, screen, cockpit) {
   const { root, surf, gear, blades, disc, helmets } = ac, drawn = root.children.filter((o) => o !== disc && o.name !== 'nacelles'), shapes = [];
   for (const o of drawn) o.traverse((m) => m.geometry && shapes.push(m.geometry));
   // the rig turns every hinge about local z; the rudder's node has its hinge along y, so a pair of quarter turns bridges it
@@ -176,17 +181,18 @@ function fitModel(ac, top, N, screen) {
     }
     roll(down);
     screen.emissiveIntensity = lerp(0.9, 0.05, ac.lightMat.uniforms.uNightF.value);
+    if (cockpit) cockpit.pose(state);
   };
   // on a fitted twin the spinner is the nose cone and stands still
   ac.spin = (rad, running) => { spin(rad, running); N.spinner.rotation.x = ac.spec && ac.spec.engines.length > 1 ? 0 : rad; };
-  ac.model = top;
+  ac.model = top; ac.modelCockpit = cockpit;
   for (const g of shapes) g.dispose();
 }
 
 async function dressTrainer(ac) {
   try {
-    const { top, byName, mats } = await openModel(await fetch('models/trainer.json', FETCH_OPTS), ac.M, MODEL_PARTS, 'trainer-model');
-    ac.aside(() => fitModel(ac, top, byName, mats.AFL_display));
+    const model = await openModel(await fetch('models/trainer.json', FETCH_OPTS), ac.M, MODEL_PARTS, 'trainer-model'), cockpit = cockpitOf('models/trainer.json', model, ac);
+    ac.aside(() => fitModel(ac, model.top, model.byName, model.mats.AFL_display, cockpit));
   } catch (e) { console.warn('trainer model not loaded, the procedural one stays', e); }
   return ac;
 }
@@ -205,6 +211,9 @@ async function dressTrainer(ac) {
 const TYPE_MODELS = [];
 const FAN_PACE = 0.06;
 const typeModel = (id) => TYPE_MODELS.find((r) => r.types.includes(id)) || null;
+// Types without a model of their own whose pilot sits in another's cockpit, in the cockpit view only. That the A320's flight deck
+// stands for the A321's and the A330's is this project's choice (ค่าประมาณ): the same general layout, different in detail.
+const COCKPIT_GUESTS = { a321ceo: 'models/a320ceo.json', a321neo: 'models/a320ceo.json', a330_300: 'models/a320ceo.json' };
 
 // Nodes every type's model needs. Hinges are glTF axes: flaps, ailerons and the elevator turn about local z (toward the
 // right wing), the rudder and the steering about local y, the main legs about x, the nose leg about z, propellers about x.
@@ -218,7 +227,8 @@ const TYPE_PARTS = ['fuselage', 'wing', 'flapL', 'flapR', 'ailL', 'ailR', 'elev'
 const legTurn = (a, b, push) => Math.sign(a) * (Math.asin(Math.min(1, (b + push) / Math.hypot(a, b))) - Math.atan2(b, Math.abs(a)));
 
 // A loaded type model beside the generic one in ac.body: show(spec), hide(), pose(state), spin(rad, running), inCockpit(on)
-function typeRig(ac, row, { top, byName: N, mats }) {
+function typeRig(ac, row, model) {
+  const { top, byName: N, mats } = model;
   const props = N.blades ? [''] : ['1', '2', '3', '4'].filter((k) => N['blades' + k]);
   if (!props.length || props.some((k) => !N['spinner' + k])) throw new Error(`${row.file}: parts missing: blades, spinner`);
   const v = new THREE.Vector3(), inTop = (o) => { const p = o.position.clone(); for (let q = o.parent; q && q !== top; q = q.parent) p.applyQuaternion(q.quaternion).add(q.position); return p; };
@@ -235,11 +245,12 @@ function typeRig(ac, row, { top, byName: N, mats }) {
   const pos = ac.lights.geometry.attributes.position, lamp = ac.lights.geometry.attributes.aP;
   const front = N.LT_LAND ? inTop(N.LT_LAND) : N.LT_LAND_L && N.LT_LAND_R ? inTop(N.LT_LAND_L).add(inTop(N.LT_LAND_R)).multiplyScalar(0.5) : null;
   let spec = null, was = null;
+  const cockpit = cockpitOf(row.file, model, ac);
   const flap = (o, a) => { if (o) o.rotation.x = a; };
   top.visible = false; top.add(...discs); ac.body.add(top);
 
   const rig = {
-    top, N,
+    top, N, cockpit,
     show(s) {
       spec = s; was = { pos: pos.array.slice(), lamp: lamp.array.slice(), land: ac.land.position.clone() }; top.visible = true; ac.root.visible = false; ac.body.position.y = 0;
       // the sprites go to this model's lamps; one it does not have gives no light
@@ -269,9 +280,14 @@ function typeRig(ac, row, { top, byName: N, mats }) {
       if (mats.AFL_display) mats.AFL_display.emissiveIntensity = lerp(0.9, 0.05, ac.lightMat.uniforms.uNightF.value);
       if (mats.AFL_placard) mats.AFL_placard.emissiveIntensity = lerp(0, 0.015, ac.lightMat.uniforms.uNightF.value);
       if (row.extra) row.extra(N, state, g, ac);
+      if (cockpit) cockpit.pose(state);
     },
     spin(rad, running) { props.forEach((k, i) => { const blur = running && !row.fan; N['spinner' + k].rotation.x = rad; N['blades' + k].rotation.x = row.fan ? rad * FAN_PACE : rad; N['blades' + k].visible = !blur; discs[i].visible = blur; }); },
     inCockpit(on) { ac.root.visible = false; N.pilotF.visible = !on; if (row.inCockpit) row.inCockpit(N, on); },
+    // For a type that borrows only this cockpit (COCKPIT_GUESTS): the model is there in the cockpit view alone, with its pilot's eye at
+    // the eye of that type's card (FRD); outside, the generic model stays as fit() left it, lamps and all
+    lend(s) { spec = s; top.visible = false; },
+    guest(on, eye) { top.visible = on; N.pilotF.visible = !on; if (on) { const seat = inTop(N.DATUM_PILOT_EYE); top.position.set(eye[0] - seat.x, -eye[2] - seat.y - spec.lift, eye[1] - seat.z); } },
   };
   return rig;
 }
@@ -282,7 +298,7 @@ function typeRig(ac, row, { top, byName: N, mats }) {
 // the trainer's model: whichever file arrives first shows first. ac.aside(change) is for that late change to the generic
 // rig: the type's model steps aside and comes back on the new state (lamps, landing light).
 function dressTypes(ac) {
-  const { pose, spin, fit, inCockpit } = ac, rigs = new Map(); let now = null, wanted = null;
+  const { pose, spin, fit, inCockpit } = ac, rigs = new Map(); let now = null, host = null, wanted = null;   // host: the model whose cockpit the type shown borrows
   const load = async (row) => {
     try { rigs.set(row, typeRig(ac, row, await openModel(await fetch(row.file, FETCH_OPTS), ac.M, [...TYPE_PARTS, ...(row.parts || [])], row.file))); }
     catch (e) { console.warn(`${row.file} not loaded, the generic model stays`, e); }
@@ -291,14 +307,17 @@ function dressTypes(ac) {
   ac.viewScale = 1;   // the room the outside cameras of 90-app.js give the model shown
   const show = (row, spec) => { now = rigs.get(row) || null; if (now) { now.show(spec); ac.viewScale = row.viewScale || 1; } };
   ac.aside = (change) => { if (now) now.hide(); try { change(); } finally { if (now) now.show(wanted); } };
-  ac.pose = (state) => { pose(state); if (now) now.pose(state); };
+  ac.pose = (state) => { pose(state); if (now || host) (now || host).pose(state); };
   ac.spin = (rad, running) => { spin(rad, running); if (now) now.spin(rad, running); };
-  ac.inCockpit = (on) => { inCockpit(on); if (now) now.inCockpit(on); };
+  ac.inCockpit = (on) => { inCockpit(on); if (now) now.inCockpit(on); else if (host) host.guest(on, AC.eye); };
+  // the live cockpit of the model shown (84-cockpit.js), null when it has none
+  Object.defineProperty(ac, 'cockpit', { get: () => (now || host ? (now || host).cockpit : wanted ? null : ac.modelCockpit || null) });
   ac.fit = (spec) => {
-    if (now) { now.hide(); now = null; ac.viewScale = 1; }
-    const out = fit(spec), row = spec && typeModel(spec.id); wanted = spec; ac.typeReady = Promise.resolve(ac);
-    if (row && rigs.has(row)) show(row, spec);
-    else if (row) ac.typeReady = get(row).then(() => { if (wanted === spec && !now) show(row, spec); return ac; });
+    if (now) { now.hide(); now = null; ac.viewScale = 1; } if (host) { host.top.visible = false; host.top.position.set(0, 0, 0); host = null; }
+    const out = fit(spec), own = spec && typeModel(spec.id), row = own || (spec && TYPE_MODELS.find((r) => r.file === COCKPIT_GUESTS[spec.id])) || null; wanted = spec; ac.typeReady = Promise.resolve(ac);
+    const enter = () => { if (own) show(row, spec); else if (rigs.has(row)) (host = rigs.get(row)).lend(spec); };
+    if (row && rigs.has(row)) enter();
+    else if (row) ac.typeReady = get(row).then(() => { if (wanted === spec && !now && !host) enter(); return ac; });
     return out;
   };
   return ac;

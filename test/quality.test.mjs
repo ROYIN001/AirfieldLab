@@ -45,10 +45,11 @@ test('the levels against the table of §7.6: every feature and budget, the secti
 });
 test('but for the sky, medium draws what `balanced` drew before the plan item and high what `high` drew; low goes no higher than medium', () => {
   const now = ({ pr, shadow, bake, trees, city, floods }) => ({ pr, shadow, bake: { ...bake }, trees, city, floods });
+  assert.deepEqual(LEVELS.map((k) => QUALITY[k].panel), [0.5, 0.75, 1], 'the canvases of the cockpit screens, drawn at every level');
   assert.deepEqual(now(QUALITY.medium), { pr: 1.25, shadow: 2048, bake: { inner: 0.5, outer: 0.6 }, trees: 1, city: Infinity, floods: 4 });
   assert.deepEqual(now(QUALITY.high), { pr: 2, shadow: 4096, bake: { inner: 1, outer: 1 }, trees: 1, city: Infinity, floods: 4 });
   assert.deepEqual(now(QUALITY.low), { pr: 1, shadow: 1024, bake: { inner: 0.5, outer: 0.6 }, trees: 0.5, city: 1500, floods: 2 });
-  const sharp = (q) => [q.pr, q.shadow, q.bake.inner, q.bake.outer, q.trees, q.city, q.floods, q.rain, q.budgetMs];
+  const sharp = (q) => [q.pr, q.shadow, q.bake.inner, q.bake.outer, q.trees, q.city, q.floods, q.panel, q.rain, q.budgetMs];
   for (const [a, b] of [['low', 'medium'], ['medium', 'high']]) sharp(QUALITY[a]).forEach((v, i) => assert.ok(v <= sharp(QUALITY[b])[i], `${a} ≤ ${b}, field ${i}`));
 });
 test('the table: worst level first, every level the same fields, frozen; the words of a level name only what it draws now', () => {
@@ -360,6 +361,7 @@ test('nothing a trainee needs depends on the level: every use of it in the code'
     ['55-city.js', /^const trees = placeTrees\(cls, LAND\.in, quality, rnd, site\);$/],
     ['55-city.js', /^const drawn = thinTrees\(trees, QUALITY\[quality\]\.trees\);$/],
     ['87-meter.js', /budget|level/],
+    ['84-cockpit.js', /^const w = Math\.max\(64, Math\.round\(\(spec\.px \|\| 512\) \* QUALITY\[ac\.quality \|\| 'high'\]\.panel\)\), /],          // sharpness of the cockpit's live screens
     ['90-app.js', /^mode: 'explore', q: qualityKey\(store\.get\('afl-quality', null\) \?\? \/\^#q=\(\\w\+\)\$\/\.exec\(location\.hash\)\?\.\[1\], isTouch\),$/],
     ['90-app.js', /^const Q = QUALITY\[app\.q\];$/],
     ['90-app.js', /^const sky = new SkySystem\(renderer, scene, Q\), skyPlain = Q\.sky === 'lut' && !sky\.lut;$/],        // the sky and the colour of the haze, not the visibility
