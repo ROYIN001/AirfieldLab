@@ -213,7 +213,7 @@ function ckBuild(row, file, N, mats, ac) {
   if (lost.length) console.warn(`${file}: the file does not match its cockpit row, left as they are: ${lost.join('; ')}`);
   if (!parts.size && !screens.length) return null;
 
-  // ── every frame ──
+  // ── every frame ── (after a lost WebGL context three.js sends the canvases up again by itself: tried with WEBGL_lose_context)
   const P = { de: 0, da: 0, dr: 0, flaps: 0, gearPos: 1, steer: 0, glow: 0.9 }, boxes = hots.flatMap((h) => h.boxes), solid = hots.flatMap((h) => h.parts.flatMap((p) => p.o.flatMap((o) => [...o.meshes, ...o.made]))), v3 = new THREE.Vector3();
   const place = (p, f) => { for (const { pivot: g, rest } of p.o) { const q = { rx: 0, ry: 0, rz: 0, tx: rest[0], ty: rest[1], tz: rest[2] }; p.dof.forEach((k, i) => { q[k] += f[i]; }); g.position.set(q.tx, q.ty, q.tz); g.rotation.x = q.rx; g.rotation.y = q.ry; g.rotation.z = q.rz; } };
   function move(p, S, dt) {
@@ -244,8 +244,9 @@ function ckBuild(row, file, N, mats, ac) {
       s.mat.name = spec.dial || s.base.map ? 'AFL_placard' : 'AFL_display'; s.o.material = s.mat; dim(s);
     }
   }
-  // as bright as the picture of the file is at this hour (pose() of 71-model.js dims it); a printed dial has a tenth of it
-  const dim = (s) => { if (s.mat) s.mat.emissiveIntensity = s.base.map ? s.base.emissiveIntensity : s.base.emissiveIntensity * (s.spec.dial ? 0.1 : 1); };
+  // As bright as the picture of the file is at this hour (pose() of 71-model.js dims it, 0.9 by day and 0.05 at night). A printed dial
+  // has daylight for the day and small lamps of its own for the night: 0.09 and 0.02, estimates by eye
+  const dim = (s) => { const e = s.base.emissiveIntensity; if (s.mat) s.mat.emissiveIntensity = s.spec.dial && !s.base.map ? 0.016 + 0.08 * e : e; };
 
   const cockpit = {
     row, parts, screens, hots, look: row.look || null, lost,
@@ -258,7 +259,6 @@ function ckBuild(row, file, N, mats, ac) {
       due.sort((a, b) => b.late * b.drawer.hz - a.late * a.drawer.hz);   // the one most overdue first, so none is left out
       due.forEach((s, i) => { if (i < CK_REDRAWS || !s.tex) paint(s, S); });   // the very first time all of them, or the old picture would be seen
     },
-    redraw() { for (const s of screens) s.late = Infinity; },
     // What the ray of a THREE.Raycaster meets → { id, part, side, point } or null. side: +1 where the value of the lever grows (flaps
     // further out, gear down, more power, nose up), −1 on the other side of its knob
     hit(ray) {
@@ -266,9 +266,10 @@ function ckBuild(row, file, N, mats, ac) {
       const own = ray.intersectObjects(solid, false)[0], got = own || near, { spec } = got.object.userData.hot || near.object.userData.hot, hot = hots.find((h) => h.spec === spec), p = hot.parts.find((q) => q.o.some((o) => o.pivot === got.object.parent)) || hot.parts[0];
       return { id: spec.id, part: p ? p.spec.id : null, side: side(hot, p, got), point: got.point.clone() };
     },
-    // The way of a lever on the screen, in pixels of a picture of w × h: { x, y, range } from the least value to the greatest, for a drag
+    // The way of a lever on the screen, in pixels of a picture of w × h: { x, y, range } from the least value to the greatest, for a drag;
+    // null for what has no way of its own: a wheel, a bare box
     travel(id, camera, w, h) {
-      const p = hots.find((x) => x.spec.id === id)?.parts[0]; if (!p) return null;
+      const spot = hots.find((x) => x.spec.id === id), p = spot?.parts[0]; if (!p || spot.spec.axis) return null;
       const [a, b] = p.range.map((v) => { const o = p.o[0], c = ckMoved(p.dof, p.at(v), o.mid); return o.node.localToWorld(v3.set(...c.map((x, k) => x + o.at[k]))).clone().project(camera); });
       return { x: (b.x - a.x) * w / 2, y: -(b.y - a.y) * h / 2, range: p.range };
     },
@@ -282,7 +283,7 @@ function ckBuild(row, file, N, mats, ac) {
       }
     },
   };
-  let lit = null; const glow = new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+  let lit = null; const glow = new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.5, depthWrite: false, toneMapped: false, fog: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
   function side(hot, p, got) {
     let dir = hot.spec.axis, o = p && (p.o.find((q) => q.pivot === got.object.parent) || p.o[0]); const from = o ? ckMoved(p.dof, p.at(p.v ? (p.v.length > 1 ? p.v : p.v[0]) : p.range[0]), o.mid).map((v, k) => v + o.at[k]) : null, pt = hot.node.worldToLocal(got.point.clone());
     if (!dir && p) { const v = p.v ? p.v[0] : p.range[0], one = p.range[1] - p.range[0] > 1 ? 1 : (p.range[1] - p.range[0]) / 2, a = ckMoved(p.dof, p.at(Math.max(p.range[0], v - one)), o.mid), b = ckMoved(p.dof, p.at(Math.min(p.range[1], v + one)), o.mid); dir = b.map((x, k) => x - a[k]); }
