@@ -11,7 +11,7 @@ const strip = (t) => t.replace(/\/\*(?! glsl \*\/)[\s\S]*?\*\//g, '').replace(/(
 const live = (f) => strip(read(f));
 // 60-lights.js on top of the pure files; plSample (50-airfield.js) walks the roads and the railway for their lamps and
 // is left empty here (the taxiway edge lights have their own walk, pointAlong)
-const PURE = ['10-atmo.js', '15-geo.js', '17-siting.js', '20-flight.js', '48-data.js', '60-lights.js'].map(read).join('\n');
+const PURE = ['10-atmo.js', '15-geo.js', '17-siting.js', '20-flight.js', '23-levers.js', '48-data.js', '60-lights.js'].map(read).join('\n');
 // LightSet.build only fills typed arrays and hands them to three.js: these stand-ins keep what it was given
 const THREE_STUB = {
   BufferGeometry: class { constructor() { this.attributes = {}; } setAttribute(k, v) { this.attributes[k] = v; } },

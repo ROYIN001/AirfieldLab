@@ -554,7 +554,7 @@ test('the page wiring: three level buttons with their hint, the meter around the
 });
 // ── The HUD above the bar ──
 test('the HUD: the localizer scale stays above the camera buttons, which the meter moves up, and where it was when there is room', () => {
-  const src = ['10-atmo.js', '15-geo.js', '18-keys.js', '19-eval.js', '19-weather.js', '20-flight.js', '80-hud.js'].map((f) => read('src/' + f)).join('\n');
+  const src = ['10-atmo.js', '15-geo.js', '18-keys.js', '19-eval.js', '19-weather.js', '20-flight.js', '23-levers.js', '80-hud.js'].map((f) => read('src/' + f)).join('\n');
   // nothing of the outside world is in view of this camera, so only the instruments are drawn; ctx keeps the circles
   class Vector3 { set() { return this; } copy() { return this; } addScaledVector() { return this; } normalize() { return this; } length() { return 0; } project() { this.x = this.y = 0; this.z = 2; return this; } }
   const H = new Function('THREE', `"use strict";\n${src}\nconst W3 = () => new THREE.Vector3(), rw = W3;\nreturn { drawHUD, setAircraft, Flight };`)({ Vector3 }); H.setAircraft(JSON.parse(read('data/aircraft/trainer.json')));

@@ -107,7 +107,7 @@ test('the 41 rules: the research\'s ids, severities, points and thresholds, each
   }
   for (const [k, v] of Object.entries(LH.TH)) assert.equal(EV_TH[k], v, `threshold ${k}`);
   // not active: the signal is missing from the model, with the plan item that brings it and a Thai reason for the page
-  assert.deepEqual(Object.keys(EV_OFF).sort(), ['carb_heat', 'carb_heat_ga', 'ga_flaps_dump', 'gear_up', 'mixture', 'rotate_early', 'vy_hold']);
+  assert.deepEqual(Object.keys(EV_OFF).sort(), ['carb_heat', 'carb_heat_ga', 'mixture', 'rotate_early', 'vy_hold']);
   for (const [k, o] of Object.entries(EV_OFF)) assert.ok(EV_RULES[k] && /^[A-Z]\d+/.test(o.plan) && /[ก-๙]/.test(o.need), `${k}: ${JSON.stringify(o)}`);
 });
 
@@ -115,12 +115,11 @@ test('the inactive rules stay inactive only while the model lacks their signal: 
   const f = fly({ wind: SCENARIOS.calm });
   const F = f.rec.f;
   for (const k of ['carbHeat', 'mixture']) assert.ok(F.every((x) => !(k in x)) && !(k in f.ac) && !(k in f.ac.air) && !(k in f.input), `${k} is a signal now`);
-  for (const k of ['fl', 'gr']) assert.ok(F.every((x) => x[k] === 1), `${k}: flaps and gear move in flight now (gear_up, ga_flaps_dump; plan G3)`);
-  // no lever in any form: the pilot's input holds only these axes, the flap and gear buttons the pad already reads
-  // (PAD_EDGE of 25-input.js) go nowhere in the page, and a lever written into the input moves nothing
-  assert.deepEqual(Object.keys(f.input).sort(), ['brake', 'rud', 'thr', 'trim', 'x', 'y'], 'a new pilot input: is it a flap, gear, carburettor heat or mixture lever?');
-  assert.ok(!/flapUp|flapDn|flapNotch|['"]gear['"]|\.cmd\.(flaps|gear)/.test(APP), 'the page moves the flaps or the gear now');
-  for (const assist of [true, false]) { const h = new Flight({ wind: SCENARIOS.calm, pilot: 'man', assist, autoThr: false }); Object.assign(h.input, { flap: 0, flaps: 0, gear: 0, flapUp: 1, flapDn: 0 }); for (let i = 0; i < 480; i++) h.tick(h.dt); assert.deepEqual([h.ac.flaps, h.ac.gearPos], [1, 1], 'a lever in Flight.input moves the flaps or the gear now'); }
+  // since plan G3 the pilot has a flap and a gear lever (Flight.setFlap, Flight.setGear), so gear_up and ga_flaps_dump are judged;
+  // a flight that touches neither lever keeps both where they were, and the pilot's input holds no other lever
+  for (const k of ['fl', 'gr', 'fc', 'gc']) assert.ok(F.every((x) => x[k] === 1), `${k}: flaps and gear stay down in a flight that starts with them down`);
+  for (const k of ['gear_up', 'ga_flaps_dump']) assert.ok(!(k in EV_OFF), k);
+  assert.deepEqual(Object.keys(f.input).sort(), ['brake', 'rud', 'thr', 'trim', 'x', 'y'], 'a new pilot input: is it a carburettor heat or mixture lever?');
   assert.ok(F[0].wow === 0, 'every flight starts in the air (rotate_early, vy_hold need a takeoff)');
 });
 
