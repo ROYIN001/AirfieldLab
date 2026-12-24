@@ -125,13 +125,13 @@ class Quat {
   setFromAxisAngle(a, t) { const s = Math.sin(t / 2); return this.set(a.x * s, a.y * s, a.z * s, Math.cos(t / 2)); }
 }
 export class Obj {
-  constructor(geometry, material) { Object.assign(this, { geometry, material, name: '', visible: true, children: [], parent: null, position: new V3(), quaternion: new Quat(), scale: new V3(1, 1, 1), rotation: new V3() }); }
+  constructor(geometry, material) { Object.assign(this, { geometry, material, name: '', visible: true, userData: {}, children: [], parent: null, position: new V3(), quaternion: new Quat(), scale: new V3(1, 1, 1), rotation: new V3() }); }
   add(...l) { for (const o of l) { if (o.parent) o.parent.remove(o); o.parent = this; this.children.push(o); } return this; } remove(o) { this.children = this.children.filter((c) => c !== o); o.parent = null; return this; }
   clear() { for (const o of [...this.children]) this.remove(o); return this; } traverse(f) { f(this); for (const o of this.children) o.traverse(f); } updateMatrix() { this.matrix = { p: this.position, q: this.quaternion }; }
 }
-class Geo { constructor() { this.attributes = {}; this.gone = 0; } setAttribute(k, a) { this.attributes[k] = a; } setIndex(a) { this.index = a; } dispose() { this.gone++; } }
-class Attr { constructor(array, size) { Object.assign(this, { array, size, count: array.length / size }); } getY(i) { return this.array[i * this.size + 1]; } getZ(i) { return this.array[i * this.size + 2]; } setXYZ(i, ...v) { this.array.set(v, i * this.size); } }
-const T3 = { Group: Obj, Mesh: Obj, BufferGeometry: Geo, BufferAttribute: Attr, Vector3: V3, Vector2: class { constructor(...a) { this.a = a; } }, Quaternion: Quat, Texture: class { constructor(image) { this.image = image; } }, SRGBColorSpace: 'srgb', ClampToEdgeWrapping: 1, NearestFilter: 2 };
+export class Geo { constructor() { this.attributes = {}; this.gone = 0; } setAttribute(k, a) { this.attributes[k] = a; } setIndex(a) { this.index = a; } dispose() { this.gone++; } }
+export class Attr { constructor(array, size) { Object.assign(this, { array, size, count: array.length / size }); } getY(i) { return this.array[i * this.size + 1]; } getZ(i) { return this.array[i * this.size + 2]; } setXYZ(i, ...v) { this.array.set(v, i * this.size); } }
+export const T3 = { Group: Obj, Mesh: Obj, BufferGeometry: Geo, BufferAttribute: Attr, Vector3: V3, Vector2: class { constructor(...a) { this.a = a; } }, Quaternion: Quat, Texture: class { constructor(image) { this.image = image; } }, SRGBColorSpace: 'srgb', ClampToEdgeWrapping: 1, NearestFilter: 2 };
 // where a point p of a node is in the axes of `top` once pose() has turned things. The stand-in keeps rotation (what the
 // rig turns, x then y then z as three.js does) apart from quaternion (the rest turn of the file); no node here has both.
 export function placeIn(o, p = [0, 0, 0], top = null) {
@@ -156,11 +156,11 @@ export function rig() {
 }
 // The page's own path: buildAircraft() with fetch answering from files { url: parsed JSON, an Error to throw, or a
 // function }. rows is the source text of the type rows (72-model-….js and on), change(ac) works on the rig before it is
-// dressed. → { ac, N (its nodes by name), said (the warnings), asked (the urls), dressed, one(names) }
-export async function dress(files, { rows = '', change = () => {}, wait = true } = {}) {
+// dressed; more: other names the page has for this text, such as a drawing THREE for the cockpits. → { ac, N (its nodes by name), said (the warnings), asked (the urls), dressed, one(names) }
+export async function dress(files, { rows = '', change = () => {}, wait = true, more = {} } = {}) {
   const said = [], asked = [], ac = rig(), N = {}, mat = (o) => ({ ...o }); change(ac);
   const fetch = async (url) => { asked.push(url); let f = files[url]; if (typeof f === 'function') f = await f(); if (f instanceof Error) throw f; return f ? { ok: true, json: async () => f } : { ok: false, status: 404 }; };
-  const names = { THREE: T3, createImageBitmap: async (b) => b, stdMat: mat, physMat: mat, lin: (h) => h, DEG: Math.PI / 180, clamp: (x, a, b) => Math.min(b, Math.max(a, x)), lerp: (a, b, t) => a + (b - a) * t, fetch, console: { warn: (...a) => said.push(a[1]) }, atob, rig: () => ac };
+  const names = { THREE: T3, createImageBitmap: async (b) => b, stdMat: mat, physMat: mat, lin: (h) => h, DEG: Math.PI / 180, clamp: (x, a, b) => Math.min(b, Math.max(a, x)), lerp: (a, b, t) => a + (b - a) * t, fetch, console: { warn: (...a) => said.push(a[1]) }, atob, rig: () => ac, ...more };
   const page = new Function(...Object.keys(names), `'use strict'; let buildAircraft = rig;\n${OPTS}\n${SRC}\n${rows}\nreturn { ac: buildAircraft(), TYPE_MODELS, typeModel };`)(...Object.values(names));
   if (wait) await page.ac.dressed;
   ac.root.traverse((o) => { if (o.name) N[o.name] = o; });
