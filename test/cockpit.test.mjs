@@ -72,6 +72,7 @@ test('cutting a face along a rectangle of the picture: nothing lost, nothing dou
     const c = PURE.ckCut(quad, [u0, v0, u1, v1]), want = Math.max(0, Math.min(1, u1) - Math.max(0, u0)) * Math.max(0, Math.min(1, v1) - Math.max(0, v0)); near(area(c.in), want, 1e-12, `${[u0, v0, u1, v1]} in`); near(area(c.out), 1 - want, 1e-12, 'out');
     for (const p of [...c.in, ...c.out]) corner(p[6], p[7]).forEach((x, k) => near(p[k], x, 1e-12)); for (const p of c.in) assert.ok(p[6] >= u0 - 1e-6 && p[6] <= u1 + 1e-6 && p[7] >= v0 - 1e-6 && p[7] <= v1 + 1e-6);
   }
+  const disc = PURE.ckCut(quad, [0.2, 0.3, 0.7, 0.9], true).in; near(area(disc), Math.PI / 4 * 0.5 * 0.6, 2e-3, 'round: the circle in the rectangle'); for (const p of disc) assert.ok(Math.hypot((p[6] - 0.45) / 0.25, (p[7] - 0.6) / 0.3) < 1.005);
   near(PURE.ckAspect(quad, [0, 0, 0.5, 0.5]), 4 / 3, 1e-12, 'the face is 4 wide and 3 high'); near(PURE.ckAspect(quad, [0, 0, 1, 0.5]), 8 / 3, 1e-12);
 });
 
