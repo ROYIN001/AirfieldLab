@@ -10,8 +10,9 @@ import { M as SIM } from './harness.mjs';
 
 const read = (p) => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const SRC = read('src/71-model.js'), FILE = JSON.parse(read('data/models/trainer.json')), CARD = JSON.parse(read('data/aircraft/trainer.json'));
-// the page's names the file uses stay unbound here: only the pure functions are called, and dressTrainer until its fetch
-const load = (stubs = {}) => new Function('fetch', 'console', 'atob', `'use strict'; let buildAircraft = () => ({ drawn: true });\n${SRC}\nreturn { readGlb, gearDoors, MODEL_PARTS, dressTrainer, buildAircraft };`)(stubs.fetch, stubs.console || console, atob);
+const OPTS = /^const FETCH_OPTS = .*$/m.exec(read('src/48-data.js'))[0];   // the page's fetch options, as the page declares them
+// the page's other names the file uses stay unbound here: only the pure functions are called, and dressTrainer until its fetch
+const load = (stubs = {}) => new Function('fetch', 'console', 'atob', `'use strict'; let buildAircraft = () => ({ drawn: true });\n${OPTS}\n${SRC}\nreturn { readGlb, gearDoors, MODEL_PARTS, dressTrainer, buildAircraft };`)(stubs.fetch, stubs.console || console, atob);
 const M = load({ fetch: () => Promise.reject(new Error('no network in this test')), console: { warn() {} } });
 const bin = Buffer.from(FILE.glb, 'base64'), glb = M.readGlb(bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length)), { json } = glb;
 
@@ -97,10 +98,11 @@ test('gear doors: shut with the gear up, the main doors shut again with it down,
 });
 
 test('a model that cannot be loaded leaves the procedural trainer and says so only in the console', async () => {
-  const replies = { offline: () => Promise.reject(new TypeError('Failed to fetch')), missing: async () => ({ ok: false, status: 404 }), junk: async () => ({ ok: true, json: async () => ({ glb: btoa('not a model, only text') }) }) };
-  for (const [k, fetch] of Object.entries(replies)) {
-    const said = [], L = load({ fetch, console: { warn: (...a) => said.push(a) } }), ac = L.buildAircraft();
+  const replies = { offline: [() => Promise.reject(new TypeError('Failed to fetch')), /Failed to fetch/], missing: [async () => ({ ok: false, status: 404 }), /404/], junk: [async () => ({ ok: true, json: async () => ({ glb: btoa('not a model, only text') }) }), /GLB/] };
+  for (const [k, [reply, why]] of Object.entries(replies)) {
+    const said = [], asked = [], L = load({ fetch: (...a) => { asked.push(a); return reply(); }, console: { warn: (...a) => said.push(a) } }), ac = L.buildAircraft();
     assert.ok(ac.drawn, k); assert.equal(await ac.dressed, ac, k); assert.equal(ac.model, undefined, k); assert.equal(said.length, 1, k);
+    assert.match(String(said[0][1].message), why, k); assert.deepEqual(asked, [['models/trainer.json', { cache: 'no-cache' }]], k);
   }
 });
 
@@ -161,7 +163,7 @@ function rig() {
 async function dress(file, change = () => {}) {
   const said = [], ac = rig(), N = {}, mat = (o) => ({ ...o }); change(ac);
   const names = { THREE: T3, createImageBitmap: async (b) => b, stdMat: mat, physMat: mat, lin: (h) => h, DEG: Math.PI / 180, clamp: (x, a, b) => Math.min(b, Math.max(a, x)), lerp: (a, b, t) => a + (b - a) * t, fetch: async () => ({ ok: true, json: async () => file }), console: { warn: (...a) => said.push(a[1]) }, atob, rig: () => ac };
-  const made = new Function(...Object.keys(names), `'use strict'; let buildAircraft = rig;\n${SRC}\nreturn buildAircraft();`)(...Object.values(names)); await made.dressed;
+  const made = new Function(...Object.keys(names), `'use strict'; let buildAircraft = rig;\n${OPTS}\n${SRC}\nreturn buildAircraft();`)(...Object.values(names)); await made.dressed;
   ac.root.traverse((o) => { if (o.name) N[o.name] = o; }); return { ac, N, said };
 }
 
@@ -210,6 +212,6 @@ test('a damaged file or an error on the way leaves the drawn trainer whole, with
 
 test('the page draws the model through buildAircraft and waits for nothing', () => {
   assert.match(read('src/90-app.js'), /const ac3 = buildAircraft\(\);/);
-  assert.match(SRC, /fetch\('models\/trainer\.json'\)/);
+  assert.match(SRC, /fetch\('models\/trainer\.json', FETCH_OPTS\)/);
   assert.ok(!/THREE\./.test(SRC.slice(0, SRC.indexOf('async function modelMaterials')).replace(/\/\/.*$/gm, '')), 'the reader is pure');
 });

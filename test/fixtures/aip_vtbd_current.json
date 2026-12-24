@@ -17,10 +17,17 @@
      "amdt": "13/26, published 2026-11-12",
      "vtbd_changes": "none (AD 2 VTBD text identical to 26 NOV 2026; checked again on 2026-11-26 with tools/watch)",
      "src": "A1, 5D U3"
+    },
+    {
+     "effective": "2027-01-21",
+     "amdt": "01/27, published 2026-12-10",
+     "vtbd_changes": "CHANGES VTBD, not in force before 21 JAN 2027: AD 2.2 (reference temperature 33.2 C, geoid undulation -31 m), AD 2.12 (surveyed threshold coordinates, decimal threshold and TDZ elevations, THR geoid, slopes), AD 2.19 (text: ILS unavailable while its runway is closed), AD 2.24 (new chart files); the new values are in the overlay fixture",
+     "fixture": "test/fixtures/aip_vtbd_2027-01-21.json",
+     "src": "tools/watch/watch.mjs aip, 2026-12-23"
     }
    ],
    "frame": "local [e, n] metres from ARP 13 54 51.74N 100 36 20.49E (AIRAC 14 MAY 2026 precise value), repo projection src/15-geo.js",
-   "recheck_before": "2027-01-21",
+   "recheck_before": "2027-02-18",
    "sources": "source codes A1-A24 are listed in docs/research/05-airport-city/5a-aip.md section 1, U1-U3 in 5d-aip-update.md; facts from AIP Thailand AD 2 VTBD © CAAT, numbers only"
   },
   "arp": {
@@ -521,6 +528,7 @@
   "obstacles_ad2_10": [
    {
     "dms": "135307.9N 1003351.1E",
+    "dms_20260514": "135307.86N 1003351.09E",
     "lat": 13.88552778,
     "lon": 100.56419444,
     "en": [
@@ -536,6 +544,7 @@
    },
    {
     "dms": "135453.0N 1003709.8E",
+    "dms_20260514": "135452.97N 1003709.84E",
     "lat": 13.91472222,
     "lon": 100.61938889,
     "en": [
@@ -551,6 +560,7 @@
    },
    {
     "dms": "135339.0N 1003341.6E",
+    "dms_20260514": "135339.003N 1003341.633E",
     "lat": 13.89416667,
     "lon": 100.56155556,
     "en": [
@@ -566,6 +576,7 @@
    },
    {
     "dms": "135212.8N 1003403.1E",
+    "dms_20260514": "135212.77N 1003403.06E",
     "lat": 13.87022222,
     "lon": 100.56752778,
     "en": [
@@ -582,6 +593,7 @@
    },
    {
     "dms": "135711.1N 1003715.0E",
+    "dms_20260514": "135711.09N 1003715.04E",
     "lat": 13.95308333,
     "lon": 100.62083333,
     "en": [

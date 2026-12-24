@@ -153,7 +153,7 @@ function fitModel(ac, top, N, screen) {
 
 async function dressTrainer(ac) {
   try {
-    const r = await fetch('models/trainer.json');
+    const r = await fetch('models/trainer.json', FETCH_OPTS);
     if (!r.ok) throw new Error(`models/trainer.json: ${r.status}`);
     const bin = atob((await r.json()).glb), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
     const glb = readGlb(u.buffer), mats = await modelMaterials(glb, ac.M), { top, byName } = modelTree(glb, mats);

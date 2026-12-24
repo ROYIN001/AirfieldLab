@@ -8,7 +8,7 @@
 // they change no number the stall, climb, glide, takeoff and mode tests read.
 import { leaf, val, leafPaths, loadType } from '../../docs/research/02-light-aircraft/scripts/lm_lib.mjs';
 import { buildAC } from '../../docs/research/02-light-aircraft/scripts/lm_card.mjs';
-import { COPIED, anchorStallRows, inertiaLeaves, solveWarn } from '../../tools/aircraft/build_cards.mjs';
+import { COPIED, actuatorLeaf, anchorStallRows, inertiaLeaves, solveWarn } from '../../tools/aircraft/build_cards.mjs';
 
 const put = (doc, p, l) => { const ks = p.split('.'); let o = doc; for (const k of ks.slice(0, -1)) o = (o[k] ??= {}); o[ks.at(-1)] = l; };
 const COPY = new Set(COPIED);
@@ -28,6 +28,7 @@ export function researchCard(id) {
   if (lackWhat.length) throw new Error(`${id}: the research card has no ${lackWhat.join(', ')}`);
   if (!leaf(doc, 'gear.legacy')) put(doc, 'gear.legacy', { v: buildAC(card).gear, u: 'm FRD, N/m, N s/m, m', scope: 'gear', src: ['LM0'], conf: 'ต่ำ', est: true, note: 'ค่าประมาณ: ขาล้อ 3 ขาจาก buildAC ของ lm_card (test/lib/rcard.mjs)' });
   put(doc, 'airframe.geometry.gsAntenna_pos_FRD', { ...structuredClone(leaf(doc, 'airframe.geometry.eye_pos_FRD')), est: true });
+  put(doc, 'controls.actuators', actuatorLeaf(card));   // plan D1
   const legacy = leaf(doc, 'aero.legacy');
   Object.assign(legacy.v, { aWarn: 0, aWarnFlap: 0, aWarnHyst: 0.5, aWarnMinOn: 0.5 });
   const w = solveWarn(doc);

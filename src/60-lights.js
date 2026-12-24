@@ -215,6 +215,26 @@ function papiPlace(pp) {
 // the housing toward the approach, PAPI_GEOM.h above the ground, in render coordinates.
 function papiLightAt(pp) { return [pp.e - pp.u[0] * 0.55, PAPI_GEOM.h, -(pp.n - pp.u[1] * 0.55)]; }
 
+// Obstacle lights of the AD 2.10 obstacles (all five lighted). ICAO Annex 14 Vol I, 6.2 (Thailand files no difference,
+// AIP GEN 1.7), with the numbers checked against EASA's text of it, CS-ADR-DSN Issue 6, chapter Q
+// (https://www.easa.europa.eu/en/downloads/136283/en, read 2026-12-23): lights at the top (Q.846(d)); from 45 m up,
+// medium intensity (Q.848; its GM1 allows low where sufficient) with intermediate levels at most 52 m apart under a top
+// more than 45 m high (Q.848(c), (d)): low-intensity Type B below a Type B top (c), Type C below a Type C top (d).
+// Table Q-1: medium Type B flashes red 20 to 60 a minute, medium Type C and low Type B are fixed red. The AIP does not
+// say which type each has: Type B (shader kind 6 flashes 40 a minute) on the masts, Type C on the buildings and four
+// corner lights on a building are estimates (ค่าประมาณ), as are the brightnesses as drawn. They are on at night and in
+// low visibility by day.
+const OBST_I = { medium: 0.35, low: 0.18 };
+function obstacleLightsOf(o) {
+  const mast = o.type === 'mast', w = obstacleBox(o).len / 2 + 0.3, out = [];
+  // the middle level stands halfway, above the windows of a building
+  for (const [y, top] of [[o.hgt + 0.2, true], [o.hgt / 2, false]]) {
+    const at = mast && top ? [[0, 0]] : [[-w, -w], [-w, w], [w, -w], [w, w]];
+    for (const [de, dn] of at) out.push({ e: o.e + de, n: o.n + dn, y, flash: mast && top, I: top || !mast ? OBST_I.medium : OBST_I.low });
+  }
+  return out;
+}
+
 // Every light on and around the airfield, as a LightSet (positions and colours only, nothing drawn here).
 // Layout: AIP Thailand AD 2.14 (which systems, their lengths, spacings and colours) and ICAO Annex 14 Vol I, 5.3
 // (how each system is laid out). Where neither gives a number the choice is an estimate and says so.
@@ -308,6 +328,9 @@ function airfieldLights(field, data) {
     S.add(P3(e, n, 31.4), { kind: 6, a: LC.red, I: 0.2, cat: 1, param: e * 0.01, day: 1.4 });
     for (const d of [-0.9, 0, 0.9]) S.add(P3(e + d * 0.48, n + d * 0.877, 29.6), { kind: 0, a: LC.led, I: 1.4, cat: 2, day: 0.2 });
   }
+  OBSTACLES.forEach((o, k) => {
+    for (const L of obstacleLightsOf(o)) S.add(P3(L.e, L.n, L.y), { kind: L.flash ? 6 : 0, a: LC.red, I: L.I, cat: 0, param: k * 0.2, day: 1 });
+  });
   for (const [e, n] of field.sockPos) S.add(P3(e, n, 6.6), { kind: 0, a: LC.warm, I: 0.12, cat: 2, day: 0.1 });
   // ── corridors: tollway LED lamps, viaduct lamps, BTS ──
   const af = data.af;

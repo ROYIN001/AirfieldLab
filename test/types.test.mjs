@@ -2,7 +2,8 @@
 // tests of C172S (04-c172s.md, scripts/lc_tests.mjs), C172R (10-c172r.md, le_tests.mjs) and the two DA40 types
 // (05-da40.md, ld_tests.mjs) through the cards of data/aircraft, with the research's expected values and tolerances, then
 // an autoland smoke test for all six types. Plan C2 (research task items 11 and 23) adds, in this order: the round 1
-// trainer's numbers through lm_card (T-LM-02…07) and the lateral tolerance guide (T-LM-31); V_SR of every type at the
+// trainer's numbers through lm_card (T-LM-02…07; plan D2 adds the trainer the page flies, T-LP-32…36 and 41…46) and the
+// lateral tolerance guide (T-LM-31); V_SR of every type at the
 // mass of its POH figure by the project's stall definition (V_SR at 1 g against VS_POH/√0.95, R2-04, plan B5); the C152
 // (T-LF) and P2006T (T-LG); the DA42 (T-LT-01…16, which the plan's list leaves out but "every card passes V_SR, ROC,
 // glide, takeoff" asks for); the stall-recovery robot pilot (test/lib/stall_recovery.mjs) for T-LD-41, T-LT-33,
@@ -240,11 +241,21 @@ test('DA40 D at 1,150 kg: research round 2 T-LD tests through the card', async (
 });
 
 // ───────────────────────── plan C2: the round 1 trainer through lm_card, T-LM-02…07 ─────────────────────────
-// 01-methods.md §01.11 (T-LM-02…07), lm_selftest.mjs: the trainer card of data/aircraft is the round 1 trainer's numbers
-// (plan B3), so lm_card on the round 2 fixture trainer_r1 must give round 1's published numbers on today's sim too.
+// 01-methods.md §01.11 (T-LM-02…07), lm_selftest.mjs: round 1's published numbers of the trainer it flew. Plan D2 moved the
+// page's trainer to round 2's proposal trainer_r2 (the next test), so this one flies round 1's trainer: today's card with
+// the polar, stall angles, power and idle of the round 2 fixture trainer_r1 put back, in memory. It shows that the
+// equations have not moved since round 1; what moved is the card.
+function round1Trainer() {
+  const c = trainer(), r1 = loadType('trainer_r1');
+  Object.assign(c.aero.legacy.v, val(r1, 'aero.legacy'), { aWarn: 10.71, aWarnFlap: -3.84 });
+  c.propulsion.legacy.v = { ...val(r1, 'propulsion.legacy') };
+  c.speeds.VS0_kt.v = val(r1, 'speeds.VS0_kt');
+  delete c.afcs;   // the flare closes the throttle at the common rate, as it did then
+  return c;
+}
 test('trainer (round 1 numbers through lm_card): research round 2 T-LM-02…07', async (t) => {
   try {
-    setAircraft(trainer());
+    setAircraft(round1Trainer());
     const r1 = loadType('trainer_r1'), I = cardInfo(r1, buildAC(r1, {}));
     const R = runCard(M, M.AC, I, {});
     await S(t, 'T-LM-02: V_SR flaps landing + gear down / clean at 3,000 ft idle 1 kt/s: 71.9 / 79.6 ± 0.3 KEAS', () => {
@@ -265,6 +276,52 @@ test('trainer (round 1 numbers through lm_card): research round 2 T-LM-02…07',
     await S(t, 'T-LM-07: takeoff flaps 0 VR 82 θ 10° to 50 ft 590 ± 10 m; landing from 50 ft, full braking, 714 ± 15 m', (tt) => {
       tt.diagnostic(`takeoff ${r(R.takeoff.dist50ft_m, 1)} m (ground roll ${r(R.takeoff.groundRoll_m, 1)}), landing ${r(R.landing.maxBrake.total_m, 1)} m (air ${r(R.landing.maxBrake.air_m, 0)}, ground ${r(R.landing.maxBrake.ground_m, 0)})`);
       near(R.takeoff.dist50ft_m, 590, 10, 'takeoff'); near(R.landing.maxBrake.total_m, 714, 15, 'landing');
+    });
+  } finally { setAircraft(trainer()); }
+});
+
+// ───────────────────────── plan D2: the trainer the page flies, trainer_r2 through lm_card ─────────────────────────
+// 07-turboprop-trainers.md §07.10.2 points 1–5 (research task item 15): L/D 11.3, idle thrust 0, eta 1.266 for the class's
+// climb, CLmax 1.3984 / 1.7414. T-LP-32…36 are the research's class checks, which round 1's numbers fail (16.46, 21.73,
+// 3,225 fpm, 1.256, 71.86 kt) and this card must pass; T-LP-41…46 are the same quantities at the proposal's own values.
+// The other figures are our regression pins (1.5 %): how the card flies today, not what the research expects.
+test('trainer (trainer_r2, the card the page flies): research round 2 T-LP-32…36 and T-LP-41…46', async (t) => {
+  try {
+    setAircraft(trainer());
+    const r2 = loadType('trainer_r2'), I = cardInfo(r2, buildAC(r2, {})), R = runCard(M, M.AC, I, {}), st = R.stall;
+    const vs0 = st.LDG.VSR_eas * Math.sqrt(0.95), pin = (x, exp, what) => near(x, exp, 0.015 * Math.abs(exp), what);
+    await S(t, 'T-LP-32/41: best glide at 3,000 ft, zero thrust: L/D 9.8–13.18, 11.3 ± 0.1 as proposed, at 113.4 kt', () => {
+      within(R.glide.zeroThrust.LD, 9.8, 13.18, 'class'); near(R.glide.zeroThrust.LD, 11.3, 0.1, 'trainer_r2'); pin(R.glide.zeroThrust.Vbg_kt, 113.4, 'Vbg');
+    });
+    await S(t, 'T-LP-33: the glide at idle is no flatter than the class with a feathered propeller: L/D ≤ 13.18 (idle thrust 0, so 11.3)', () => {
+      assert.equal(M.AC.idle, 0);
+      within(R.glide.idle.LD, 0, 13.18, 'idle'); near(R.glide.idle.LD, R.glide.zeroThrust.LD, 1e-6, 'idle = zero thrust');
+    });
+    await S(t, 'T-LP-34/42: SL ISA full throttle, clean: ROC in the class band 3,600–4,300 fpm and 4,000 ± 200 as proposed, at Vy 139 kt', (tt) => {
+      tt.diagnostic(`Vy ${r(R.climb.Vy_kt, 1)} kt, ROC ${r(R.climb.ROCmax_fpm, 0)} fpm, Vx ${r(R.climb.Vx_kt, 1)} kt`);
+      within(R.climb.ROCmax_fpm, 3600, 4300, 'class'); near(R.climb.ROCmax_fpm, 4000, 200, 'trainer_r2'); pin(R.climb.ROCmax_fpm, 4034.6, 'ROC'); pin(R.climb.Vy_kt, 139.1, 'Vy');
+    });
+    await S(t, 'T-LP-35/44: Vref 88 kt is 1.29–1.4 VS0, the POH kind of stall speed (V_SR × √0.95), which the card labels 67.5 kt', () => {
+      within(M.AC.Vref / vs0, 1.29, 1.4, 'Vref / VS0'); near(M.AC.Vs0, vs0, 0.1, 'speeds.VS0_kt');
+    });
+    await S(t, 'T-LP-36/43: V_SR with landing flaps, idle, 1 kt/s: 67.5–70.5 kt (class), 69.25 ± 1 kt as proposed; clean 77.3, T/O 72.9 kt', () => {
+      within(st.LDG.VSR_eas, 67.5, 70.5, 'class'); near(st.LDG.VSR_eas, 69.25, 1, 'trainer_r2');
+      pin(st.LDG.VSR_eas, 69.25, 'LDG'); pin(st.TO.VSR_eas, 72.94, 'TO'); pin(st.UP.VSR_eas, 77.28, 'UP');
+    });
+    await S(t, 'T-LP-45: approach 95 kt, landing flaps: roll mode τR 0.05–1 s', (tt) => {
+      tt.diagnostic(`τR ${r(R.modes.approach.roll_tau, 3)} s; the research's 0.304 s is with Ixx 3,700 kg m² (point 6, research item 27, not in this card)`);
+      within(R.modes.approach.roll_tau, 0.05, 1, 'τR');
+    });
+    await S(t, 'T-LP-46: excess T/W at Vapp, landing flaps, gear down, ISA+16: 0.15–0.3', (tt) => {
+      const ac = new Aircraft(); ac.isaDev = 16;
+      const T = trim(M, ac, { ias: M.AC.Vapp, h: 300, flaps: 1, gear: 1, gammaDeg: 0 }), x = (1 - T.thr) * M.thrustAvail(T.V) / (M.AC.m * M.G0);
+      tt.diagnostic(`${r(x, 4)} (research 0.265, round 1 0.218)`);
+      within(x, 0.15, 0.3, 'excess T/W'); pin(x, 0.2638, 'excess T/W');
+    });
+    // T-LP-47: the research's own run of trainer_r2 misses its class estimate too (556 m against 341 ± 68 m).
+    await S(t, 'T-LP-47: takeoff flaps 0, VR 82, θ 10° to 50 ft: known gap, 554 m ± 3 % (research 341 ± 68 m); landing from 50 ft with full braking 676 m ± 3 %', (tt) => {
+      tt.diagnostic(`takeoff ${r(R.takeoff.dist50ft_m, 1)} m (ground roll ${r(R.takeoff.groundRoll_m, 1)}) against 341 ± 68: the static thrust 11.5 kN is held, eta 1.266 only lifts the thrust in flight; waits for the propeller model, research item 13 (plan F3). Landing ${r(R.landing.maxBrake.total_m, 1)} m, ${r(R.landing.asIs.total_m, 1)} m with the Autopilot's own braking`);
+      near(R.takeoff.dist50ft_m, 554.2, 16.6, 'takeoff'); near(R.landing.maxBrake.total_m, 675.8, 20.3, 'landing');
     });
   } finally { setAircraft(trainer()); }
 });
@@ -584,12 +641,12 @@ test('per-type regression lock: every card at its training mass (V_SR, climb, gl
 
 // ───────────────────────── six-type autoland: smoke and regression bands ─────────────────────────
 // Seed 5, the A8 default weather, the A9 log-law wind, each card at its training mass. Calm on all four runway ends:
-// no crash, score ≥ 90, no near-stall debrief event, no stall warning in the air. The 15 kt gusty crosswind on 21R: no
-// crash, score ≥ 70, no near-stall event. Plan C2 adds the bands: AUTOLAND holds, per type, the score and touchdown
+// no crash, score ≥ 95, no near-stall debrief event, no stall warning in the air. The 15 kt gusty crosswind on 21R: no
+// crash, no near-stall event, the type's own score floor (XL_FLOOR). Plan C2 adds the bands: AUTOLAND holds, per type, the score and touchdown
 // point (m from the threshold) of the four calm landings [21R, 21L, 03L, 03R] and of the `xl` landing on 21R with the
 // highest height at which its stall horn sounded (ft; 0 = never; the autopilot flies Vref with no gust allowance, plan C1
 // risk R3: the c172s and c172r hear it low, the DA40s from about 930 ft because their landing flaps leave only 2.4–2.8° of
-// α under the warning angle). Bands: calm score ± 7 (one step of the 300 m window) and touchdown ± 4 m; `xl` score ± 5,
+// α under the warning angle). Bands: calm score ± 7 (one step of the touchdown window) and touchdown ± 4 m; `xl` score ± 5,
 // touchdown ± 8 m, horn height ± 20 ft. Measured 2026-11-26 on the plan C1 model; the horn rows move with any change to the
 // gust filter or the warning angle. Glide-path fix 2026-12-01 (the Autopilot's speed-bleed feed-forward, `test/gpsag.test.mjs`):
 // the types that bleed Vapp → Vref (c172s, c172r, da42_tae125) land 10–21 m longer in calm air and 4–22 m longer in `xl`, and
@@ -598,13 +655,22 @@ test('per-type regression lock: every card at its training mass (V_SR, climb, gl
 // 312.7/306.8/318.5/289.4 m (100/93/100/93 → 100/100/100/93), `xl` 72 at 271.0 m, horn 67 ft → 72 at 275.0 m, 65 ft; da42_tae125
 // calm 300.7/294.8/306.5/277.4 → 321.7/315.9/327.4/298.5 m (100/93/100/93 → 100/100/100/93), `xl` 81 at 282.6 m → 87 at
 // 304.6 m, no horn. The other three types (Vref = Vapp) print the same values as before.
+// Plan D3 (the Evaluator of src/19-eval.js; the flights are the same to the bit) moved the scores on purpose. Calm: 93 → 100 on 03R
+// where the point is inside the window of the aim point (261–413 m there, no longer 300–600); da42ng, da40d, da40_180 → 96, as
+// they touch down 4.2–4.4 kt under Vref = Vapp and full marks ask for 5 under Vapp. `xl` on 21R loses the points of what went
+// wrong on the way, each finding true (test/eval.test.mjs XL): c172s 86 → 76 (horn at 34 ft), c172r 72 → 48 (horn at 64 ft, a
+// skip, 2.5 m/s sideways in the rollout), da42ng 96 → 84 and da42_tae125 87 → 71 (more than 10° off the heading in the rollout),
+// da40d 93 → 69 (that, and the horn from 931 ft), da40_180 88 → 40 (56.7 KIAS at 926 ft, under VS0 + 5 kt: critical, capped at
+// 40). So the old common floor of 70 no longer holds for three types: it is per type now, just under what an honest score gives.
+// The gust additive of the Autopilot (an open question) and its flare and rollout laws (plans E5, M2) raise it again.
+const XL_FLOOR = { c172s: 75, c172r: 45, da42ng: 80, da42_tae125: 70, da40d: 65, da40_180: 40 };
 const AUTOLAND = {
-  c172s: { calm: [[100, 314.3], [100, 308.5], [100, 320.2], [93, 291.0]], xl: [86, 306.7, 35] },
-  c172r: { calm: [[100, 312.7], [100, 306.8], [100, 318.5], [93, 289.4]], xl: [72, 275.0, 65] },
-  da42ng: { calm: [[100, 329.1], [100, 323.2], [100, 334.8], [100, 305.8]], xl: [96, 325.7, 0] },
-  da42_tae125: { calm: [[100, 321.7], [100, 315.9], [100, 327.4], [93, 298.5]], xl: [87, 304.6, 0] },
-  da40d: { calm: [[100, 314.7], [100, 309.0], [100, 320.6], [93, 291.5]], xl: [93, 307.3, 932] },
-  da40_180: { calm: [[100, 312.6], [100, 306.7], [100, 318.2], [93, 289.2]], xl: [88, 308.3, 934] },
+  c172s: { calm: [[100, 314.3], [100, 308.5], [100, 320.2], [100, 291.0]], xl: [76, 306.7, 35] },
+  c172r: { calm: [[100, 312.7], [100, 306.8], [100, 318.5], [100, 289.4]], xl: [48, 275.0, 65] },
+  da42ng: { calm: [[96, 329.1], [96, 323.2], [96, 334.8], [96, 305.8]], xl: [84, 325.7, 0] },
+  da42_tae125: { calm: [[100, 321.7], [100, 315.9], [100, 327.4], [100, 298.5]], xl: [71, 304.6, 0] },
+  da40d: { calm: [[96, 314.7], [96, 309.0], [96, 320.6], [96, 291.5]], xl: [69, 307.3, 932] },
+  da40_180: { calm: [[96, 312.6], [96, 306.7], [96, 318.2], [96, 289.2]], xl: [40, 308.3, 934] },
 };
 for (const id of TYPE_IDS) {
   test(`${id}: autoland, seed 5, calm on all four ends and gusty crosswind on 21R (smoke and regression bands)`, (t) => {
@@ -625,7 +691,7 @@ for (const id of TYPE_IDS) {
         if (process.env.TYPES_LOCK_PRINT) printed.push(`AUTOLAND ${id} ${rw} ${key} ${s.total} ${r(f.ev.td?.s, 1)} ${horn ? r(hornTop, 0) : 0}`);
         assert.ok(!f.crashed && f.ev.td && f.ev.td.onRunway, info);
         assert.ok(!ev.includes('stall'), info);
-        assert.ok(s.total >= (key === 'calm' ? 90 : 70), info);
+        assert.ok(s.total >= (key === 'calm' ? 95 : XL_FLOOR[id]), `${info}, findings [${s.findings.map((e) => e.id)}]`);
         if (key === 'calm') assert.equal(horn, 0, info);
         const [score, td, hornPin] = pin.length === 2 ? [...pin, 0] : pin;
         near(s.total, score, key === 'calm' ? 7 : 5, `${rw} ${key} score`);
