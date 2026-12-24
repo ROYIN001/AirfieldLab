@@ -138,7 +138,7 @@ async function main() {
   const lights = buildAirfieldLights(scene, field, city, data);
   const ac3 = buildAircraft(); scene.add(ac3.group);
   // The one place that switches the aircraft after start (one global AC, 20-flight.js): the card's numbers and the
-  // generic model fitted to it (22-types.js modelSpec). A Flight advances only under the type it was built with:
+  // generic model fitted to it (22-types.js modelSpec) or the type's own (71-model.js). A Flight advances only under the type it was built with:
   // setMode puts the trainer back for explore and the chosen type for training, and builds a new Flight for it.
   // setAircraft also re-solves the PAPI siting in use for the new eye and antenna (setPapiSiting; only `ils` moves), so
   // the housings, the light sprites and the hotspot pin are placed again, as a siting button does. An airliner's mass
@@ -944,7 +944,7 @@ async function main() {
         camera.near = 0.15;
         camera.position.set(AC.eye[0], -AC.eye[2], AC.eye[1]).applyMatrix4(ac3.group.matrixWorld);   // pilot's eye (FRD → model x fwd, y up, z right)
         camera.quaternion.copy(ac3.group.quaternion).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -Math.PI / 2, 0))).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-3 * DEG, 0, 0)));
-        camera.fov = 58; ac3.inCockpit(true);   // the trainer hides its front helmet, a fitted type its whole model
+        camera.fov = 58; ac3.inCockpit(true);   // the trainer hides its front helmet, a fitted type its whole model, a type with its own model only the left pilot
       } else if (cam === 'tower') {
         const p = field.towerCab.clone(); p.y += 1.4; const dir = tmpV.copy(acPos).sub(p); const dist = dir.length(); p.addScaledVector(dir.normalize(), 6.5);
         camera.position.copy(p); camera.lookAt(acPos); camera.fov = clamp(2 * Math.atan(16 / Math.max(dist, 1)) * RAD, 2.2, 50);

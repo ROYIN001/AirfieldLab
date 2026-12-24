@@ -357,7 +357,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 | 55-city.js | instanced city buildings (those that pass `siteBuildings`), OSM footprints, tollway / SRT viaduct / BTS (`VIADUCT` deck sizes) + stations from `stationSites`, trees from `placeTrees`, parked airliners |
 | 60-lights.js | point-sprite lights with directional colour (`LightSet`); `airfieldLights(field, data)` is the whole lighting layout as data, `alsStands(E)` the approach light stands, `taxiEdgeLights(af)` the places of the taxiway edge lights, `papiOffset(E)` and `papiPlace(pp)` where an end's PAPI housings stand, `papiLightAt(pp)` where a PAPI light stands, `buildAirfieldLights` draws the lights (its `placePapi` moves the PAPI lights) |
 | 70-aircraft.js | trainer model, control-surface and gear animation; `fit(spec)` fits it to another type (raised to the card's wheels, flap angle, fixed gear, twin nacelles), `inCockpit` |
-| 71-model.js | the trainer's Blender model: a small GLB reader for `data/models/trainer.json` and `dressTrainer(ac)`, which puts the model's parts into the rig of 70-aircraft.js (same `pose`, `spin`, `fit`, `inCockpit`) and adds gear doors, retraction jacks, strut travel, wheel spin and lit instruments. It wraps `buildAircraft`, so the page starts with the drawn trainer and changes over when the file arrives; any error keeps the drawn one and is only logged. The model's cockpit screens are a fixed picture (110 kt, 1,240 ft, heading 360), not live readings; the HUD has the flight's values; then the models of the other types: a row per model in `TYPE_MODELS` (added by `72-model-….js` and on, contract in the comments there), loaded when the type is first chosen, shown in place of the generic model by `dressTypes(ac)` (`ac.typeReady`) |
+| 71-model.js | the trainer's Blender model: a small GLB reader for `data/models/trainer.json` and `dressTrainer(ac)`, which puts the model's parts into the rig of 70-aircraft.js (same `pose`, `spin`, `fit`, `inCockpit`) and adds gear doors, retraction jacks, strut travel, wheel spin and lit instruments. It wraps `buildAircraft`, so the page starts with the drawn trainer and changes over when the file arrives; any error keeps the drawn one and is only logged. The model's cockpit screens are a fixed picture (dashes in place of values), not live readings; the HUD has the flight's values; then the models of the other types: a row per model in `TYPE_MODELS` (added by `72-model-….js` and on, contract in the comments there), loaded when the type is first chosen, shown in place of the generic model by `dressTypes(ac)` (`ac.typeReady`) |
 | 74-model-da42.js | the DA42 NG's row of `TYPE_MODELS` (`data/models/da42ng.json`; the DA42 with the TAE 125 keeps the generic model): the raked nose strut, the dampers of the main legs, and the cockpit view, where the model moves so that the seat is under the card's eye |
 | 80-hud.js | conformal HUD, ILS/PAPI widget, debrief charts |
 | 85-shot.js | pure: `SHOT_CREDIT` and `stampCredit(g, w, h)`, the credit drawn into the PNG snapshot (ODbL 4.3 and 4.6) |
@@ -418,8 +418,10 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   switch after start (`setAircraft` + `ac3.fit(modelSpec(...))`, then the PAPI housings, lights and pin placed again for
   the `ils` siting), `setMode` puts the trainer back for explore and the
   chosen type for training, and a type changes only in the setup pane, so a Flight only advances under its own type.
-  A type without a row in `TYPE_MODELS` (the DA42 NG has one, `74-model-da42.js`) keeps the trainer's 3D model, fitted
-  (raised to the card's wheels, its landing flap angle, fixed gear, two nacelles on the DA42s) and hidden in the cockpit view of a real type; a Thai note says the picture is generic.
+  A type with a row in `TYPE_MODELS` flies under its own model, which stays visible in the cockpit view with only the
+  left pilot hidden, and its Thai note is `OWN_MODEL_NOTE`. Every other type keeps the trainer's model, fitted (raised
+  to the card's wheels, its landing flap angle, fixed gear, two nacelles on the DA42s) and hidden in the cockpit view
+  of a real type; a Thai note says the picture is generic.
 - Experimental airliners (plan C4, research round 3 R3-1, R3-C5, R3-C6, R3-2, R3-39; owner decisions OD-LEMAC,
   OD-SOURCES, OD-RATINGS): the training pane's Thai switch "รุ่นทดลอง" (`#chkExp`, saved per viewer as `afl-exp`, off
   by default) adds the seven airliner cards to the selector, each labelled รุ่นทดลอง and ค่าประมาณ (OD-SOURCES); the
@@ -1024,7 +1026,8 @@ Suggested order, each with a Node test before tuning by feel in the browser:
   cited only to LB19, which its own note's derivation does not give.
 - `models/trainer.json`: the fictional trainer's 3D model, made in Blender by a script of the project that is not in this
   repository, sized from `aircraft/trainer.json`; original shape, no maker's mark, MIT. Shapes the card does not give are
-  estimates. A `.glb` is not a type the artifact host takes, so the binary travels as base64 inside JSON. A change to the
+  estimates. Its paint is an unofficial Royal Thai Air Force trainer scheme (national roundel and flag; keep unit badges,
+  royal emblems and real serial numbers off it), see `data/LICENSE-DATA.md`. A `.glb` is not a type the artifact host takes, so the binary travels as base64 inside JSON. A change to the
   card's span, length, wing area, eye, antenna, engine or wheel points needs a new model (`test/model.test.mjs` says so).
 - `models/da42ng.json`: the DA42 NG's 3D model, made the same way from `aircraft/da42ng.json`, with the shape measured on
   the flight manual's drawing and on photographs. Two points of the card do not fit that shape, so the model departs from

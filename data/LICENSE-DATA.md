@@ -93,6 +93,11 @@ The drawn shape of the fictional trainer. It is the repository's own work: no ma
 used and it carries no maker's mark. The card `aircraft/trainer.json` sets the span, wing area, length, eye, glide-slope
 antenna, propeller hub and wheel points; every other shape and detail is an estimate.
 
+Its paint is an unofficial tribute to the Royal Thai Air Force: the red, white and navy scheme of the PC-9 trainers of its
+flying training school, redrawn from public photos (Wikimedia Commons, looked at only; no photo is in the model). It shows
+the national roundel and flag, and no unit badge, royal emblem or real serial number. The Royal Thai Air Force has neither
+made nor approved it and does not fly this fictional aeroplane. Upper-wing markings and exact shades are estimates.
+
 | file | content | made by | licence |
 |---|---|---|---|
 | `models/da42ng.json` | the DA42 NG's 3D model: the same form as the trainer's file. Lengths and proportions were measured on the drawing and tables of the DA42 NG flight manual (Doc. 7.01.15-E, © Diamond Aircraft) and on photographs, and used as numbers only: no drawing, photo, scan or model is copied and no maker's mark is shown. The paint is drawn anew after photographs of the Royal Thai Air Force's DA42 NG: national roundel, flag, stripes and an invented number, no unit badge, no royal emblem. Unofficial: not made, checked or endorsed by the air force or the maker | a Blender 5.3 build script of the project (not kept in this repository), from the dimensions of `aircraft/da42ng.json` and those figures | MIT (`LICENSE`) |
@@ -149,3 +154,5 @@ https://www.openstreetmap.org/copyright และผู้ที่เผยแ�
 
 โมเดลสามมิติของเครื่องฝึกสมมติ `models/trainer.json` เป็นงานของ repo เอง สร้างใน Blender จากขนาดในบัตร `trainer.json` ใช้สัญญาอนุญาต MIT
 ไม่ได้ใช้แบบ ภาพ หรือโมเดลของผู้ผลิตรายใด และไม่มีตราผู้ผลิต รูปทรงและรายละเอียดที่บัตรไม่ได้กำหนดเป็นค่าประมาณ
+ลวดลายวาดใหม่ตามลาย แดง ขาว กรมท่า ของเครื่องฝึก PC-9 กองทัพอากาศไทยจากภาพถ่ายสาธารณะ มีวงกลมและธงชาติ ไม่มีตราหน่วย
+ตราราชการ หรือหมายเลขเครื่องจริง เป็นลายไม่เป็นทางการ กองทัพอากาศไม่ได้จัดทำหรือรับรอง และเครื่องลำนี้เป็นเครื่องสมมติ
