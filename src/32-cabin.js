@@ -2,8 +2,7 @@
 // The sky's light reaches every surface of the page from all round. That is right outside; in a cockpit it makes a footwell
 // as bright as the glareshield. So once per model, when it is loaded, this file works out how the light goes round inside:
 // the walls round the pilot become voxels (glass left open), and light is swept through them along a fixed set of
-// directions (discrete ordinates, the S_N method of Carlson and Lathrop: each cell takes the radiance of the slice before it,
-// so there is no noise and no ray to cast). Of each cell the mean radiance and its first moment stay, which is spherical
+// directions (discrete ordinates: each cell takes the radiance of the slice before it, so there is no noise and no ray to cast). Of each cell the mean radiance and its first moment stay, which is spherical
 // harmonics L0 and L1 of the light that arrives (Ramamoorthi and Hanrahan 2001 for the step from radiance to irradiance).
 // Three quantities, all of them per unit of the light they come from:
 //   sky    the share of a sky equally bright all round that reaches a surface, two bounces off the walls included
@@ -21,16 +20,13 @@ const CABIN = {
   aft: 1.35, floor: 1.25, wall: [0.2, 0.3, 0.25],   // the box: at least so far aft of the eye and below it; beyond the glass ahead or aft, up, to a side
   albedo: 0.4,             // of the inside of a cockpit, for the bounces: between pale plastic (0.6) and dark trim (0.05), an estimate (ค่าประมาณ)
   solid: 1.6,              // a wall whose area in a cell is 1/solid of the cell's face stops all light: a wall that slants through two cells must not leak
-  tint: 0.88,              // of the light a clear acrylic or laminated window lets in, an estimate (maker's figures for clear cast acrylic: 92 % new and square on)
-  glowMax: 1, sunMax: 0.5, // full scale of glow and sun in the texture
+  dirs: 96,                // for the light of the sky; with fewer, the light of each window falls apart into streaks on a plain wall
+  sunMax: 0.5,             // full scale of the sun's light off the walls in the texture
 };
-// Three ordinates of S6 and the one of S4 (level-symmetric quadrature LQ_N; Lewis and Miller, Computational Methods of Neutron
-// Transport, table 4-1), as unit vectors with weights that add up to 1 over the sphere.
-function cabinDirs(kind) {
-  const [a, b, c] = kind === 6 ? [0.2666355, 0.6815076, 0.9261808] : [0.3500212, 0.8688903, 0], out = [];
-  const pts = kind === 6 ? [[a, a, c, 0.1761263], [a, b, b, 0.1572071]] : [[a, a, b, 1 / 3]];
-  for (const [x, y, z, w] of pts) for (const p of x === y ? [[x, y, z], [x, z, y], [z, x, y]] : [[x, y, z], [y, x, z], [y, z, x]])
-    for (let s = 0; s < 8; s++) { const d = p.map((v, k) => (s >> k & 1 ? -v : v)), l = Math.hypot(...d); out.push([...d.map((v) => v / l), w / 8]); }
+// n directions spread evenly over the sphere, each for an equal share of it: a Fibonacci lattice on one half (González 2010, Mathematical
+// Geosciences 42, 49–64) and its mirror image, so that light from all round has no direction left over
+function cabinDirs(n) {
+  const out = []; for (let i = 0; i < n / 2; i++) { const y = (2 * i + 1) / n, r = Math.sqrt(1 - y * y), a = i * Math.PI * (3 - Math.sqrt(5)), d = [r * Math.cos(a), y, r * Math.sin(a)]; out.push([...d, 1 / n], [...d.map((v) => -v), 1 / n]); }
   return out;
 }
 // The directions of the sun the third quantity is worked out for (axes of the aircraft, toward the sun): the 26 neighbours of
@@ -60,10 +56,11 @@ function cabinBox(parts, eye) {
 }
 
 // The walls and displays in the cells of a box: solid 0…1 (how much of the light a cell stops), shut (1 a wall is in the cell, 2 only
-// glass), nrm the wall's normals added up by area (m²), scr the same of the displays.
-function cabinVoxels(parts, { lo, h, n }) {
+// glass), nrm the wall's normals added up by area (cell faces), scr the same of the displays. A generator, as all the long work here is.
+function* cabinVoxels(parts, { lo, h, n }) {
   const N = n[0] * n[1] * n[2], area = new Float32Array(N), shut = new Uint8Array(N), nrm = new Float32Array(3 * N), scr = new Float32Array(3 * N), [nx, ny, nz] = n;
   for (const { kind, pos, idx } of parts) for (let t = 0; t < idx.length; t += 3) {
+    if (t % 6000 === 5997) yield;
     const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3;
     const ax = (pos[a] - lo[0]) / h, ay = (pos[a + 1] - lo[1]) / h, az = (pos[a + 2] - lo[2]) / h, bx = (pos[b] - lo[0]) / h, by = (pos[b + 1] - lo[1]) / h, bz = (pos[b + 2] - lo[2]) / h, cx = (pos[c] - lo[0]) / h, cy = (pos[c + 1] - lo[1]) / h, cz = (pos[c + 2] - lo[2]) / h;
     if (Math.max(ax, bx, cx) <= 0 || Math.max(ay, by, cy) <= 0 || Math.max(az, bz, cz) <= 0 || Math.min(ax, bx, cx) >= nx || Math.min(ay, by, cy) >= ny || Math.min(az, bz, cz) >= nz) continue;
@@ -87,8 +84,8 @@ function cabinVoxels(parts, { lo, h, n }) {
 // Which cells of a box's border the sky comes in by: not those under the skin, where the box ends inside the fuselage (the tail of a
 // light aircraft, the nose behind an airliner's panel). On coarse cells in a wide box round the cockpit, with glass as a wall too, all
 // that is joined face by face to the corners of that box is outside. A border cell is shut when one that is neither outside nor wall is next to it.
-function cabinOpen(parts, box, eye) {
-  const h = 0.16, R = [5.5, 3, 3], wide = { lo: eye.map((v, k) => v - R[k]), h, n: R.map((v) => Math.ceil(2 * v / h)) }, [nx, ny, nz] = wide.n, { shut } = cabinVoxels(parts, wide), out = new Uint8Array(nx * ny * nz), list = [];
+function* cabinOpen(parts, box, eye) {
+  const h = 0.16, R = [5.5, 3, 3], wide = { lo: eye.map((v, k) => v - R[k]), h, n: R.map((v) => Math.ceil(2 * v / h)) }, [nx, ny, nz] = wide.n, { shut } = yield* cabinVoxels(parts, wide), out = new Uint8Array(nx * ny * nz), list = [];
   const add = (x, y, z) => { if (x < 0 || y < 0 || z < 0 || x >= nx || y >= ny || z >= nz) return; const q = x + nx * (y + ny * z); if (!shut[q] && !out[q]) { out[q] = 1; list.push(q); } };
   for (const x of [0, nx - 1]) for (const y of [0, ny - 1]) for (const z of [0, nz - 1]) add(x, y, z);
   while (list.length) { const q = list.pop(), x = q % nx, y = Math.floor(q / nx) % ny, z = Math.floor(q / nx / ny); add(x + 1, y, z); add(x - 1, y, z); add(x, y + 1, z); add(x, y - 1, z); add(x, y, z + 1); add(x, y, z - 1); }
@@ -107,19 +104,20 @@ function cabinSweep([nx, ny, nz], solid, B, open, sky, [dx, dy, dz], w, M, keep 
   const d = [dx, dy, dz], stride = [1, nx, nx * ny], N = [nx, ny, nz], a = Math.abs(dx) >= Math.abs(dy) && Math.abs(dx) >= Math.abs(dz) ? 0 : Math.abs(dy) >= Math.abs(dz) ? 1 : 2;
   const b = a === 0 ? 1 : 0, c = a === 2 ? 1 : 2, up = d[a] > 0 ? 1 : -1, sb = d[b] / Math.abs(d[a]), sc = d[c] / Math.abs(d[a]), nb = N[b], nc = N[c], Sa = stride[a], Sb = stride[b], Sc = stride[c];
   const fb = sb < 0 ? -1 : 0, fc = sc < 0 ? -1 : 0, tb = sb - fb, tc = sc - fc, w00 = (1 - tb) * (1 - tc), w10 = tb * (1 - tc), w01 = (1 - tb) * tc, w11 = tb * tc, o = fb + nb * fc;
-  let was = new Float32Array(nb * nc), now = new Float32Array(nb * nc);
-  const wx = 2 * w * dx, wy = 2 * w * dy, wz = 2 * w * dz, last = N[a] - 1;
-  // what a border cell sends inward
-  const edge = (q) => (open[q] ? sky : 0);
-  for (let i = up > 0 ? last : 0, j = 0; j <= last; i -= up, j++) {
-    const end = j === 0 || j === last;
-    for (let v = 0; v < nc; v++) for (let u = 0, k = v * nb, q = i * Sa + v * Sc; u < nb; u++, k++, q += Sb) {
-      if (end || u === 0 || v === 0 || u === nb - 1 || v === nc - 1) { now[k] = edge(q); continue; }
-      const p = k + o, I = w00 * was[p] + w10 * was[p + 1] + w01 * was[p + nb] + w11 * was[p + nb + 1], m = 4 * q, s = solid[q];
-      M[m] += w * I; M[m + 1] += wx * I; M[m + 2] += wy * I; M[m + 3] += wz * I;
-      if (keep) keep[q] = I;
-      if (s === 0) now[k] = I;
-      else { const e = B ? B[m] - B[m + 1] * dx - B[m + 2] * dy - B[m + 3] * dz : 0; now[k] = I * (1 - s) + s * (e > 0 ? e : 0); }
+  const wx = 2 * w * dx, wy = 2 * w * dy, wz = 2 * w * dz, last = N[a] - 1; let was = new Float32Array(nb * nc), now = new Float32Array(nb * nc);
+  // what the border cells of slice i send inward: the whole slice, or its rim
+  const edge = (F, i, all) => { for (let v = 0; v < nc; v++) for (let u = 0; u < nb; u += all || v === 0 || v === nc - 1 ? 1 : nb - 1) F[u + nb * v] = sky * open[i * Sa + u * Sb + v * Sc]; };
+  edge(was, up > 0 ? last : 0, true);
+  for (let j = 1, i = up > 0 ? last - 1 : 1; j < last; i -= up, j++) {
+    edge(now, i, false);
+    for (let v = 1; v < nc - 1; v++) {
+      const end = v * nb + nb - 1; let k = v * nb + 1, p = k + o, q = i * Sa + v * Sc + Sb, l0 = was[p], l1 = was[p + nb];
+      for (; k < end; k++, p++, q += Sb) {
+        const r0 = was[p + 1], r1 = was[p + nb + 1], I = w00 * l0 + w10 * r0 + w01 * l1 + w11 * r1, m = 4 * q, s = solid[q]; l0 = r0; l1 = r1;
+        if (I !== 0) { M[m] += w * I; M[m + 1] += wx * I; M[m + 2] += wy * I; M[m + 3] += wz * I; if (keep) keep[q] = I; }
+        if (s === 0) now[k] = I;
+        else { const e = B ? B[m] - B[m + 1] * dx - B[m + 2] * dy - B[m + 3] * dz : 0; now[k] = I * (1 - s) + (e > 0 ? s * e : 0); }
+      }
     }
     const t = was; was = now; now = t;
   }
@@ -134,27 +132,28 @@ function cabinLamp(parts, eye) {
 }
 
 // Works the light out: parts and eye as above. A generator, so that a page can stop between two sweeps; the value it returns:
-// { lo, h, n, data: Uint8Array RGBA (sky, then glow behind it along z), sun: { lo, h, n, sets: [Uint8Array…] }, sealed }
+// { lo, h, n, data: Uint8Array RGBA (sky, then glow behind it along z), sealed, sun: { lo, h, n, set(k) } }; set is a generator too and gives the
+// Uint8Array of CABIN_SUNS[k]: a flight needs a few of them, so each is made when the sun comes near it.
 function* cabinSolve(parts, eye) {
-  const box = cabinBox(parts, eye), { n } = box, N = n[0] * n[1] * n[2], V = cabinVoxels(parts, box), S6 = cabinDirs(6), S4 = cabinDirs(4), rho = CABIN.albedo;
+  const box = cabinBox(parts, eye), { n } = box, N = n[0] * n[1] * n[2], V = yield* cabinVoxels(parts, box), few = cabinDirs(24);
   yield;
-  const { open, sealed } = cabinOpen(parts, box, eye);
+  const { open, sealed } = yield* cabinOpen(parts, box, eye);
   yield;
   // The displays: walls that shine from their front side, B0 + B·n = the share of the cell's face they fill × cos, at least 0
   const E = new Float32Array(4 * N); let lit = false;
   for (let q = 0; q < N; q++) { const x = V.scr[3 * q], y = V.scr[3 * q + 1], z = V.scr[3 * q + 2], l = Math.hypot(x, y, z); if (l > 0.02) { const k = 0.7 * Math.min(1, l) / l; lit = true; E[4 * q] = 0.3 * Math.min(1, l); E[4 * q + 1] = k * x; E[4 * q + 2] = k * y; E[4 * q + 3] = k * z; } }
   // the light itself, then once off the walls; what they send on after that is taken as a third of the same again
-  const run = function* (sky, first) {
+  const run = function* (sky, first, dirs) {
     const M = new Float32Array(4 * N), B = new Float32Array(4 * N);
-    for (const d of S6) { cabinSweep(n, V.solid, first, open, sky, d, d[3], M); yield; }
-    for (let q = 0; q < N; q++) if (V.solid[q] > 0) for (let k = 4 * q; k < 4 * q + 4; k++) B[k] = 1.35 * rho * M[k];
-    for (const d of S4) { cabinSweep(n, V.solid, B, open, 0, d, d[3], M); yield; }
+    for (const d of dirs) { cabinSweep(n, V.solid, first, open, sky, d, d[3], M); yield; }
+    for (let q = 0; q < N; q++) if (V.solid[q] > 0) for (let k = 4 * q; k < 4 * q + 4; k++) B[k] = 1.35 * CABIN.albedo * M[k];
+    for (const d of few) { cabinSweep(n, V.solid, B, open, 0, d, d[3], M); yield; }
     return M;
   };
-  const data = new Uint8Array(8 * N); cabinPack(yield* run(1, null), 1, data, 0);
-  if (lit) cabinPack(yield* run(0, E), CABIN.glowMax, data, 4 * N);
+  const data = new Uint8Array(8 * N); cabinPack(yield* run(1, null, cabinDirs(CABIN.dirs)), 1, data, 0);
+  if (lit) cabinPack(yield* run(0, E, few), 1, data, 4 * N);
   yield;
-  return { ...box, data, sun: yield* cabinSun(box, V, open), sealed, V, open };
+  return { ...box, data, sealed, sun: cabinSun(box, V, open) };
 }
 // Four moments a cell → bytes: the mean as its square root (dark corners need the steps), L1 as a share of the mean, −1…1. The share never
 // goes past 1 by much (all light from one side: 1), and between two cells the product of the two runs smoothly.
@@ -165,35 +164,41 @@ function cabinPack(M, full, out, at) {
     for (let j = 1; j < 4; j++) out[at + q + j - 1] = Math.round(127.5 + 127.5 * Math.max(-1, Math.min(1, M[q + j] * k)));
   }
 }
-// The sun's light off the walls, on cells of twice the edge: for each direction of CABIN_SUNS one sweep of the beam, whose light a
+// The sun's light off the walls, on cells of twice the edge: for a direction of CABIN_SUNS one sweep of the beam, whose light a
 // wall sends back to the side it came from (Lambert), and one bounce of that light through the cockpit.
-function* cabinSun({ lo, h, n }, V, open) {
-  const m = n.map((v) => Math.ceil((v - 2) / 2) + 2), N = m[0] * m[1] * m[2], solid = new Float32Array(N), nrm = new Float32Array(3 * N), shut = new Uint8Array(N), dirs = cabinDirs(4), sets = [];
+function cabinSun({ lo, h, n }, V, open) {
+  const m = n.map((v) => Math.ceil((v - 2) / 2) + 2), N = m[0] * m[1] * m[2], solid = new Float32Array(N), nrm = new Float32Array(3 * N), shut = new Uint8Array(N), dirs = cabinDirs(24);
   for (let z = 0; z < n[2]; z++) for (let y = 0; y < n[1]; y++) for (let x = 0; x < n[0]; x++) {
     const to = [x, y, z].map((v, k) => (v === 0 ? 0 : v >= n[k] - 1 ? m[k] - 1 : 1 + ((v - 1) >> 1))), q = x + n[0] * (y + n[1] * z), p = to[0] + m[0] * (to[1] + m[1] * to[2]);
     solid[p] += V.solid[q] / 4; for (let k = 0; k < 3; k++) nrm[3 * p + k] += V.nrm[3 * q + k]; if (open[q]) shut[p] = 1;
   }
   for (let p = 0; p < N; p++) solid[p] = Math.min(1, solid[p]);
-  for (const s of CABIN_SUNS) {
-    const I = new Float32Array(N), M = new Float32Array(4 * N), B = new Float32Array(4 * N), L = new Float32Array(4 * N);
+  const set = function* (k) {
+    const s = CABIN_SUNS[k], I = new Float32Array(N), M = new Float32Array(4 * N), B = new Float32Array(4 * N), L = new Float32Array(4 * N), out = new Uint8Array(4 * N);
     cabinSweep(m, solid, null, shut, 1, s, 0, M, I);
     for (let p = 0; p < N; p++) if (solid[p] > 0 && I[p] > 0) {
       let x = nrm[3 * p], y = nrm[3 * p + 1], z = nrm[3 * p + 2], l = Math.hypot(x, y, z), c;
       if (l > 0.3) { c = (x * s[0] + y * s[1] + z * s[2]) / l; l *= Math.sign(c) || 1; x /= l; y /= l; z /= l; c = Math.abs(c); } else { [x, y, z] = s; c = 0.5; }   // two faces that cancel out: a thin part, taken as half turned to the sun
       const e = CABIN.albedo * I[p] * c; B[4 * p] = e / 2; B[4 * p + 1] = e * x / 2; B[4 * p + 2] = e * y / 2; B[4 * p + 3] = e * z / 2;
     }
-    for (const d of dirs) cabinSweep(m, solid, B, shut, 0, d, d[3], L);
-    const out = new Uint8Array(4 * N); cabinPack(L, CABIN.sunMax, out, 0); sets.push(out); yield;
-  }
-  return { lo: lo.map((v) => v - h), h: 2 * h, n: m, sets };
+    yield;
+    for (const d of dirs) { cabinSweep(m, solid, B, shut, 0, d, d[3], L); yield; }
+    cabinPack(L, CABIN.sunMax, out, 0); return out;
+  };
+  return { lo: lo.map((v) => v - h), h: 2 * h, n: m, set };
 }
 
 // ───────────────────────── On the GPU ─────────────────────────
 // Added to a lit material of a cockpit. cabM takes a point of the view to the model's axes; the sample is taken CABIN.lift cells off the
 // surface along its normal, out of the cells the wall itself fills. Outside the box, and on every view from outside, nothing changes.
 const CABIN_LOOK = {
-  lift: 0.7,                            // cells
-  eye: [1.5, 0.6],                      // the eye in a cockpit is used to the dark of it, the picture's one exposure to the light outside: a share v of the sky is drawn as v^[1] × [0], at most 1 (ค่าประมาณ, by eye)
+  lift: 1.1,                            // cells: less, and a wall that slants through the cells shows them as smudges; more, and the dark in corners goes
+  // The eye in a cockpit is used to the dark of it, the picture's one exposure to the light outside: a share v of the sky is drawn as
+  // [0] × (v + [2])^[1]; and [3] of its colour goes, as half of that light has been off the ground or the walls (ค่าประมาณ, by eye)
+  eye: [3.6, 0.55, 0.007, 0.55],
+  // Black plastic and carpet send back 3 to 5 % of the light, no part of a cockpit nothing; the models' darkest swatches have under 1 % (ค่าประมาณ)
+  black: 0.028,
+  grain: [0.12, 0.00004],               // the grain moulded into its plastic: noise that repeats after 0.12 m (2 mm a grain), 0.04 mm deep (ค่าประมาณ)
   screen: [0.06, 0.075, 0.09],          // mean colour of a lit display (linear), over the drawn screens of the models
   screenGain: 5,                        // of the displays' glow at night, against the same exposure (ค่าประมาณ, by eye)
   flood: [1, 0.60, 0.30], floodE: 0.02, // the flood light under the glareshield: about 2,900 K, and its irradiance on the panel a hand below it
@@ -202,7 +207,7 @@ const CABIN_UNIFORMS = { uCabBright: { value: 1 } };   // the pilot's knob for t
 const CABIN_PARS = /* glsl */`
 uniform highp sampler3D uCabVol; uniform highp sampler3D uCabSun;
 uniform mat4 uCabM; uniform vec4 uCabLo; uniform vec4 uCabN; uniform vec4 uCabSunLo; uniform vec3 uCabSunN;
-uniform vec2 uCabEye; uniform vec3 uCabScreen; uniform vec3 uCabFlood; uniform vec3 uCabLampA; uniform vec3 uCabLampB;
+uniform vec4 uCabEye; uniform vec3 uCabScreen; uniform vec3 uCabFlood; uniform vec3 uCabLampA; uniform vec3 uCabLampB;
 vec4 cabSky, cabGlow, cabBeam; vec3 cabP, cabNrm; float cabIn = 0.0;
 float cabE(vec4 t, vec3 n) { return max(0.0, t.a * t.a * (1.0 + 2.0 * dot(t.rgb * 2.0 - 1.0, n))); }   // irradiance over pi at a normal n
 float cabR(vec4 t, vec3 d) { return max(0.0, t.a * t.a * (1.0 + 3.0 * dot(t.rgb * 2.0 - 1.0, d))); }   // radiance from a direction d
@@ -216,15 +221,28 @@ void cabRead(vec3 viewPos, vec3 nrm) {
   cabSky = texture(uCabVol, t); cabGlow = texture(uCabVol, t + vec3(0.0, 0.0, 0.5));
   cabBeam = texture(uCabSun, clamp((cabP + cabNrm * ${CABIN_LOOK.lift.toFixed(2)} * uCabLo.w - uCabSunLo.xyz) / uCabSunLo.w, vec3(1.5), uCabSunN - 1.5) / uCabSunN);
 }
-float cabEye(float v) { return mix(1.0, uCabEye.x * pow(v, uCabEye.y), cabIn); }
+float cabEye(float v) { return mix(1.0, uCabEye.x * pow(v + uCabEye.z, uCabEye.y), cabIn); }
+vec3 cabTone(vec3 c) { return mix(c, vec3(1.03, 1.0, 0.95) * dot(c, vec3(0.2126, 0.7152, 0.0722)), cabIn * uCabEye.w); }
 // a lamp of the airfield, or the aircraft's own landing light, comes in by the windows only
 float cabLamp(vec3 dir) { return cabIn > 0.0 ? mix(1.0, min(1.0, cabR(cabSky, mat3(uCabM) * dir)), cabIn) : 1.0; }
+`;
+// plastic, cloth and carpet close to: no dead black, a little uneven, with a grain that the texture's own mipmaps take away further off
+const CABIN_GRAIN = /* glsl */`
+if (cabIn > 0.0) {
+  float cabK = cabIn * (1.0 - metalnessFactor); vec3 cabA = abs(cabNrm);
+  vec2 cabUv = cabA.y > max(cabA.x, cabA.z) ? cabP.xz : cabA.x > cabA.z ? cabP.zy : cabP.xy;
+  float cabG = texture2D(uNoise, cabUv / ${CABIN_LOOK.grain[0].toFixed(3)}).b - 0.5, cabW = texture2D(uNoise, cabUv / 1.3).r - 0.5;
+  diffuseColor.rgb = diffuseColor.rgb * (1.0 + cabK * (0.10 * cabW + 0.08 * cabG)) + cabK * ${CABIN_LOOK.black.toFixed(3)} * exp(-30.0 * dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)));
+  roughnessFactor = clamp(roughnessFactor + cabK * (0.16 * cabW + 0.10 * cabG), 0.05, 1.0);
+  vec3 cabX = dFdx(vViewPosition), cabY = dFdy(vViewPosition), cabR1 = cross(cabY, normal), cabR2 = cross(normal, cabX); float cabDet = dot(cabX, cabR1), cabH = cabG * cabK * ${CABIN_LOOK.grain[1].toFixed(6)};
+  normal = normalize(abs(cabDet) * normal - sign(cabDet) * (dFdx(cabH) * cabR1 + dFdy(cabH) * cabR2) + 1e-12);
+}
 `;
 const CABIN_AMBIENT = /* glsl */`
 if (cabIn > 0.0) {
   vec3 cabD = mat3(uCabM) * reflect(-geometryViewDir, geometryNormal);
   float cabV = cabEye(cabE(cabSky, cabNrm)), cabS = cabEye(cabR(cabSky, cabD));
-  irradiance *= cabV; iblIrradiance *= cabV; radiance *= cabS;
+  irradiance = cabTone(irradiance) * cabV; iblIrradiance = cabTone(iblIrradiance) * cabV; radiance = cabTone(radiance) * cabS;
   #if NUM_DIR_LIGHTS > 0
     vec3 cabL = directionalLights[0].color * cloudShadowW(cameraPosition) * cabIn * ${CABIN.sunMax.toFixed(2)};
     irradiance += cabL * cabE(cabBeam, cabNrm); radiance += cabL * cabR(cabBeam, cabD) * RECIPROCAL_PI;
@@ -235,27 +253,37 @@ if (cabIn > 0.0) {
   irradiance += cabIn * uCabFlood * max(0.0, dot(cabNrm, l)) * smoothstep(-0.2, 0.7, l.y) * 0.02 / (l2 + 0.01) * (1.0 - smoothstep(0.35, 0.9, sqrt(l2)));
 }
 `;
-function cabinFrag(f) {
+const cabinFrag = (grain) => (f) => {
   const begin = THREE.ShaderChunk.lights_fragment_begin, spot = 'getSpotLightInfo( spotLight, geometryPosition, directLight );';
   if (!begin.includes(spot) || !f.includes('#include <lights_fragment_end>')) console.warn('lights chunk changed; cockpit light off');
   return f.replace('#include <common>', '#include <common>\n' + CABIN_PARS)
-    .replace('#include <lights_fragment_begin>', 'cabRead(-vViewPosition, normal);\n' + begin.replace(spot, spot + '\n\t\tdirectLight.color *= cabLamp( directLight.direction );'))
+    .replace('#include <lights_physical_fragment>', 'cabRead(-vViewPosition, normal);\n' + (grain ? CABIN_GRAIN : '') + '#include <lights_physical_fragment>')
+    .replace('#include <lights_fragment_begin>', begin.replace(spot, spot + '\n\t\tdirectLight.color *= cabLamp( directLight.direction );'))
     .replace('#include <lights_fragment_end>', CABIN_AMBIENT + '#include <lights_fragment_end>');
-}
+};
 
 // Nodes that move, or that the cockpit view hides: they take the light, but they are no walls of the volume.
 const CABIN_LOOSE = /^(pilot|yoke|stick|lever|blades|spinner|disc|nose|main|steer|jack|link|stay|damp|act|door[A-Z]|flap|ail|elev|rud|slat|eng|land|brace)/;
 const CABINS = [];
 
+// Runs a generator to its end in slices of 5 ms, so that the page goes on; where frames take long, a slice is a quarter of the time since the last one.
+const cabinSlices = (work) => new Promise((done, fail) => {
+  let last = performance.now();
+  const step = () => {
+    try { const t = performance.now(), ms = clamp((t - last) / 4, 5, 60); let r; do r = work.next(); while (!r.done && performance.now() - t < ms); last = t; if (r.done) done(r.value); else setTimeout(step); } catch (err) { fail(err); }
+  };
+  setTimeout(step);
+});
+
 // Hook of openModel() in 71-model.js: gives a model's palette, display and printed materials the light of its cockpit, and works that light
 // out in slices of a few ms while the page runs on (until then the cockpit looks as it did). model: { top, byName, mats }, top not yet in the scene.
-// Adds model.cabin: { light(mat) gives another material of the cockpit the same light, display the material whose emissiveIntensity drives the glow,
+// Adds model.cabin: { light(mat, grain) gives another material of the cockpit the same light, display the material whose emissiveIntensity drives the glow,
 // ready a promise, on whether the last picture was taken inside }.
 function lightCabin(model) {
   const { top, byName, mats } = model, seat = byName.DATUM_PILOT_EYE || byName.DATUM_EYE, v3 = () => new THREE.Vector3(), v4 = () => new THREE.Vector4();
-  const U = { uCabVol: { value: null }, uCabSun: { value: null }, uCabM: { value: new THREE.Matrix4() }, uCabLo: { value: v4() }, uCabN: { value: v4() }, uCabSunLo: { value: v4() }, uCabSunN: { value: v3() }, uCabEye: { value: new THREE.Vector2(...CABIN_LOOK.eye) },
+  const U = { uCabVol: { value: null }, uCabSun: { value: null }, uCabM: { value: new THREE.Matrix4() }, uCabLo: { value: v4() }, uCabN: { value: v4() }, uCabSunLo: { value: v4() }, uCabSunN: { value: v3() }, uCabEye: { value: new THREE.Vector4(...CABIN_LOOK.eye) },
     uCabScreen: { value: v3() }, uCabFlood: { value: v3() }, uCabLampA: { value: v3() }, uCabLampB: { value: v3() } };
-  const cab = { on: false, display: mats.AFL_display, box: null, uniforms: U }, inv = new THREE.Matrix4(), sun = v3(), was = new THREE.Vector3(9, 9, 9), p = v3(); let sets = null, frame = -1, eye = null;
+  const cab = { on: false, display: mats.AFL_display, box: null, uniforms: U }, inv = new THREE.Matrix4(), sun = v3(), was = new THREE.Vector3(9, 9, 9), p = v3(), sets = []; let solved = null, frame = -1, eye = null;
   const tex = (data, [w, h, d]) => { const t = new THREE.Data3DTexture(data, w, h, d); t.format = THREE.RGBAFormat; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
   const update = (renderer, scene, camera) => {
     if (!cab.box || (frame === renderer.info.render.frame && eye === camera)) return;
@@ -263,17 +291,18 @@ function lightCabin(model) {
     inv.copy(top.matrixWorld).invert(); U.uCabM.value.multiplyMatrices(inv, camera.matrixWorld); p.setFromMatrixPosition(U.uCabM.value);
     const { lo, h, n } = cab.box; cab.on = [p.x, p.y, p.z].every((v, k) => v > lo[k] + h && v < lo[k] + (n[k] - 1) * h); U.uCabN.value.w = cab.on ? 1 : 0;
     if (!cab.on) return;
-    const night = SU.uNight.value, bright = CABIN_UNIFORMS.uCabBright.value, L = CABIN_LOOK, g = cab.display ? cab.display.emissiveIntensity * lerp(1, L.screenGain * bright, night) * CABIN.glowMax : 0, f = L.floodE * night * bright;
+    const night = SU.uNight.value, bright = CABIN_UNIFORMS.uCabBright.value, L = CABIN_LOOK, g = cab.display ? cab.display.emissiveIntensity * lerp(1, L.screenGain * bright, night) : 0, f = L.floodE * night * bright;
     U.uCabScreen.value.set(...L.screen).multiplyScalar(g); U.uCabFlood.value.set(...L.flood).multiplyScalar(f * Math.PI);
     sun.copy(SU.uSunW.value).transformDirection(inv);
-    if (sun.dot(was) < 0.99999) {   // turned by more than a quarter of a degree: the sun's light off the walls for its new place
-      was.copy(sun); const out = U.uCabSun.value.image.data, w = cabinSunWeights([sun.x, sun.y, sun.z]), use = w.map((k, i) => [k, sets[i]]).filter(([k]) => k > 0.004);
-      for (let q = 0; q < out.length; q++) { let s = 0; for (const [k, set] of use) s += k * set[q]; out[q] = s + 0.5; }
+    if (sun.dot(was) < 0.99999) {   // turned by more than a quarter of a degree, or a set is new: the sun's light off the walls for its new place
+      was.copy(sun); const out = U.uCabSun.value.image.data, use = []; let sum = 0;
+      cabinSunWeights([sun.x, sun.y, sun.z]).forEach((k, i) => { if (k <= 0) return; if (sets[i]) { use.push([k, sets[i]]); sum += k; } else if (sets[i] === undefined) { sets[i] = null; cabinSlices(solved.sun.set(i)).then((v) => { sets[i] = v; was.set(9, 9, 9); }); } });
+      for (let q = 0; q < out.length; q++) { let s = 0; for (const [k, set] of use) s += k * set[q]; out[q] = s / (sum || 1) + 0.5; }
       U.uCabSun.value.needsUpdate = true;
     }
   };
-  cab.light = (mat) => { enhance(mat, { key: 'cabin', frag: cabinFrag, uniforms: U }); mat.onBeforeRender = update; return mat; };
-  for (const k of ['AFL_palette', 'AFL_display', 'AFL_placard', 'AFL_label']) if (mats[k]) cab.light(mats[k]);
+  cab.light = (mat, grain = false) => { enhance(mat, { key: 'cabin' + grain, frag: cabinFrag(grain), uniforms: U }); mat.onBeforeRender = update; return mat; };
+  for (const k of ['AFL_palette', 'AFL_display', 'AFL_placard', 'AFL_label']) if (mats[k]) cab.light(mats[k], k === 'AFL_palette');
   // the triangles as they stand now, in the model's own axes
   top.updateMatrixWorld(true); const list = [], e = p.setFromMatrixPosition(seat.matrixWorld).toArray();
   const name = new Map(Object.entries(mats).map(([k, m]) => [m, k]));
@@ -284,25 +313,15 @@ function lightCabin(model) {
   });
   const work = (function* () {
     const parts = [], at = new THREE.Vector3();
-    for (const { kind, g, m } of list) { const a = g.attributes.position, pos = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) at.fromBufferAttribute(a, i).applyMatrix4(m).toArray(pos, 3 * i); parts.push({ kind, pos, idx: g.index.array }); }
-    yield; return { ...yield* cabinSolve(parts, e), lamp: cabinLamp(parts, e) };
+    for (const { kind, g, m } of list) { const a = g.attributes.position, pos = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) at.fromBufferAttribute(a, i).applyMatrix4(m).toArray(pos, 3 * i); parts.push({ kind, pos, idx: g.index.array }); yield; }
+    return { ...yield* cabinSolve(parts, e), lamp: cabinLamp(parts, e) };
   })();
-  cab.ready = new Promise((done) => {
-    let last = performance.now();
-    const step = () => {
-      try {
-        // 5 ms at a time; on a machine whose frames take long, a quarter of the time gone since the last slice
-        const t = performance.now(), ms = clamp((t - last) / 4, 5, 60); let r; do r = work.next(); while (!r.done && performance.now() - t < ms); last = t;
-        if (!r.done) { setTimeout(step); return; }
-        const { lo, h, n, data, sun: S, lamp } = r.value;
-        U.uCabVol.value = tex(data, [n[0], n[1], 2 * n[2]]); U.uCabSun.value = tex(new Uint8Array(S.sets[0].length), S.n); sets = S.sets;
-        U.uCabLo.value.set(...lo, h); U.uCabN.value.set(...n, 0); U.uCabSunLo.value.set(...S.lo, S.h); U.uCabSunN.value.set(...S.n); U.uCabLampA.value.set(...lamp[0]); U.uCabLampB.value.set(...lamp[1]);
-        cab.box = { lo, h, n };
-      } catch (err) { console.warn('cockpit light not made, it stays as it was', err); }
-      done(cab);
-    };
-    setTimeout(step);
-  });
+  cab.ready = cabinSlices(work).then((r) => {
+    const { lo, h, n, data, sun: S, lamp } = solved = r;
+    U.uCabVol.value = tex(data, [n[0], n[1], 2 * n[2]]); U.uCabSun.value = tex(new Uint8Array(4 * S.n[0] * S.n[1] * S.n[2]), S.n);
+    U.uCabLo.value.set(...lo, h); U.uCabN.value.set(...n, 0); U.uCabSunLo.value.set(...S.lo, S.h); U.uCabSunN.value.set(...S.n); U.uCabLampA.value.set(...lamp[0]); U.uCabLampB.value.set(...lamp[1]);
+    cab.box = { lo, h, n };
+  }).catch((err) => console.warn('cockpit light not made, it stays as it was', err)).then(() => cab);
   cab.shadow = () => (cab.box ? { focus: top.localToWorld(new THREE.Vector3(...cab.box.lo.map((v, k) => v + cab.box.n[k] * cab.box.h / 2))), ...CABIN_SHADOW } : null);
   cab.top = top; top.userData.cabin = cab; CABINS.push(cab); model.cabin = cab; return model;
 }
