@@ -80,6 +80,19 @@ test('every file the page fetches is in data/, and the loader fetches exactly DA
   assert.deepEqual(missing, [], `fetched by the page but not in data/: ${missing.join(', ')}`);
 });
 
+// GitHub Pages serves every file with max-age=600 and a reload revalidates only the page itself, so a plain fetch gives
+// a page deployed in the last 10 minutes the data files of the one before it (new aircraft card fields missing: no start)
+test('every fetch of the page asks the server whether the file changed, so a new page never reads old data files', async () => {
+  const seen = [], src = fs.readFileSync(new URL('../src/48-data.js', import.meta.url), 'utf8');
+  const fetch = async (name, opts) => { seen.push([name, opts?.cache]); return { ok: true, status: 200, json: async () => ({ bld: '', lights: '' }), blob: async () => ({}) }; };
+  const { loadData, loadCards } = new Function('fetch', 'createImageBitmap', `${src}\nreturn { loadData, loadCards };`)(fetch, async () => ({}));
+  await loadData(); await loadCards(['c172s', 'a320ceo'], () => ({}));
+  assert.equal(seen.length, 7);
+  for (const [name, cache] of seen) assert.equal(cache, 'no-cache', name);
+  // no other fetch in the page: a new one must take the same options
+  assert.deepEqual([...js.matchAll(/\bfetch\(([^()]*)\)/g)].map((m) => m[1]), ['name, FETCH_OPTS', 'name, FETCH_OPTS']);
+});
+
 test('data files are types and sizes the artifact host serves', () => {
   // claude.ai artifacts: standard web media types only (it refuses .bin, so city.json carries base64), at most 16 MB
   // per text file and 15 MB per binary file, 64 MB per publish

@@ -77,6 +77,21 @@ test('throttle on = / − , PageUp / PageDown and Numpad 9 / 3, not on Shift or 
   assert.equal(K.resolveKey('toString'), null);   // no inherited properties
 });
 
+test('elevator trim (plan D1, 11-input.md §11.4.3): [ Home Numpad 7 nose down, ] End Numpad 1 nose up, held keys that no other action uses', () => {
+  for (const c of ['BracketLeft', 'Home', 'Numpad7']) assert.equal(K.resolveKey(c), 'nd', c);
+  for (const c of ['BracketRight', 'End', 'Numpad1']) assert.equal(K.resolveKey(c), 'nu', c);
+  assert.equal(K.resolveKey('BracketLeft', { meta: true }), null, 'Cmd+[ stays the browser\'s Back');
+  const k = new K.KeyState();
+  assert.deepEqual(k.down(ev('BracketRight'), FLY), { act: 'nu', fire: false, prevent: true });
+  k.down(ev('BracketRight', { repeat: true }), FLY); assert.deepEqual([...k], ['nu'], 'held, whatever the key repeat does');
+  k.up(ev('BracketRight')); assert.equal(k.size, 0); assert.deepEqual([...k.frame()], ['nu'], 'a tap shorter than a frame trims for one frame');
+  assert.equal(new K.KeyState().down(ev('End'), { train: true, flying: false }).prevent, false, 'End still scrolls outside a flight');
+  // one meaning per physical key: the source of the map holds no code twice (a later one would silently win)
+  const body = src.slice(src.indexOf('const DEFAULT_KEYMAP = {'), src.indexOf('const TOGGLE_ACTIONS')).replace(/\/\/.*$/gm, '');
+  const codes = [...body.matchAll(/([A-Za-z0-9]+): '/g)].map((m) => m[1]);
+  assert.equal(codes.length, Object.keys(K.DEFAULT_KEYMAP).length); assert.equal(new Set(codes).size, codes.length, 'no key bound twice');
+});
+
 test('T-I-08: a held toggle key fires once (key repeat ignored), for C, T, P and R', () => {
   for (const code of ['KeyC', 'KeyT', 'KeyP', 'KeyR']) {
     const k = new K.KeyState();
@@ -102,7 +117,7 @@ test('while flying, every bound key blocks the page default (no scrolling); othe
 
 test('every toggle and held action has a key', () => {
   const acts = new Set(Object.values(K.DEFAULT_KEYMAP));
-  for (const a of ['up', 'dn', 'lt', 'rt', 'rl', 'rr', 'tu', 'td', 'br', 'fine', 'cam', 'take', 'pause', 'restart']) assert.ok(acts.has(a), a);
+  for (const a of ['up', 'dn', 'lt', 'rt', 'rl', 'rr', 'tu', 'td', 'br', 'fine', 'nd', 'nu', 'cam', 'take', 'pause', 'restart']) assert.ok(acts.has(a), a);
 });
 
 test('the app applies these decisions (src/90-app.js wiring)', () => {

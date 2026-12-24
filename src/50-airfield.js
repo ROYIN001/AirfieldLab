@@ -298,6 +298,38 @@ function plSample(P, step, fn) {      // calls fn(point, unitDir, distance) ever
   }
 }
 
+// What AIP AD 2.10 and 2.19 declare around the field (15-geo.js), added to the batch B in the materials M: generic shapes
+// at the published places. test/obstacles.test.mjs runs this on a stand-in for three.js and measures every part.
+function drawDeclared(B, M) {
+  const at = (o) => (mat, geo) => { geo.translate(o.e, 0, -o.n); B.add(mat, geo); };
+  // ── obstacles (AD 2.10): the height as published, the rest estimates (ค่าประมาณ, OBSTACLE_SIZE). A mast is a triangular
+  // lattice drawn as a tube, a building a plain block; the marked ones are painted in red and white bands. Their red
+  // lights are in 60-lights.js ──
+  for (const o of OBSTACLES) {
+    const b = obstacleBox(o), put = at(b);
+    if (o.type === 'mast') {
+      const r = b.len / Math.sqrt(3), bands = 7, H = b.h / bands;
+      for (let i = 0; i < bands; i++) put(o.marked ? (i % 2 ? M.white : M.red) : M.grey, cylGeo(r, r, H, 3, 0, (i + 0.5) * H, 0));
+      put(M.white, boxGeo(OBSTACLE_SIZE.mastBase, 3, OBSTACLE_SIZE.mastBase, 0, 1.5, 0));
+    } else {
+      const band = o.marked ? 6 : 0;
+      put(M.bld, boxGeo(b.len, b.h - band, b.wid, 0, (b.h - band) / 2, 0));
+      for (let y = 4; y < b.h - band - 3; y += 3.5) put(M.window, boxGeo(b.len + 0.2, 1.5, b.wid + 0.2, 0, y, 0));
+      if (band) for (let i = 0; i < 2; i++) put(i ? M.red : M.white, boxGeo(b.len + 0.1, band / 2, b.wid + 0.1, 0, b.h - band + (i + 0.5) * band / 2, 0));
+      put(M.roofDark, boxGeo(b.len - 2, 0.3, b.wid - 2, 0, b.h - 0.1, 0));
+    }
+  }
+  // ── DVOR/DME BKK (AD 2.19): a generic Doppler VOR, sizes estimates (ค่าประมาณ, DVOR_SIZE) ──
+  const D = DVOR_SIZE, put = at(DVOR);
+  put(M.white, cylGeo(D.dia / 2, D.dia / 2, 0.3, 48, 0, D.h, 0));
+  for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; put(M.grey, cylGeo(0.12, 0.12, D.h, 6, Math.cos(a) * (D.dia / 2 - 1), D.h / 2, Math.sin(a) * (D.dia / 2 - 1))); }
+  put(M.concrete, boxGeo(8, D.h - 0.4, 6, 0, (D.h - 0.4) / 2, 0));
+  for (let i = 0; i < D.n; i++) { const a = i * 2 * Math.PI / D.n; put(M.orange, cylGeo(0.22, 0.34, 1.3, 8, Math.cos(a) * D.ring, D.h + 0.8, Math.sin(a) * D.ring)); }
+  put(M.orange, cylGeo(0.35, 1.3, 2.8, 16, 0, D.h + 1.55, 0));
+  put(M.grey, cylGeo(0.07, 0.1, DVOR.antH - D.h - 3, 8, 0, (DVOR.antH + D.h + 3) / 2, 0));
+  put(M.white, cylGeo(0.25, 0.25, 1.2, 10, 0, DVOR.antH, 0));
+}
+
 function buildAirfield(scene, renderer, data, quality) {
   const root = new THREE.Group(); root.name = 'airfield'; scene.add(root);
   const out = { root, dyn: { socks: [] }, papiPos: [] };
@@ -459,6 +491,8 @@ function buildAirfield(scene, renderer, data, quality) {
   const twN = tower(-254, 929, [34, 18, 22], 12, 5.0);
   out.towerCab = twS.cab; out.towerTop = twS.top; out.towers = [twS, twN];
 
+  drawDeclared(B, M);
+
   // ── navaids: ILS localizer arrays, glide-path masts, PAPI units, approach-light stands, windsocks ──
   const papiGroups = [];
   for (const E of Object.values(RWY_END)) {
@@ -475,11 +509,9 @@ function buildAirfield(scene, renderer, data, quality) {
         const ant = boxGeo(0.12, 0.5, 2.4, x, 2.7, 0); ant.rotateY(yaw + Math.PI / 2); ant.translate(le, 0, -ln); B.add(M.white, ant);
       }
       const shelter = boxGeo(4, 2.6, 3, 0, 1.3, -12); shelter.rotateY(yaw + Math.PI / 2); shelter.translate(le, 0, -ln); B.add(M.white, shelter);
-      // glide-path mast abeam the aim point, 120 m off the centre line (AIP), on the side away from the other runway
-      // glide-path mast between the runways, 120 m off the centre line (AIP); 03L uses the published coordinates
-      const side = E.id.endsWith('L') ? 1 : -1;
-      let gpS = { '21R': 333, '21L': 320 }[E.id] || E.aim + 15, gpT = side * 120;
-      if (E.appr.gp) { const g = llToNE(...E.appr.gp); const dn = g[0] - E.thr[0], de = g[1] - E.thr[1]; gpS = dn * E.u[0] + de * E.u[1]; gpT = dn * E.r[0] + de * E.r[1]; }
+      // glide-path mast at the AIP coordinates of its antenna (AD 2.19, RWY_DATA appr.gp): between the runways,
+      // about 120 m off the centre line
+      const [gpS, gpT] = E.gpST;
       put(M.white, cylGeo(0.16, 0.2, 15, 8, 0, 7.5, 0), gpS, gpT);
       for (const y of [5, 9.5, 14]) put(M.grey, boxGeo(0.4, 1.6, 1.2, -0.5, y, 0), gpS, gpT);
       put(M.red, cylGeo(0.2, 0.2, 0.6, 8, 0, 15.3, 0), gpS, gpT);
@@ -510,14 +542,10 @@ function buildAirfield(scene, renderer, data, quality) {
     out.papiPos.forEach(papiPlace);
   };
   out.placePapi();
-  // windsocks (AIP AD 2.15): WDI 1 375 m from THR 21R and 179 m from its centre line between the runways; WDI 2 left of THR 21L
+  // windsocks (AIP AD 2.15): where 15-geo.js WDI places them
   const sockTex = canvasTex(256, 32, (g, w, h) => { for (let i = 0; i < 5; i++) { g.fillStyle = i % 2 ? '#f2f2ee' : '#ec5b13'; g.fillRect(i * w / 5, 0, w / 5, h); } });
   const sockMat = stdMat({ map: sockTex, roughness: 0.8, side: THREE.DoubleSide });
-  const E21R = RWY_END['21R'], E21L = RWY_END['21L'];
-  const socks = [
-    [E21R.thr[1] + E21R.u[1] * 375 - E21R.r[1] * 179, E21R.thr[0] + E21R.u[0] * 375 - E21R.r[0] * 179],
-    [E21L.thr[1] + E21L.u[1] * 120 - E21L.r[1] * 158, E21L.thr[0] + E21L.u[0] * 120 - E21L.r[0] * 158],
-  ];
+  const socks = WDI_POS.map((p) => [...p]);
   out.sockPos = socks;
   for (const [e, n] of socks) {
     const pole = cylGeo(0.07, 0.1, 6.2, 8, 0, 3.1, 0); pole.translate(e, 0, -n); B.add(M.white, pole);

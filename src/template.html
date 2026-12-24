@@ -59,6 +59,7 @@ button { cursor: pointer; }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .seg { display: inline-flex; background: var(--ink); border: 1px solid var(--line); border-radius: 9px; padding: 3px; gap: 3px; flex-wrap: wrap; }
 .seg button { border: 0; background: transparent; padding: 5px 11px; border-radius: 6px; color: var(--muted); font-size: 13.5px; }
+.seg button:disabled { opacity: .5; cursor: not-allowed; }
 .seg button[aria-pressed="true"] { background: var(--ink-3); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-2); }
 .chipbtn { border: 1px solid var(--line); background: var(--ink); color: var(--text); border-radius: 999px; padding: 5px 12px; font-size: 13px; }
 .chipbtn:hover { border-color: var(--line-2); }
@@ -82,6 +83,7 @@ input[type=date], select { background: var(--ink); border: 1px solid var(--line)
 .cards button em { font-style: normal; font-family: var(--f-mono); font-size: 11.5px; color: var(--cyan); }
 .cards button[aria-pressed="true"] { border-color: var(--cyan); background: rgba(86, 211, 234, 0.07); }
 .cards button:disabled { opacity: .5; cursor: not-allowed; }
+#sceneList button:disabled { opacity: .75; }   /* its reason is to be read */
 .toggle { display: flex; align-items: center; gap: 10px; font-size: 13.5px; }
 .toggle input { width: 18px; height: 18px; accent-color: var(--good); }
 .brief { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
@@ -112,7 +114,12 @@ input[type=date], select { background: var(--ink); border: 1px solid var(--line)
 .primary:hover { filter: brightness(1.08); }
 .ghost { border: 1px solid var(--line-2); border-radius: 10px; padding: 10px 14px; background: transparent; color: var(--text); font-weight: 500; }
 .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.btns .wide { grid-column: 1 / -1; }
+/* stays at the foot of the panel (of the window on a phone) until the end of the setup */
+.startbar { position: sticky; bottom: 0; z-index: 4; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; margin: 0 -18px; padding: 10px 18px; background: var(--ink-2); border-top: 1px solid var(--line-2); }
+.startbar p { margin: 0; font-size: 12.5px; line-height: 1.4; color: var(--muted); }
 .hint { margin: 0; font-size: 12.5px; color: var(--dim); }
+.hint.alert { color: var(--warn); }
 .hint a { color: var(--muted); text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 2px; }
 .hint kbd { font-family: var(--f-mono); font-size: 11px; border: 1px solid var(--line-2); border-radius: 4px; padding: 0 4px; color: var(--muted); }
 .gates { display: grid; gap: 4px; }
@@ -120,6 +127,7 @@ input[type=date], select { background: var(--ink); border: 1px solid var(--line)
 .gate .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--dim); }
 .gate[data-s="ok"] .dot { background: var(--good); }
 .gate[data-s="bad"] .dot { background: var(--warn); }
+.gate small { grid-column: 2 / -1; margin-top: -6px; font-size: 12px; color: var(--muted); }
 .gate em { font-style: normal; font-family: var(--f-mono); font-size: 12px; color: var(--muted); }
 .score { display: flex; align-items: baseline; gap: 12px; }
 .score b { font-family: var(--f-display); font-size: 54px; line-height: 1; font-weight: 700; color: var(--good); font-variant-numeric: tabular-nums; }
@@ -128,8 +136,40 @@ input[type=date], select { background: var(--ink); border: 1px solid var(--line)
 .res { display: grid; grid-template-columns: 1fr auto auto; gap: 4px 10px; font-size: 13.5px; align-items: center; }
 .res em { font-style: normal; font-family: var(--f-mono); color: var(--text); text-align: right; }
 .res i { font-style: normal; font-family: var(--f-mono); font-size: 11.5px; color: var(--muted); text-align: right; min-width: 44px; }
+.res i:empty { min-width: 0; }
 .res .bar { grid-column: 1 / -1; height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; margin-bottom: 4px; }
 .res .bar > div { height: 100%; background: var(--good); }
+.res small { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
+.note { margin: 0; font-size: 13px; color: var(--text); }
+.note.good { border-left: 3px solid var(--good); padding-left: 9px; margin-bottom: 10px; }
+.finds { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.finds li { display: grid; grid-template-columns: 18px 1fr auto; gap: 1px 8px; font-size: 13.5px; }
+.finds li::before { content: ""; width: 10px; height: 10px; border-radius: 50%; margin-top: 6px; background: var(--dim); }
+.finds li[data-sev="critical"]::before { background: var(--bad); }
+.finds li[data-sev="major"]::before { background: var(--warn); }
+.finds b { font-weight: 600; }
+.finds i { font-style: normal; font-family: var(--f-mono); font-size: 11.5px; color: var(--muted); padding-top: 2px; }
+.finds span, .finds p { grid-column: 2 / -1; margin: 0; font-size: 13px; color: var(--muted); }
+.finds p { color: var(--text); }
+.finds + .hint { margin-top: 10px; }
+.more { font-size: 13px; color: var(--muted); }
+.more summary { cursor: pointer; padding: 6px 0; }
+.more[open] summary { margin-bottom: 6px; }
+.more ul:not(.finds) { margin: 0; padding-left: 18px; color: var(--dim); font-size: 12.5px; }
+/* a circuit from above: the path, the runway, the aircraft (circuitSvg) */
+.cmap { width: 100%; height: auto; display: block; }
+.cmap .way { fill: none; stroke: var(--accent); stroke-width: 1.6; }
+.cmap .rwy { stroke: #c4d0dc; stroke-width: 4.5; }
+.cmap .ac { fill: var(--cyan); }
+.cmap .flown { fill: none; stroke: var(--cyan); stroke-width: 1.6; }
+.cmap text { font-family: var(--f-mono); font-size: 11px; fill: var(--muted); text-anchor: middle; dominant-baseline: middle; }
+#circBrief .cmap, #trackBlk .cmap { background: var(--ink); border: 1px solid var(--line); border-radius: 10px; }
+.legs { width: 100%; border-collapse: collapse; font-family: var(--f-mono); font-size: 12px; font-variant-numeric: tabular-nums; }
+.legs th { font-family: var(--f-body); font-weight: 400; font-size: 11px; color: var(--dim); }
+.legs th, .legs td { text-align: right; padding: 3px 0 3px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.legs th:first-child, .legs td:first-child { text-align: left; padding-left: 0; }
+.legs td { color: var(--cyan); } .legs td:first-child { color: var(--text); }
+#circBrief ul { margin: 0; padding-left: 18px; font-size: 12.5px; color: var(--muted); }
 canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink); border: 1px solid var(--line); border-radius: 10px; }
 .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); }
 .legend i { display: inline-block; width: 14px; height: 2px; vertical-align: middle; margin-right: 6px; }
@@ -149,9 +189,9 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
 .pin[aria-pressed="true"] span { background: var(--accent); color: #1a0612; }
 .pin.c span { padding: 2px; }
 .pin.c span b { display: none; }
-.card { left: 12px; bottom: 64px; width: min(380px, calc(100% - 24px)); background: rgba(9, 14, 21, 0.9); border: 1px solid var(--line-2); border-radius: var(--r); padding: 12px 14px 12px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.card { left: 12px; bottom: 64px; width: min(380px, calc(100% - 24px)); background: rgba(9, 14, 21, 0.9); border: 1px solid var(--line-2); border-radius: var(--r); padding: 12px 14px 12px; max-height: calc(100% - 76px); display: flex; flex-direction: column; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }   /* never past the top of the view: the text scrolls */
 .card h3 { margin: 0 0 4px; font-family: var(--f-display); font-weight: 600; font-size: 17px; padding-right: 26px; }
-.card p { margin: 0; font-size: 13.5px; color: #c9d4df; }
+.card p { margin: 0; font-size: 13.5px; color: #c9d4df; min-height: 0; overflow-y: auto; }
 .card .facts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .card .facts span { font-family: var(--f-mono); font-size: 11.5px; color: var(--cyan); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; }
 .card .x { position: absolute; top: 8px; right: 8px; border: 0; background: transparent; color: var(--muted); font-size: 18px; width: 28px; height: 28px; border-radius: 6px; }
@@ -161,9 +201,16 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
 .fma span.w { color: var(--text); } .fma span.a { color: var(--warn); } .fma span.c { color: var(--cyan); }
 .instr { left: 12px; bottom: 64px; display: grid; grid-template-columns: repeat(3, auto); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; font-family: var(--f-mono); }
 .instr div { background: rgba(5, 8, 12, 0.78); padding: 5px 10px 6px; min-width: 78px; }
+.instr .vor { grid-column: 1 / -1; }
 .instr small { display: block; font-size: 10px; color: var(--dim); letter-spacing: 0.06em; }
 .instr b { font-weight: 400; font-size: 17px; font-variant-numeric: tabular-nums; }
 .instr b.ok { color: var(--good); } .instr b.am { color: var(--warn); }
+.circ { top: 50px; right: 10px; width: 204px; padding: 7px 10px 8px; background: rgba(5, 8, 12, 0.78); border: 1px solid var(--line); border-radius: 10px; pointer-events: none; }
+.circ b { display: block; font-size: 13px; font-weight: 600; line-height: 1.3; }
+.circ .cmap { margin: 4px 0; }
+.circ .tgt { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; font-family: var(--f-mono); font-size: 12px; color: var(--cyan); white-space: nowrap; }
+.circ p { margin: 4px 0 0; font-size: 12px; line-height: 1.35; color: var(--text); }
+.circ.warn p { color: var(--warn); }
 .callout { left: 50%; top: 34%; transform: translate(-50%, -50%); font-family: var(--f-display); font-weight: 700; font-size: clamp(28px, 6vw, 54px); color: rgba(255, 255, 255, 0.92); text-shadow: 0 2px 18px rgba(0, 0, 0, 0.6); pointer-events: none; opacity: 0; transition: opacity 0.25s; }
 .callout.on { opacity: 1; }
 .callout.warn { color: var(--bad); }
@@ -183,6 +230,13 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
 .brk { right: 84px; }
 .brk button { width: 64px; height: 44px; border-radius: 10px; border: 1px solid var(--line-2); background: rgba(9, 14, 21, 0.55); color: var(--text); font-size: 13px; }
 .brk button.on { background: var(--warn); color: #1d1300; }
+.trm { right: 84px; bottom: 126px; width: 64px; display: flex; flex-direction: column; align-items: center; gap: 4px; }   /* above the brake */
+.trm button { width: 64px; height: 44px; border-radius: 10px; border: 1px solid var(--line-2); background: rgba(9, 14, 21, 0.55); color: var(--text); font-size: 13px; touch-action: none; }
+.trm button.on { background: var(--cyan); color: #04161a; }
+.trm small { font-family: var(--f-mono); font-size: 11px; color: var(--text); background: rgba(5, 8, 12, 0.7); padding: 1px 4px; border-radius: 4px; white-space: nowrap; }
+/* a short view has no room for the column under the instruments: one row left of the brake; on a narrow one two buttons over the readout */
+@media (max-height: 720px) { .trm { right: 158px; bottom: 70px; width: auto; flex-direction: row; } .trm button { width: 52px; } }
+@media (max-width: 560px) and (max-height: 720px) { .trm { right: 84px; bottom: 120px; width: 92px; flex-flow: row wrap; justify-content: center; } .trm button { width: 44px; font-size: 12px; } .trm small { order: 1; } }
 .toast { left: 50%; top: 56px; transform: translateX(-50%); background: rgba(9, 14, 21, 0.9); border: 1px solid var(--line-2); border-radius: 10px; padding: 7px 14px; font-size: 13.5px; opacity: 0; transition: opacity 0.3s; pointer-events: none; max-width: calc(100% - 24px); text-align: center; }
 .toast.on { opacity: 1; }
 .toast.on.tap { pointer-events: auto; cursor: pointer; z-index: 6; }   /* the pause message takes taps: above the strip (.instr) and the rotate hint, below .loading */
@@ -217,9 +271,24 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
   .app[data-mode="train"] .fma { left: 12px; transform: none; font-size: 11px; }
   .fma span { padding: 4px 7px; }
   .viewport.manual .instr { top: 50px; }
+  .circ { width: 158px; padding: 5px 8px 6px; }
+  .circ b, .circ p { font-size: 11.5px; } .circ .tgt { font-size: 11px; gap: 0 4px; }
 }
 @media (max-width: 560px) and (orientation: portrait) {
   .viewport.fs .rotate-hint { display: block; left: 50%; top: 50px; transform: translateX(-50%); font-size: 12px; color: var(--muted); background: var(--glass); padding: 3px 10px; border-radius: 999px; }
+  .viewport:has(.circ:not([hidden])) .rotate-hint { display: none; }
+  /* flown by hand in the cockpit view: under the HUD's heading tape (0.12 of the height), without what the HUD itself shows and without the map */
+  .viewport.manual[data-cam="cockpit"] :is(.instr, .circ) { top: calc(12% + 38px); }
+  .viewport.manual[data-cam="cockpit"] :is(.instr div:nth-child(1), .instr div:nth-child(3), .instr div:nth-child(4), .circ .cmap) { display: none; }
+}
+@media (max-width: 380px) { .circ { width: 140px; } }   /* beside the instruments, not over them */
+@media (max-width: 560px) and (max-height: 720px) { .viewport:has(.thr.on) .circ .cmap { display: none; } }   /* no room for the map above the throttle rail */
+@media (orientation: landscape) and (max-height: 480px) {   /* a phone on its side: two low rows, clear of the touch stick */
+  .instr { grid-template-columns: repeat(4, auto); } .instr .vor { grid-column: span 2; }
+  .instr div { padding: 2px 9px; line-height: 1.1; } .instr b { font-size: 14px; }
+  .circ { top: 46px; padding: 4px 8px 5px; } .circ b, .circ p { font-size: 11.5px; margin-top: 0; } .circ .tgt { font-size: 11px; } .circ .cmap { margin: 2px 0; height: 40px; }
+  .viewport:has(.thr.on) .circ { right: 80px; }   /* left of the throttle rail */
+  .viewport:not(.fs) .circ .cmap, .viewport:has(.thr.on) .circ .cmap { display: none; }   /* no room for the map over the HUD's altitude or the throttle */
 }
 @media (prefers-reduced-motion: reduce) { .callout, .toast, .loading { transition: none; } }
 </style>
@@ -253,14 +322,17 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
         <div><small>IAS kt</small><b id="iIas">—</b></div>
         <div><small>RA ft</small><b id="iAlt">—</b></div>
         <div><small>V/S fpm</small><b id="iVs">—</b></div>
-        <div><small>HDG</small><b id="iHdg">—</b></div>
-        <div><small>THR</small><b id="iDist">—</b></div>
-        <div><small>ลม</small><b id="iWind">—</b></div>
+        <div title="หัวเครื่องแม่เหล็ก (°M) = ทิศจริง + 0.7° (MAG VAR 0°43′W, AIP 2025)"><small>HDG °M</small><b id="iHdg">—</b></div>
+        <div title="ระยะถึงหัวทางวิ่ง"><small>ถึง THR</small><b id="iDist">—</b></div>
+        <div title="ลมเป็นทิศจริง (°T) เหมือนใน METAR"><small>ลม °T</small><b id="iWind">—</b></div>
+        <div class="vor" title="สถานี DVOR/DME BKK 117.7 MHz: radial = ทิศแม่เหล็กจากสถานีมายังเครื่อง เป็นค่าประมาณ ต่างจากค่าใน AIP ได้ 1–2° (AD 2.19 ไม่ได้ให้ declination ของสถานี), DME = ระยะเอียง"><small>DVOR BKK · R/DME (ค่าประมาณ)</small><b id="iVor">—</b></div>
       </div>
+      <div class="ov circ" id="circ" hidden aria-label="ขาของวงจรที่บินอยู่"><b id="circLeg"></b><svg class="cmap" id="circMap" viewBox="0 0 184 62" aria-hidden="true"></svg><div class="tgt" id="circTgt"></div><p id="circCue"></p></div>
       <div class="ov card" id="card" hidden><button class="x" id="cardX" aria-label="ปิด">×</button><h3 id="cardT"></h3><p id="cardP"></p><div class="facts" id="cardF"></div></div>
       <div class="ov ctl stick" id="stick" aria-label="คันบังคับ"><i id="stickKnob"></i><small>กดค้างเพื่อตั้งศูนย์</small></div>
       <div class="ov ctl thr" id="thr"><div class="rail" id="thrRail" aria-label="คันเร่ง"><i id="thrKnob"></i></div><small id="thrTxt">THR 25%</small></div>
       <div class="ov ctl brk" id="brk"><button id="btnBrake" type="button">เบรก</button></div>
+      <div class="ov ctl trm" id="trm" role="group" aria-label="trim ของ elevator"><button id="btnTrimUp" type="button" aria-label="trim หัวขึ้น กดค้าง" title="trim หัวขึ้น (กดค้าง หรือคีย์ ])">▲ เงย</button><small id="trmTxt" title="มุม elevator เมื่อปล่อยคัน: ▲ หัวขึ้น ▼ หัวลง">TRIM</small><button id="btnTrimDn" type="button" aria-label="trim หัวลง กดค้าง" title="trim หัวลง (กดค้าง หรือคีย์ [)">▼ ก้ม</button></div>
       <nav class="ov dock" id="dock" aria-label="มุมกล้อง"></nav>
       <div class="ov loading" id="loading"><div id="loadMsg">กำลังโหลดข้อมูลสนามบินดอนเมือง…</div></div>
     </section>
@@ -281,7 +353,7 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
         <div class="blk"><h2>สภาพอากาศ</h2><div class="wx" id="wxExplore"></div></div>
         <div class="blk">
           <h2>ลมและทัศนวิสัย</h2>
-          <label class="fld" for="inWdir">ลมมาจาก<input type="range" id="inWdir" min="0" max="350" step="10"><output id="outWdir">040°</output></label>
+          <label class="fld" for="inWdir">ลมมาจาก<input type="range" id="inWdir" min="0" max="350" step="10"><output id="outWdir">040°T</output></label>
           <div class="readout"><span>ทางวิ่งที่ใช้ <b id="roRwy">—</b></span></div>
           <label class="fld" for="inWkt">ความเร็วลม<input type="range" id="inWkt" min="0" max="25" step="1"><output id="outWkt">8 kt</output></label>
           <label class="fld" for="inVis">ทัศนวิสัย<input type="range" id="inVis" min="0" max="6" step="1"><output id="outVis">20 กม.</output></label>
@@ -291,7 +363,7 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
           <h2>การแสดงผล</h2>
           <div class="row"><div class="seg" id="segQ"><button type="button" data-q="balanced">สมดุล · มือถือ</button><button type="button" data-q="high">สูง</button></div><button class="chipbtn" id="btnShot" type="button" hidden>บันทึกภาพ PNG</button></div>
         </div>
-        <p class="foot">ทางวิ่ง ไฟ และเครื่องช่วยเดินอากาศจาก <a href="https://aip.caat.or.th" target="_blank" rel="noopener">AIP Thailand</a> AD 2 VTBD (กพท. รอบ AIRAC 29 ต.ค. 2026) ใช้เพื่อการฝึกในเกมเท่านั้น ไม่ใช้เพื่อการเดินอากาศจริง · ทางขับ ลานจอด อาคาร และการใช้ที่ดินจาก <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© ผู้ร่วมพัฒนา OpenStreetMap</a> (<a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL</a>, <a href="https://github.com/ROYIN001/AirfieldLab/blob/main/data/LICENSE-DATA.md" target="_blank" rel="noopener">สัญญาอนุญาตของไฟล์ข้อมูล</a>) · ความสูงอาคาร หอบังคับการบิน และอาคารในเมืองเป็นค่าประมาณ · พื้นที่ทหารแสดงแบบทั่วไปเท่านั้น · สถิติอากาศจาก METAR ดอนเมือง 2016–2025 (<a href="https://mesonet.agron.iastate.edu/info/datasets/metar.html" target="_blank" rel="noopener">Iowa Environmental Mesonet</a>) ค่าปกติ WMO 1991–2020 สถานี 48456 (<a href="https://ncei.noaa.gov/archive/accession/0253808" target="_blank" rel="noopener">WMO Member Nations 2023, NOAA NCEI</a>) และ PM2.5 จาก <a href="https://mdpi.com/1660-4601/17/19/7298" target="_blank" rel="noopener">Fold et al. 2020</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>) · ตำแหน่งดวงอาทิตย์คำนวณจริงที่ 13°54′52″N 100°36′20″E</p>
+        <p class="foot">ทางวิ่ง ไฟ เครื่องช่วยเดินอากาศ และสิ่งกีดขวาง (AD 2.10) จาก <a href="https://aip.caat.or.th" target="_blank" rel="noopener">AIP Thailand</a> AD 2 VTBD (กพท. รอบ AIRAC 29 ต.ค. 2026) ใช้เพื่อการฝึกในเกมเท่านั้น ไม่ใช้เพื่อการเดินอากาศจริง · ทางขับ ลานจอด อาคาร และการใช้ที่ดินจาก <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© ผู้ร่วมพัฒนา OpenStreetMap</a> (<a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL</a>, <a href="https://github.com/ROYIN001/AirfieldLab/blob/main/data/LICENSE-DATA.md" target="_blank" rel="noopener">สัญญาอนุญาตของไฟล์ข้อมูล</a>) · ความสูงอาคาร หอบังคับการบิน และอาคารในเมืองเป็นค่าประมาณ · พื้นที่ทหารแสดงแบบทั่วไปเท่านั้น · สถิติอากาศจาก METAR ดอนเมือง 2016–2025 (<a href="https://mesonet.agron.iastate.edu/info/datasets/metar.html" target="_blank" rel="noopener">Iowa Environmental Mesonet</a>) ค่าปกติ WMO 1991–2020 สถานี 48456 (<a href="https://ncei.noaa.gov/archive/accession/0253808" target="_blank" rel="noopener">WMO Member Nations 2023, NOAA NCEI</a>) และ PM2.5 จาก <a href="https://mdpi.com/1660-4601/17/19/7298" target="_blank" rel="noopener">Fold et al. 2020</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>) · ตำแหน่งดวงอาทิตย์คำนวณจริงที่ 13°54′52″N 100°36′20″E</p>
       </section>
       <section class="pane" id="paneTrain" hidden>
         <div id="trSetup" class="pane" style="padding:0">
@@ -299,48 +371,62 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
           <div class="blk"><h2>แบบเครื่องบิน</h2><div class="cards" id="typeList"></div>
             <label class="toggle"><input type="checkbox" id="chkExp">รุ่นทดลอง: แสดงเครื่องบินโดยสาร (ค่าประมาณทั้งหมด)</label>
             <div id="expOpts" hidden><p class="hint">มวลขณะลงจอด (ค่าตั้งต้นของบัตร)</p><div class="seg" id="segMass"></div><div id="ratingRow"><p class="hint">rating เครื่องยนต์</p><div class="seg" id="segRating"></div></div></div>
-            <p class="hint" id="typeNote"></p></div>
+            <p class="hint alert" id="typeWarn" hidden></p><details class="more" id="typeMore"><summary>รายละเอียดและข้อจำกัดของแบบนี้</summary><p class="hint" id="typeNote"></p></details></div>
           <div class="blk"><h2>สภาพอากาศ</h2><div class="wx" id="wxTrain"></div></div>
+          <div class="blk"><h2>รูปแบบการฝึก</h2><div class="cards" id="sceneList"></div><p class="hint" id="sceneTxt"></p></div>
           <div class="blk"><h2>ทางวิ่ง</h2><div class="cards" id="rwyList"></div></div>
           <div class="blk"><h2>ลม</h2><div class="cards" id="scnList"></div></div>
-          <div class="blk"><h2>เริ่มห่างหัวทางวิ่ง</h2><div class="seg" id="segDist"><button type="button" data-d="3704">2 nm</button><button type="button" data-d="5556">3 nm</button><button type="button" data-d="7408">4 nm</button></div></div>
+          <div class="blk" id="distBlk"><h2>เริ่มห่างหัวทางวิ่ง</h2><div class="seg" id="segDist"><button type="button" data-d="3704">2 nm</button><button type="button" data-d="5556">3 nm</button><button type="button" data-d="7408">4 nm</button></div></div>
           <div class="blk"><h2>เวลา</h2><div class="seg" id="segTrTime"></div></div>
           <div class="blk"><h2>ผู้บังคับ</h2>
             <div class="seg" id="segPilot"><button type="button" data-p="ap">ออโต้ไพลอตบินให้ดู</button><button type="button" data-p="man">บินเอง</button></div>
+            <p class="hint" id="pilotTxt" hidden>ในวงจรฝึกต้องบินเองตั้งแต่ downwind ออโต้ไพลอตของซิมบินได้เฉพาะแนวร่อนตรง จึงรับช่วงได้เมื่ออยู่บน final แล้ว</p>
             <label class="toggle"><input type="checkbox" id="chkAssist" checked>ระบบช่วยบังคับ (คันบังคับสั่งมุมเอียงและมุมเงย)</label>
-            <label class="toggle"><input type="checkbox" id="chkAt" checked>คันเร่งอัตโนมัติ (ถือความเร็ว Vapp)</label>
+            <p class="hint" id="assistTxt">มือใหม่ควรเปิดไว้ ถ้าปิด คันบังคับจะสั่งพื้นบังคับโดยตรงและต้อง trim เอง คือกดปุ่ม trim ค้างไว้จนปล่อยคันแล้วหัวนิ่ง และทำอีกเมื่อเปลี่ยนความเร็วหรือคันเร่ง ตัวเลข TRIM บนจอคือมุม elevator ตอนปล่อยคัน (▲ หัวขึ้น ▼ หัวลง)</p>
+            <label class="toggle"><input type="checkbox" id="chkAt" checked>คันเร่งอัตโนมัติ (ถือ Vapp หรือความเร็วของขาในวงจร)</label>
+            <p class="hint">ถ้าเปิดไว้ ทำ go-around โดยดึงคันให้เครื่องไต่ ระบบจะเพิ่มกำลังให้เองตามความเร็วที่ลดลง ซึ่งใช้เวลาราว 10 วินาที จึงอย่าเชิดหัวสูง ถ้าอยากฝึกเพิ่มกำลังเองให้ปิด</p>
             <label class="toggle" id="tiltRow" hidden><input type="checkbox" id="chkTilt">บังคับด้วยการเอียงโทรศัพท์ แทนจอยบนจอ</label>
             <p class="hint" id="tiltTxt" hidden>ถือโทรศัพท์แนวนอนในท่าที่สบาย ตอนเริ่มบินท่านั้นจะเป็นจุดกลาง ถ้าถือตั้งขึ้น (ยกจอขึ้นจากแนวราบ 40° ขึ้นไป) ให้หมุนโทรศัพท์แบบหมุนพวงมาลัยเพื่อเอียงเครื่อง ถ้าถือเกือบราบ ให้กดขอบซ้ายหรือขวาลงแทน เอียงขอบบนเข้าหาตัวเพื่อเงยหัว ออกจากตัวเพื่อกดหัว กดค้างที่วงกลมบนจอเพื่อตั้งศูนย์ใหม่ ถ้าจอหมุนเองระหว่างบิน ทิศการบังคับยังเหมือนเดิม จัดท่าถือให้สบายแล้วกดค้างที่วงกลมเพื่อตั้งศูนย์ใหม่</p>
           </div>
+          <div class="blk"><h2>มาตรฐานที่ใช้ให้คะแนน</h2>
+            <div class="seg" id="segLevel"><button type="button" data-level="ppl">PPL</button><button type="button" data-level="cpl">CPL</button></div>
+            <details class="more"><summary>เกณฑ์ของมาตรฐานนี้</summary><p class="hint" id="levelTxt"></p></details>
+          </div>
           <div class="blk"><h2>ตำแหน่งไฟ PAPI</h2>
             <div class="seg" id="segPapi"><button type="button" data-papi="aip">ตาม AIP</button><button type="button" data-papi="tc">มุม 2°48′</button><button type="button" data-papi="ils">ตรงกับ ILS</button></div>
-            <p class="hint" id="papiSiteTxt"></p>
+            <details class="more"><summary>แต่ละแบบต่างกันอย่างไร</summary><p class="hint" id="papiSiteTxt"></p></details>
           </div>
+          <div class="blk" id="circBrief" hidden></div>
           <div class="brief" id="brief"></div>
-          <button class="primary" id="btnStart" type="button">เริ่มบิน</button>
+          <div class="startbar"><p id="startTxt"></p><button class="primary" id="btnStart" type="button">เริ่มบิน</button></div>
           <p class="foot">ฟิสิกส์: บรรยากาศมาตรฐาน US 1976 ที่ยกมาจาก Orbitlab · พลศาสตร์ 6 องศาอิสระ อินทิเกรต RK4 ที่ 240 Hz · ลมเฉือนตามความสูงและความปั่นป่วนแบบ Dryden · ผลของพื้นต่อแรงยก (ground effect) · ล้อและโช้คแบบสปริง-แดมเปอร์</p>
-          <p class="hint">คีย์บอร์ด: <kbd>↑</kbd><kbd>↓</kbd> ก้ม/เงย · <kbd>←</kbd><kbd>→</kbd> เอียง · <kbd>Q</kbd><kbd>E</kbd> หางเสือ · <kbd>=</kbd>/<kbd>-</kbd> หรือ <kbd>PgUp</kbd>/<kbd>PgDn</kbd> คันเร่ง · <kbd>B</kbd> เบรก · <kbd>C</kbd> เปลี่ยนกล้อง · <kbd>T</kbd> สลับออโต้ไพลอต · <kbd>P</kbd> หยุด · ยิ่งกดค้างนานคันยิ่งโยกมาก ปล่อยแล้วคันกลับกลางเอง กด <kbd>Shift</kbd> ค้างไว้เพื่อบังคับทีละน้อย</p>
-          <p class="hint">จอยเกม: ก้านซ้าย เอียง/ก้มเงย · ไกซ้าย/ขวา หางเสือ · ก้านขวาดันขึ้น/ดึงลง คันเร่ง · ปุ่มไหล่ เบรก · <kbd>A</kbd>/<kbd>✕</kbd> สลับออโต้ไพลอต · <kbd>B</kbd>/<kbd>○</kbd> เปลี่ยนกล้อง · <kbd>Start</kbd> หยุด</p>
+          <p class="hint">คีย์บอร์ด: <kbd>↑</kbd><kbd>↓</kbd> ก้ม/เงย · <kbd>←</kbd><kbd>→</kbd> เอียง · <kbd>Q</kbd><kbd>E</kbd> หางเสือ · <kbd>=</kbd>/<kbd>-</kbd> หรือ <kbd>PgUp</kbd>/<kbd>PgDn</kbd> คันเร่ง · <kbd>[</kbd>/<kbd>]</kbd> หรือ <kbd>Home</kbd>/<kbd>End</kbd> trim หัวลง/หัวขึ้น (เมื่อปิดระบบช่วยบังคับ) · <kbd>B</kbd> เบรก · <kbd>C</kbd> เปลี่ยนกล้อง · <kbd>T</kbd> สลับออโต้ไพลอต · <kbd>P</kbd> หยุด · ยิ่งกดค้างนานคันยิ่งโยกมาก ปล่อยแล้วคันกลับกลางเอง กด <kbd>Shift</kbd> ค้างไว้เพื่อบังคับทีละน้อย</p>
+          <p class="hint">จอยเกม: ก้านซ้าย เอียง/ก้มเงย · ไกซ้าย/ขวา หางเสือ · ก้านขวาดันขึ้น/ดึงลง คันเร่ง · ปุ่มไหล่ เบรก · D-pad ลง/ขึ้น trim หัวขึ้น/หัวลง · <kbd>A</kbd>/<kbd>✕</kbd> สลับออโต้ไพลอต · <kbd>B</kbd>/<kbd>○</kbd> เปลี่ยนกล้อง · <kbd>Start</kbd> หยุด</p>
           <p class="hint" id="padTxt">จอยเกม: ต่อจอยแล้วกดปุ่มใดก็ได้บนจอยเพื่อเริ่มใช้</p>
         </div>
         <div id="trLive" class="pane" style="padding:0" hidden>
           <header class="ph"><p class="eyebrow" id="liveEyebrow">กำลังบิน</p><h1 id="liveTitle">ร่อนเข้าหาทางวิ่ง</h1><p class="lede" id="liveLede"></p></header>
-          <div class="blk"><h2>เกณฑ์แนวร่อนเสถียร</h2><div class="gates" id="gates"></div></div>
+          <div class="blk"><h2 id="gatesH">เกณฑ์แนวร่อนเสถียร</h2><div class="gates" id="gates"></div></div>
           <div class="blk"><h2>PAPI ที่นักบินเห็น</h2><p class="hint" id="papiTxt">—</p></div>
-          <div class="btns"><button class="ghost" id="btnTake" type="button">รับช่วงบังคับเอง</button><button class="ghost" id="btnRestart" type="button">เริ่มใหม่</button></div>
+          <div class="btns"><button class="ghost wide" id="btnTake" type="button">รับช่วงบังคับเอง</button><button class="ghost" id="btnRestart" type="button">เริ่มใหม่</button><button class="ghost" id="btnLeave" type="button">เปลี่ยนสถานการณ์</button></div>
           <div class="row"><span class="hint">ความเร็วเวลา</span><div class="seg" id="segWarp"><button type="button" data-w="1">×1</button><button type="button" data-w="2">×2</button><button type="button" data-w="0">หยุด</button></div></div>
           <label class="toggle"><input type="checkbox" id="chkHorn" checked>เสียงเตือน stall (แตรเตือนก่อน stall ราว 7 kt)</label>
         </div>
         <div id="trResult" class="pane" style="padding:0" hidden>
-          <header class="ph"><p class="eyebrow">ผลการร่อนลงจอด</p><div class="score"><b id="scTotal">—</b><div><span id="scGrade">—</span><br><small id="scSub">จาก 100 คะแนน</small></div></div></header>
+          <header class="ph"><p class="eyebrow">ผลการร่อนลงจอด</p><div class="score"><b id="scTotal">—</b><div><span id="scGrade">—</span><br><small id="scSub">จาก 100 คะแนน</small></div></div><p class="hint" id="scStd"></p></header>
+          <div class="blk" id="findBlk"><h2 id="findH">สิ่งที่ควรแก้</h2><div id="finds"></div></div>
           <div class="res" id="scRows"></div>
+          <div class="blk" id="thrBlk"><h2>ตอนผ่านหัวทางวิ่ง</h2><div class="res" id="thrRows"></div><p class="hint" id="thrNote"></p><p class="note" id="papiLow" hidden></p></div>
+          <div class="blk" id="trackBlk" hidden><h2>เส้นทางที่บินเทียบวงจร</h2><svg class="cmap" id="track" viewBox="0 0 330 150" role="img" aria-label="เส้นทางที่บินเทียบเส้นของวงจร มองจากด้านบน"></svg>
+            <div class="legend"><span><i style="background:var(--accent)"></i>วงจร</span><span><i style="background:var(--cyan)"></i>เส้นทางที่บิน</span></div></div>
           <div class="blk"><h2>แนวที่บินเทียบแนวร่อน 3°</h2><canvas class="chart" id="chart"></canvas>
-            <div class="legend"><span><i style="background:var(--accent)"></i>แนวร่อน ILS</span><span><i style="background:var(--cyan)"></i>เส้นทางที่บิน</span><span><i style="background:var(--good);height:6px"></i>ช่วงแตะพื้นดีที่สุด</span></div></div>
-          <div class="blk"><h2>ประตูตรวจ</h2><div class="gates" id="gatesR"></div></div>
+            <div class="legend"><span><i style="background:var(--accent)"></i>แนวร่อน ILS</span><span><i style="background:var(--cyan)"></i>เส้นทางที่บิน</span><span><i style="background:var(--good);height:6px"></i>ช่วงแตะพื้นเต็มคะแนน</span></div></div>
+          <div class="blk"><h2>จุดตรวจแนวร่อนเสถียร</h2><div class="gates" id="gatesR"></div></div>
+          <div class="blk" id="passBlk" hidden><h2>การเข้าร่อนก่อนหน้าในเที่ยวนี้</h2><div id="passes"></div></div>
           <div class="btns"><button class="ghost" id="btnReplay" type="button">ดูการลงจอดซ้ำ</button><button class="primary" id="btnAgain" type="button">บินอีกครั้ง</button></div>
           <button class="ghost" id="btnSetup" type="button">เปลี่ยนสถานการณ์</button>
         </div>
-        <p class="foot">ฉากสนามบินจากข้อมูล <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© ผู้ร่วมพัฒนา OpenStreetMap</a> (<a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL</a>) · ทางวิ่ง ไฟ และเครื่องช่วยเดินอากาศจาก <a href="https://aip.caat.or.th" target="_blank" rel="noopener">AIP Thailand</a> ใช้เพื่อการฝึกในเกมเท่านั้น ไม่ใช้เพื่อการเดินอากาศจริง · สถิติอากาศจาก METAR ดอนเมือง 2016–2025 (<a href="https://mesonet.agron.iastate.edu/info/datasets/metar.html" target="_blank" rel="noopener">Iowa Environmental Mesonet</a>) ค่าปกติ WMO 1991–2020 สถานี 48456 (<a href="https://ncei.noaa.gov/archive/accession/0253808" target="_blank" rel="noopener">WMO Member Nations 2023, NOAA NCEI</a>) และ PM2.5 จาก <a href="https://mdpi.com/1660-4601/17/19/7298" target="_blank" rel="noopener">Fold et al. 2020</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>)</p>
+        <p class="foot">ฉากสนามบินจากข้อมูล <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© ผู้ร่วมพัฒนา OpenStreetMap</a> (<a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL</a>) · ทางวิ่ง ไฟ เครื่องช่วยเดินอากาศ และสิ่งกีดขวาง (AD 2.10) จาก <a href="https://aip.caat.or.th" target="_blank" rel="noopener">AIP Thailand</a> ใช้เพื่อการฝึกในเกมเท่านั้น ไม่ใช้เพื่อการเดินอากาศจริง · สถิติอากาศจาก METAR ดอนเมือง 2016–2025 (<a href="https://mesonet.agron.iastate.edu/info/datasets/metar.html" target="_blank" rel="noopener">Iowa Environmental Mesonet</a>) ค่าปกติ WMO 1991–2020 สถานี 48456 (<a href="https://ncei.noaa.gov/archive/accession/0253808" target="_blank" rel="noopener">WMO Member Nations 2023, NOAA NCEI</a>) และ PM2.5 จาก <a href="https://mdpi.com/1660-4601/17/19/7298" target="_blank" rel="noopener">Fold et al. 2020</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>)</p>
       </section>
     </aside>
   </main>
