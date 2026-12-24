@@ -1,7 +1,7 @@
 // Screenshots of the built page in headless Chrome with SwiftShader WebGL2.
 //   node test/shots.mjs <set> [views] [--dist <dir>] [--out <dir>] [--pin <three-pin.mjs>]
 //   sets: ci (the small set CI runs on every pull request, with the tables and pixels of the sky as in sky and the base of the
-//         clouds as in cloud), explore, train, layout, phone, final,
+//         clouds as in cloud, and a click on the flap lever of the cockpit), explore, train, layout, phone, final,
 //         vtbd [overview,terminal,...], vis (visibility by day and night), wx (weather scenes, pasted METAR, the
 //         weather in the training setup, a flight in fog, phone width), quality (the three quality levels by day and night,
 //         the frame meter in explore, in a flight and on a phone), sky (the physical sky: its tables on the GPU and the pixels
@@ -10,7 +10,8 @@
 //         the run, then the scenes, a low layer from below, inside and above, a CB (how it stands out from the sky, foot and all, and what storms with no thunder change of the view of them), the
 //         aircraft over the tops of a deck and a device without half floats),
 //         cockpit (38 images, about 8 min: the pilot's seat of every model by day, looking ahead, at the panel and at the
-//         levers, and at night; the levers on their way after a clean start; a phone upright, on its side and in full screen),
+//         levers, and at night; the levers on their way after a clean start; a phone upright, on its side and in full screen; then the flap lever
+//         clicked and drawn with the mouse, the screens live, and no control over the picture on another one),
 //         all (explore + train + phone)
 // Builds the working tree into .cache/shots-dist unless --dist names a built page (for example a build of main, to
 // compare before and after). PNGs go to shots/ unless --out says otherwise. three.js is served from
@@ -376,6 +377,39 @@ async function skyChecks(page, tag) {
   if (await ev(page, () => !!__app.sky.lut)) { await skyTables(page, tag); await skyProbe(page, tag); await cloudProbe(page, tag); } else fail(`${tag}: the page drew the analytic sky`);
 }
 
+// The levers and the screens of the pilot's seat, joined up by the page (plan of the live cockpit): with the mouse of the browser the flap
+// lever of the trainer is clicked one detent down and then drawn to the landing flaps, and the screens change while the flight runs
+async function seatWorks(page, tag, draw = true) {   // draw: false in the set of every pull request, to save time
+  const t0 = Date.now(); await page.setViewportSize({ width: 700, height: 480 });   // a small picture: the software renderer takes its time for every step of the mouse
+  const was = await ev(page, async () => { const a = __app; a.setMode('train'); if (a.app.train.state !== 'setup') document.querySelector('#btnSetup').click(); a.setType('trainer'); await a.ac3.dressed; Object.assign(a.app.train, { pilot: 'man', start: 'clean', dist: 9260, warp: 0 }); a.app.lookSaid = a.app.cueSaid = true; a.startFlight(); a.setTrainCam('cockpit'); a.app.train.warp = 0; return a.ac3.cockpit ? a.app.flight.lever.flap : null; });
+  if (was === null) return void fail(`${tag}: the trainer has no working cockpit`);
+  // where the page itself finds the lever in the picture (__app.leverAt), pressed on the side that means one detent further down
+  const find = async (side) => { await frames(page, 2); return ev(page, (side) => { const a = __app, r = document.querySelector('#gl').getBoundingClientRect(), on = []; for (let y = 8; y < r.height; y += 14) for (let x = 8; x < r.width; x += 14) { const g = a.leverAt(x, y); if (g && g.id === 'flaps' && (!side || g.side === side) && document.elementFromPoint(r.left + x, r.top + y)?.id === 'gl') on.push([r.left + x, r.top + y]); } const way = a.ac3.cockpit.travel('flaps', a.camera, r.width, r.height); return on.length ? { at: on[on.length >> 1], n: on.length, way } : null; }, side); };
+  const lever = () => ev(page, () => [__app.app.flight.lever.flap, __app.app.flight.ac.cmd.flaps]);
+  await ev(page, () => { const L = __app.look; L.preset('levers'); L.settle(); });
+  const a = await find(1); if (!a) return void fail(`${tag}: no flap lever to click in the look at the levers`);
+  await page.mouse.click(...a.at); await frames(page, 2); const clicked = await lever(); if (clicked[0] !== was + 1 || !(clicked[1] > 0)) fail(`${tag}: a click on the flap lever left it at detent ${clicked[0]} (from ${was})`);
+  let drawn = null; if (draw) {
+    const b = await find(0); if (!b || !b.way) return void fail(`${tag}: no flap lever to draw`);
+    await page.mouse.move(...b.at); await page.mouse.down(); await page.mouse.move(b.at[0] + b.way.x * 1.1, b.at[1] + b.way.y * 1.1); await page.mouse.up(); await frames(page, 2);
+    drawn = await lever(); if (drawn[1] !== 1) fail(`${tag}: the flap lever drawn to its end stands at detent ${drawn[0]}`);
+  }
+  const sums = () => ev(page, () => __app.ac3.cockpit.screens.map((s) => { const c = Object.assign(document.createElement('canvas'), { width: 128, height: 128 }).getContext('2d', { willReadFrequently: true }); c.drawImage(s.ctx.canvas, 0, 0, 128, 128); const d = c.getImageData(0, 0, 128, 128).data; let h = 0; for (let i = 0; i < d.length; i += 4) h = (h * 31 + d[i] * 3 + d[i + 1] * 5 + d[i + 2]) | 0; return h; }));
+  await ev(page, () => { __app.look.preset('panel'); __app.look.settle(); __app.app.train.warp = 1; }); await frames(page, 2); const s0 = await sums(), f0 = await ev(page, () => __app.app.flight.ac.t); await frames(page, 4); const s1 = await sums(), f1 = await ev(page, () => __app.app.flight.ac.t), live = s0.filter((v, i) => v !== s1[i]).length;
+  if (!live) fail(`${tag}: none of the ${s0.length} screens changed in ${(f1 - f0).toFixed(1)} s of flight`);
+  await ev(page, () => { __app.app.train.warp = 0; }); logs.push(`${tag}: flap lever ${was} → ${clicked[0]} by a click${drawn ? ` → ${drawn[0]} drawn` : ''}, ${live} of ${s0.length} screens live (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+}
+// What stands over the picture in the pilot's seat has its own place: no box of one group lies on another's, nor outside the picture
+async function seatPlaces(page, tag) {
+  const bad = await ev(page, () => {
+    const V = document.querySelector('#viewport').getBoundingClientRect(), L = document.querySelector('#looks').getBoundingClientRect(), B = [], add = (n, e, clip) => { if (!e || !e.checkVisibility({ visibilityProperty: true })) return; const r = e.getBoundingClientRect(), x0 = clip ? Math.max(r.left, L.left) : r.left, x1 = clip ? Math.min(r.right, L.right) : r.right; if (x1 - x0 > 4) B.push([n, x0, r.top, x1, r.bottom]); }, out = [];
+    for (const q of ['#levers', '#instr', '#circ', '#thrRail', '#btnTrimUp', '#btnTrimDn', '#dock', '#fma', '.vp-actions', '#viewName', '#stick']) add(q, document.querySelector(q)); for (const b of document.querySelectorAll('#looks button')) add('looks', b, true);
+    B.forEach((b, i) => { if (b[1] < V.left - 1 || b[3] > V.right + 1 || b[2] < V.top - 1 || b[4] > V.bottom + 1) out.push(`${b[0]} runs out of the picture`); for (const c of B.slice(i + 1)) if (b[0] !== c[0] && Math.min(b[3], c[3]) - Math.max(b[1], c[1]) > 1 && Math.min(b[4], c[4]) - Math.max(b[2], c[2]) > 1) out.push(`${b[0]} on ${c[0]}`); });
+    return [...new Set(out)];
+  });
+  if (bad.length) fail(`${tag}: ${bad.join(', ')}`);
+}
+
 const SHOTS = {
   async ci(b) {
     await withPage(b, { width: 960, height: 600 }, async (page) => {
@@ -388,6 +422,7 @@ const SHOTS = {
       await shot(page, 'c3-train-chase.png');
       await ev(page, evening); await ev(page, () => { __app.setMode('explore'); __app.setView('approach', true); });
       await frames(page, 4); await shot(page, 'c4-night-approach.png');
+      if (!distArg) await seatWorks(page, 'medium', false);
     });
     await withPage(b, { width: 390, height: 844 }, async (page) => { await shot(page, 'c5-phone.png'); });
   },
@@ -534,9 +569,11 @@ const SHOTS = {
     }, 'low');
   },
   async cockpit(b) {
-    const seat = (o) => { const a = __app; a.app.lookSaid = true; a.app.train.pilot = 'man'; a.app.train.dist = 9260; a.app.train.start = o.start || 'land'; a.startFlight(); const f = a.app.flight; while (f.ac.t < 3) f.tick(f.dt); a.app.train.warp = 0; };
+    const seat = (o) => { const a = __app; a.app.lookSaid = true; a.app.train.pilot = 'man'; a.app.train.dist = 9260; a.app.train.start = o.start || 'land'; Object.assign(a.app.train, { assist: !o.direct, autoThr: !o.direct, scene: o.scene || 'straight' }); a.startFlight(); const f = a.app.flight; while (f.ac.t < 3) f.tick(f.dt); a.app.train.warp = 0; };
     const sit = async (page, id) => { await ev(page, async (id) => { const a = __app; a.setMode('train'); if (a.app.train.state !== 'setup') document.querySelector('#btnSetup').click(); if (!document.querySelector('#chkExp').checked) document.querySelector('#chkExp').click(); while (!a.TYPES[id]?.card) await new Promise((r) => setTimeout(r, 100)); a.setType(id); await a.ac3.dressed; await a.ac3.typeReady; }, id); };
     const look = async (page, id, name) => { if (!(await ev(page, (id) => { const L = __app.look; if (!L.preset(id)) return false; L.settle(); return true; }, id))) return void logs.push(`skip ${name}: no look ${id}`); await frames(page, 4); await shot(page, name); };
+    // the controls over the picture: with and without the helps, on the way in and in a circuit
+    const places = async (page, tag) => { if (distArg) return; for (const o of [{}, { direct: true }, { scene: 'east' }, { scene: 'east', direct: true }]) { await ev(page, seat, o); await ev(page, () => { __app.setTrainCam('cockpit'); document.querySelector('#toast').classList.remove('on'); }); await frames(page, 4); await page.waitForTimeout(250); await seatPlaces(page, `${tag} ${JSON.stringify(o)}`); } };
     const hour = (h) => { const a = __app, d = a.localParts(a.app.date); a.app.date = a.makeDate(d.y, d.m, d.d, h * 60); a.applyTime(true); };
     await withPage(b, { width: 1280, height: 720 }, async (page) => {
       for (const id of ['trainer', 'c172s', 'da40_180', 'da42ng', 'atr72_600', 'b737_800', 'a320ceo', 'a320neo']) {
@@ -549,9 +586,10 @@ const SHOTS = {
       const moving = await ev(page, () => { const f = __app.app.flight; f.setGear(1); f.setFlap(1); const t = f.ac.t + 1.5; while (f.ac.t < t) f.tick(f.dt); const c = f.config(); return [c.gearMoving, c.flapMoving, f.ac.gearPos, c.flapDeg]; });
       if (!moving[0] || !moving[1]) fail(`the levers are not on their way after 1.5 s: ${moving}`);
       await look(page, 'panel', 'k-transit-panel.png'); await ev(page, () => __app.setTrainCam('chase')); await frames(page, 4); await shot(page, 'k-transit-chase.png');
+      await places(page, '1280x720'); if (!distArg) await seatWorks(page, 'cockpit');
     }, 'medium');
-    await withPage(b, { width: 390, height: 844 }, async (page) => { await sit(page, 'trainer'); await ev(page, seat, {}); for (const l of ['home', 'panel']) await look(page, l, `k-phone-${l}.png`); }, 'low');
-    await withPage(b, { width: 844, height: 390 }, async (page) => { await sit(page, 'c172s'); await ev(page, seat, {}); await look(page, 'home', 'k-side.png'); await ev(page, () => document.querySelector('#btnFs').click()); await look(page, 'panel', 'k-side-full.png'); }, 'low');
+    await withPage(b, { width: 390, height: 844 }, async (page) => { await sit(page, 'trainer'); await ev(page, seat, {}); for (const l of ['home', 'panel']) await look(page, l, `k-phone-${l}.png`); await places(page, '390x844'); }, 'low');
+    await withPage(b, { width: 844, height: 390 }, async (page) => { await sit(page, 'c172s'); await ev(page, seat, {}); await look(page, 'home', 'k-side.png'); await sit(page, 'trainer'); await places(page, '844x390'); await sit(page, 'c172s'); await ev(page, seat, {}); await ev(page, () => document.querySelector('#btnFs').click()); await look(page, 'panel', 'k-side-full.png'); }, 'low');
   },
   async vtbd(b) {
     await withPage(b, { width: 1100, height: 680 }, async (page) => {

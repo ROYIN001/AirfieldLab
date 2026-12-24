@@ -1521,7 +1521,7 @@ async function main() {
     if (draw) meter.done();
   }
   requestAnimationFrame(frame);
-  window.__app = { app, scene, camera, controls, renderer, sky, field, city, cloudScene, setMode, setView, setTrainCam, startFlight, selectSpot, applyTime, applyWeather, makeDate, localParts, lights, ac3, setType: selectType, TYPES, setWeather, sceneState, climoState, readReport, flightOpts, look, panelEdge };
+  window.__app = { app, scene, camera, controls, renderer, sky, field, city, cloudScene, setMode, setView, setTrainCam, startFlight, selectSpot, applyTime, applyWeather, makeDate, localParts, lights, ac3, setType: selectType, TYPES, setWeather, sceneState, climoState, readReport, flightOpts, look, panelEdge, leverAt: (x, y) => (ac3.cockpit ? leverAt(x, y) : null) };
 }
 
 main().catch((e) => { console.error(e); window.__stop(startErrorTh(e, location.protocol)); });
