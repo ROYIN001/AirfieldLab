@@ -62,6 +62,9 @@ async function modelMaterials(glb, M) {
     AFL_paint: physMat({ map: tex.paint_color, roughnessMap: tex.paint_orm, metalnessMap: tex.paint_orm, roughness: 1, metalness: 1, normalMap: tex.paint_normal, normalScale: new THREE.Vector2(1, -1), clearcoat: 0.35, clearcoatMap: tex.paint_orm, clearcoatRoughness: 0.12 }),
     AFL_palette: stdMat({ map: tex.palette_color, roughnessMap: tex.palette_orm, metalnessMap: tex.palette_orm, roughness: 1, metalness: 1 }),
     AFL_display: stdMat({ color: lin(0x050506), roughness: 0.15, emissive: lin(0xffffff), emissiveMap: tex.cockpit, emissiveIntensity: 0.9 }),
+    // printed on the panel, lit by the day where a display is its own light: dials, with a dim light at night (pose() below), and the words on a light panel, without
+    AFL_placard: stdMat({ map: tex.cockpit, roughness: 0.55, emissive: lin(0xffffff), emissiveMap: tex.cockpit, emissiveIntensity: 0 }),
+    AFL_label: stdMat({ map: tex.cockpit, roughness: 0.55 }),
     AFL_glass: M.glass, AFL_lens_white: M.lens, AFL_lens_red: lens(0xff2a1a), AFL_lens_green: lens(0x1aff66),
     // these two flash: the sprites of the rig are their light, so the glass itself never glows
     AFL_lens_beacon: stdMat({ color: lin(0xff2a1a), roughness: 0.15 }), AFL_lens_strobe: stdMat({ color: lin(0xf6f4ec), roughness: 0.15 }),
@@ -264,6 +267,7 @@ function typeRig(ac, row, { top, byName: N, mats }) {
       }
       roll(down);
       if (mats.AFL_display) mats.AFL_display.emissiveIntensity = lerp(0.9, 0.05, ac.lightMat.uniforms.uNightF.value);
+      if (mats.AFL_placard) mats.AFL_placard.emissiveIntensity = lerp(0, 0.015, ac.lightMat.uniforms.uNightF.value);
       if (row.extra) row.extra(N, state, g, ac);
     },
     spin(rad, running) { props.forEach((k, i) => { const blur = running && !row.fan; N['spinner' + k].rotation.x = rad; N['blades' + k].rotation.x = row.fan ? rad * FAN_PACE : rad; N['blades' + k].visible = !blur; discs[i].visible = blur; }); },

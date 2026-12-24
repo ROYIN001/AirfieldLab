@@ -1,9 +1,8 @@
-// ───────────────────────── The Diamond DA42 NG's own model ─────────────────────────
-// A row for the loader of 71-model.js. The nose leg folds forward over two long doors that stay open with the leg down; the
-// main legs fold inward and trail their wheels on an arm with a damper. The DA42 with the TAE 125 keeps the generic model:
-// its cowls and propellers are others.
-TYPE_MODELS.push({
-  file: 'models/da42ng.json', types: ['da42ng'],
+// ───────────────────────── The two Diamond DA42s' own models ─────────────────────────
+// Rows for the loader of 71-model.js. The DA42 NG and the DA42 with the TAE 125 have the same airframe and legs, so they
+// share this row; each has its own file, for its own cowls, propellers, panel and paint. The nose leg folds forward over two
+// long doors that stay open with the leg down; the main legs fold inward and trail their wheels on an arm with a damper.
+const DA42_ROW = {
   parts: ['blades1', 'blades2', 'H_steer', 'nose_oleo', 'mainL_arm', 'mainR_arm', 'dampL', 'dampL_rod', 'dampR', 'dampR_rod', 'doorNoseL', 'doorNoseR', 'DATUM_PILOT_EYE'],
   fold: { nose: -89, main: 84.5 }, doorDeg: { nose: 84 },
   doors: (g) => ({ main: 0, nose: doorStep(0, 0.12, g) }),   // they open ahead of the leg and shut after it
@@ -24,4 +23,8 @@ TYPE_MODELS.push({
     const seat = N.DATUM_PILOT_EYE.position, eye = N.DATUM_EYE.position, k = on ? 1 : 0;
     N.DATUM_EYE.parent.parent.position.set(k * (eye.x - seat.x), k * (eye.y - seat.y), k * (eye.z - seat.z));
   },
-});
+};
+TYPE_MODELS.push(
+  { file: 'models/da42ng.json', types: ['da42ng'], ...DA42_ROW },
+  { file: 'models/da42_tae125.json', types: ['da42_tae125'], ...DA42_ROW },
+);

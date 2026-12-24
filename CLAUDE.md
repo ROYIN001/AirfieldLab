@@ -72,7 +72,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
     guard script, errors in the frame loop, a lost WebGL context), `shots`, `model` (the trainer's 3D model
     against its SHA-256 and the card, through the whole loader; a bad file leaves the drawn trainer), `typemodel` (the other types'
     own models, with the trainer's file standing in: legs, change of type, a file that fails; helpers in `test/lib/model.mjs`), `model-c172s` (the 172's own model against both 172
-    cards, and its control wheels), `model-da42` (the DA42 NG's own model against its card; the legs inside the skin and clear of the doors), `model-da40`
+    cards, and its control wheels), `model-da42` (the DA42 NG's and the DA42 TAE 125's own models against their cards; the legs inside the skin and clear of the doors), `model-da40`
     (its file against both DA40 cards and through the rig), `model-a320` (both A320 models against their cards; folded legs inside the skin,
     no tyre through a door at any point of the travel, links and stays in one piece), `model-b738` (the 737-800's own model against its card;
     the parts its row turns, the legs in the belly), `licenses`
@@ -171,7 +171,7 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 | 71-model.js | the trainer's Blender model: a small GLB reader for `data/models/trainer.json` and `dressTrainer(ac)`, which puts the model's parts into the rig of 70-aircraft.js (same `pose`, `spin`, `fit`, `inCockpit`) and adds gear doors, retraction jacks, strut travel, wheel spin and lit instruments. It wraps `buildAircraft`, so the page starts with the drawn trainer and changes over when the file arrives; any error keeps the drawn one and is only logged. The model's cockpit screens are a fixed picture (dashes in place of values), not live readings; the HUD has the flight's values; then the models of the other types: a row per model in `TYPE_MODELS` (added by `72-model-….js` and on, contract in the comments there), loaded when the type is first chosen (it does not wait for the trainer's file), shown in place of the generic model by `dressTypes(ac)` (`ac.typeReady`; `ac.viewScale`, a row's own, is the room the outside cameras of 90-app.js give it: chase and free stand back, tower and side widen); a late change to the generic rig goes through `ac.aside` |
 | 72-model-c172s.js | the 172's row of `TYPE_MODELS` (`data/models/c172s.json`, both 172 cards) and its two control wheels, which turn with the ailerons and slide with the elevator |
 | 73-model-da40.js | the `TYPE_MODELS` row of the DA40 180 and the DA40 D (`models/da40.json`) |
-| 74-model-da42.js | the DA42 NG's row of `TYPE_MODELS` (`data/models/da42ng.json`; the DA42 with the TAE 125 keeps the generic model): the raked nose strut, the dampers of the main legs, and the cockpit view, where the model moves so that the seat is under the card's eye |
+| 74-model-da42.js | the two DA42 rows of `TYPE_MODELS` (`data/models/da42ng.json` and `data/models/da42_tae125.json`), which share one description because both airframes move alike: the raked nose strut, the dampers of the main legs, and the cockpit view, where the model moves so that the seat is under the card's eye |
 | 77-model-a320.js | two rows of `TYPE_MODELS`, the A320ceo's and the A320neo's (`data/models/a320ceo.json`, `a320neo.json`; an airliner without a row keeps the generic model), with one rig: leaning legs, side stays, torque links, belly and nose doors, slats, a second pair of flaps, and the cockpit view as on the DA42 NG |
 | 78-model-b738.js | the 737-800's row of `TYPE_MODELS` (`data/models/b738.json`; `viewScale: 2.2`: room for the outside cameras; `fan: true`: its fans stay in sight where a propeller becomes a disc): the inner flaps, both elevators, the slats, the torque links and the drag strut of the nose leg, and the cockpit view as on the DA42 NG |
 | 80-hud.js | conformal HUD, ILS/PAPI widget, debrief charts, the circuit map (`circuitSvg`) |
@@ -250,7 +250,7 @@ render target: anything new of that kind must be added there. The 3D picture is 
   chosen type for training, and a type changes only in the setup pane, so a Flight only advances under its own type.
   A type with a row in `TYPE_MODELS` flies under its own model, which stays visible in the cockpit view with only the
   left pilot hidden, and its Thai note is `OWN_MODEL_NOTE`. Every other type keeps the trainer's model, fitted (raised
-  to the card's wheels, its landing flap angle, fixed gear, two nacelles on the DA42s) and hidden in the cockpit view
+  to the card's wheels, its landing flap angle, fixed gear, nacelles where the card has several engines) and hidden in the cockpit view
   of a real type; a Thai note says the picture is generic.
 - Experimental airliners (plan C4, research round 3 R3-1, R3-C5, R3-C6, R3-2, R3-39; owner decisions OD-LEMAC,
   OD-SOURCES, OD-RATINGS): the training pane's Thai switch "รุ่นทดลอง" (`#chkExp`, saved per viewer as `afl-exp`, off
@@ -1012,6 +1012,12 @@ list below, and the research reports cite it by number. Each item gets a Node te
   the card and the seat is brought to it in the cockpit view only. Paint: the air force's scheme for the type as seen in
   photographs, at the owner's request of 2026-12-24; roundel, flag, stripes and an invented number only, never a unit badge or a
   royal emblem, and the page's own text stays neutral. `test/model-da42.test.mjs` says when a card change needs a new model.
+- `models/da42_tae125.json`: the 3D model of the DA42 with the TAE 125 engines, from `aircraft/da42_tae125.json`: the NG
+  model's airframe with this version's engine cowls, air inlets, exhausts, 1.87 m propellers and instrument panel, and
+  wider plates on the main legs. The panel follows the drawing in this version's flight manual, the cowls photographs of
+  the air force's own aircraft (estimates). It departs from the card at the same two points as the NG's. Paint: the air
+  force's first, white and blue scheme for this version, under the same limits as the NG's; the number and the serial are
+  invented. The NG keeps the later scheme, so the two are told apart at a glance. Same test file.
 - `models/da40.json`: the 3D model of the DA40 180 and the DA40 D, also made by a Blender script outside this repository,
   from `aircraft/da40_180.json` and measurements on two flight manuals' drawings and photographs (estimates; named in
   `data/LICENSE-DATA.md`). Its paint is an unofficial Royal Thai Air Force DA40 NG scheme under the same limits as the
@@ -1065,11 +1071,11 @@ Pages deploys only `main`, so the owner tries a pull request on a private claude
    the same artifact (same file path in the same conversation, or its URL as `url` in a later one).
 
 ## Publishing
-- Live as a claude.ai artifact (multi-file: index.html + every file in `data/` at its path, now 26 files: the four
+- Live as a claude.ai artifact (multi-file: index.html + every file in `data/` at its path, now 27 files: the four
   OSM data files `vtbd_af.json`, `land_in.png`, `land_out.png`, `city.json`, `aircraft/trainer.json` (plan B3: the page
   does not start without it), the six light-aircraft cards (a missing one only disables its entry), the seven airliner
   cards (loaded only once รุ่นทดลอง is on), the 3D models `models/trainer.json` (a missing one keeps the drawn trainer), `models/c172s.json`, `models/da42ng.json`,
-  `models/da40.json`, `models/a320ceo.json`, `models/a320neo.json` and `models/b738.json` (a missing one keeps the generic picture), and `LICENSE-DATA.md`), title "Airfield Lab ดอนเมือง VTBD", slug f3207a70-5bd7-43d8-a606-a2b9b946413a, `downloads`
+  `models/da42_tae125.json`, `models/da40.json`, `models/a320ceo.json`, `models/a320neo.json` and `models/b738.json` (a missing one keeps the generic picture), and `LICENSE-DATA.md`), title "Airfield Lab ดอนเมือง VTBD", slug f3207a70-5bd7-43d8-a606-a2b9b946413a, `downloads`
   capability declared for the PNG snapshot button.
 - The earlier fictional-airfield prototype is a separate artifact (827d3f8b-1c74-4a51-b9e5-6ef7ea33b59c).
 - Pull request previews are separate private artifacts titled "พรีวิว PR #n · Airfield Lab ดอนเมือง VTBD". The live
