@@ -48,7 +48,7 @@ function cueEdge(x, y, w, h, r, m) {
 // ── the cockpit view: looking round, levers, HUD ──
 // The looks a cockpit offers (look.presets of its row) that have a button on the picture, in this order. A type whose picture has no
 // cockpit of its own looks to the sides at least.
-const LOOK_NAMES = { home: 'มองหน้า', panel: 'แผงหน้าปัด', levers: 'คันโยก', pedestal: 'แท่นกลาง', overhead: 'เหนือศีรษะ', left: 'ซ้าย', right: 'ขวา' };
+const LOOK_NAMES = { home: 'มองหน้า', panel: 'แผงหน้าปัด', ecam: 'จอเครื่องยนต์', levers: 'คันโยก', pedestal: 'แท่นกลาง', overhead: 'เหนือศีรษะ', left: 'ซ้าย', right: 'ขวา' };
 const LOOK_SIDES = { presets: { left: [-80, -6, 62], right: [80, -6, 62] } };
 const lookChips = (presets) => Object.keys(LOOK_NAMES).filter((k) => presets[k]).map((k) => [k, LOOK_NAMES[k]]);
 // How to look round, said once a visit. levers: the levers of the model itself can be worked; pan: the page keeps the upright drag
