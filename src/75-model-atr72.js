@@ -7,7 +7,7 @@ TYPE_MODELS.push({
   file: 'models/atr72_600.json', types: ['atr72_600'],
   parts: ['blades1', 'blades2', 'nose_oleo', 'mainL_arm', 'mainR_arm', 'dampL', 'dampL_rod', 'dampR', 'dampR_rod', 'actL', 'actL_rod', 'actR', 'actR_rod',
     'doorNoseL', 'doorNoseR', 'doorNoseFL', 'doorNoseFR', 'doorMainL', 'doorMainR', 'doorTopL', 'doorTopR', 'DATUM_PILOT_EYE'],
-  fold: { nose: -105, main: 86 }, doorDeg: { nose: 88, main: -120 },
+  viewScale: 1.5, fold: { nose: -105, main: 86 }, doorDeg: { nose: 88, main: -120 },
   doors: (g) => { const open = doorStep(0, 0.12, g); return { main: open, nose: open }; },   // open ahead of the leg, shut after it
   extra(N, state, g) {
     const front = doorStep(0, 0.12, g) * (1 - doorStep(0.88, 1, g)) * 88 * DEG; N.doorNoseFL.rotation.x = front; N.doorNoseFR.rotation.x = -front;
