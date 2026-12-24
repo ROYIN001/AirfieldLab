@@ -168,9 +168,11 @@ const WHITELIST = [
   'airframe.geometry.eye_pos_FRD', 'airframe.geometry.length', 'aero.ref.S', 'aero.ref.b', 'aero.ref.c', 'aero.legacy',
   'aero.flaps.detents', ...DERIVS.map((k) => 'aero.derivatives.' + k), 'propulsion.legacy', 'propulsion.layout',
   'controls.surfaces.elevator', 'controls.surfaces.aileron', 'controls.surfaces.rudder', 'gear.layout', 'gear.legacy',
-  'speeds.VS0_kt', 'speeds.VREF_kt', 'speeds.VAPP_kt', 'speeds.ias_cas',
+  'speeds.VS0_kt', 'speeds.VREF_kt', 'speeds.VAPP_kt', 'speeds.ias_cas', 'speeds.VS1_kt', 'speeds.VNO_kt', 'speeds.VNE_kt',   // the last three: plan G3, the arcs of the airspeed scale
 ];
-const GENERATED = ['gear.legacy', 'airframe.geometry.gsAntenna_pos_FRD', 'controls.actuators', 'thai_fleet'];
+// plan G3: the flap lever on every card, the gear's times and limits on the two whose gear retracts
+const GENERATED = ['gear.legacy', 'airframe.geometry.gsAntenna_pos_FRD', 'controls.actuators', 'controls.flap_lever', 'thai_fleet'];
+const RETRACT = { da42ng: ['gear.retract'], da42_tae125: ['gear.retract'] };
 const isLeaf = (o) => o && typeof o === 'object' && !Array.isArray(o) && Object.hasOwn(o, 'v') && Object.hasOwn(o, 'src');
 function leaves(o, pre = '', out = []) {
   for (const [k, v] of Object.entries(o)) {
@@ -185,9 +187,9 @@ function leaves(o, pre = '', out = []) {
 const MILITARY = /royal[\s_-]*thai|air[\s_-]*force|\bnavy\b|\barmy\b|military|กองทัพ|ทหาร|กองบิน|ฝูงบิน|squadron|นายเรืออากาศ|T-41/i;
 
 test('every card holds exactly the copied and generated leaves, with clean provenance', () => {
-  assert.equal(WHITELIST.length, 45);
-  const want = [...new Set([...WHITELIST, ...GENERATED])].sort();
+  assert.equal(WHITELIST.length, 48);
   for (const id of TYPE_IDS) {
+    const want = [...new Set([...WHITELIST, ...GENERATED, ...(RETRACT[id] || [])])].sort();
     const text = fs.readFileSync(path.join(DIR, `${id}.json`), 'utf8'), c = JSON.parse(text), ls = leaves(c);
     assert.deepEqual(ls.map(([p]) => p).sort(), want, `${id}: leaf paths`);
     // 03-open-models.md §03.6: no number from a GPL model (the FlightGear DA40 is LB19)
