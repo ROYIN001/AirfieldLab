@@ -213,3 +213,67 @@ test('brightness, still layers and the registry', () => {
   // a pointer's lag: starts at the value, follows, takes the short way round, starts again when the clock goes back
   const m = {}; assert.equal(K.pkEase(m, 'h', 350, 1, 0, true), 350); const v = K.pkEase(m, 'h', 10, 1, 1, true); near(v, 350 + 20 * (1 - Math.exp(-1)), 1e-9, 'through north'); assert.equal(K.pkEase(m, 'h', 100, 1, 0.5, true), 100);
 });
+
+// ── The Airbus flight deck (83-panel-airbus.js) and its part of the state (S.bus, S.stick) ──
+const BUS = TYPES.filter((t) => CARDS[t].speeds.approach_rule?.v?.kind === 'airbus' || CARDS[t].speeds.approach_rule?.kind === 'airbus'), { AB, ABP } = K, onBus = (t, o) => fly(t, { o: { date: NOW }, ...o });
+const byHand = (F, inp = {}, t = 0.5) => { F.fl.setPilot('man'); F.fl.opts.assist = false; Object.assign(F.fl.input, inp); return F.run(t); }, roll = (F) => { for (let i = 0; i < 300 && !F.fl.ac.air.onGround; i++) F.run(0.25); return F.S; };
+test('S.bus and S.stick: only for the types with sidesticks, the hand and the levers as the real ones work', () => {
+  assert.deepEqual(BUS.sort(), ['a320ceo', 'a320neo', 'a321ceo', 'a321neo', 'a330_300']); for (const t of TYPES) { const S = fly(t, { t: 0.2 }).S; assert.deepEqual([!!S.bus, !!S.stick], [BUS.includes(t), BUS.includes(t)], t); }
+  const F = onBus('a320ceo', { t: 1 }), B = () => F.S.bus; assert.deepEqual(F.S.stick, { x: 0, y: 0, rud: 0, brake: 0 }, 'nobody touches it while the Autopilot flies'); assert.deepEqual([B().law, B().lever, B().rating, B().abrk, B().spl], ['NORMAL', 0.8, 'CLB', 'LO', 'ARM']); near(B().vls, F.fl.appr.Vref, 0.6, 'VLS is the Approach\'s'); assert.ok(B().n1c === B().n1lim && B().n1lim < B().n1max && F.S.eng[0].n1 < B().n1lim); assert.equal(B().gw, K.AC.m);
+  F.fl.setPilot('man'); F.fl.input.x = 0.4; F.fl.input.y = -0.3; F.see(); assert.deepEqual([F.S.stick.x, F.S.stick.y, B().law], [0.4, -0.3, 'NORMAL']); byHand(F); assert.deepEqual([B().law, B().abrk], ['DIRECT', ''], 'no protections, no automatic trim');
+  // without the autothrust the levers stand where the pilot has the thrust: idle, TOGA
+  const N = onBus('a320neo', { opt: { autoThr: false } }); if (!N.S.modes.at) for (const [thr, lever, rating] of [[0, 0, 'CLB'], [1, 1, 'TOGA']]) { byHand(N, { thr }, 14); near(N.S.bus.lever, lever, 0.02, 'lever'); assert.equal(N.S.bus.rating, rating); }
+  // flaps on the way in: VLS rises with the stall speed of the wing as it is, 1.23 times
+  const C = onBus('a321neo'); C.fl.ac.flaps = 0; C.fl.ac.cmd.flaps = 0; C.see(); near(C.S.bus.vls, 1.23 * C.S.spd.vs, 0.01, 'clean'); assert.ok(C.S.bus.vls > C.S.spd.ref + 30);
+  // the landing: levers back at RETARD, spoilers out, the automatic brake at work, brakes warm
+  const L = onBus('a320ceo', { opt: { dist: 2500 } }); roll(L); L.run(4); assert.deepEqual([L.S.bus.lever, L.S.bus.spl, L.S.bus.decel], [0, 'OUT', true]); L.run(50); assert.ok(L.S.bus.brkT > 100 && L.S.bus.brkT < 300, `${L.S.bus.brkT} °C`); assert.deepEqual([L.S.bus.abrk, L.S.bus.decel], ['', false], 'off when it has stopped');
+});
+test('Airbus: the mode panel says what the sim flies, in its column and colour', () => {
+  const col = (g, i) => g.texts.filter((t) => t.y < 113 && t.x > [0, 172, 344, 512, 664][i] && t.x < [172, 344, 512, 664, 800][i]).map((t) => t.t), F = onBus('a320ceo', { t: 1 }), pfd = () => draw('a_pfd', F.S);
+  let g = pfd(); assert.deepEqual([0, 1, 2, 3, 4].map((i) => col(g, i)), [['SPEED'], ['G/S'], ['LOC'], ['CAT 3', 'DUAL', 'BARO', '220'], ['AP1+2', '1 FD 2', 'A/THR']]); for (const s of ['SPEED', 'G/S', 'LOC']) assert.equal(g.find(s).col, AB.g, s); assert.equal(g.find('220').col, AB.c, 'set by the crew');
+  byHand(F); g = pfd(); assert.deepEqual([col(g, 3)[0], col(g, 4).includes('AP1+2')], ['CAT 1', false]); assert.equal(g.find('USE MAN PITCH TRIM').col, AB.a);
+  const L = onBus('a320ceo', { opt: { dist: 2200 } }), seen = []; for (let i = 0; i < 260; i++) { const m = K.abModes(L.run(0.25)), s = [m.thr, m.both || `${m.vert}+${m.lat}`].join(' '); if (seen[seen.length - 1] !== s) seen.push(s); if (s === ' ROLL OUT') break; }
+  assert.deepEqual(seen, ['SPEED G/S+LOC', 'SPEED LAND', 'THR IDLE FLARE', ' FLARE', ' ROLL OUT'], 'the autothrust goes off when the levers come back at RETARD');
+  const R = onBus('a330_300', { t: 1, end: '03R' }), m = K.abModes(R.S); assert.deepEqual([m.both, m.ap, m.cap], ['FINAL APP', 'AP1', ['', '']], 'the RNP approach to 03R has no autoland'); assert.ok(draw('a_pfd', R.S).has('V/DEV') === false && draw('a_pfd', R.S).has('490'));
+  // off the beam: heading and vertical speed, the ILS armed
+  const m2 = K.abModes({ ...F.S, modes: { ...F.S.modes, lat: 'HDG', vert: 'V/S' } }); assert.deepEqual([m2.vert, m2.lat, m2.vArm, m2.lArm], ['V/S', 'HDG', 'G/S', 'LOC']);
+});
+test('Airbus: the limits on the speed tape stand at their speeds', () => {
+  const y = (S, v) => ABP.y - (v - S.ias) * ABP.vk, reds = (g) => g.ops.filter((o) => o.k === 'fill' && o.col === AB.r && o.box && o.box[0] === 107), top = (l) => Math.min(...l.map((o) => o.box[1])), end = (l) => Math.max(...l.map((o) => o.box[1] + o.box[3]));
+  for (const type of BUS) {
+    const F = onBus(type, { t: 1 }), S = F.S, g = draw('a_pfd', S), n = Math.sqrt(S.nz), hit = (v, x0, col) => g.ops.some((o) => o.k === 'stroke' && o.col === col && Math.abs(o.path[0][0][1] - y(S, v)) < 0.2 && Math.abs(o.path[0][0][0] - x0) < 0.2);
+    assert.ok(hit(S.bus.vls, 104, AB.a), type + ' VLS'); assert.ok(S.bus.vls <= S.spd.cmd && S.spd.vsw < S.bus.vls && S.spd.vs < S.spd.vsw); near(top(reds(g).filter((o) => o.box[1] > ABP.y)), y(S, S.spd.vs * n), 0.2, type + ' alpha max'); near(shape(g, AB.m, ([X, Y], o) => o.k === 'stroke' && X > 110 && X < 140)[0].path[0][0][1], y(S, S.spd.cmd), 0.2, type + ' the target');
+    // faster, toward VFE FULL: the red and black strip begins there
+    const Q = { ...S, ias: S.spd.vfe - 12 }, q = reds(draw('a_pfd', Q)).filter((o) => o.box[1] < ABP.y); near(end(q), y(Q, S.spd.vfe), 0.2, type + ' VFE'); assert.equal(K.abSpeeds(S).max, S.spd.vfe);
+    // flap lever at 1 of 4: S at its own speed, the next detent's limit as two amber bars
+    const C = { ...S, ias: 195, cfg: { ...S.cfg, flap: 1 }, spd: { ...S.spd, vfe: 230, vfeNext: 200 } }, c = draw('a_pfd', C); near(c.find('S').y, y(C, K.AC.levers.flaps[1].v), 1.5, 'S'); assert.equal(c.ops.filter((o) => o.k === 'stroke' && o.col === AB.a && Math.abs(Math.abs(o.path[0][0][1] - y(C, 200)) - 4) < 0.1).length, 2);
+  }
+  const D = onBus('a320ceo', { t: 1 }); byHand(D); const d = draw('a_pfd', D.S), n = Math.sqrt(D.S.nz); near(top(reds(d)), y(D.S, D.S.spd.vsw * n), 10.1, 'direct law: the stall warning, no protections'); assert.equal(d.ops.filter((o) => o.k === 'fill' && o.col === AB.a && o.box && o.box[0] === 107).length, 0);
+});
+test('Airbus: engines, flaps and gear on the ECAM and the panel, moving and still', () => {
+  for (const type of BUS) { const S = onBus(type, { t: 1 }).S, g = draw('a_ewd', S), e = S.eng[0]; for (const s of [e.n1.toFixed(1), e.n2.toFixed(1), String(Math.round(e.ff / 20) * 20), 'CLB', S.bus.n1lim.toFixed(1), 'FULL', ...(e.n3 !== undefined ? ['N3', 'TGT', e.n3.toFixed(1)] : ['EGT'])]) assert.ok(g.has(s), `${type}: ${s}`); assert.equal(g.texts.filter((t) => t.t === e.n1.toFixed(1)).length >= 2, true, 'both engines'); assert.equal(g.find('FULL').col, AB.g); assert.equal(e.n3 !== undefined, type === 'a330_300'); }
+  // N1: the needle's end on its scale, 0 at −125° and the end of the scale at 80°
+  const S = onBus('a320ceo', { t: 1 }).S, hi = S.gauges.find((q) => q.k === 'n1').hi, N = shape(draw('a_ewd', S), AB.g, (c, o) => o.k === 'stroke' && Math.abs(o.path[0][0][0] - 148) < 0.1 && Math.abs(o.path[0][0][1] - 142) < 0.1)[0].path[0][1]; near(rot(148, 142, ...N), -125 + 205 * S.eng[0].n1 / hi, 0.1, 'N1 needle');
+  const F = onBus('a320neo', { t: 0.5 }), cfg = (o) => ({ ...F.S, bus: { ...F.S.bus, spl: '' }, cfg: { ...F.S.cfg, gearDown: false, gearLocked: false, gearUp: false, gearMoving: false, flapMoving: false, ...o } }), RED = '#ff3a2a', GRN = '#3dff5a';
+  const down = F.S, moving = cfg({ gearMoving: true, gearPos: 0.5, gear: 1 }), up = cfg({ gearUp: true, gearPos: 0, gear: 0, flap: 0, f: 0, flapDeg: 0 }), lamps = (s) => { const g = draw('a_gear', s); return [g.texts.filter((t) => t.t === 'UNLK' && t.col === RED).length, g.ops.filter((o) => o.k === 'stroke' && o.col === GRN).length]; };
+  assert.deepEqual([down, moving, up].map(lamps), [[0, 3], [3, 0], [0, 0]]); const page = (s) => { const g = draw('a_sd', s), tri = (c) => g.ops.filter((o) => o.k === 'stroke' && o.col === c && o.path[0].length === 3 && o.path[0][0][1] === o.path[0][1][1]).length; return [g.has('WHEEL'), g.has('CRUISE'), tri(AB.g), tri(AB.r)]; }; assert.deepEqual([down, moving, up].map(page), [[true, false, 6, 0], [true, false, 0, 6], [false, true, 0, 0]]);
+  // flaps between 1 and 2: the lever's figure cyan, the picture where they are; clean: no scale
+  const T = draw('a_ewd', cfg({ flap: 2, f: 0.3, flapDeg: 6, flapMoving: true })); assert.equal(T.find('2').col, AB.c); assert.ok(!draw('a_ewd', up).has('FLAP')); assert.ok(draw('a_mcdu', down).has('FULL'));
+  // the ground spoilers' arrows, five a wing, six on the A330
+  for (const [t, n] of [['a320ceo', 10], ['a330_300', 12]]) { const s = { ...onBus(t).S, spoilers: 1 }; assert.equal(draw('a_sd', s).ops.filter((o) => o.k === 'stroke' && o.col === AB.g && o.path[0].length === 2 && o.path[0][0][0] === o.path[0][1][0] && o.path[0][0][1] === 104).length, n, t); }
+});
+test('Airbus: the landing memo, the warnings in red and amber, the lights on the glareshield', () => {
+  const F = onBus('a320ceo', { t: 0.5 }), S = F.S, words = (s, c) => K.abMemo(s).left.filter((l) => l.col === c).map((l) => l.s.trim()); assert.deepEqual(words(S, AB.g), ['LDG LDG GEAR DN', 'SIGNS ON', 'CABIN READY', 'SPLRS ARM', 'FLAPS FULL']);
+  const bad = { ...S, bus: { ...S.bus, spl: '' }, cfg: { ...S.cfg, gearDown: false, flap: 2 } }; assert.deepEqual(words(bad, AB.c).map((s) => s.replace(/\.+/, '…')), ['LDG LDG GEAR…DN', 'SPLRS…ARM', 'FLAPS…FULL'], 'what is still to do');
+  for (const [w, line] of [['VFE', '-VFE'], ['VLE', '-VLE'], ['VMO', '-VMO/MMO'], ['GEAR', 'L/G GEAR NOT DOWN']]) { const s = { ...S, warn: [w] }, r = words(s, AB.r); assert.ok(r.some((x) => x.startsWith(line)), `${w}: ${r}`); assert.deepEqual([K.abWarn(s).red, K.abWarn(S).red], [true, false], w); }
+  assert.ok(K.abWarn({ ...S, ra: 150, nav: { ...S.nav, loc: 0.8, gs: 0 } }).land && !K.abWarn({ ...S, ra: 150, nav: { ...S.nav, loc: 0.1, gs: 0.2 } }).land && !K.abWarn({ ...S, ra: 600, nav: { ...S.nav, loc: 0.8, gs: 0 } }).land, 'AUTOLAND light under 200 ft only');
+  assert.ok(words({ ...S, warn: ['VFE'] }, AB.r)[1].endsWith(String(S.spd.vfe))); byHand(F); assert.deepEqual(words(F.S, AB.a), ['F/CTL DIRECT LAW', '(PROT LOST)']); assert.ok(K.abWarn(F.S).amber); { const mem = {}, lit = (t) => draw('a_warn', { ...F.S, t: F.S.t + t }, mem).ops.some((o) => o.k === 'fill' && o.col === AB.a); assert.deepEqual([lit(0), lit(4), lit(6)], [true, true, false], 'MASTER CAUT for 5 s'); }
+});
+test('Airbus: the autopilot panel has dashes for what is managed and figures for what is selected', () => {
+  const S = onBus('a320ceo', { t: 0.5 }).S, win = (s) => draw('a_fcu', s).texts.filter((t) => t.col === AB.lcd).map((t) => t.t); assert.deepEqual(win(S), ['---', '---', '03000', '-----']); const sel = { ...S, modes: { ...S.modes, lat: 'HDG', vert: 'V/S' } }, w = win(sel); assert.equal(w[1], K.pkHdg(S.nav.crs)); assert.match(w[3], /^−0[67]00$/);
+  const bars = (s) => draw('a_fcu', s).ops.filter((o) => o.col === '#3dff5a').length / 3; assert.equal(bars(S), 4, 'AP1, AP2, A/THR, APPR'); assert.equal(bars({ ...S, modes: { ...S.modes, ap: 'MAN', at: false } }), 1, 'APPR alone');
+});
+test('Airbus: the fixes of the plan lie on the final approach, at the height of the 3° path', () => {
+  for (const id in K.AB_FIX) { const E = K.RWY_END[id], fix = K.AB_FIX[id], st = ([, e, n]) => [(E.thr[1] - e) * E.u[1] + (E.thr[0] - n) * E.u[0], (e - E.thr[1]) * E.r[1] + (n - E.thr[0]) * E.r[0]]; const [d, off] = st(fix[1]), h = (d + 15.24 / Math.tan(3 * DEG)) * Math.tan(3 * DEG) / FT; assert.ok(Math.abs(off) < 30, `${id} ${fix[1][0]}: ${off.toFixed(0)} m beside the centre line`); near(h, fix[1][3], 60, `${id} ${fix[1][0]}, ft`); assert.ok(st(fix[0])[0] > d + 5000 && fix[0][3] > fix[1][3], id); }
+  const S = onBus('a320ceo', { opt: { dist: 12 * NM } }).S, g = draw('a_nd', S); for (const s of ['RENIL', 'RW21R', 'ILS21R', 'BKK', 'VOR1']) assert.ok(g.has(s), s); assert.ok(g.has('5') && g.has('15'), 'rings of the 20 NM range'); const N = draw('a_nd', onBus('a320ceo', { t: 1 }).S); assert.ok(N.has('2.5') && N.has('7.5'), '10 NM');
+});

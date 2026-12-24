@@ -38,6 +38,7 @@ const ROWS = { 'models/trainer.json': { type: null, model: '' }, 'models/c172s.j
   'models/da40.json': { type: 'da40_180', model: read('src/73-model-da40.js') },
   ...Object.fromEntries(['da42ng', 'da42_tae125'].map((type) => [`models/${type}.json`, { type, model: read('src/74-model-da42.js') }])),
   'models/b738.json': { type: 'b737_800', model: read('src/78-model-b738.js') } };
+for (const t of ['a320ceo', 'a320neo']) ROWS[`models/${t}.json`] = { type: t, model: read('src/77-model-a320.js') };
 const TRAINER = json('data/models/trainer.json');
 const COCKPIT_TEXT = { rows: `${ROWS_TEXT}\n${ENGINE}` };
 async function open(url, { file = json('data/' + url), panels = drawers(), quality = 'high' } = {}) {
@@ -127,6 +128,11 @@ const P0 = {}, MOVES = {
     ['speedbrake', P0, { S: { b7: { sb: 1 } } }, 0, -0.04, -0.01], ['speedbrake', { S: { b7: { sb: 1 } } }, { S: { b7: { sb: 2 } } }, 0, -0.16, -0.06], ['gear', { S: { cfg: { gear: 0 } } }, P0, 1, -0.09, -0.04],
   ],
 };
+// the A320's deck: gates of the flap lever 27.5 mm apart, the captain's sidestick alone, both pilots' pedals
+MOVES['models/a320ceo.json'] = MOVES['models/a320neo.json'] = [
+  ...[1, 2, 3, 4].map((i) => ['flaps', { S: { cfg: { flap: i - 1 } } }, { S: { cfg: { flap: i } } }, 0, -0.0276, -0.0274]), ['gear', { S: { cfg: { gear: 0 } } }, P0, 1, -0.045, -0.03], ['thr', P0, { S: { thr: 1 } }, 0, 0.17, 0.2],
+  ['stick', P0, { pose: { de: -30 * DEG } }, 0, -0.035, -0.02], ['stick', P0, { pose: { da: 25 * DEG } }, 2, 0.025, 0.045], ['pedalR', P0, { pose: { dr: -25 * DEG } }, 0, 0.044, 0.046], ['pedalL', P0, { pose: { dr: -25 * DEG } }, 0, -0.046, -0.044], ['brakeR', P0, { pose: { dr: -25 * DEG } }, 0, 0.044, 0.046], ['brakeL', P0, { S: { brake: 1 } }, 0, 0.008, 0.03],
+];
 test('every lever moves the way the real one does, on both pilots\' sides', async () => {
   for (const [url, moves] of Object.entries(MOVES)) {
     const { ac, ck, top, said } = await open(url), go = ({ S = {}, pose = {} }) => { ac.pose({ de: 0, da: 0, dr: 0, flaps: 1, gearPos: 1, ...pose }); for (let i = 0; i < 120; i++) ck.update(state(S), 1 / 60); };
@@ -168,6 +174,20 @@ test('the 737: the trim wheels turn aft for nose up, every lever stands at its n
   const x = (t) => 16.26 - (names[t][0][1] - 420) / 2000, slot = (id) => { const o = ck.parts.get(id).o[0], m = o.pivot, v = 0.3735 - m.position.y, w = mid(ck, top, id); return m.position.x + (w[0] - m.position.x) / (w[1] - m.position.y) * v; };   // where the line from the pivot to the middle of the lever meets the plate
   levers.forEach((d, i) => { for (let k = 0; k < 120; k++) ck.update(state({ cfg: { flap: i } }), 1 / 60); near(slot('flaps'), x(d.label), 0.006, `flaps ${d.label}`); }); ['DOWN', 'ARMED', 'UP'].forEach((t, sb) => { for (let k = 0; k < 120; k++) ck.update(state({ b7: { sb } }), 1 / 60); const at = t === 'UP' ? 16.26 - (names.UP.find((p) => p[0] < 290)[1] - 420) / 2000 : x(t); near(slot('speedbrake'), at, 0.006, `speed brake ${t}`); });
   const z = (id) => { const a = ck.screens.find((s) => s.spec.id === id).o.geometry.attributes.position.array, l = [], r = []; for (let i = 2; i < a.length; i += 3) (a[i] < 0 ? l : r).push(a[i]); return [l, r].map((q) => (Math.min(...q) + Math.max(...q)) / 2); }; const [pl, pr] = z('pfd'), [nl, nr] = z('nd'); assert.ok(pl < nl && nr < pr, `${[pl, nl, nr, pr]}`); near(pl, -pr, 0.002); near(nl, -nr, 0.002);
+});
+
+test('the A320: levers as the autothrust and the spoilers leave them, wheels that turn with the stabilizer', async () => {
+  const { ck, top } = await open('models/a320ceo.json'), bus = { lever: 0.8, ths: 0, spl: '' }, hold = { x: 0, y: 0, rud: 0, brake: 0 }, go = (o = {}, n = 120) => { for (let i = 0; i < n; i++) ck.update({ ...state({ thr: 0.3, brake: 0.8 }), bus: { ...bus, ...o.bus }, stick: { ...hold, ...o.stick } }, 1 / 60); }, at = (id, k, c) => mid(ck, top, id, c)[k];
+  go(); const cl = at('thr', 0), up = at('spdbrk', 1), foot = at('brakeL', 0), grip = [0, 2].map((k) => at('stick', k)); near(ck.parts.get('thr').o[0].pivot.rotation.z, 0, 1e-9, 'the file has the thrust levers in the CL gate');
+  for (const [v, deg] of [[0, 25], [0.9, -10], [1, -20]]) { go({ bus: { lever: v } }); near(ck.parts.get('thr').o[0].pivot.rotation.z / DEG, deg, 1e-6, `lever at ${v}`); assert.equal(Math.sign(at('thr', 0) - cl), v < 0.8 ? -1 : 1); }
+  go({ bus: { spl: 'ARM' } }); near(at('spdbrk', 1) - up, 0.016, 1e-6, 'pulled up to arm'); go({ bus: { spl: 'OUT' } }); near(at('spdbrk', 1) - up, 0.016, 1e-6, 'and it stays there'); go();
+  near(at('brakeL', 0), foot, 1e-9, 'the automatic brake does not move the pedals'); go({ stick: { brake: 1 } }); assert.ok(at('brakeL', 0) > foot + 0.008);
+  go({ stick: { x: 1, y: 1 } }); assert.ok(at('stick', 0) < grip[0] - 0.02 && at('stick', 2) > grip[1] + 0.025, 'back and to the right'); assert.equal(ck.parts.get('stick').o.length, 1, 'the co-pilot\'s does not follow');
+  go({ bus: { ths: 5 } }); for (const o of ck.parts.get('trim').o) near(o.pivot.rotation.z / DEG, 80, 1e-6, 'nose up: the top of the wheel goes aft');
+  // the lever rises over the gate on its way and is down in it
+  go(); const y = at('flaps', 1); let most = 0; for (let i = 0; i < 60; i++) { ck.update({ ...state({ cfg: { flap: 1 } }), bus }, 1 / 60); most = Math.max(most, at('flaps', 1) - y); } assert.ok(most > 0.004 && most < 0.008, `${most}`); near(at('flaps', 1), y, 0.001);
+  // the second lower display is drawn four times a second, as strongly lit as the screens of the file
+  const { ck: c2 } = await open('models/a320ceo.json'), [p] = c2.parts.get('lower').o[0].made; let n = 0; p.userData.ctx = { canvas: { width: 511 }, setTransform() { n++; } }; p.material.map = {}; for (let i = 0; i < 300; i++) c2.update({ ...state(), spd: {} }, 1 / 60); near(n, 20, 1, 'pictures in 5 s'); assert.equal(p.material.map.needsUpdate, true); assert.equal(p.material.emissiveIntensity, 0.9);
 });
 
 test('the trainer\'s gear lamps: green down and locked, red on the way and with the handle against the legs, dark when up', async () => {

@@ -153,6 +153,33 @@ function pnBugs(T, m) {
   return out;
 }
 
+// ── What only an Airbus flight deck shows (S.bus) and the pilot's hands (S.stick), for a type whose card has the Airbus speed rule ──
+// The sidestick and the pedals of these types are not moved by the flight controls (08-fbw-laws.md): what is seen is the pilot's own
+// hand and foot, still while the Autopilot flies. S.stick: { x (right), y (pull), rud (right pedal), brake (toe brakes) }.
+// S.bus: law 'NORMAL' or 'DIRECT' (the sim's direct mode has no protections and no automatic trim, which is what the direct law of the
+//   aircraft means), vls: the lowest speed to select now: the Approach's with the landing flaps out, else 1.23 times the 1-g stall speed of the aircraft
+//   flown (levStall says why not the card's table), lever: thrust levers, 0 idle … 1 TOGA (PN_BUS.cl: the CL gate, where they stand while the
+//   autothrust flies, until the pilot pulls them back at the RETARD call, 20 ft, 10 ft in an automatic landing: 09-afcs-autoland.md [O25][O42], [O30]),
+//   rating: the limit those levers give, n1c, n1lim, n1max: N1 for the levers, for that limit and for TOGA (%), ths: stabiliser trim shown on the wheel (° nose up;
+//   the sim trims with the elevator, so that angle stands in), gw: kg, brkT: brake temperature (°C), abrk: 'LO' or '' (armed, off again at the end of the stop), decel: the
+//   automatic brake is working, spl: '' | 'ARM' | 'OUT', twr { dirM, kt }: the wind the crew was given, tat: °C.
+// ค่าประมาณ: the shares of thrust at the gates (cl, mct), and brkT: 4 brakes of about 100 kg of carbon warm by some 170 °C over the stop of an A320 at its landing
+// mass, so 0.4 °C for each metre run at full pedal, with the sensor 20 s behind. LO is the automatic brake that slows by 1.7 m/s² (03-a320-a321.md
+// §3.3.8), the nearest to the 2 m/s² the sim brakes with.
+const PN_BUS = { cl: 0.8, mct: 0.9, brk0: 45, brkK: 0.4 };
+function pnAirbus(S, M, fl, T, E, dt, fresh, lag) {
+  const ac = fl.ac, man = fl.pilot === 'man', I = man ? fl.input : null, a = ac.air, B = S.bus || (S.bus = { twr: {} }), H = S.stick || (S.stick = {}), md = S.modes, W = ac.wind;
+  H.x = I ? I.x : 0; H.y = I ? I.y : 0; H.rud = I ? I.rud : 0; H.brake = I ? I.brake : 0;
+  B.law = man && !fl.opts.assist ? 'DIRECT' : 'NORMAL'; B.vls = S.cfg.f > 0.999 ? S.spd.ref : Math.max(S.spd.ref, VLS_K * S.spd.vs);
+  const pulled = md.thr === 'RETARD' && (S.ra ?? 9999) < (md.ap === 'AP' ? 10 : 20), thr = S.eng[0].thr, i = a.onGround ? 0 : 1, n1 = (u) => Math.max(E.n1[i], E.n1[0] + (E.n1[2] - E.n1[0]) * Math.sqrt(u));
+  B.lever = md.at ? (pulled ? 0 : PN_BUS.cl) : clamp((thr - (AC.idle || 0)) / (1 - (AC.idle || 0)), 0, 1);
+  const top = B.lever > (PN_BUS.mct + 1) / 2 ? 1 : B.lever > (PN_BUS.cl + PN_BUS.mct) / 2 ? PN_BUS.mct : PN_BUS.cl; B.rating = top === 1 ? 'TOGA' : top === PN_BUS.mct ? 'MCT' : 'CLB'; B.n1c = n1(B.lever); B.n1lim = n1(top); B.n1max = E.n1[2];
+  B.ths = (B.law === 'DIRECT' ? -fl.laws.trimDe : -lag('ths', ac.de, 3)) * RAD; B.gw = AC.m; B.tat = S.oat + (S.oat + 273.15) * 0.2 * S.mach ** 2;
+  M.brk = (fresh ? PN_BUS.brk0 : M.brk) + PN_BUS.brkK * (a.onGround ? ac.brake * a.gs : 0) * dt; B.brkT = lag('brkT', M.brk, 20);
+  B.abrk = B.law === 'NORMAL' && !(a.onGround && a.gs < 5) ? 'LO' : ''; B.decel = !!B.abrk && a.onGround && ac.brake > 0.3 && !(H.brake > 0.05); B.spl = !AC.spoil ? '' : ac.spOut ? 'OUT' : ac.spArm ? 'ARM' : '';
+  B.twr.dirM = magHeading(W.fromDeg); B.twr.kt = W.kt;
+}
+
 // What a crew sets before the approach (AIP Thailand AD 2.24, AIRAC 29 OCT 2026, read in docs/research/05-airport-city/aip_vtbd_iap_minima.json): the
 // OCA of ILS CAT I, 220 ft MSL, or of the RNP approach to 03R with vertical guidance, 490 ft; and the altitude every missed approach climbs to
 const PN_SEL = { min: { '03L': 220, '21R': 220, '21L': 220, '03R': 490 }, missed: 3000 };
@@ -258,6 +285,7 @@ function panelState(fl, o = {}) {
   for (const k of G.warn) w.push(String(k).toUpperCase());
   if (V.vne && ias > V.vne) w.push('VNE'); if (V.vmo && ias > V.vmo) w.push('VMO');
   if (!ground && Math.abs(roll) > 40) w.push('BANK');
+  if (AC.spd && AC.spd.kind === 'airbus') pnAirbus(S, M, fl, T, En, dt, fresh, lag);
   S.night = clamp(o.night ?? 0, 0, 1); S.bright = clamp(o.bright ?? 1, 0, 1); S.crashed = !!fl.crashed;
   return S;
 }
