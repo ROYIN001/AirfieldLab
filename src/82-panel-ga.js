@@ -127,7 +127,7 @@ function gxEngine(g, S, w) {
     else { pkText(g, fig(G, v[0]), w - 8, y + 12, 19, gxCol(G, v[0]), 'r'); pkBarGauge(g, 14, y + 38, w - 28, G, v[0], { t: 7, size: 9 }); }
     y += dy;
   }
-  const e = E[0], yb = GX.soft - 46; pkLine(g, 8, yb, w - 8, yb, '#39424d', 2); pkText(g, 'VOLTS', 8, yb + 14, 15, PK.cyan, 'l'); pkText(g, e.volts.toFixed(1), w - 8, yb + 14, 18, PK.white, 'r'); pkText(g, 'AMPS', 8, yb + 34, 15, PK.cyan, 'l'); pkText(g, two ? `${e.amps}  ${E[1].amps}` : `+${e.amps}`, w - 8, yb + 34, 18, PK.white, 'r');
+  const e = E[0], yb = GX.soft - 46; if (e.volts === undefined) return; pkLine(g, 8, yb, w - 8, yb, '#39424d', 2); pkText(g, 'VOLTS', 8, yb + 14, 15, PK.cyan, 'l'); pkText(g, e.volts.toFixed(1), w - 8, yb + 14, 18, PK.white, 'r'); pkText(g, 'AMPS', 8, yb + 34, 15, PK.cyan, 'l'); pkText(g, two ? `${e.amps}  ${E[1].amps}` : `+${e.amps}`, w - 8, yb + 34, 18, PK.white, 'r');
 }
 pkPanel('g1000_mfd', GX.w, GX.h, 8, (g, S, mem) => {
   const L = 178, x0 = L + 2, w = GX.w - x0, h = GX.soft - GX.top, cx = x0 + w / 2, cy = GX.top + h * 0.6, N = S.nav, k = 300 / S.map.rng, up = pkEase(mem, 'up', S.map.psi, 0.3, S.t, true), ils = N.appr === 'ILS', hd = pkWrap(S.hdg - S.map.psi);
@@ -209,7 +209,7 @@ pkPanel('c172_flap', 112, 262, 15, (g, S) => {
   for (const d of F) { pkText(g, d.deg ? pkInt(d.deg) : 'UP', 82, Y(d.deg), 27); pkLine(g, 38, Y(d.deg), 56, Y(d.deg), PK.white, 4); } pkLine(g, 38, Y(0), 38, Y(top), '#5b6673', 2); const y = Y(S.cfg.flapDeg); pkPoly(g, [36, y, 8, y - 11, 8, y + 11], PK.white, '#000', 1.5);
 });
 pkPanel('da40_flap', 160, 225, 15, (g, S) => {
-  const on = gnFlapLit(S.cfg); pkBox(g, 0, 0, 160, 225, '#23282c'); pkText(g, 'FLAPS', 80, 20, 26, '#d7dce0'); S.cfg.flaps.forEach((d, i) => { const y = 66 + i * 58; pkLamp(g, 30, y, 13, on.includes(i), i ? '#f6f8ff' : '#38ff6a'); pkText(g, d.name, 150, y, 26, '#d7dce0', 'r'); });
+  const on = gnFlapLit(S.cfg); pkBox(g, 0, 0, 160, 225, '#23282c'); pkText(g, 'FLAPS', 80, 20, 26, '#d7dce0'); const F = S.cfg.flaps, k = Math.min(58, 134 / (F.length - 1)); F.forEach((d, i) => { const y = 66 + i * k; pkLamp(g, 30, y, 13, on.includes(i), i ? '#f6f8ff' : '#38ff6a'); pkText(g, d.name, 150, y, 26, '#d7dce0', 'r', { w: 92 }); });
 });
 // DA42: three green lamps for legs down and locked, the red one for a gear that is neither up nor down and locked [LT2 §2.13 and §7.8]; beside them the flap lamps.
 // The panel round them is the aircraft's own light grey
@@ -220,10 +220,10 @@ function gnGearLamps(g, S, x, y, d, r, names) {
 }
 pkPanel('ga_flapgear', 778, 232, 15, (g, S) => {
   const C = S.cfg, un = gnGearLamps(g, S, 389, 103, 39, 16, false), on = gnFlapLit(C); pkText(g, 'LANDING GEAR', 156, 17, 25, GN_INK); pkAnn(g, 339, 2, 100, 30, 'UNSAFE', un, PK.red, 21); pkText(g, 'UP', 258, 76, 23, GN_INK); pkText(g, 'DOWN', 258, 193, 23, GN_INK);
-  pkText(g, 'FLAPS', 622, 17, 25, GN_INK); C.flaps.forEach((d, i) => { const y = 66 + i * 64; pkLamp(g, 758, y, 11, on.includes(i), i ? '#ffffff' : '#25f05a'); pkText(g, d.name, 738, y, 23, GN_INK, 'r'); });
+  pkText(g, 'FLAPS', 622, 17, 25, GN_INK); const F = C.flaps, k = Math.min(64, 142 / (F.length - 1)); F.forEach((d, i) => { const y = 66 + i * k; pkLamp(g, 758, y, 11, on.includes(i), i ? '#ffffff' : '#25f05a'); pkText(g, d.name, 738, y, 23, GN_INK, 'r', { w: 110 }); });
 }, { bg: GN_GREY, dim: false });
 pkPanel('da42_gear', 200, 150, 15, (g, S) => { const un = gnGearLamps(g, S, 128, 72, 34, 13, true); pkLamp(g, 34, 98, 13, un, PK.red); pkText(g, 'UNSAFE', 36, 124, 13, GN_INK); }, { bg: GN_GREY, dim: false });
-pkPanel('da42_flap', 130, 170, 15, (g, S) => { const on = gnFlapLit(S.cfg); S.cfg.flaps.forEach((d, i) => { const y = 32 + i * 52; pkLamp(g, 32, y, 13, on.includes(i), i ? '#ffffff' : '#25f05a'); pkText(g, d.name, 60, y, 22, GN_INK, 'l'); }); }, { bg: GN_GREY, dim: false });
+pkPanel('da42_flap', 130, 170, 15, (g, S) => { const on = gnFlapLit(S.cfg), F = S.cfg.flaps, k = Math.min(52, 116 / (F.length - 1)); F.forEach((d, i) => { const y = 32 + i * k; pkLamp(g, 32, y, 13, on.includes(i), i ? '#ffffff' : '#25f05a'); pkText(g, d.name, 60, y, 22, GN_INK, 'l', { w: 66 }); }); }, { bg: GN_GREY, dim: false });
 
 // ── The trainer's glass ──
 // An own design for the fictional trainer, in the manner of today's military-style trainer cockpits: three upright screens, a small standby one and a lamp
@@ -270,10 +270,10 @@ pkPanel('tr_nav', 640, 810, 10, (g, S, mem) => {
   [['THR', `${N.dist.toFixed(1)}`], ['BRG', `${pkHdg(N.brg)}°`], ['ETE', ete === null || ete > 5999 ? '--:--' : gxDur(ete)], ['DME', N.dme === null ? '--.-' : N.dme.toFixed(1)], ['VOR', DVOR.ident], ['RAD', radialText(N.vor.radial)], ['DME', N.vor.dme.toFixed(1)], ['TRK', `${pkHdg(S.trk)}°`]].forEach(([a, b], i) => { const x = 14 + (i % 4) * 158, y = 726 + Math.floor(i / 4) * 52; pkText(g, a, x, y, 17, i > 3 && i < 7 ? PK.cyan : PK.grey, 'l'); pkText(g, b, x + 140, y, 25, PK.white, 'r'); });
 });
 pkPanel('tr_eng', TX.w, TX.h, 10, (g, S) => {
-  const e = S.eng[0], G = Object.fromEntries(S.gauges.map((q) => [q.k, q])), put = (k, x, y, r, major, nums) => { const q = G[k]; pkArcGauge(g, x, y, r, -130, 100, q, e[k], { w: r * 0.13, major, nums, npx: r * 0.17, digits: null }); gxBox(g, x + r * 0.08, y + r * 0.2, r * 1.0, r * 0.42, q.dp ? e[k].toFixed(q.dp) : pkInt(k === 'np' ? Math.round(e[k] / 10) * 10 : e[k]), r * 0.31, gxCol(q, e[k])); pkText(g, q.unit ? `${q.label} ${q.unit}` : q.label, x + r * 0.55, y + r * 0.86, r * 0.21, PK.cyan); };
-  put('trq', 160, 138, 116, 20, pkInt); put('itt', 480, 138, 116, 100, (v) => (v % 200 ? '' : pkInt(v / 100))); put('ng', 160, 366, 92, 20, pkInt); put('np', 480, 366, 92, 500, (v) => (v % 1000 ? '' : pkInt(v / 1000)));
-  pkLine(g, 14, 470, 626, 470, '#39424d', 2); const U = S.fuel, row = (q, v, x, y, t) => { pkText(g, `${q.label} ${q.unit}`, x, y, 18, PK.cyan, 'l'); pkText(g, t, x + 280, y, 25, gxCol(q, v), 'r'); pkBarGauge(g, x, y + 32, 280, q, v, { t: 9, size: 10 }); };
-  row(G.oilp, e.oilp, 20, 494, pkInt(e.oilp)); row(G.oilt, e.oilt, 340, 494, pkInt(e.oilt)); row(G.ff, e.ff, 20, 562, pkInt(e.ff)); const fq = { label: 'FUEL', unit: 'KG', lo: 0, hi: U.cap, bands: [[0, 25, 'r'], [25, 50, 'y'], [50, U.cap, 'g']] }; pkText(g, 'FUEL KG', 340, 562, 18, PK.cyan, 'l'); pkText(g, pkInt(U.total), 620, 562, 25, PK.white, 'r'); pkBarGauge(g, 340, 594, 280, fq, [U.l, U.r], { t: 9, size: 10 });
+  const e = S.eng[0], G = S.gauges, put = (i, x, y, r, major, nums) => { const q = G[i], k = q.k; pkArcGauge(g, x, y, r, -130, 100, q, e[k], { w: r * 0.13, major, nums, npx: r * 0.17, digits: null }); gxBox(g, x + r * 0.08, y + r * 0.2, r * 1.0, r * 0.42, q.dp ? e[k].toFixed(q.dp) : pkInt(k === 'np' ? Math.round(e[k] / 10) * 10 : e[k]), r * 0.31, gxCol(q, e[k])); pkText(g, q.unit ? `${q.label} ${q.unit}` : q.label, x + r * 0.55, y + r * 0.86, r * 0.21, PK.cyan); };
+  put(0, 160, 138, 116, 20, pkInt); put(1, 480, 138, 116, 100, (v) => (v % 200 ? '' : pkInt(v / 100))); put(2, 160, 366, 92, 20, pkInt); put(3, 480, 366, 92, 500, (v) => (v % 1000 ? '' : pkInt(v / 1000)));   // torque, ITT, Ng, Np
+  pkLine(g, 14, 470, 626, 470, '#39424d', 2); const U = S.fuel, row = (i, x, y) => { const q = G[i]; if (!q) return; const v = e[q.k], t = q.dp ? v.toFixed(q.dp) : pkInt(v); pkText(g, `${q.label} ${q.unit}`, x, y, 18, PK.cyan, 'l'); pkText(g, t, x + 280, y, 25, gxCol(q, v), 'r'); pkBarGauge(g, x, y + 32, 280, q, v, { t: 9, size: 10 }); };
+  row(5, 20, 494); row(6, 340, 494); row(4, 20, 562); const fq = { label: 'FUEL', unit: 'KG', lo: 0, hi: U.cap, bands: [[0, 25, 'r'], [25, 50, 'y'], [50, U.cap, 'g']] }; pkText(g, 'FUEL KG', 340, 562, 18, PK.cyan, 'l'); pkText(g, pkInt(U.total), 620, 562, 25, PK.white, 'r'); pkBarGauge(g, 340, 594, 280, fq, [U.l, U.r], { t: 9, size: 10 });
   // configuration: the legs, the flaps on their arc, the trim
   pkLine(g, 14, 632, 626, 632, '#39424d', 2); const C = S.cfg, down = C.gearDown, up = C.gearUp; pkText(g, 'GEAR', 110, 652, 18, PK.cyan);
   for (const [x, y] of [[110, 688], [58, 738], [162, 738]]) { pkBox(g, x - 24, y - 20, 48, 40, down ? '#0c7a26' : up ? '#0b0d10' : '#a80f08', down ? PK.green : up ? '#4b5663' : PK.red, 3); pkText(g, down ? 'DN' : up ? 'UP' : '', x, y, 22, up ? PK.grey : '#fff'); if (!down && !up) for (let i = -1; i < 2; i++) pkLine(g, x + i * 14 - 6, y + 14, x + i * 14 + 6, y - 14, '#fff', 3); }
