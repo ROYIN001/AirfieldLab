@@ -77,7 +77,7 @@ const PN_ENG = {
   ae300: pnDiesel({ rpm: [[0, 20, 50, 75, 92, 100], [740, 1250, 1800, 2000, 2100, 2300]], ff: 9.2, D: 1.87, oilLo: 1.5 }),
   tae: pnDiesel({ rpm: [[0, 20, 50, 75, 90, 100], [890, 1300, 1800, 2050, 2200, 2300]], ff: 7.7, D: 1.87, oilLo: 1 }),
   pt6: { law: 'turboprop', tau: 0.6, trq: 100, npMax: 2000, npGi: 1150, ng: [64, 52, 100], itt: [560, 785], ff: [62, 260], gauges: [pnArc('trq', 'TRQ', '%', 0, 120, 0, [[0, 100, 'g'], [100, 120, 'r']]), pnArc('itt', 'ITT', '°C', 200, 900, 0, [[400, 760, 'g'], [760, 800, 'y'], [800, 900, 'r']]), pnArc('ng', 'Ng', '%', 0, 110, 1, [[60, 101.5, 'g'], [101.5, 110, 'r']]), pnArc('np', 'Np', 'RPM', 0, 2400, 0, [[1900, 2000, 'g'], [2050, 2400, 'r']]), pnArc('ff', 'FF', 'KG/H', 0, 300, 0, []), pnArc('oilp', 'OIL P', 'PSI', 0, 120, 0, [[0, 40, 'r'], [40, 85, 'y'], [85, 105, 'g'], [105, 120, 'r']]), pnArc('oilt', 'OIL T', '°C', 0, 110, 0, [[10, 99, 'g'], [99, 110, 'r']])] },
-  pw127m: { law: 'turboprop', tau: 0.8, trq: 90, npMax: 100, npGi: 71, ng: [70, 63, 100], itt: [470, 750], ff: [110, 520], gauges: [pnArc('trq', 'TQ', '%', 0, 120, 1, [[0, 100, 'g'], [106.3, 120, 'r']]), pnArc('np', 'NP', '%', 0, 120, 1, [[62.5, 101, 'g'], [101, 120, 'r']]), pnArc('itt', 'ITT', '°C', 0, 1000, 0, [[300, 765, 'g'], [765, 800, 'y'], [800, 1000, 'r']]), pnArc('ng', 'NH', '%', 0, 120, 1, [[62, 102.7, 'g'], [102.7, 120, 'r']]), pnArc('ff', 'FF', 'KG/H', 0, 700, 0, []), pnArc('oilp', 'OIL PRESS', 'PSI', 0, 100, 0, [[0, 40, 'r'], [40, 55, 'y'], [55, 65, 'g']]), pnArc('oilt', 'OIL TEMP', '°C', -40, 150, 0, [[45, 125, 'g'], [125, 140, 'y'], [140, 150, 'r']])] },
+  pw127m: { law: 'turboprop', set: { mode: 'TO', trq: 90 }, tau: 0.8, trq: 90, npMax: 100, npGi: 71, ng: [70, 63, 100], itt: [470, 750], ff: [110, 520], gauges: [pnArc('trq', 'TQ', '%', 0, 120, 1, [[0, 100, 'g'], [106.3, 120, 'r']]), pnArc('np', 'NP', '%', 0, 120, 1, [[62.5, 101, 'g'], [101, 120, 'r']]), pnArc('itt', 'ITT', '°C', 0, 1000, 0, [[300, 765, 'g'], [765, 800, 'y'], [800, 1000, 'r']]), pnArc('ng', 'NH', '%', 0, 120, 1, [[62, 102.7, 'g'], [102.7, 120, 'r']]), pnArc('ff', 'FF', 'KG/H', 0, 700, 0, []), pnArc('oilp', 'OIL PRESS', 'PSI', 0, 100, 0, [[0, 40, 'r'], [40, 55, 'y'], [55, 65, 'g']]), pnArc('oilt', 'OIL TEMP', '°C', -40, 150, 0, [[45, 125, 'g'], [125, 140, 'y'], [140, 150, 'r']])] },
   // n1, n2: [ground idle, flight idle, take-off], %
   cfm56_5b6: pnJet({ n1: [18.9, 29, 95], n2: [59.4, 61, 98], n1Red: 104, n2Red: 105, egt: [430, 880], egtMct: 915, egtRed: 950, ff: [0.095, 0.279, 0.8, 0.965] }),
   cfm56_5b3: pnJet({ n1: [18.9, 29, 98], n2: [59.4, 61, 100], n1Red: 104, n2Red: 105, egt: [440, 915], egtMct: 915, egtRed: 950, ff: [0.113, 0.369, 1.153, 1.462] }),
@@ -216,7 +216,7 @@ function panelState(fl, o = {}) {
   N.loc = locOn ? a.locDots : null; N.gs = gsOn ? a.gsDots : null; N.valid = locOn;
   if (ils) { if (!PN_DME.has(FIELD.rwy)) PN_DME.set(FIELD.rwy, llToNE(...E.appr.dme)); const D = PN_DME.get(FIELD.rwy); N.dme = Math.hypot(D[0] - x[0], D[1] - x[1], a.h) / NM; } else N.dme = null;
   const vor = dvorReadout(x[0], x[1], a.h); N.vor.radial = vor.radial; N.vor.dme = vor.dme; N.vor.brg = wrap360(vor.radial + 180);
-  const sel = S.sel; sel.alt = fl.run ? Math.round((fl.run.c.hP + FIELD.elev) / FT / 10) * 10 : PN_SEL.missed; sel.min = fl.run ? null : PN_SEL.min[FIELD.rwy];
+  const sel = S.sel; sel.alt = fl.run ? Math.round((fl.run.c.hP + FIELD.elev) / FT / 10) * 10 : PN_SEL.missed; sel.min = fl.run ? null : PN_SEL.min[FIELD.rwy]; sel.elev = FIELD.elev / FT;
   // flight director: the bars show where the nose should go, the guidance the HUD's circle draws; off on the ground
   const cue = fl.cue ? fl.cue() : fl.guide(), ap = fl.pilot === 'ap', mode = fl.ap.mode, legs = !!(fl.run && !fl.run.final), D = S.fd;
   D.on = !ground && !fl.crashed; D.roll = lag('fdr', cue.phiCmd * RAD, 0.25);
@@ -228,7 +228,7 @@ function panelState(fl, o = {}) {
   S.fma = [[B.thr, 'on'], [B.lat, 'on'], [B.vert, 'on'], [B.ap, 'st'], [B.latArm, 'arm'], [B.vertArm, 'arm']].filter((m) => m[0]);
   // engines and fuel
   const En = PN_ENG[T.eng], idle = AC.idle || 0, u = lag('thr', clamp((ac.thr - idle) / (1 - idle), 0, 1), En.tau), c = { V: a.V, rho: a.rho, p: air.p, ground }, warm = {}; let burn = 0;
-  S.gauges = En.gauges;
+  S.gauges = En.gauges; if (En.set) S.set = En.set;   // the power setting in force and the torque it asks for
   for (let k = 0; k < P; k++) {
     const e = S.eng[k] || (S.eng[k] = {}); e.thr = ac.thr; pnEngine(En, e, u, c, warm); burn += e.ff;
     for (const q in warm) e[q] = lag(q + k, warm[q], 45);
