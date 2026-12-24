@@ -74,7 +74,7 @@ async function modelMaterials(glb, M) {
 // The cockpits that work: a row per model file, set by 84-cockpit-….js and on (how to write one: 84-cockpit.js). A file without a
 // row keeps its fixed picture and its levers.
 const COCKPITS = {};
-const cockpitOf = (file, N, mats, ac) => (COCKPITS[file] ? buildCockpit(COCKPITS[file], file, N, mats, ac) : null);
+const cockpitOf = (file, { byName, mats, cabin }, ac) => (COCKPITS[file] ? buildCockpit(COCKPITS[file], file, byName, mats, ac, cabin) : null);
 
 // glTF nodes → three.js objects by name (the node tree is kept)
 function modelTree(glb, mats, parts, title) {
@@ -191,9 +191,8 @@ function fitModel(ac, top, N, screen, cockpit) {
 
 async function dressTrainer(ac) {
   try {
-    const { top, byName, mats } = await openModel(await fetch('models/trainer.json', FETCH_OPTS), ac.M, MODEL_PARTS, 'trainer-model');
-    const cockpit = cockpitOf('models/trainer.json', byName, mats, ac);
-    ac.aside(() => fitModel(ac, top, byName, mats.AFL_display, cockpit));
+    const model = await openModel(await fetch('models/trainer.json', FETCH_OPTS), ac.M, MODEL_PARTS, 'trainer-model'), cockpit = cockpitOf('models/trainer.json', model, ac);
+    ac.aside(() => fitModel(ac, model.top, model.byName, model.mats.AFL_display, cockpit));
   } catch (e) { console.warn('trainer model not loaded, the procedural one stays', e); }
   return ac;
 }
@@ -228,7 +227,8 @@ const TYPE_PARTS = ['fuselage', 'wing', 'flapL', 'flapR', 'ailL', 'ailR', 'elev'
 const legTurn = (a, b, push) => Math.sign(a) * (Math.asin(Math.min(1, (b + push) / Math.hypot(a, b))) - Math.atan2(b, Math.abs(a)));
 
 // A loaded type model beside the generic one in ac.body: show(spec), hide(), pose(state), spin(rad, running), inCockpit(on)
-function typeRig(ac, row, { top, byName: N, mats }) {
+function typeRig(ac, row, model) {
+  const { top, byName: N, mats } = model;
   const props = N.blades ? [''] : ['1', '2', '3', '4'].filter((k) => N['blades' + k]);
   if (!props.length || props.some((k) => !N['spinner' + k])) throw new Error(`${row.file}: parts missing: blades, spinner`);
   const v = new THREE.Vector3(), inTop = (o) => { const p = o.position.clone(); for (let q = o.parent; q && q !== top; q = q.parent) p.applyQuaternion(q.quaternion).add(q.position); return p; };
@@ -245,7 +245,7 @@ function typeRig(ac, row, { top, byName: N, mats }) {
   const pos = ac.lights.geometry.attributes.position, lamp = ac.lights.geometry.attributes.aP;
   const front = N.LT_LAND ? inTop(N.LT_LAND) : N.LT_LAND_L && N.LT_LAND_R ? inTop(N.LT_LAND_L).add(inTop(N.LT_LAND_R)).multiplyScalar(0.5) : null;
   let spec = null, was = null;
-  const cockpit = cockpitOf(row.file, N, mats, ac);
+  const cockpit = cockpitOf(row.file, model, ac);
   const flap = (o, a) => { if (o) o.rotation.x = a; };
   top.visible = false; top.add(...discs); ac.body.add(top);
 

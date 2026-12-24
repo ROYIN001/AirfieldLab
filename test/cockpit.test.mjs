@@ -36,8 +36,9 @@ const PURE = new Function('THREE', 'clamp', `'use strict';\n${ENGINE}\nreturn { 
 
 const ROWS = { 'models/trainer.json': { type: null, model: '' }, 'models/c172s.json': { type: 'c172s', model: read('src/72-model-c172s.js') } };
 const TRAINER = json('data/models/trainer.json');
+const COCKPIT_TEXT = { rows: `${ROWS_TEXT}\n${ENGINE}` };
 async function open(url, { file = json('data/' + url), panels = drawers(), quality = 'high' } = {}) {
-  const { type, model } = ROWS[url], r = await dress({ 'models/trainer.json': type ? TRAINER : file, [url]: file }, { rows: `${model}\n${ROWS_TEXT}\n${ENGINE}`, more: page(panels), change: (ac) => { ac.quality = quality; } }), { ac } = r;
+  const { type, model } = ROWS[url], r = await dress({ 'models/trainer.json': type ? TRAINER : file, [url]: file }, { rows: `${model}\n${COCKPIT_TEXT.rows}`, more: page(panels), change: (ac) => { ac.quality = quality; } }), { ac } = r;
   if (type) { const c = json(`data/aircraft/${type}.json`); ac.fit(TY.modelSpec(type, c, SIM.acFromCard(c))); await ac.typeReady; }
   const { top, N } = type ? typeNodes(ac, url) : { top: ac.model, N: r.N }; ac.pose({ flaps: 1 });
   return { ...r, ac, top, N, ck: ac.cockpit, panels };
@@ -145,6 +146,13 @@ test('the screens dim with the picture of the file; a printed dial shines a tent
   ac.lightMat.uniforms.uNightF.value = 1; ac.pose({}); near(pfd.mat.emissiveIntensity, 0.05, 1e-9); near(asi.mat.emissiveIntensity, 0.02, 1e-9, 'lit enough to be read');
 });
 
+test('the drawers the rows name are all in the registry, in the shape of the glass they are for', async (t) => {
+  const kits = fs.readdirSync(new URL('../src/', import.meta.url)).filter((f) => /^8[123]-panel-/.test(f)).sort(); if (!kits.length) return t.skip('no 81-panel-kit.js in this tree');
+  const panels = new Function('clamp', 'lerp', 'DEG', 'RAD', `'use strict';\n${kits.map((f) => read('src/' + f)).join('\n')}\nreturn PANELS;`)(clamp, SIM.lerp, DEG, 1 / DEG);
+  for (const id of new Set(DRAWN)) assert.ok(panels[id], `${id} is not in PANELS`);
+  for (const url of Object.keys(ROWS)) for (const s of (await open(url)).ck.screens) if (typeof s.spec.draw === 'string') near(panels[s.spec.draw].w / panels[s.spec.draw].h, s.aspect, s.aspect * 0.03, `${url} ${s.spec.id}`);
+});
+
 test('what does not fit stays as it is: no drawers, one that fails, a file that has changed', async () => {
   const url = 'models/c172s.json';
   const bare = await open(url, { panels: null }); assert.deepEqual(bare.said, []); assert.deepEqual(bare.ck.screens.map((s) => s.spec.id), ['strip'], 'without the registry only the drawing of the row itself'); bare.ck.update(state(), 0.1);
@@ -176,13 +184,19 @@ test('a click: the lever under it, the side of its knob, the way it goes on the 
   const t = ck.travel('gear', null, 1000, 800); assert.deepEqual(t.range, [0, 1]); assert.ok(t.y > 5, 'the handle goes down on the screen'); assert.equal(ck.travel('trim', null, 1000, 800), null, 'a wheel turns on the spot'); assert.equal(ck.travel('nothing', null, 1, 1), null); delete V3.prototype.project;
 });
 
+test('what the cockpit adds takes the light inside it, where the model has one', async () => {
+  const lit = new Set(), CABIN = { light: (m) => { lit.add(m); return m; } };
+  const r = await dress({ 'models/trainer.json': TRAINER }, { rows: `${COCKPIT_TEXT.rows}\nbuildCockpit = ((f) => (...a) => f(...a.slice(0, 5), CABIN))(buildCockpit);`, more: { ...page(drawers()), CABIN } }), ck = r.ac.cockpit; ck.update(state(), 0.1);
+  for (const s of ck.screens) assert.ok(lit.has(s.mat), s.spec.id); for (const p of ck.parts.values()) for (const o of p.o) for (const m of o.made) assert.ok(lit.has(m.material) || m.material === ck.parts.get('stick').o[0].meshes[0].material, `${p.spec.id}: a material of its own or the model's palette`);
+});
+
 test('whose cockpit it is: the trainer\'s, the type\'s, none for a type with only the generic picture', async () => {
   const r = await open('models/c172s.json'), { ac } = r; assert.equal(ac.cockpit.row, r.ck.row); assert.ok(r.ck.row.screens.some((s) => s.id === 'mfd')); const c = json('data/aircraft/da42_tae125.json');
-  ac.fit(null); assert.ok(ac.cockpit.parts.has('stick'), 'the trainer again'); ac.fit({ ...TY.modelSpec('da42_tae125', c, SIM.acFromCard(c)), id: 'other' }); assert.equal(ac.cockpit, null); const d = await dress({ 'models/trainer.json': new Error('gone') }, { rows: `${ROWS_TEXT}\n${ENGINE}`, more: page(drawers()) }); assert.equal(d.ac.cockpit, null, 'the drawn trainer has none');
+  ac.fit(null); assert.ok(ac.cockpit.parts.has('stick'), 'the trainer again'); ac.fit({ ...TY.modelSpec('da42_tae125', c, SIM.acFromCard(c)), id: 'other' }); assert.equal(ac.cockpit, null); const d = await dress({ 'models/trainer.json': new Error('gone') }, { ...COCKPIT_TEXT, more: page(drawers()) }); assert.equal(d.ac.cockpit, null, 'the drawn trainer has none');
 });
 
 test('the A321 and the A330 in the A320\'s flight deck: only in the cockpit view, the pilot\'s eye at the card\'s eye, and the A320 itself unmoved by it', async () => {
-  const A320 = json('data/models/a320ceo.json'), rows = `${read('src/77-model-a320.js')}\n${ROWS_TEXT}\n${ENGINE}`, spec = (id) => { const c = json(`data/aircraft/${id}.json`), a = SIM.acFromCard(c); return { spec: TY.modelSpec(id, c, a), eye: a.eye }; };
+  const A320 = json('data/models/a320ceo.json'), rows = `${read('src/77-model-a320.js')}\n${COCKPIT_TEXT.rows}`, spec = (id) => { const c = json(`data/aircraft/${id}.json`), a = SIM.acFromCard(c); return { spec: TY.modelSpec(id, c, a), eye: a.eye }; };
   for (const id of ['a321ceo', 'a321neo', 'a330_300']) {
     const AC = {}, r = await dress({ 'models/trainer.json': TRAINER, 'models/a320ceo.json': A320 }, { rows, more: { ...page(drawers()), AC } }), { ac } = r, { spec: s, eye } = spec(id), lamps = [...ac.lights.geometry.attributes.position.array]; AC.eye = eye;
     ac.fit(s); assert.ok(ac.typeReady !== undefined); await ac.typeReady; assert.deepEqual(r.asked, ['models/trainer.json', 'models/a320ceo.json']); const { top, N } = typeNodes(ac, 'models/a320ceo.json'), seat = () => placeIn(N.DATUM_PILOT_EYE, [0, 0, 0], ac.group);
