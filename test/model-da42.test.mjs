@@ -1,23 +1,32 @@
-// The Diamond DA42 NG's own model (src/74-model-da42.js, data/models/da42ng.json) against its card and in the rig: the
-// size, the wheels and the eye of the card, propellers that clear the ground, legs that fold inside the skin, a damper
-// that stays in one piece, and a seat that comes under the camera in the cockpit view.
+// The two Diamond DA42s' own models (src/74-model-da42.js; data/models/da42ng.json and da42_tae125.json), each against its card
+// and in the rig: the size, the wheels and the eye of the card, propellers that clear the ground, legs that fold inside the
+// skin, a damper that stays in one piece, and a seat that comes under the camera in the cockpit view.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { M as SIM } from './harness.mjs';
 import { read, near, openFile, checkFile, checkCard, checkRig, wingEdges, triangles, placeIn } from './lib/model.mjs';
 
-const FILE = JSON.parse(read('data/models/da42ng.json')), CARD = JSON.parse(read('data/aircraft/da42ng.json')), AC = SIM.acFromCard(CARD), ROW = read('src/74-model-da42.js');
-const TY = new Function(`'use strict';\n${read('src/22-types.js')}\nreturn { modelSpec };`)(), SPEC = TY.modelSpec('da42ng', CARD, AC);
-const MODEL = openFile(FILE), { json, glb, NODES } = MODEL;
-const EXTRA = new Function('TYPE_MODELS', 'doorStep', `'use strict';\n${ROW}\nreturn TYPE_MODELS[0];`)([], () => 0);
+const ROW = read('src/74-model-da42.js'), TY = new Function(`'use strict';\n${read('src/22-types.js')}\nreturn { modelSpec };`)();
+const ROWS = new Function('TYPE_MODELS', 'doorStep', `'use strict';\n${ROW}\nreturn TYPE_MODELS;`)([], () => 0);
+const openType = (id) => { const FILE = JSON.parse(read(`data/models/${id}.json`)), CARD = JSON.parse(read(`data/aircraft/${id}.json`)), AC = SIM.acFromCard(CARD); return { FILE, CARD, AC, SPEC: TY.modelSpec(id, CARD, AC), MODEL: openFile(FILE), EXTRA: ROWS.find((r) => r.types.includes(id)) }; };
 
-test('the DA42 NG file: source, licence, checksum, size, every part the row asks for', () => {
-  checkFile(MODEL, { parts: EXTRA.parts });
-  assert.match(FILE.source, /unofficial, not made or approved by/);
-  assert.deepEqual(EXTRA.types, ['da42ng'], 'the DA42 with the TAE 125 has other cowls and propellers');
+test('each DA42 has a file of its own, and both share the airframe\'s row', () => {
+  assert.deepEqual(ROWS.map((r) => [r.file, r.types]), [['models/da42ng.json', ['da42ng']], ['models/da42_tae125.json', ['da42_tae125']]]);
+  assert.notEqual(JSON.parse(read('data/models/da42ng.json')).sha256, JSON.parse(read('data/models/da42_tae125.json')).sha256, 'the same model twice');
+  const { file, types, ...ng } = ROWS[0], { file: f, types: t, ...td } = ROWS[1]; assert.deepEqual(Object.keys(td), Object.keys(ng)); for (const k of Object.keys(ng)) assert.equal(td[k], ng[k], k);
 });
 
-test('the DA42 NG on its card: span, length, wing, eye, antenna, wheels, and propellers clear of the ground', () => {
+for (const [id, name] of [['da42ng', 'DA42 NG'], ['da42_tae125', 'DA42 (TAE 125)']]) {
+const { FILE, CARD, AC, SPEC, MODEL, EXTRA } = openType(id), { json, glb, NODES } = MODEL;
+
+test(`the ${name} file: source, licence, checksum, size, every part the row asks for`, () => {
+  checkFile(MODEL, { parts: EXTRA.parts });
+  assert.match(FILE.source, /unofficial, not made or approved by/);
+  assert.ok(FILE.source.includes(`Diamond ${name}, built`), 'the file is this version\'s');
+  if (id === 'da42_tae125') for (const k of ['AFL_placard', 'AFL_label']) assert.ok(json.materials.some((m) => m.name === k), `${k}: its printed panel is lit by the day, not by itself`);
+});
+
+test(`the ${name} on its card: span, length, wing, eye, antenna, wheels, and propellers clear of the ground`, () => {
   const [long, , span] = checkCard(MODEL, AC), want = CARD.airframe.geometry.length.v;
   assert.ok(Math.abs(span - AC.b) < 0.08, `span ${span}`);          // lamp glass and static wicks stand out from the winglets
   assert.ok(Math.abs(long - want) < 0.12, `length ${long} against ${want}`);   // the wicks on the rudder too
@@ -36,8 +45,8 @@ test('the DA42 NG on its card: span, length, wing, eye, antenna, wheels, and pro
   }
 });
 
-test('the DA42 NG in the rig: controls, legs, propellers, lamps; the damper and the seat', async () => {
-  const { ac, top, N, P } = await checkRig({ rows: ROW, file: FILE, spec: SPEC });
+test(`the ${name} in the rig: controls, legs, propellers, lamps; the damper and the seat`, async () => {
+  const { ac, top, N, P } = await checkRig({ rows: ROW, file: FILE, spec: SPEC, url: EXTRA.file });
   const at = (k) => P(k, [0, 0, 0]), dist = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
   // the rod's eye stays on the arm and points at the body's: both on one line through the stroke and with the gear up
   const line = (s) => { const T = at('damp' + s), B = at(`damp${s}_rod`), u = [0, 1, 2].map((i) => (B[i] - T[i]) / dist(B, T)); return { T, B, u, L: dist(B, T) }; };
@@ -64,8 +73,8 @@ const SKIN = triangles(MODEL, ['wing', 'fuselage', 'doorNoseL', 'doorNoseR'], 'A
 const heights = (T, x, z) => { const out = []; for (const [a, b, c] of T) { const d = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]); if (Math.abs(d) < 1e-12) continue; const u = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / d, v = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / d; if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) out.push(u * a[1] + v * b[1] + (1 - u - v) * c[1]); } return out; };
 const skinTop = (x, z) => Math.max(-Infinity, ...heights(SKIN, x, z));
 
-test('gear up: every leg is under the upper skin, the main wheels level with the lower one, the nose leg clear of its doors all the way', async () => {
-  const { ac, N, P } = await checkRig({ rows: ROW, file: FILE, spec: SPEC }); ac.group.position.set(0, 50, 0); ac.pose({ gearPos: 0 });
+test(`the ${name}, gear up: every leg is under the upper skin, the main wheels level with the lower one, the nose leg clear of its doors all the way`, async () => {
+  const { ac, N, P } = await checkRig({ rows: ROW, file: FILE, spec: SPEC, url: EXTRA.file }); ac.group.position.set(0, 50, 0); ac.pose({ gearPos: 0 });
   const points = (root) => { const out = [], seen = new Set(); N[root].traverse((o) => { if (!o.geometry || !o.geometry.attributes.position) return; const a = o.geometry.attributes.position.array; for (let i = 0; i < a.length; i += 3) { const w = placeIn(o, [a[i], a[i + 1], a[i + 2]], ac.body), key = w.map((v) => Math.round(v * 100)).join(); if (!seen.has(key)) { seen.add(key); out.push(w); } } }); return out; };
   for (const k of ['mainL', 'mainR', 'nose']) for (const [x, y, z] of points(k)) { const t = skinTop(x, z); assert.ok(y < t - 0.002, `${k} at ${[x, y, z].map((v) => v.toFixed(3))} under ${t.toFixed(3)}`); }
   // the main wheels have no door: their outer face closes the well, within 3 cm of the lower skin beside it all the way round
@@ -88,3 +97,4 @@ test('gear up: every leg is under the upper skin, the main wheels level with the
   // the doors are open before the leg is an eighth of the way down, and stay open
   ac.pose({ gearPos: 0.12 }); const open = N.doorNoseL.rotation.x; assert.ok(Math.abs(open - 84 * Math.PI / 180) < 1e-9 && N.doorNoseR.rotation.x === -open); ac.pose({ gearPos: 1 }); assert.equal(N.doorNoseL.rotation.x, open);
 });
+}
