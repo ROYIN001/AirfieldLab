@@ -104,12 +104,16 @@ made nor approved it and does not fly this fictional aeroplane. Upper-wing marki
 | `models/da40.json` | the 3D model shown for the DA40 180 and the DA40 D, in the same form | a Blender 5.3 build script of the project (not kept in this repository), from the numbers of `aircraft/da40_180.json`; see the note under this table | MIT (`LICENSE`) |
 
 The DA40's model is the repository's own work too. Its shape between the card's points was measured by the project on the
-public DA 40 flight manual's three-view drawing and on photographs, which were looked at only: no drawing, photo, scan or
-model by others is in the file, and it carries no maker's mark. Those measurements are estimates; so is the propeller hub,
-which stands 0.32 m above the card's `propulsion.layout` point because the blades would strike the ground there. The paint
-is an unofficial rendering of the scheme on the Royal Thai Air Force's DA40 NG, redrawn from public photos: national
-roundel and flag, no unit badge, no royal emblem, and numbers that belong to no real aircraft. The cowling is the DA40
-180's, not the NG's. Neither the Royal Thai Air Force nor Diamond Aircraft has made or approved it.
+side view of the DA 40 flight manual (Doc. 6.01.01-E, p. 6-10, https://flygenesis.ca/wp-content/uploads/2023/12/DA40_POH.pdf),
+the three-view of the DA 40 D flight manual (Doc. 6.01.05-E, p. 1-20,
+https://www.rfk.dk/wp-content/uploads/2023/11/POH-DA40_OY-CHP.pdf) and on photographs, which were looked at only: no
+drawing, photo, scan or model by others is in the file, and it carries no maker's mark. Those measurements are estimates;
+so is the propeller hub, which stands 0.32 m above the card's `propulsion.layout` point because the blades would strike the
+ground there. The paint is an unofficial rendering of the scheme on the Royal Thai Air Force's DA40 NG (the type's service:
+`docs/research/02-light-aircraft/02-thai-schools.md` 02.3), redrawn from public photos on thaidefense-news and MAphotoSG,
+looked at only: national roundel and flag, no unit badge, no royal emblem. The painted numbers, 60499 and 99/63, lie beyond
+the aircraft delivered (60462 to 60469, as Scramble lists them) and belong to no real aircraft. The cowling, propeller and
+engine levers are the DA40 180's, not those of the NG or the DA40 D. Neither the Royal Thai Air Force nor Diamond Aircraft has made or approved it.
 
 ## Other sources in the page (not files in this folder)
 
@@ -162,6 +166,6 @@ https://www.openstreetmap.org/copyright และผู้ที่เผยแ�
 ตราราชการ หรือหมายเลขเครื่องจริง เป็นลายไม่เป็นทางการ กองทัพอากาศไม่ได้จัดทำหรือรับรอง และเครื่องลำนี้เป็นเครื่องสมมติ
 
 โมเดลสามมิติของ DA40 `models/da40.json` (ใช้กับ DA40 180 และ DA40 D) เป็นงานของ repo เองเช่นกัน สร้างใน Blender จากตัวเลขในบัตร
-`da40_180.json` ใช้สัญญาอนุญาต MIT รูปทรงระหว่างจุดในบัตรวัดจากแบบสามด้านในคู่มือการบินสาธารณะและภาพถ่าย (ดูอย่างเดียว ไม่มีภาพหรือแบบอยู่ในไฟล์)
+`da40_180.json` ใช้สัญญาอนุญาต MIT รูปทรงระหว่างจุดในบัตรวัดจากแบบด้านข้างในคู่มือการบิน DA 40 (หน้า 6-10) แบบสามด้านในคู่มือ DA 40 D (หน้า 1-20) และภาพถ่าย (ดูอย่างเดียว ไม่มีภาพหรือแบบอยู่ในไฟล์)
 เป็นค่าประมาณ ลวดลายวาดใหม่ตามลาย DA40 NG ของกองทัพอากาศไทยจากภาพถ่ายสาธารณะ มีวงกลมและธงชาติ ไม่มีตราหน่วย ตราราชการ ตราผู้ผลิต
 หรือหมายเลขเครื่องจริง เป็นลายไม่เป็นทางการ กองทัพอากาศและผู้ผลิตไม่ได้จัดทำหรือรับรอง

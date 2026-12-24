@@ -236,7 +236,8 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   trainer whole), `typemodel` (the models of the other types, with the trainer's file standing in for a type's: every kind
   of leg follows the ground, the type chosen last shows however the files arrive, a file that fails leaves the generic
   model and is tried again, the trainer comes back whole; the helpers are in `test/lib/model.mjs`), `model-da40` (the
-  DA40's file against both DA40 cards, its propeller clear of the ground, and through the rig),
+  DA40's file against both DA40 cards, its hub, left pilot, lamps and wing in place, its propeller clear of the ground,
+  and through the rig),
   `shots` (no machine paths under `test/`; the pinned three.js matches the import map and covers every file the
   page imports; both three.js cache folders sit inside the CI cache; the harness fails fast on an unpinned file,
   fetches through the proxy and seeds each flight), `visibility` (MOR helpers in `10-atmo.js`, research VIS-1…VIS-3,
@@ -1028,10 +1029,10 @@ Suggested order, each with a Node test before tuning by feel in the browser:
   royal emblems and real serial numbers off it), see `data/LICENSE-DATA.md`. A `.glb` is not a type the artifact host takes, so the binary travels as base64 inside JSON. A change to the
   card's span, length, wing area, eye, antenna, engine or wheel points needs a new model (`test/model.test.mjs` says so).
 - `models/da40.json`: the 3D model of the DA40 180 and the DA40 D, also made by a Blender script outside this repository,
-  from `aircraft/da40_180.json` and measurements on the flight manual's three-view and photographs (estimates). Its paint
+  from `aircraft/da40_180.json` and measurements on two flight manuals' drawings and photographs (estimates; named in `data/LICENSE-DATA.md`). Its paint
   is an unofficial Royal Thai Air Force DA40 NG scheme under the same limits as the trainer's. Two card values the model
   does not follow or draw: the propeller hub (0.05 m under the CG in `propulsion.layout`, where the blades would strike
-  the ground; the model's stands 0.27 m above it) and the glide-slope antenna point, which lies at the pilot's eye.
+  the ground; the model's stands 0.27 m above the CG) and the glide-slope antenna point, which lies at the pilot's eye.
 - Licences: `vtbd_af.json`, `land_in.png`, `land_out.png` and `city.json` are derived from OpenStreetMap and
   available under the ODbL 1.0 (`data/LICENSE-DATA.md`, which `node build.mjs` copies into `dist/` with them).
   Both JSON files carry top-level `source` and `license` fields (added on 2026-11-26; `tools/assemble.py` writes

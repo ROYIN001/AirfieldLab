@@ -26,6 +26,16 @@ test('the model sits on both cards: span, length, wing area, chord, eye, antenna
   }
 });
 
+test('what the cards do not give is in place: the hub, the pilots, the lamps, the leading edge', () => {
+  const at = (k) => NODES[k].at, near = (a, b, tol, what) => assert.ok(a.every((x, i) => Math.abs(x - b[i]) < tol), `${what}: ${a} for ${b}`);
+  near(at('blades'), [2.22, 0.27, 0], 0.02, 'hub'); near(at('spinner'), at('blades'), 1e-3, 'spinner');   // the hub's height is the model's own, not the card's
+  // inCockpit() hides pilotF alone, so that one has to sit at the eye, in the left seat
+  assert.ok(Math.abs(at('pilotF')[2] - at('DATUM_EYE')[2]) < 0.05 && Math.abs(at('pilotF')[0] - at('DATUM_EYE')[0]) < 0.15, `left pilot at ${at('pilotF')}`); assert.ok(at('pilotR')[2] > 0.1);
+  for (const k of ['NAV', 'STROBE']) assert.ok(at(`LT_${k}_L`)[2] < -5 && at(`LT_${k}_R`)[2] > 5, k);
+  for (const k of ['LT_LAND_L', 'LT_LAND_R']) assert.ok(at(k)[2] > -5.3 && at(k)[2] < -4.5, `${k}: both lights are in the left wing`);
+  assert.ok(Math.abs(wingEdges(MODEL, [1.1])[0].le - 0.277) < 0.03, 'leading edge at the wing joint (2.194 m aft of the maker\'s datum)');
+});
+
 test('the propeller clears the ground with every leg fully in, which the hub height of the card would not allow', () => {
   const ac = SIM.acFromCard(card('da40_180')), nose = ac.gear.find((g) => g.b[0] > 0), main = ac.gear.find((g) => g.b[0] < 0), [hx, hy] = NODES.blades.at;
   const zn = nose.b[2] - nose.stroke, zm = main.b[2] - main.stroke, ground = zn + (hx - nose.b[0]) * (zn - zm) / (nose.b[0] - main.b[0]);   // under the hub, below the CG
