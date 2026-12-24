@@ -20,11 +20,11 @@
   const lower = {
     id: 'lower', pivot: [14.33, 1.271, 0], make(K) {
       const f = K.box(0.164, 0.05, 0.158, 0, -0.0252, 0), a = (Math.PI / 2 - LOWER.tilt) / 2, s = Math.sin(a) * Math.SQRT1_2, c = Math.cos(a) * Math.SQRT1_2; f.rotateZ(LOWER.tilt); let ctx = null;
-      const p = K.plate(LOWER.size, LOWER.size, (g) => { g.fillStyle = '#000000'; g.fillRect(0, 0, 9999, 9999); ctx = g; }, 3600); p.quaternion.set(-s, -c, -s, c); p.userData.ctx = ctx; return [p, K.paint(f, [0.0625, 0.5625])];
+      const p = K.screen(LOWER.size, LOWER.size, (g) => { g.fillStyle = '#000000'; g.fillRect(0, 0, 9999, 9999); ctx = g; }, 3600); p.quaternion.set(-s, -c, -s, c); p.userData.ctx = ctx; return [p, K.paint(f, [0.0625, 0.5625])];
     },
     tick(o, S, P, dt) {
       const [p] = o.made, { ctx } = p.userData, m = p.material; m.emissiveIntensity = P.glow; o.late = (o.late ?? 1) + dt; if (!ctx || !S.spd || o.late * LOWER.hz < 1) return;
-      const D = PANELS.a_sd, k = ctx.canvas.width / D.w; o.late = 0; ctx.setTransform(k, 0, 0, k, 0, 0); D.draw(ctx, S, o.mem ||= {}); m.map.needsUpdate = true;
+      const D = PANELS.a_sd, k = ctx.canvas.width / D.w; o.late = 0; ctx.setTransform(k, 0, 0, k, 0, 0); D.draw(ctx, S, o.mem ||= {}); m.emissiveMap.needsUpdate = true;
     },
   };
   const row = () => ({
@@ -36,6 +36,7 @@
       { id: 'rmp', uv: [337.9, 389.1, 471, 522.2], draw: 'a_rmp', px: 256, dial: true }, { id: 'ped', uv: [747.5, 573.4, 1024, 849.9], draw: 'a_ped', px: 768, dial: true },
     ],
     parts: [
+      { id: 'seatback', outside: true, pick: [[13.581, 1.096, -0.761, 13.858, 1.884, -0.299]], tris: 304, pivot: [13.72, 1.5, -0.53] },   // the pilot's own: the eye goes where they stand when he looks back
       // 16° fore and aft, 20° to each side (08-fbw-laws.md)
       { id: 'stick', pick: [[14.17, 1.27, -1.01, 14.23, 1.415, -0.95]], tris: 132, pivot: [14.196, 1.25, -0.985], from: ckStick({ up: 30, down: 17, ail: 25 }), range: [-1, 1], dof: ['rz', 'rx'], at: ([p, r]) => [16 * p * DEG, 20 * r * DEG] },
       { id: 'thr', pick: [[13.98, 1.17, -0.06, 14.09, 1.36, -0.004], [13.98, 1.17, 0.004, 14.09, 1.36, 0.06]], tris: 216, pivot: [13.923, 1.034, 0], from: (S) => (S.bus ? S.bus.lever : ckThr()(S)), pace: 1.6, dof: ['rz'], at: (v) => [(25 - TLA(v)) * DEG] },
@@ -54,7 +55,8 @@
     ],
     hot: [{ id: 'flaps', part: 'flaps', pad: 0.02 }, { id: 'gear', part: 'gear', pad: 0.02 }, { id: 'thr', part: 'thr', pad: 0.014 }, { id: 'trim', part: 'trim', axis: [-1, 0, 0] }],
     look: {
-      presets: { home: [0, 0, 58], panel: [-1, -37, 29], ecam: [43, -35, 26], levers: [84, -48, 50], left: [-84, -10, 62], right: [66, -14, 62], overhead: [78, 48, 62] },
+      presets: { home: [0, 0, 58], panel: [-1, -37, 29], ecam: [43, -35, 26], levers: [84, -56, 48, [0, 0, 0.1]], gear: [45, -28, 32], left: [-84, -10, 62], right: [66, -14, 62], overhead: [78, 48, 62] },
+      tall: { panel: [-10, -35.7, 18.5] },
       limits: { yaw: [-150, 140], pitch: [-74, 72], fov: [16, 78] },
     },
   });

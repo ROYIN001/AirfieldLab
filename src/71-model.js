@@ -71,6 +71,8 @@ async function modelMaterials(glb, M) {
   };
 }
 
+// How strongly the displays of a file shine: by day, at night (32-cabin.js evens it out for the hour between, in the cockpit view)
+const MODEL_GLOW = [0.9, 0.05];
 // The cockpits that work: a row per model file, set by 84-cockpit-….js and on (how to write one: 84-cockpit.js). A file without a
 // row keeps its fixed picture and its levers.
 const COCKPITS = {};
@@ -180,7 +182,7 @@ function fitModel(ac, top, N, screen, cockpit) {
       L.oleo.position.y = L.y + push; down ||= push > 0;
     }
     roll(down);
-    screen.emissiveIntensity = lerp(0.9, 0.05, ac.lightMat.uniforms.uNightF.value);
+    screen.emissiveIntensity = lerp(...MODEL_GLOW, ac.lightMat.uniforms.uNightF.value);
     if (cockpit) cockpit.pose(state);
   };
   // on a fitted twin the spinner is the nose cone and stands still
@@ -277,7 +279,7 @@ function typeRig(ac, row, model) {
         down ||= push > 0;
       }
       roll(down);
-      if (mats.AFL_display) mats.AFL_display.emissiveIntensity = lerp(0.9, 0.05, ac.lightMat.uniforms.uNightF.value);
+      if (mats.AFL_display) mats.AFL_display.emissiveIntensity = lerp(...MODEL_GLOW, ac.lightMat.uniforms.uNightF.value);
       if (mats.AFL_placard) mats.AFL_placard.emissiveIntensity = lerp(0, 0.015, ac.lightMat.uniforms.uNightF.value);
       if (row.extra) row.extra(N, state, g, ac);
       if (cockpit) cockpit.pose(state);
@@ -309,7 +311,7 @@ function dressTypes(ac) {
   ac.aside = (change) => { if (now) now.hide(); try { change(); } finally { if (now) now.show(wanted); } };
   ac.pose = (state) => { pose(state); if (now || host) (now || host).pose(state); };
   ac.spin = (rad, running) => { spin(rad, running); if (now) now.spin(rad, running); };
-  ac.inCockpit = (on) => { inCockpit(on); if (now) now.inCockpit(on); else if (host) host.guest(on, AC.eye); };
+  ac.inCockpit = (on) => { inCockpit(on); if (now) now.inCockpit(on); else if (host) host.guest(on, AC.eye); ac.cockpit?.inside(on); };
   // the live cockpit of the model shown (84-cockpit.js), null when it has none
   Object.defineProperty(ac, 'cockpit', { get: () => (now || host ? (now || host).cockpit : wanted ? null : ac.modelCockpit || null) });
   ac.fit = (spec) => {

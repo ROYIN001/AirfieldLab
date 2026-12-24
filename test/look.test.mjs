@@ -3,6 +3,7 @@
 // Run: node --test test/look.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { M } from './harness.mjs';
 
 const { LookAround, LOOK, LOOK_HOME, LOOK_LIMITS, DEG, RAD } = M;
@@ -76,4 +77,20 @@ test('away: 0 over the runway ahead, 1 at the side, and only up on the way there
 
 test('another cockpit: its own presets and limits, and the head ahead at once', () => {
   const L = new LookAround(ROW); L.preset('right'); run(L, 0.3); L.pad(1); L.seat({ presets: { home: [2, -4, 60] } }); assert.deepEqual([L.yaw, L.pitch, L.fov, L.at, L.moving()], [2, -4, 60, 'home', false]); assert.deepEqual(L.limits, LOOK_LIMITS); assert.equal(L.preset('left'), false);
+});
+
+test('a preset that leans over: the head goes there with the look, stays leaned while the pilot looks round, and sits up again', () => {
+  const row = { ...ROW, presets: { ...ROW.presets, levers: [24, -60, 40, [-0.15, 0.08, 0.36]] } }, L = new LookAround(row), still = new LookAround(row); still.aim(24, -60, 40); still.settle(); const by = () => L.offset().map((v, k) => v - still.offset()[k]);
+  L.preset('levers'); run(L, 0.1); assert.ok(L.z > 0.01 && L.z < 0.35 && L.moving(), 'on the way'); run(L, 1.5); assert.equal(L.moving(), false); by().forEach((v, k) => near(v, [-0.15, 0.08, 0.36][k], 1e-9, 'lean'));
+  L.drag(30, 0, 900, 650); run(L, 0.5); assert.deepEqual([L.x, L.y, L.z], [-0.15, 0.08, 0.36], 'a drag turns the head only'); L.preset('left'); run(L, 2); assert.deepEqual([L.x, L.y, L.z], [0, 0, 0]);
+  L.preset('levers'); run(L, 2); L.toggle('panel'); L.toggle('panel'); run(L, 2); assert.deepEqual([L.x, L.y, L.z, L.at], [-0.15, 0.08, 0.36, 'levers'], 'back with its lean');
+});
+
+test('a picture higher than wide: the preset made for it, as wide as it says through the lens of the page', () => {
+  const lerp = (a, b, t) => a + (b - a) * t, { lookFov } = new Function('clamp', 'lerp', 'DEG', 'RAD', `'use strict';\n${fs.readFileSync(new URL('../src/87-flow.js', import.meta.url), 'utf8')}\nreturn { lookFov };`)(M.clamp, lerp, DEG, RAD);
+  const L = new LookAround({ ...ROW, limits: { ...ROW.limits, fov: [10, 75] }, tall: { panel: [-9, -30, 20] } }), width = (aspect) => 2 * Math.atan(Math.tan(lookFov(L.fov, L.away(), aspect) * DEG / 2) * aspect) * RAD;
+  for (const aspect of [0.4, 0.46, 0.6, 0.9]) { L.update(0.01, aspect); L.preset('panel'); run(L, 2); assert.deepEqual([L.yaw, L.pitch, L.at], [-9, -30, 'panel']); near(width(aspect), 20, 1e-6, `width at ${aspect}`); L.preset('home'); run(L, 2); assert.deepEqual([L.yaw, L.pitch, L.fov], LOOK_HOME, 'a look with nothing of its own for it'); }
+  L.update(0.01, 1.6); L.preset('panel'); run(L, 2); assert.deepEqual([L.yaw, L.pitch, L.fov], ROW.presets.panel);
+  L.update(0.01, 0.46); run(L, 2); near(width(0.46), 20, 1e-6, 'the phone is turned while the pilot looks at the panel'); L.update(0.01, 1.6); run(L, 2); assert.deepEqual([L.yaw, L.pitch, L.fov, L.at], [...ROW.presets.panel, 'panel']);
+  L.drag(30, 0, 900, 650); run(L, 1); const free = L.yaw; L.update(0.01, 0.46); run(L, 1); assert.equal(L.yaw, free, 'the pilot\'s own look stays');
 });

@@ -52,6 +52,7 @@
   const CO = [[0, 0, 0.6]], SLOPE = 15.9 * DEG;   // the co-pilot's controls from the pilot's; the lean of the console under the trim wheel
   const ribs = (K, n, r, w, a = 0) => { const rib = Array.from({ length: n }, (_, i) => { const g = K.box(0.0032, 0.0026, w, 0, r, 0); g.rotateZ(i / n * 2 * Math.PI); return g; }), mark = K.box(0.0036, 0.003, w + 0.0004, 0, r + 0.0002, 0); mark.rotateZ(a); return [K.paint(K.merge(rib), RIB), K.paint(mark, WHITE)]; };
   const common = [
+    { id: 'headrest', outside: true, pick: [[-0.235, 0.409, -0.414, -0.128, 0.628, -0.186]], tris: 232, pivot: [-0.18, 0.52, -0.3] },   // the pilot's own: the eye goes where it stands when he looks back
     { id: 'stick', pick: [[0.477, 0.004, -0.311, 0.514, 0.247, -0.289], [0.455, 0.234, -0.32, 0.503, 0.351, -0.281], [0.449, 0.328, -0.313, 0.464, 0.343, -0.287]], tris: 220, pivot: [0.5, 0.005, -0.3], also: CO, from: ckStick({ up: 15.5, down: 13, ail: 20 }), range: [-1, 1], dof: ['rz', 'rx'], at: ([p, r]) => [(p > 0 ? 13 : 11) * p * DEG, 13 * r * DEG] },
     ...[['L', -1], ['R', 1]].map(([s, z], i) => ({ id: 'power' + s, pick: z < 0 ? [[0.543, 0.124, -0.024, 0.583, 0.221, -0.013], [0.564, 0.213, -0.034, 0.599, 0.251, -0.004]] : [[0.543, 0.124, 0.013, 0.583, 0.221, 0.024], [0.564, 0.213, 0.004, 0.599, 0.251, 0.034]], tris: 122, pivot: [...HUB, z * 0.0185],
       from: ckThr(i), dof: ['rz'], at: (v) => [(19.7 - lerp(POWER[0], POWER[1], v)) * DEG] })),
@@ -94,7 +95,7 @@
       { id: 'gear', pick: [[0.702, 0.138, -0.07, 0.752, 0.15, -0.059], [0.682, 0.126, -0.073, 0.716, 0.16, -0.057]], tris: 128, pivot: [0.752, 0.1433, -0.065], from: ckGear, pace: 3.5, dof: ['rz', 'tx'], at: (v) => [(-45 + 35 * v) * DEG, -0.006 * Math.sin(Math.PI * v)] },
       { id: 'flaps', pick: [[0.721, 0.138, 0.058, 0.752, 0.148, 0.068], [0.713, 0.135, 0.049, 0.726, 0.15, 0.077]], tris: 76, pivot: [0.752, 0.143, 0.063], from: ckFlap, pace: 7, range: [0, 2], dof: ['rz'], at: (v) => [(-58 + 30 * v) * DEG] },
     ],
-    hot, look: { presets: { ...sides, panel: [15, -24, 40], levers: [31, -42, 46] }, limits },
+    hot, look: { presets: { ...sides, panel: [15, -24, 40], levers: [24.7, -35.9, 34] }, tall: { panel: [10, -20.6, 25] }, limits },
   };
 
   // ── DA42 with the TAE 125: gear and flap switches in the bottom row of the panel. Its labels are of a material a screen cannot have, so the lamps are lenses put over the printed ones ──
@@ -114,6 +115,6 @@
       { id: 'flaplamps', pivot: [0.7588, 0.21, 0.1712 + (28.5 - 3) / 874.6 * 0.356], make: (K) => [1952.5, 1988.5, 2025.5].map((y, i) => lens(K, i ? CLEAR : GREEN, 0.0029, F(y))), tick: flapLamps },
       { id: 'oxygen', pivot: [0.7531, 0.4515, 0.3303], make: (K) => [K.plate(0.0214, 0.0214, oxygen, 12000)] },
     ],
-    hot, look: { presets: { ...sides, panel: [13, -24, 40], levers: [30, -38, 48] }, limits },
+    hot, look: { presets: { ...sides, panel: [13, -24, 40], levers: [27.9, -33.4, 38] }, tall: { panel: [5.8, -21.7, 20] }, limits },
   };
 }

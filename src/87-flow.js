@@ -60,7 +60,7 @@ function hudSpeeds(ap, leg) {
 // ── the cockpit view: looking round, levers, HUD ──
 // The looks a cockpit offers (look.presets of its row) that have a button on the picture, in this order. A type whose picture has no
 // cockpit of its own looks to the sides at least.
-const LOOK_NAMES = { home: 'มองตรงไป', panel: 'แผงหน้าปัด', ecam: 'จอเครื่องยนต์', levers: 'คันโยก', pedestal: 'แท่นกลาง', overhead: 'แผงเหนือศีรษะ', left: 'ซ้าย', right: 'ขวา' };
+const LOOK_NAMES = { home: 'มองตรงไป', panel: 'แผงหน้าปัด', ecam: 'จอเครื่องยนต์', levers: 'คันโยก', gear: 'คันล้อ', pedestal: 'แท่นกลาง', overhead: 'แผงเหนือศีรษะ', left: 'ซ้าย', right: 'ขวา' };
 const LOOK_SIDES = { presets: { left: [-80, -6, 62], right: [80, -6, 62] } };
 const lookChips = (presets) => Object.keys(LOOK_NAMES).filter((k) => presets[k]).map((k) => [k, LOOK_NAMES[k]]);
 const LOOK_ACT = { ahead: 'home', panel: 'panel' };   // the keys and the buttons of a gamepad that turn the head to a look

@@ -30,8 +30,7 @@
   // looks forward. lit: a screen, as bright as the file's; else a printed part with small lamps, as the engine's dials
   const live = (draw, w, h, { px = 2600, tilt = 0, lit = false } = {}) => ({
     make(K) {
-      const p = K.plate(w, h, () => {}, px), s = Math.sin(tilt / 2 * DEG) * Math.SQRT1_2, c = Math.cos(tilt / 2 * DEG) * Math.SQRT1_2; p.quaternion.set(s, -c, s, c);
-      if (lit) { p.material.color = lin(0x050506); p.material.map = null; p.material.roughness = 0.15; } return [p];
+      const p = K[lit ? 'screen' : 'plate'](w, h, () => {}, px), s = Math.sin(tilt / 2 * DEG) * Math.SQRT1_2, c = Math.cos(tilt / 2 * DEG) * Math.SQRT1_2; p.quaternion.set(s, -c, s, c); return [p];
     },
     tick(o, S, P, dt) {
       const m = o.made[0].material, c = m.emissiveMap?.image, D = ckDrawer(draw); m.emissiveIntensity = lit ? P.glow : 0.016 + 0.08 * P.glow; if (!c || !D || !S.type) return;
@@ -54,6 +53,7 @@
       { id: 'ovh', uv: [1269.76, 880.64, 2048, 2048], draw: 'b_ovh', px: 1000, dial: true },
     ],
     parts: [
+      { id: 'seatback', outside: true, pick: [[15.804, 0.385, -0.766, 16.078, 1.224, -0.294]], tris: 272, pivot: [15.95, 0.8, -0.53] },   // the pilot's own: the eye goes where they stand when he looks back
       // columns 10° aft and 8° forward, wheels 107.5° to a side
       { id: 'column', pick: [box(16.516, 0.629, -0.564, 16.614, 0.717, -0.496), box(16.557, 0.072, -0.564, 16.833, 0.683, -0.496)], tris: 204, pivot: [16.8, 0.08, -0.53], also: FO, from: (S, P) => ckStick({ up: 22.2, down: 19.3, ail: 18 })(S, P)[0], range: [-1, 1], dof: ['rz'], at: (v) => [(v > 0 ? 10 : 8) * v * DEG] },
       { id: 'yoke', on: 'column', pick: [box(16.522, 0.645, -0.714, 16.596, 0.795, -0.346)], tris: 234, pivot: [16.562, 0.698, -0.53], also: FO, from: (S, P) => ckStick({ up: 22.2, down: 19.3, ail: 18 })(S, P)[1], range: [-1, 1], dof: ['rx', 'ry', 'rz'], at: (v) => wheel(107.5 * v * DEG) },
@@ -79,12 +79,14 @@
       { id: 'cutoff', pivot: [16.12, LEV.top, 0], make: (K) => [-0.032, 0.032].flatMap((z) => [K.paint(K.box(0.008, 0.05, 0.008, 0.02, 0.022, z), METAL), K.paint(K.box(0.02, 0.016, 0.022, 0.02, 0.052, z), WHITE)]) },   // the start levers, at IDLE
       { id: 'lower', pivot: [16.561, 0.4022, 0], ...lower },
       { id: 'lowerFrame', pivot: [16.561, 0.4, 0], make: (K) => { const b = K.box(0.012, 0.146, 0.146); b.rotateZ(-63.43 * DEG); b.translate(-0.002, -0.006, 0); return [K.paint(b, DARK)]; } },
+      { id: 'sill', inside: true, pivot: [15.25, 0.095, 1.428], make: (K) => [K.paint(K.box(0.66, 0.06, 0.012), DARK)] },   // the file leaves a slit between the floor and the lining behind the other seat: daylight in the corner by the door
       { id: 'flapGauge', pivot: [16.848, 0.655, 0.143], ...live('b_flap', 0.088, 0.21) },
       { id: 'gearPlate', pivot: [16.848, 0.655, 0.2415], ...live('b_gear', 0.09, 0.21) },
     ],
     hot: [{ id: 'flaps', part: 'flaps', pad: 0.02 }, { id: 'gear', part: 'gear', pad: 0.025 }, { id: 'thr', part: ['thr1', 'thr2'], pad: 0.012 }, { id: 'trim', part: ['trim1', 'trim2'], pad: 0.006, axis: [-1, 0, 0] }],
     look: {
-      presets: { home: [0, 0, 58], panel: [0, -31, 30], levers: [52, -48, 46], left: [-75, -10, 62], right: [75, -10, 62], overhead: [86, 47, 62] },
+      presets: { home: [0, 0, 58], panel: [0, -31, 30], levers: [24.5, -61, 40, [-0.15, 0.08, 0.36]], gear: [40, -20, 32], left: [-75, -10, 62], right: [75, -10, 62], overhead: [86, 47, 62] },   // levers: leaning over the pedestal, for from the seat the right thrust lever hides the flap lever
+      tall: { panel: [-8.6, -28.6, 17.5] },
       limits: { yaw: [-120, 130], pitch: [-65, 65], fov: [18, 78] },
     },
   };

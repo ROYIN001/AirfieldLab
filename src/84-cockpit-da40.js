@@ -70,11 +70,12 @@ function ckCover(K, line, t, z0, z1) {
       { id: 'trim', pick: [[0.205, 0.055, -0.013, 0.319, 0.167, 0.013]], tris: 144, pivot: [0.262, 0.111, 0], from: ckTrim, range: [-16, 23], dof: ['rz'], at: (v) => [v * 10 * DEG],
         make(K) { const rib = Array.from({ length: 40 }, (_, i) => { const g = K.box(0.0032, 0.0026, 0.0246, 0, 0.056, 0); g.rotateZ(i / 40 * 2 * Math.PI); return g; }); return [K.paint(K.merge(rib), DARK), K.paint(K.box(0.0036, 0.003, 0.025, 0, 0.0562, 0), WHITE)]; } },
       // the file lets the root of the wing through the side of the cabin, low beside the seats: a ledge 4 mm above it, as the lining runs over the spar's fittings (shape ค่าประมาณ)
-      { id: 'ledges', pivot: [0, 0, 0], also: [[0, 0, 0]], make: (K, copy) => { const side = copy ? 1 : -1; return [K.paint(K.merge(ckCover(K, [[-0.76, -0.11], [-0.6, -0.074], [-0.5, -0.059], [-0.4, -0.047], [-0.3, -0.037], [-0.1, -0.035], [0, -0.041], [0.1, -0.055], [0.2, -0.077], [0.3, -0.111], [0.36, -0.135]], -0.11, side * 0.457, side * 0.54)), LINING)]; } },
+      { id: 'ledges', inside: true, pivot: [0, 0, 0], also: [[0, 0, 0]], make: (K, copy) => { const side = copy ? 1 : -1; return [K.paint(K.merge(ckCover(K, [[-0.76, -0.11], [-0.6, -0.074], [-0.5, -0.059], [-0.4, -0.047], [-0.3, -0.037], [-0.1, -0.035], [0, -0.041], [0.1, -0.055], [0.2, -0.077], [0.3, -0.111], [0.36, -0.135]], -0.11, side * 0.457, side * 0.54)), LINING)]; } },
     ],
     hot: [{ id: 'flaps', part: 'flaps', pad: 0.014 }, { id: 'thr', part: 'throttle' }, { id: 'trim', part: 'trim', axis: [-1, 0, 0] }],
     look: {
       presets: { home: [0, 0, 58], panel: [10, -28, 36], levers: [40, -46, 42], left: [-85, -12, 62], right: [80, -12, 62] },
+      tall: { panel: [2.2, -27.5, 22] },
       limits: { yaw: [-150, 150], pitch: [-72, 45], fov: [16, 78] },
     },
   };

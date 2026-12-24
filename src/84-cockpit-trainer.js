@@ -53,6 +53,7 @@
       { id: 'console', uv: [518, 775, 763, 848], draw: console1, px: 320, dial: true },
     ],
     parts: [
+      { id: 'seatback', outside: true, pick: [[0.662, 0.084, -0.193, 0.847, 1.059, 0.193]], tris: 496, pivot: [0.75, 0.5, 0] },   // the pilot's own: the eye goes where they stand when he looks back
       // the stick: 16° aft and 12° forward, 12° to a side
       { id: 'stick', pick: [[1.17, -0.04, -0.02, 1.252, 0.446, 0.022]], tris: 250, pivot: [1.237, -0.02, 0], also: [PANEL], from: ckStick({ up: 22, down: 15, ail: 20 }), range: [-1, 1], dof: ['rz', 'rx'], at: ([p, r]) => [(p > 0 ? 16 : 12) * p * DEG, 12 * r * DEG] },
       { id: 'power', pick: [[1.17, 0.37, -0.378, 1.22, 0.495, -0.342]], tris: 96, pivot: [1.197, 0.32, -0.36], also: [CON], from: ckThr(), dof: ['rz'], at: (v) => [(20 - 38 * v) * DEG] },
@@ -67,6 +68,8 @@
       { id: 'plate', pivot: [1.2, 0.3886, -0.3355], also: [CON], make: (K) => { const p = K.plate(0.108, 0.214, quad); p.quaternion.set(...FLAT); return [p]; } },
       { id: 'switches', pivot: [0, 0.3575, 0], also: [CON], make: switches },
       { id: 'frame', pivot: [1.5384, 0.437, 0.262], also: [PANEL], make: (K) => [K.paint(K.box(0.0016, 0.043, 0.043), DARK)] },   // round the square picture of the standby instrument, on its eight-sided rim
+      // the file leaves the two upper corners open between the panel and the glareshield, and the ground shone through: a dark plate behind each, its upper edge inside the glareshield
+      { id: 'corners', pivot: [1.575, 0, 0], also: [PANEL], make: (K) => { const up = [[0.15, 0.745], [0.18, 0.738], [0.2, 0.731], [0.22, 0.7235], [0.24, 0.7065], [0.26, 0.6815], [0.28, 0.643]]; return [K.paint(K.merge([-1, 1].flatMap((side) => ckCover(K, up, -0.09, -0.002, 0.002).map((g) => { g.rotateY(side * 90 * DEG); return g; }))), DARK)]; } },
       { id: 'trim', pivot: [1.281, 0.384, -0.3125], also: [CON], from: ckTrim, range: [-15, 22], dof: ['rz'], at: (v) => [v * 9 * DEG],
         make(K) {   // a thumb wheel with ribs and one white mark, a third of it above the console
           const rib = Array.from({ length: 30 }, (_, i) => { const g = K.box(0.0022, 0.003, 0.0125, 0, 0.0295, 0); g.rotateZ(i / 30 * 2 * Math.PI); return g; });
@@ -79,7 +82,8 @@
     ],
     hot: [{ id: 'flaps', part: 'flaps', pad: 0.014 }, { id: 'gear', part: 'gear', pad: 0.016 }, { id: 'thr', part: 'power' }, { id: 'trim', part: 'trim', axis: [-1, 0, 0] }],
     look: {
-      presets: { home: [0, 0, 58], panel: [0, -34, 44], levers: [-48, -52, 44], left: [-80, -12, 62], right: [80, -12, 62] },
+      presets: { home: [0, 0, 58], panel: [0, -34, 44], levers: [-34, -51, 46], left: [-80, -12, 62], right: [80, -12, 62] },
+      tall: { panel: [-14.8, -31.4, 15] },
       limits: { yaw: [-150, 150], pitch: [-72, 60], fov: [16, 78] },
     },
   };

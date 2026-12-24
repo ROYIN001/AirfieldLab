@@ -50,6 +50,7 @@
       { id: 'pwr', uv: [0, 470, 128, 590], draw: power4, px: 256 }, { id: 'over', uv: [0, 620, 450, 1024], draw: overhead, px: 1024 },
     ],
     parts: [
+      { id: 'seatback', outside: true, pick: [[9.051, 0.43, -0.66, 9.331, 1.28, -0.22]], tris: 568, pivot: [9.2, 0.8, -0.44] },   // the pilot's own: the eye goes where they stand when he looks back
       { id: 'column', pick: grow([[9.712, -0.073, 0.409, 9.878, 0.618, 0.471], [9.667, 0.506, 0.385, 9.687, 0.594, 0.495]]), tris: 88, pivot: COL, also: [LEFT], from: yoke, range: [-1, 1], dof: ['rz'], at: ([p]) => [lean(p)] },
       { id: 'wheel', on: 'column', pick: grow([[9.678, 0.582, 0.398, 9.748, 0.668, 0.482], [9.683, 0.593, 0.466, 9.753, 0.797, 0.614], [9.682, 0.593, 0.267, 9.754, 0.797, 0.414]]), tris: 432, pivot: HUB, also: [LEFT], from: yoke, range: [-1, 1], dof: ['rx'], at: ([, r]) => [roll(r)] },
       // the trim rocker, under the red button that puts the autopilot off, leans while the trim runs by hand: lower half for nose up
@@ -75,7 +76,8 @@
     ],
     hot: [{ id: 'flaps', part: 'flaps', pad: 0.016 }, { id: 'gear', part: 'gear', pad: 0.02 }, { id: 'thr', part: ['power1', 'power2'] }, { id: 'trim', part: ['trim', 'trim2'], pad: 0.018, axis: [-1, -0.5, 0] }],
     look: {
-      presets: { home: [0, 0, 58], panel: [1, -40, 36], levers: [57, -53, 40], pedestal: [36, -36, 44], overhead: [74, 44, 64], left: [-80, -8, 62], right: [72, -10, 62] },
+      presets: { home: [0, 0, 58], panel: [1, -40, 36], levers: [57, -53, 40], gear: [40, -29, 34], pedestal: [36, -36, 44], overhead: [74, 44, 64], left: [-80, -8, 62], right: [72, -10, 62] },
+      tall: { panel: [-8.3, -37, 18.5] },
       limits: { yaw: [-140, 140], pitch: [-72, 62], fov: [16, 78] },
     },
   };

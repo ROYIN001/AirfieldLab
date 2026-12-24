@@ -6,9 +6,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openFile, read } from './lib/model.mjs';
 
-const SRC = read('src/32-cabin.js'), NAMES = ['CABIN', 'CABIN_SUNS', 'CABIN_LOOSE', 'CABIN_SHADOW', 'CABIN_UNIFORMS', 'cabinDirs', 'cabinSunWeights', 'cabinBox', 'cabinSweep', 'cabinPack', 'cabinLamp', 'cabinSolve', 'cabinFrag', 'cabinShadow', 'lightCabin'];
+const SRC = read('src/32-cabin.js'), NAMES = ['CABIN', 'CABIN_SUNS', 'CABIN_LOOSE', 'CABIN_SHADOW', 'CABIN_UNIFORMS', 'cabinDirs', 'cabinSunWeights', 'cabinBox', 'cabinSweep', 'cabinPack', 'cabinLamp', 'cabinSolve', 'cabinFrag', 'cabinShadow', 'cabinNormals', 'CABIN_LINING', 'CABIN_LOOK', 'lightCabin'];
 const page = (names = {}) => new Function(...Object.keys(names), `'use strict';\n${SRC}\nreturn { ${NAMES} };`)(...Object.values(names));
-const C = page();   // with nothing bound: no three.js, no DOM at the top level
+const DEG = Math.PI / 180, C = page({ DEG });   // with nothing bound: no three.js, no DOM at the top level
 const run = (g) => { let r; do r = g.next(); while (!r.done); return r.value; };
 const close = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} against ${b} ± ${tol}`);
 
@@ -111,10 +111,11 @@ function parts(name) {
   return { P, eye: (m.NODES.DATUM_PILOT_EYE || m.NODES.DATUM_EYE).at };
 }
 for (const name of ['trainer', 'c172s', 'da40', 'da42ng', 'da42_tae125', 'atr72_600', 'b738', 'a320ceo', 'a320neo']) test(`${name}: light by the windows only, dark under and behind the panel, glow before the displays`, () => {
-  const { P, eye } = parts(name), t = performance.now(), g = C.cabinSolve(P, eye); let r, steps = 0; do { r = g.next(); steps++; } while (!r.done);
-  const V = r.value, ms = performance.now() - t, lamp = C.cabinLamp(P, eye), x = lamp[0][0] + 0.12;   // x: the face of the topmost display
+  const { P, eye } = parts(name), g = C.cabinSolve(P, eye); let r, steps = 0; do { r = g.next(); steps++; } while (!r.done);
+  const V = r.value, lamp = C.cabinLamp(P, eye), x = lamp[0][0] + 0.12;   // x: the face of the topmost display
   assert.ok(V.sealed, 'the hull has a hole: the light would come in by it'); assert.ok(V.h >= 0.05 && V.h <= 0.1 && V.data.length / 4 < 60000, `${V.n} cells of ${V.h}`);
-  assert.ok(ms < 1500 && steps > 100, `${ms.toFixed(0)} ms in ${steps} steps`);   // 0.12 to 0.17 s when alone on the machine; the bound only catches a slip
+  // the work, counted and not timed (0.12 to 0.17 s when alone on the machine): the cells above, and steps that are many and few enough for the slices of a few ms
+  assert.ok(steps > 200 && steps < 500, `${steps} steps`);
   const ahead = at(V, eye, FWD), shield = at(V, [x + 0.12, eye[1] - 0.1, eye[2]], UP), feet = at(V, [x - 0.1, eye[1] - 1.05, eye[2]], UP), aft = at(V, eye, AFT);
   assert.ok(ahead > 0.1 && ahead < 0.95, `ahead ${ahead}`); assert.ok(shield > 0.1 && feet < 0.55 * shield, `glareshield ${shield}, footwell ${feet}`); assert.ok(aft < ahead || name === 'trainer', `aft ${aft}`);   // the trainer's canopy runs on behind the front seat
   // the displays: light on what faces them from half a metre, next to none on what looks the same way as they do
@@ -138,22 +139,28 @@ class M4 {
 }
 const SPOT = 'getSpotLightInfo( spotLight, geometryPosition, directLight );', Q3 = { Vector3: V, Vector4: V, Matrix4: M4, DoubleSide: 2, RGBAFormat: 'rgba', LinearFilter: 'linear', ShaderChunk: { lights_fragment_begin: `begin\n${SPOT}\nend` } };
 Q3.Data3DTexture = class { constructor(data, width, height, depth) { Object.assign(this, { image: { data, width, height, depth }, version: 0 }); } set needsUpdate(v) { this.version += v; } };
-const later = async (f, what) => { for (let i = 0; i < 400; i++) { if (f()) return; await new Promise((r) => setTimeout(r, 5)); } assert.fail(what); };
+Q3.BufferAttribute = class { constructor(array, itemSize) { Object.assign(this, { array, itemSize, count: array.length / itemSize }); } };
+// The work in slices is counted and not timed: the page's clock goes on by a millisecond each time it is read, so a slice is five steps on any machine, and
+// timers of the same length run in turn, one slice of the page to one turn here
+const turns = async (n, f = () => false) => { for (let i = 0; i < n; i++) { if (f()) return true; await new Promise((r) => setTimeout(r)); } return f(); };
+const later = async (f, what) => assert.ok(await turns(400, f), what);
+const MODEL_GLOW = Function(`return ${read('src/71-model.js').match(/const MODEL_GLOW = (\[.*?\]);/)[1]}`)();
 
 // the cockpit of plates as a model in the page: its meshes under `top`, one of them (pilotF) filling the place round the eye
 function plane({ glass = true, extra = [] } = {}) {
-  const said = [], SU = { uNight: { value: 0 }, uSunW: { value: new V(0, 1, 0) } }, P = page({ THREE: Q3, SU, clamp: (x, a, b) => Math.min(b, Math.max(a, x)), lerp: (a, b, t) => a + (b - a) * t, console: { warn: (...a) => said.push(a.join(' ')) },
+  let ms = 0; const said = [], SU = { uNight: { value: 0 }, uSunW: { value: new V(0, 1, 0) } }, P = page({ THREE: Q3, SU, DEG, MODEL_GLOW, performance: { now: () => ms++ }, clamp: (x, a, b) => Math.min(b, Math.max(a, x)), lerp: (a, b, t) => a + (b - a) * t, console: { warn: (...a) => said.push(a.join(' ')) },
     enhance: (m, o) => { m.enhanced = o; return m; } });
   const mats = Object.fromEntries(['paint', 'palette', 'placard', 'label', 'display', 'glass', 'lens_red'].map((k) => ['AFL_' + k, { name: 'AFL_' + k, emissiveIntensity: k === 'display' ? 0.5 : undefined }])), at = new M4();
   const node = (name, parent, o = {}) => { const n = { name, parent, visible: true, children: [], userData: {}, matrixWorld: at, traverse(f) { f(n); n.children.forEach((c) => c.traverse(f)); }, traverseVisible(f) { if (n.visible) { f(n); n.children.forEach((c) => c.traverseVisible(f)); } }, ...o }; parent?.children.push(n); return n; };
-  const group = node('group', null), top = node('top', group, { updateMatrixWorld() {}, localToWorld: (v) => v.applyMatrix4(at) }), mesh = (name, parent, { pos, idx }, mat) => node(name, parent, { isMesh: true, material: mats['AFL_' + mat], geometry: { attributes: { position: { array: pos, count: pos.length / 3 } }, index: { array: idx } } });
+  const geometry = (pos, idx, normal = new Float32Array(pos.length)) => ({ attributes: { position: new Q3.BufferAttribute(pos, 3), normal: new Q3.BufferAttribute(normal, 3) }, index: idx ? new Q3.BufferAttribute(idx, 1) : {}, setAttribute(k, a) { this.attributes[k] = a; }, setIndex(a) { this.index = a; } });
+  const group = node('group', null), top = node('top', group, { updateMatrixWorld() {}, localToWorld: (v) => v.applyMatrix4(at) }), mesh = (name, parent, { pos, idx }, mat) => node(name, parent, { isMesh: true, material: mats['AFL_' + mat], geometry: geometry(pos, idx) });
   for (const p of cockpit(glass)) mesh('cabin', top, p, { wall: 'palette', glass: 'glass', screen: 'display' }[p.kind]);
   const pilot = node('pilotF', top); for (const p of room([-0.2, -0.3, -0.2], [0.2, 0.2, 0.2])) mesh('', pilot, p, 'palette');
   for (const [k, p, m] of extra) mesh(k, top, p, m);
-  const model = P.lightCabin({ top, byName: { DATUM_EYE: { matrixWorld: new M4(EYE) } }, mats }), info = { render: { frame: 0 } };
+  const model = P.lightCabin({ top, byName: { DATUM_EYE: { matrixWorld: new M4(EYE) } }, mats }), info = { render: { frame: 0 } }, renderer = { info, toneMappingExposure: 7 };
   // one picture: the camera at p in the axes of the aircraft
-  const draw = (p, yaw = 0) => { info.render.frame++; const camera = { matrixWorld: new M4().multiplyMatrices(at, new M4(p, yaw)) }; mats.AFL_palette.onBeforeRender({ info }, null, camera); return camera; };
-  return { P, SU, mats, model, cab: model.cabin, group, top, at, draw, said, info };
+  const draw = (p, yaw = 0) => { info.render.frame++; const camera = { matrixWorld: new M4().multiplyMatrices(at, new M4(p, yaw)) }; mats.AFL_palette.onBeforeRender(renderer, null, camera); return camera; };
+  return { P, SU, mats, model, cab: model.cabin, group, top, at, draw, said, info, renderer };
 }
 
 test('lightCabin: the materials of the inside take the light while the camera is inside, those of the skin never', async () => {
@@ -194,23 +201,76 @@ test('lightCabin: flood light by night and by its knob, the glow with the displa
   // the sun's half of the low texture: dark at first, then made for the sun's place; the displays' half does not change
   const tex = U.uCabLow.value, half = tex.image.data.length / 2, L = U.uCabLowLo.value, box = { ...cab.box, low: { lo: L.toArray(), h: L.w, n: U.uCabLowN.value.toArray() } }, back = () => at(box, EYE, AFT, tex.image.data), own = tex.image.data.slice(half);
   assert.ok(own.some((v, i) => i % 4 === 3 && v > 60), 'the displays shine');
-  SU.uSunW.value.set(1, 0.4, 0); await later(() => { draw(EYE); return back() > 0.02; }, 'no light of the sun off the walls'); for (let i = 0; i < 20; i++) { await new Promise((r) => setTimeout(r, 5)); draw(EYE); } const ahead = back(), version = tex.version;
+  SU.uSunW.value.set(1, 0.4, 0); await later(() => { draw(EYE); return back() > 0.02; }, 'no light of the sun off the walls'); await turns(20, () => draw(EYE) && false); const ahead = back(), version = tex.version;
   draw(EYE); assert.equal(tex.version, version, 'no upload while the sun stands');
-  SU.uSunW.value.set(-1, 0.4, 0); draw(EYE); await later(() => { draw(EYE); return tex.version > version + 1; }, 'not made again'); for (let i = 0; i < 40; i++) { await new Promise((r) => setTimeout(r, 5)); draw(EYE); }
+  SU.uSunW.value.set(-1, 0.4, 0); draw(EYE); await later(() => { draw(EYE); return tex.version > version + 1; }, 'not made again'); await turns(40, () => draw(EYE) && false);
   assert.ok(back() < 0.25 * ahead, `sun from behind ${back()}, from ahead ${ahead}`); assert.deepEqual(tex.image.data.slice(half), own);
 });
 
 test('the shader: every piece finds its place in three.js\'s text, or says so', () => {
   const { P, said } = plane(), f = '#include <common>\nmain\n#include <normal_fragment_maps>\n#include <lights_physical_fragment>\n#include <lights_fragment_begin>\n#include <lights_fragment_maps>\n#include <lights_fragment_end>\n';
-  for (const grain of [false, true]) {
-    const t = P.cabinFrag(grain)(f), order = ['uniform highp sampler3D uCabVol', 'main', 'cabRead(-vViewPosition, normal);', '#include <lights_physical_fragment>', SPOT, 'directLight.color *= cabLamp(', '#include <lights_fragment_maps>', 'irradiance = cabTone(irradiance) * cabV', '#include <lights_fragment_end>'];
-    order.reduce((from, k) => { const i = t.indexOf(k, from); assert.ok(i >= from, k); return i; }, 0); assert.equal(t.includes('dFdx(vViewPosition)'), grain); assert.doesNotMatch(t, /undefined|NaN|\$\{/);
+  for (const kind of ['', 'grain', 'glass']) {
+    const t = P.cabinFrag(kind)(f), order = ['uniform highp sampler3D uCabVol', 'main', 'cabRead(-vViewPosition, normal);', '#include <lights_physical_fragment>', SPOT, 'directLight.color *= cabLamp(', '#include <lights_fragment_maps>', 'irradiance = cabTone(irradiance) * cabV', '#include <lights_fragment_end>'];
+    order.reduce((from, k) => { const i = t.indexOf(k, from); assert.ok(i >= from, k); return i; }, 0); assert.deepEqual([t.includes('dFdx(vViewPosition)'), t.includes('material.specularF90 *=')], [kind === 'grain', kind === 'glass']); assert.doesNotMatch(t, /undefined|NaN|\$\{/);
     // outside the box nothing may change: every piece stands behind the switch
     for (const m of t.split('\n').filter((l) => /^if \(/.test(l))) assert.match(m, /^if \(cabIn > 0\.0\)/); assert.match(t, /if \(uCabN\.w < 0\.5\) return;/); assert.match(t, /return cabIn > 0\.0 \? mix\(1\.0, .*\) : 1\.0;/);
   }
-  assert.deepEqual(said, []); Q3.ShaderChunk.lights_fragment_begin = 'another text'; P.cabinFrag(false)(f); Q3.ShaderChunk.lights_fragment_begin = `begin\n${SPOT}\nend`; assert.match(said.join(), /chunk changed/);
+  assert.deepEqual(said, []); Q3.ShaderChunk.lights_fragment_begin = 'another text'; P.cabinFrag('')(f); Q3.ShaderChunk.lights_fragment_begin = `begin\n${SPOT}\nend`; assert.match(said.join(), /chunk changed/);
   // the model loader gives every model with a cockpit its light, and the aircraft's own paint has no part in it
   assert.match(read('src/71-model.js'), /return lightCabin\(\{ \.\.\.modelTree\(glb, mats, parts, title\), mats \}\)/);
+});
+
+// ── lines of the shader that a picture showed to be wrong, run as they stand in the text (what is GLSL only is taken off)
+const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const cabInAt = new Function('p', 'lo', 'h', 'n', 'lampY', 'smoothstep', 'min', `const at = { x: (p[0] - lo[0]) / h, y: (p[1] - lo[1]) / h, z: (p[2] - lo[2]) / h }, e = { x: min(at.x, n[0] - at.x), y: min(at.y, n[1] - at.y), z: min(at.z, n[2] - at.z) }, uCabN = { x: n[0], y: n[1], z: n[2] }, uCabLo = { w: h }, uCabLampA = { y: lampY }, cabP = { y: p[1] };
+  let ${SRC.match(/float (ahead = [^;]*;)/)[1]} let ${SRC.match(/^ {2}(cabIn = [^;]*;)/m)[1]} return cabIn;`);
+test('a ceiling over the box of the light and a floor under it are lit like the cells beside them, not by the open sky', () => {
+  let over = 0, under = 0;
+  for (const name of ['trainer', 'c172s', 'da40', 'da42ng', 'da42_tae125', 'atr72_600', 'b738', 'a320ceo', 'a320neo']) {
+    const { P, eye } = parts(name), { lo, h, n } = C.cabinBox(P, eye), lamp = C.cabinLamp(P, eye), hi = lo.map((v, k) => v + n[k] * h);
+    for (const { kind, pos } of P) if (kind === 'wall') for (let i = 0; i < pos.length; i += 3) {
+      const p = [pos[i], pos[i + 1], pos[i + 2]]; if (p[0] < lo[0] || p[0] > lamp[0][0] - 0.1 || Math.abs(p[2] - eye[2]) > 0.5 || p[2] < lo[2] + 2 * h || p[2] > hi[2] - 2 * h || (p[1] < hi[1] - h && p[1] > lo[1] + h)) continue;
+      p[1] > 0.5 * (lo[1] + hi[1]) ? over++ : under++; assert.equal(cabInAt(p, lo, h, n, lamp[0][1], smoothstep, Math.min), 1, `${name} at ${p}`);
+    }
+  }
+  assert.ok(over > 50 && under > 50, `${over} points of a ceiling, ${under} of a floor`);
+});
+
+test('the landing light stays out of the cockpit view, also ahead of the box; the lamps of the airfield do not', () => {
+  const lamp = new Function('w', 'cabIn', 'far', `const uCabN = { w }, dir = 0; ${SRC.match(/float cabLamp\(.*?\) \{(.*)\}$/m)[1]}`);
+  for (const inside of [0, 1]) assert.equal(lamp(1, inside, 12), 0); assert.equal(lamp(1, 0, 60), 1); assert.equal(lamp(0, 0, 12), 1, 'from outside it shines on the skin');
+});
+
+test('cabinNormals: the wrong corners of the A320 files get the normal of their face, the good ones stay', () => {
+  for (const [name, least] of [['a320ceo', 60], ['a320neo', 60], ['da40', 40]]) {
+    const m = openFile(JSON.parse(read(`data/models/${name}.json`))), eye = (m.NODES.DATUM_PILOT_EYE || m.NODES.DATUM_EYE).at; let cut = 0;
+    for (const k of C.CABIN_LINING) for (const p of m.NODES[k] ? m.json.meshes[m.NODES[k].n.mesh].primitives : []) {
+      if (m.json.materials[p.material].name !== 'AFL_palette') continue;
+      const get = (n) => ({ array: m.glb.accessor(p.attributes[n]).array, size: n === 'TEXCOORD_0' ? 2 : 3 }), attrs = Object.fromEntries(['POSITION', 'NORMAL', 'TEXCOORD_0'].filter((n) => p.attributes[n] !== undefined).map((n) => [{ POSITION: 'position', NORMAL: 'normal', TEXCOORD_0: 'uv' }[n], get(n)]));
+      const index = m.glb.accessor(p.indices).array, was = attrs.normal.array.slice(), r = C.cabinNormals(attrs, index, eye); if (!r) continue;
+      const P = r.attrs.position.array, N = r.attrs.normal.array, n0 = was.length / 3; assert.deepEqual(attrs.normal.array, was, 'the file\'s own arrays are not written to'); assert.deepEqual(N.slice(0, was.length), was);
+      for (let i = 0; i < index.length; i++) if (r.index[i] !== index[i]) { cut++; assert.ok(r.index[i] >= n0); for (const { array, size } of [r.attrs.position, r.attrs.uv].filter(Boolean)) assert.deepEqual(array.slice(r.index[i] * size, (r.index[i] + 1) * size), array.slice(index[i] * size, (index[i] + 1) * size)); }
+      assert.equal(C.cabinNormals(r.attrs, r.index, eye), null, 'none left');
+    }
+    assert.ok(cut > least && cut < 400, `${name}: ${cut} corners`);
+  }
+  // in the page: the lining only, near the eye only
+  const flat = (y) => ({ pos: new Float32Array([0, y, 0, 0, y, 1, 1, y, 0]), idx: new Uint16Array([0, 1, 2]) }), p = plane(), wrong = new Float32Array([0, 1, 0, 0, 1, 0, 1, 0.01, 0]);
+  const mesh = (parent, y) => { const { pos, idx } = flat(y), g = { attributes: { position: new Q3.BufferAttribute(pos, 3), normal: new Q3.BufferAttribute(wrong.slice(), 3) }, index: new Q3.BufferAttribute(idx, 1), setAttribute(k, a) { this.attributes[k] = a; }, setIndex(a) { this.index = a; } }; return { name: 'x', isMesh: true, visible: true, userData: {}, children: [], parent, matrixWorld: p.at, material: p.mats.AFL_palette, geometry: g, traverse(f) { f(this); } }; };
+  const group = (name) => { const n = { name, parent: p.top, visible: true, userData: {}, children: [], matrixWorld: p.at, traverse(f) { f(n); n.children.forEach((c) => c.traverse(f)); } }; n.children.push(mesh(n, -0.5), mesh(n, 9)); p.top.children.push(n); return n.children.map((c) => c.geometry); };
+  const [lining, far] = group('fuselage'), [wing] = group('wing'); p.P.lightCabin({ top: p.top, byName: { DATUM_EYE: { matrixWorld: new M4(EYE) } }, mats: p.mats });
+  assert.deepEqual([...lining.index.array], [0, 1, 3]); assert.deepEqual([...lining.attributes.normal.array.slice(9)], [0, 1, 0]); for (const g of [far, wing]) assert.deepEqual([...g.index.array], [0, 1, 2]);
+});
+
+test('dusk: the lamps make up for the exposure that is not there yet, so the panel is no darker than by night', () => {
+  const { P, SU, mats, cab, draw, renderer } = plane(), U = cab.uniforms;
+  return cab.ready.then(() => {
+    // night of SkySystem and the exposure at that time of a day in December, read in the page: from here on a lamp is on the screen as strong as by night
+    const seen = (night, exposure) => { SU.uNight.value = night; renderer.toneMappingExposure = exposure; mats.AFL_display.emissiveIntensity = MODEL_GLOW[0] + (MODEL_GLOW[1] - MODEL_GLOW[0]) * night; draw(EYE); return { display: mats.AFL_display.emissiveIntensity * U.uCabEmit.value * exposure, flood: U.uCabFlood.value.x * exposure }; };
+    const late = seen(1, 7), dusk = seen(1, 3.4), noon = seen(0, 0.5);
+    for (const k of ['display', 'flood']) close(dusk[k], late[k], 1e-9, k); assert.equal(noon.flood, 0); assert.equal(U.uCabEmit.value, 1, 'by day the display is as the file has it');
+    let was = noon.display; for (const [n, e] of [[0.2, 0.9], [0.5, 1.7], [0.8, 2.6], [1, 3.4]]) { const d = seen(n, e).display; assert.ok(d >= Math.min(was, 0.999 * late.display), `${n}: ${d} after ${was}`); was = d; }
+  });
 });
 
 test('SkySystem.frame: outside views keep their shadow box, a cockpit gets one whose bias follows its texel', () => {

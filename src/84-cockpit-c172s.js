@@ -48,8 +48,8 @@
       { id: 'pointer', pivot: [0.6335, MARK(0), 0.17], from: (S) => S.cfg?.flapDeg, range: [0, 30], dof: ['ty'], at: (d) => [MARK(d) - MARK(0)],
         make: (K) => { const tip = K.cyl(0.0024, 0.0024, 0.0022, 3); tip.rotateZ(Math.PI / 2); tip.rotateX(-Math.PI / 2); return [K.paint(K.merge([tip, K.box(0.0014, 0.0012, 0.004, 0, 0, 0.0025)]), WHITE)]; } },
       { id: 'fuelplate', pivot: [0.42, -0.6088, 0], make: (K) => [ckLie(K.plate(0.15, 0.17, fuel))] },
-      { id: 'strutboxes', pivot: [0, 0, 0], also: [[0, 0, 0]], make: (K, copy) => strutBox(K, copy ? 1 : -1) }, { id: 'rootcovers', pivot: [0, 0, 0], also: [[0, 0, 0]], make: (K, copy) => rootCover(K, copy ? 1 : -1) },
-      { id: 'toeboard', pivot: [1.013, -0.692, 0], make: (K) => [K.paint(K.box(0.014, 0.034, 0.54), CARPET)] },   // the file leaves a gap of a centimetre between the floor and the firewall: the ground shone through it behind the pedals
+      { id: 'strutboxes', inside: true, pivot: [0, 0, 0], also: [[0, 0, 0]], make: (K, copy) => strutBox(K, copy ? 1 : -1) }, { id: 'rootcovers', inside: true, pivot: [0, 0, 0], also: [[0, 0, 0]], make: (K, copy) => rootCover(K, copy ? 1 : -1) },
+      { id: 'toeboard', inside: true, pivot: [1.013, -0.692, 0], make: (K) => [K.paint(K.box(0.014, 0.034, 0.76), CARPET)] },   // the file leaves a gap of a centimetre between the floor and the firewall: the ground shone through it behind the pedals
       // the pedals hang on the bar at the floor; the co-pilot's go with them
       ...[['L', 0, -1], ['R', 0.184, 1]].flatMap(([s, z, way]) => [
         { id: 'pedal' + s, pick: [[0.852, -0.687, -0.351 + z, 0.91, -0.572, -0.331 + z]], tris: 20, pivot: [0.904, -0.672, -0.341 + z], also: [[0, 0, 0.5]], from: ckPedal(17.73), range: [-1, 1], dof: ['rz'], at: (v) => [-13 * way * v * DEG] },
@@ -62,6 +62,7 @@
     hot: [{ id: 'flaps', part: 'flaps' }, { id: 'thr', part: 'throttle' }, { id: 'trim', part: 'trim', axis: [0, -1, 0] }],
     look: {
       presets: { home: [0, 0, 58], panel: [12, -24, 46], levers: [38, -40, 34], left: [-88, -14, 66], right: [85, -12, 62] },
+      tall: { panel: [2.7, -21, 29] },
       limits: { yaw: [-150, 150], pitch: [-72, 45], fov: [16, 78] },
     },
   };
