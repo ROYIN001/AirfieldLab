@@ -22,18 +22,21 @@ const trendStep = (prev, ias, dt) => lerp(prev, ias, 1 - Math.exp(-6.3 * Math.ma
 const fmtVs = (vs) => { const v = Math.round(vs / FT * 60) || 0; return `${v >= 0 ? '+' : ''}${fmt(v)}`; };   // fpm; level flight reads +0, never +-0
 
 // Height of the localizer scale: 0.82 of the picture, or clear of the camera buttons (their top edge, canvas px) where a low
-// picture or the frame meter under them brings them up to it. A diamond reaches 6 px either way.
-const hudLocY = (h, floor, dpr) => Math.min(h * 0.82, floor - 12 * dpr);
-function drawHUD(ctx, w, h, dpr, cam, fl, guide, floor = h) {
+// picture or the frame meter under them brings them up to it. A diamond reaches 6 px either way. In a drawn cockpit it stands just above the
+// panel (sill, canvas px); where the panel begins so high that the runway would be there, on the plain dark cover over the instruments.
+const hudLocY = (h, floor, dpr, sill = h) => Math.min(h * 0.82, floor - 12 * dpr, sill < h * 0.6 + 12 * dpr ? sill + 26 * dpr : sill - 12 * dpr);
+// box, sym (0…1): what is left of the boxes and scales, and of what is drawn on the world, while the pilot looks away (hudFade).
+// sill: where the panel of a drawn cockpit begins (canvas px): the ladder ends there, or it would lie on the instruments
+function drawHUD(ctx, w, h, dpr, cam, fl, guide, floor = h, { box: show = 1, sym = 1, sill = h } = {}) {
   const ac = fl.ac, a = ac.air;
-  ctx.save();
+  ctx.save(); ctx.globalAlpha = sym;
   ctx.strokeStyle = HUD_GREEN; ctx.fillStyle = HUD_GREEN; ctx.lineWidth = 1.6 * dpr;
   ctx.lineJoin = 'round'; const stroke = () => hudStroke(ctx, dpr), text = (s, x, y) => hudText(ctx, dpr, s, x, y);
   const fs = Math.round(13 * dpr);
   ctx.font = `${fs}px "B612 Mono", ui-monospace, monospace`; ctx.textBaseline = 'middle';
   const psi = a.psi, hy = h * 0.12;
   // horizon and pitch ladder (conformal), kept out of the heading tape and its caption
-  ctx.save(); ctx.beginPath(); ctx.rect(0, hy + 40 * dpr, w, h); ctx.clip();
+  ctx.save(); ctx.beginPath(); ctx.rect(0, hy + 40 * dpr, w, Math.max(0, sill - hy - 40 * dpr)); ctx.clip();
   const line = (p, q, dash) => { if (!p || !q) return; ctx.setLineDash(dash ? [6 * dpr, 5 * dpr] : []); ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); stroke(); };
   line(projectDir(cam, dirAzEl(psi - 0.6, 0), w, h), projectDir(cam, dirAzEl(psi + 0.6, 0), w, h));
   for (let el = -15; el <= 20; el += 5) {
@@ -49,12 +52,13 @@ function drawHUD(ctx, w, h, dpr, cam, fl, guide, floor = h) {
   // on the legs of a circuit (plan D6) the targets of the leg stand under the boxes, and what belongs to an approach waits for final
   const leg = fl.run && !fl.run.final;
   // −3° glide-path reference
-  ctx.globalAlpha = 0.75;
+  ctx.globalAlpha = 0.75 * sym;
   if (!leg) line(projectDir(cam, dirAzEl(psi - 0.09, -FIELD.gs * DEG), w, h), projectDir(cam, dirAzEl(psi + 0.09, -FIELD.gs * DEG), w, h), true);
-  ctx.globalAlpha = 1; ctx.setLineDash([]);
+  ctx.globalAlpha = sym; ctx.setLineDash([]);
   // synthetic runway outline
   const W2 = FIELD.rwyWid / 2; const c = [[0, -W2], [FIELD.rwyLen, -W2], [FIELD.rwyLen, W2], [0, W2]].map(([s, t]) => projectPt(cam, rw(s, t, 0), w, h));
-  if (c.every(Boolean)) { ctx.globalAlpha = 0.55; ctx.beginPath(); c.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); stroke(); ctx.globalAlpha = 1; }
+  if (c.every(Boolean)) { ctx.globalAlpha = 0.55 * sym; ctx.beginPath(); c.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); stroke(); }
+  ctx.globalAlpha = show;
   // speed and altitude boxes with the lines under them, on a dark plate: the horizon and a pale sky do not run through the figures
   const figs = [], box = (x, y, txt, under) => {
     ctx.textAlign = 'center'; const w2 = Math.max(38 * dpr, ...under.map((t) => ctx.measureText(t).width / 2 + 4 * dpr));
@@ -76,7 +80,7 @@ function drawHUD(ctx, w, h, dpr, cam, fl, guide, floor = h) {
   box(w * 0.76, h * 0.5, fmt(a.h / FT), [fmtVs(a.vs), ...(leg ? [`ALT ${fmt(Math.round(fl.run.height / FT / 10) * 10)}`] : []), ...(onBox ? [ra] : [])]);
   // flight path marker and flight director, over the plates of the boxes: on a narrow screen the crab angle can bring them there, and the figures are written last
   if (p) {
-    const r = 7 * dpr;
+    const r = 7 * dpr; ctx.globalAlpha = sym;
     ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, Math.PI * 2); stroke();
     line([p[0] - r, p[1]], [p[0] - r * 2.6, p[1]]); line([p[0] + r, p[1]], [p[0] + r * 2.6, p[1]]); line([p[0], p[1] - r], [p[0], p[1] - r * 1.9]);
     // guidance cue (flight director)
@@ -93,6 +97,7 @@ function drawHUD(ctx, w, h, dpr, cam, fl, guide, floor = h) {
     }
     if (ra && !onBox) { ctx.textAlign = 'center'; text(ra, p[0], p[1] + 30 * dpr); }
   }
+  ctx.globalAlpha = show;
   for (const f of figs) f();
   // heading tape: magnetic, like the runway designators and the charts (MAG VAR of AD 2.2, 15-geo.js); the physics is true
   const hdg = magHeading(a.psi * RAD);
@@ -111,7 +116,7 @@ function drawHUD(ctx, w, h, dpr, cam, fl, guide, floor = h) {
     for (let k = -2; k <= 2; k++) if (k) { ctx.beginPath(); ctx.arc(gx, gy + k * gd, 2.5 * dpr, 0, Math.PI * 2); stroke(); }
     const gs = clamp(-a.gsDots, -2.5, 2.5);
     diamond(ctx, gx, gy + gs * gd, 6 * dpr, true, stroke);
-    const lx = w / 2, ly = hudLocY(h, floor, dpr);
+    const lx = w / 2, ly = hudLocY(h, floor, dpr, sill);
     for (let k = -2; k <= 2; k++) if (k) { ctx.beginPath(); ctx.arc(lx + k * gd, ly, 2.5 * dpr, 0, Math.PI * 2); stroke(); }
     diamond(ctx, lx + clamp(-a.locDots, -2.5, 2.5) * gd, ly, 6 * dpr, false, stroke);
   }
