@@ -125,6 +125,14 @@ function cabinSweep([nx, ny, nz], solid, B, open, sky, [dx, dy, dz], w, M, keep 
   }
 }
 
+// The flood light of the panel: a strip over the pilot's displays, as wide as they are → its two ends
+function cabinLamp(parts, eye) {
+  const Q = []; for (const p of parts) if (p.kind === 'screen') for (let i = 0; i < p.pos.length; i += 3) if (p.pos[i] > eye[0] + 0.2 && p.pos[i] < eye[0] + 1.3 && p.pos[i + 1] < eye[1]) Q.push([p.pos[i], p.pos[i + 1], p.pos[i + 2]]);
+  if (!Q.length) return [[eye[0] + 0.5, eye[1] - 0.2, eye[2] - 0.2], [eye[0] + 0.5, eye[1] - 0.2, eye[2] + 0.2]];
+  const y = Math.max(...Q.map((q) => q[1])), x = Math.min(...Q.filter((q) => q[1] > y - 0.15).map((q) => q[0])) - 0.07, z = Q.map((q) => q[2]);
+  return [[x, y + 0.05, Math.min(...z)], [x, y + 0.05, Math.max(...z)]];
+}
+
 // Works the light out: parts and eye as above. A generator, so that a page can stop between two sweeps; the value it returns:
 // { lo, h, n, data: Uint8Array RGBA (sky, then glow behind it along z), sun: { lo, h, n, sets: [Uint8Array…] }, sealed }
 function* cabinSolve(parts, eye) {
@@ -179,3 +187,130 @@ function* cabinSun({ lo, h, n }, V, open) {
   }
   return { lo: lo.map((v) => v - h), h: 2 * h, n: m, sets };
 }
+
+// ───────────────────────── On the GPU ─────────────────────────
+// Added to a lit material of a cockpit. cabM takes a point of the view to the model's axes; the sample is taken CABIN.lift cells off the
+// surface along its normal, out of the cells the wall itself fills. Outside the box, and on every view from outside, nothing changes.
+const CABIN_LOOK = {
+  lift: 0.7,                            // cells
+  eye: [1.5, 0.6],                      // the eye in a cockpit is used to the dark of it, the picture's one exposure to the light outside: a share v of the sky is drawn as v^[1] × [0], at most 1 (ค่าประมาณ, by eye)
+  screen: [0.06, 0.075, 0.09],          // mean colour of a lit display (linear), over the drawn screens of the models
+  screenGain: 5,                        // of the displays' glow at night, against the same exposure (ค่าประมาณ, by eye)
+  flood: [1, 0.60, 0.30], floodE: 0.02, // the flood light under the glareshield: about 2,900 K, and its irradiance on the panel a hand below it
+};
+const CABIN_UNIFORMS = { uCabBright: { value: 1 } };   // the pilot's knob for the light in the cockpit at night, 0…2; one for all models
+const CABIN_PARS = /* glsl */`
+uniform highp sampler3D uCabVol; uniform highp sampler3D uCabSun;
+uniform mat4 uCabM; uniform vec4 uCabLo; uniform vec4 uCabN; uniform vec4 uCabSunLo; uniform vec3 uCabSunN;
+uniform vec2 uCabEye; uniform vec3 uCabScreen; uniform vec3 uCabFlood; uniform vec3 uCabLampA; uniform vec3 uCabLampB;
+vec4 cabSky, cabGlow, cabBeam; vec3 cabP, cabNrm; float cabIn = 0.0;
+float cabE(vec4 t, vec3 n) { return max(0.0, t.a * t.a * (1.0 + 2.0 * dot(t.rgb * 2.0 - 1.0, n))); }   // irradiance over pi at a normal n
+float cabR(vec4 t, vec3 d) { return max(0.0, t.a * t.a * (1.0 + 3.0 * dot(t.rgb * 2.0 - 1.0, d))); }   // radiance from a direction d
+void cabRead(vec3 viewPos, vec3 nrm) {
+  if (uCabN.w < 0.5) return;
+  cabP = (uCabM * vec4(viewPos, 1.0)).xyz; cabNrm = mat3(uCabM) * nrm;
+  vec3 at = (cabP - uCabLo.xyz) / uCabLo.w, e = min(at, uCabN.xyz - at);
+  cabIn = smoothstep(1.0, 2.0, min(e.x, min(e.y, e.z)));
+  if (cabIn <= 0.0) return;
+  vec3 c = clamp(at + cabNrm * ${CABIN_LOOK.lift.toFixed(2)}, vec3(1.5), uCabN.xyz - 1.5), t = c / uCabN.xyz; t.z *= 0.5;
+  cabSky = texture(uCabVol, t); cabGlow = texture(uCabVol, t + vec3(0.0, 0.0, 0.5));
+  cabBeam = texture(uCabSun, clamp((cabP + cabNrm * ${CABIN_LOOK.lift.toFixed(2)} * uCabLo.w - uCabSunLo.xyz) / uCabSunLo.w, vec3(1.5), uCabSunN - 1.5) / uCabSunN);
+}
+float cabEye(float v) { return mix(1.0, uCabEye.x * pow(v, uCabEye.y), cabIn); }
+// a lamp of the airfield, or the aircraft's own landing light, comes in by the windows only
+float cabLamp(vec3 dir) { return cabIn > 0.0 ? mix(1.0, min(1.0, cabR(cabSky, mat3(uCabM) * dir)), cabIn) : 1.0; }
+`;
+const CABIN_AMBIENT = /* glsl */`
+if (cabIn > 0.0) {
+  vec3 cabD = mat3(uCabM) * reflect(-geometryViewDir, geometryNormal);
+  float cabV = cabEye(cabE(cabSky, cabNrm)), cabS = cabEye(cabR(cabSky, cabD));
+  irradiance *= cabV; iblIrradiance *= cabV; radiance *= cabS;
+  #if NUM_DIR_LIGHTS > 0
+    vec3 cabL = directionalLights[0].color * cloudShadowW(cameraPosition) * cabIn * ${CABIN.sunMax.toFixed(2)};
+    irradiance += cabL * cabE(cabBeam, cabNrm); radiance += cabL * cabR(cabBeam, cabD) * RECIPROCAL_PI;
+  #endif
+  irradiance += PI * cabIn * uCabScreen * cabE(cabGlow, cabNrm); radiance += cabIn * uCabScreen * cabR(cabGlow, cabD);
+  // the flood light: a strip along the glareshield; of its light only what falls down and forward, on the panel
+  vec3 lab = uCabLampB - uCabLampA, l = uCabLampA + lab * clamp(dot(cabP - uCabLampA, lab) / dot(lab, lab), 0.0, 1.0) - cabP; float l2 = dot(l, l); l *= inversesqrt(l2 + 1e-6);
+  irradiance += cabIn * uCabFlood * max(0.0, dot(cabNrm, l)) * smoothstep(-0.2, 0.7, l.y) * 0.02 / (l2 + 0.01) * (1.0 - smoothstep(0.35, 0.9, sqrt(l2)));
+}
+`;
+function cabinFrag(f) {
+  const begin = THREE.ShaderChunk.lights_fragment_begin, spot = 'getSpotLightInfo( spotLight, geometryPosition, directLight );';
+  if (!begin.includes(spot) || !f.includes('#include <lights_fragment_end>')) console.warn('lights chunk changed; cockpit light off');
+  return f.replace('#include <common>', '#include <common>\n' + CABIN_PARS)
+    .replace('#include <lights_fragment_begin>', 'cabRead(-vViewPosition, normal);\n' + begin.replace(spot, spot + '\n\t\tdirectLight.color *= cabLamp( directLight.direction );'))
+    .replace('#include <lights_fragment_end>', CABIN_AMBIENT + '#include <lights_fragment_end>');
+}
+
+// Nodes that move, or that the cockpit view hides: they take the light, but they are no walls of the volume.
+const CABIN_LOOSE = /^(pilot|yoke|stick|lever|blades|spinner|disc|nose|main|steer|jack|link|stay|damp|act|door[A-Z]|flap|ail|elev|rud|slat|eng|land|brace)/;
+const CABINS = [];
+
+// Hook of openModel() in 71-model.js: gives a model's palette, display and printed materials the light of its cockpit, and works that light
+// out in slices of a few ms while the page runs on (until then the cockpit looks as it did). model: { top, byName, mats }, top not yet in the scene.
+// Adds model.cabin: { light(mat) gives another material of the cockpit the same light, display the material whose emissiveIntensity drives the glow,
+// ready a promise, on whether the last picture was taken inside }.
+function lightCabin(model) {
+  const { top, byName, mats } = model, seat = byName.DATUM_PILOT_EYE || byName.DATUM_EYE, v3 = () => new THREE.Vector3(), v4 = () => new THREE.Vector4();
+  const U = { uCabVol: { value: null }, uCabSun: { value: null }, uCabM: { value: new THREE.Matrix4() }, uCabLo: { value: v4() }, uCabN: { value: v4() }, uCabSunLo: { value: v4() }, uCabSunN: { value: v3() }, uCabEye: { value: new THREE.Vector2(...CABIN_LOOK.eye) },
+    uCabScreen: { value: v3() }, uCabFlood: { value: v3() }, uCabLampA: { value: v3() }, uCabLampB: { value: v3() } };
+  const cab = { on: false, display: mats.AFL_display, box: null, uniforms: U }, inv = new THREE.Matrix4(), sun = v3(), was = new THREE.Vector3(9, 9, 9), p = v3(); let sets = null, frame = -1, eye = null;
+  const tex = (data, [w, h, d]) => { const t = new THREE.Data3DTexture(data, w, h, d); t.format = THREE.RGBAFormat; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
+  const update = (renderer, scene, camera) => {
+    if (!cab.box || (frame === renderer.info.render.frame && eye === camera)) return;
+    frame = renderer.info.render.frame; eye = camera;
+    inv.copy(top.matrixWorld).invert(); U.uCabM.value.multiplyMatrices(inv, camera.matrixWorld); p.setFromMatrixPosition(U.uCabM.value);
+    const { lo, h, n } = cab.box; cab.on = [p.x, p.y, p.z].every((v, k) => v > lo[k] + h && v < lo[k] + (n[k] - 1) * h); U.uCabN.value.w = cab.on ? 1 : 0;
+    if (!cab.on) return;
+    const night = SU.uNight.value, bright = CABIN_UNIFORMS.uCabBright.value, L = CABIN_LOOK, g = cab.display ? cab.display.emissiveIntensity * lerp(1, L.screenGain * bright, night) * CABIN.glowMax : 0, f = L.floodE * night * bright;
+    U.uCabScreen.value.set(...L.screen).multiplyScalar(g); U.uCabFlood.value.set(...L.flood).multiplyScalar(f * Math.PI);
+    sun.copy(SU.uSunW.value).transformDirection(inv);
+    if (sun.dot(was) < 0.99999) {   // turned by more than a quarter of a degree: the sun's light off the walls for its new place
+      was.copy(sun); const out = U.uCabSun.value.image.data, w = cabinSunWeights([sun.x, sun.y, sun.z]), use = w.map((k, i) => [k, sets[i]]).filter(([k]) => k > 0.004);
+      for (let q = 0; q < out.length; q++) { let s = 0; for (const [k, set] of use) s += k * set[q]; out[q] = s + 0.5; }
+      U.uCabSun.value.needsUpdate = true;
+    }
+  };
+  cab.light = (mat) => { enhance(mat, { key: 'cabin', frag: cabinFrag, uniforms: U }); mat.onBeforeRender = update; return mat; };
+  for (const k of ['AFL_palette', 'AFL_display', 'AFL_placard', 'AFL_label']) if (mats[k]) cab.light(mats[k]);
+  // the triangles as they stand now, in the model's own axes
+  top.updateMatrixWorld(true); const list = [], e = p.setFromMatrixPosition(seat.matrixWorld).toArray();
+  const name = new Map(Object.entries(mats).map(([k, m]) => [m, k]));
+  top.traverse((o) => {
+    const k = o.isMesh ? name.get(o.material) || '' : 'AFL_lens'; if (/lens/.test(k)) return;
+    for (let q = o; q && q !== top; q = q.parent) if (CABIN_LOOSE.test(q.name)) return;
+    list.push({ kind: k === 'AFL_glass' ? 'glass' : k === 'AFL_display' ? 'screen' : 'wall', g: o.geometry, m: o.matrixWorld.clone() });
+  });
+  const work = (function* () {
+    const parts = [], at = new THREE.Vector3();
+    for (const { kind, g, m } of list) { const a = g.attributes.position, pos = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) at.fromBufferAttribute(a, i).applyMatrix4(m).toArray(pos, 3 * i); parts.push({ kind, pos, idx: g.index.array }); }
+    yield; return { ...yield* cabinSolve(parts, e), lamp: cabinLamp(parts, e) };
+  })();
+  cab.ready = new Promise((done) => {
+    let last = performance.now();
+    const step = () => {
+      try {
+        // 5 ms at a time; on a machine whose frames take long, a quarter of the time gone since the last slice
+        const t = performance.now(), ms = clamp((t - last) / 4, 5, 60); let r; do r = work.next(); while (!r.done && performance.now() - t < ms); last = t;
+        if (!r.done) { setTimeout(step); return; }
+        const { lo, h, n, data, sun: S, lamp } = r.value;
+        U.uCabVol.value = tex(data, [n[0], n[1], 2 * n[2]]); U.uCabSun.value = tex(new Uint8Array(S.sets[0].length), S.n); sets = S.sets;
+        U.uCabLo.value.set(...lo, h); U.uCabN.value.set(...n, 0); U.uCabSunLo.value.set(...S.lo, S.h); U.uCabSunN.value.set(...S.n); U.uCabLampA.value.set(...lamp[0]); U.uCabLampB.value.set(...lamp[1]);
+        cab.box = { lo, h, n };
+      } catch (err) { console.warn('cockpit light not made, it stays as it was', err); }
+      done(cab);
+    };
+    setTimeout(step);
+  });
+  cab.shadow = () => (cab.box ? { focus: top.localToWorld(new THREE.Vector3(...cab.box.lo.map((v, k) => v + cab.box.n[k] * cab.box.h / 2))), ...CABIN_SHADOW } : null);
+  cab.top = top; top.userData.cabin = cab; CABINS.push(cab); model.cabin = cab; return model;
+}
+
+// The sun's shadow map in the cockpit view. Round the ground under the aircraft, as outside views have it, it holds no part of an aircraft in
+// flight, and its bias of 2.8 m lets the light through every roof. So in a cockpit it closes in on that: R m to each side of the cockpit's
+// middle, depth m toward the sun and away. A texel is then 1.8 mm at 4096, 3.5 at 2048 and 7 at 1024 (the sun's own half shadow is 9 mm wide a
+// metre behind an edge). The biases follow the texel: a point is lifted off its surface by as much as the filter reaches to the side.
+const CABIN_SHADOW = { R: 3.6, depth: 45, radius: 1.6 };
+// for SkySystem.frame(camera, focus, R, t, close): of the cockpit shown now, null when none is
+const cabinShadow = (ac) => { let c = null; ac.group.traverseVisible((o) => { c = c || (o.userData.cabin || null); }); return c && c.shadow(); };
