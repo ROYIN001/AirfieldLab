@@ -393,5 +393,5 @@ function lightCabin(model) {
 // middle, depth m toward the sun and away. A texel is then 1.8 mm at 4096, 3.5 at 2048 and 7 at 1024 (the sun's own half shadow is 9 mm wide a
 // metre behind an edge). The biases follow the texel: a point is lifted off its surface by as much as the filter reaches to the side.
 const CABIN_SHADOW = { R: 3.6, depth: 45, radius: 1.6 };
-// for SkySystem.frame(camera, focus, R, t, close): of the cockpit shown now, null when none is
+// for SkySystem.frame(camera, focus, R, t, ac, close): of the cockpit shown now, null when none is
 const cabinShadow = (ac) => { let c = null; ac.group.traverseVisible((o) => { c = c || (o.userData.cabin || null); }); return c && c.shadow(); };

@@ -214,16 +214,16 @@ test('the shader: every piece finds its place in three.js\'s text, or says so', 
 });
 
 test('SkySystem.frame: outside views keep their shadow box, a cockpit gets one whose bias follows its texel', () => {
-  const SU = { uCloudAlt: { value: 1700 }, uCloud: { value: new V() } }, { SkySystem } = new Function('THREE', 'SU', `'use strict';\n${read('src/40-sky.js')}\nreturn { SkySystem };`)(Q3, SU);
+  const { SkySystem } = new Function('THREE', `'use strict';\n${read('src/40-sky.js')}\nreturn { SkySystem };`)(Q3);
   const run = (size) => {
-    const cam = { updateProjectionMatrix() { this.made = (this.made || 0) + 1; } }, sun = { position: new V(), target: { position: new V(), updateMatrixWorld() {} }, shadow: { mapSize: { x: size }, camera: cam } }, sky = { dome: { position: new V() }, clouds: { position: new V() }, state: { sunDir: [0.6, 0.5, 0.62] }, sun };
+    const cam = { updateProjectionMatrix() { this.made = (this.made || 0) + 1; } }, sun = { position: new V(), target: { position: new V(), updateMatrixWorld() {} }, shadow: { mapSize: { x: size }, camera: cam } }, sky = { dome: { position: new V() }, clouds: { frame() {} }, state: { sunDir: [0.6, 0.5, 0.62] }, sun };
     return { cam, sun, frame: (...a) => SkySystem.prototype.frame.call(sky, { position: new V(1, 2, 3) }, ...a), values: () => [cam.left, cam.right, cam.top, cam.bottom, cam.near, cam.far, sun.shadow.bias, sun.shadow.normalBias, sun.shadow.radius] };
   };
   const OUT = [-45, 45, 45, -45, 1, 8000, -0.00035, 0.04, 2.5];
   for (const size of [1024, 2048, 4096]) {
     const s = run(size), focus = new V(3000, 250, -4000), { R, depth, radius } = C.CABIN_SHADOW, px = 2 * R / size;
     s.frame(new V(), 45, 0); assert.deepEqual(s.values(), OUT); s.frame(new V(), 45, 0); assert.equal(s.cam.made, 1);
-    s.frame(focus, R, 0, { focus, R, depth, radius }); const [l, r, , , near, far, bias, normalBias] = s.values(); assert.ok(r === R && l === -R && near === 4000 - depth && far === 4000 + depth);
+    s.frame(focus, R, 0, focus, { focus, R, depth, radius }); const [l, r, , , near, far, bias, normalBias] = s.values(); assert.ok(r === R && l === -R && near === 4000 - depth && far === 4000 + depth);
     // the depth bias in metres: more than a texel's step on a wall that stands steep to the sun, less than a window frame is thick
     const m = -bias * (far - near); assert.ok(m > 0.4 * px && m < 0.0065 && normalBias > 1.5 * px && normalBias < 0.02, `${size}: bias ${m} m, along the normal ${normalBias} m, texel ${px} m`);
     const p = s.sun.target.position; assert.ok(Math.hypot(p.x - focus.x, p.y - focus.y, p.z - focus.z) < px, 'on the cockpit, to a texel'); close(Math.hypot(s.sun.position.x - p.x, s.sun.position.y - p.y, s.sun.position.z - p.z), 4000, 1e-6, 'the light');

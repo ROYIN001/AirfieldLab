@@ -1,7 +1,7 @@
 import fs from 'fs';
 // The pure (DOM-free) source files, evaluated in build order and in strict mode, as in the page (a
 // <script type="module"> is always strict), so a missing const/let throws here as it would in the browser.
-export const PURE = ['10-atmo.js', '12-skylut.js', '15-geo.js', '18-keys.js', '19-eval.js', '19-weather.js', '20-flight.js', '21-metar.js', '22-circuit.js', '23-levers.js', '24-panel.js', '25-input.js', '26-look.js', '28-quality.js'];
+export const PURE = ['10-atmo.js', '12-skylut.js', '13-clouds.js', '15-geo.js', '18-keys.js', '19-eval.js', '19-weather.js', '20-flight.js', '21-metar.js', '22-circuit.js', '23-levers.js', '24-panel.js', '25-input.js', '26-look.js', '28-quality.js'];
 const src = PURE.map(f => fs.readFileSync(new URL('../src/' + f, import.meta.url), 'utf8')).join('\n');
 // The aircraft flown (plan B3): the page loads data/aircraft/trainer.json and calls setAircraft before any Aircraft
 // exists; here the card is read from disk and set below, so M.AC holds the trainer as soon as this module is loaded.
@@ -19,12 +19,13 @@ return { FIELD, AC, setAircraft, acFromCard, table1, table2, toSI, UNIT_SI, pctM
   LEV, LEV_TH, LEV_CLEAN_MIN, levStall, levSpeedOf, leversFrom, levPiece, levNear, levAt, levMove, levVfe, levHold, levConfig, levLimit, cleanRefused, evOver,
   parseMetar, metarCeilingFt, metarRvrFor, metarGustSigmaKt, metarRainMmh, metarRunway, metarIssuedMs,
   WX_NORMALS, WX_TS, WX_PM25, WX_HOURLY, WX_MONTHLY, WX_VIS_MEDIAN, WX_COVER, WX_VAR_TAU, WX_SCENES, WX_MONTH_TH, windOnRunway, runwayInUse, hazeBeta, hazeMor, hazePm25, lclM,
-  sceneState, climoState, metarState, readReport, wxEdit, wxW20, WX_ROUGH_W20, wxCeilingFt, wxAir, wxWind, wxWindRange, wxWindVar, wxCover, WX_AMT_TH, runwayWhy, wxText, wxCodeTh, wxWindTh, wxWindCode, wxClock, wxRvrTh, wxVisTh, wxTimeTh, wxNotDrawn, wxError,
+  sceneState, climoState, metarState, readReport, wxEdit, wxW20, WX_ROUGH_W20, wxCeilingFt, wxImc, wxAir, wxWind, wxWindRange, wxWindVar, WX_AMT_TH, wxAmtTh, runwayWhy, wxText, wxSkyTh, wxCellsTh, wxFt, WX_BASE_TH, wxCodeTh, wxWindTh, wxWindCode, wxClock, wxRvrTh, wxVisTh, wxTimeTh, wxNotDrawn, wxError,
   morBeta, hazeDepth, skyFull, sunColor, skyIrradianceUp, lum, smoothstep,
   SKYLUT, hazeShare, hazeSSA, hazeH, skyAir, skyAlt, skyHorizonMu, skyTopDist, skyGroundDist, skyOzone, skyColumn, skyColU, skyColV, skyColMu, skyColAlt, skyColumns, skyFetch, skyBeer, skySunVis,
   skyPhaseR, skyPhaseM, skySmooth, skyPeak, skyGlowG, skyGlowLow, skyMixB, skyPsiU, skyPsiV, skyPsiSunY, skyPsiAlt, skyPsi, skyPsiMatrix, skyPsiTable, skyLost, skyUp, skyLook, skyMarch, skyRadiance, skyPathT, skyFogColor, skyViewUV, skyViewDir,
   skyDay, skyScale, skyNight, skyClosed, skyAmbient, skyPage, skyViewTexel, skySunLight, skyIrradiance, skyLights,
   PN_TYPE, PN_ENG, PN_RANGES, PN_NOTE_TH, pnFixedN, pnSpeedAt, pnBugs, panelState,
+  CLOUD_MAX, CLOUD_LOOK, CLOUD_LEN, CLOUD_TILE, cloudBaseFt, cloudSeed, cloudDrift, cloudScene, cloudReported, cloudPack, CLOUD_NOISE, CLOUD_SHAPE, cloudNoise, cloudNormInv, cloudZ, cloudShare, cloudShape, cloudMips, cloudAt, cloudTop, cloudRho, cloudThrough, cloudLight, CLOUD_LIT, CLOUD_BASE_SOFT, CLOUD_FOOT, CLOUD_WISP, CLOUD_DOME, CLOUD_DOME_K, CLOUD_DOME_0, CLOUD_SIDE, cloudIn, CLOUD_WIDE, CB, cbUpper, cbOffAxis, CB_BODY, CB_TOWERS, CB_SHEAR, cbBody, CB_NOISE, cbNoise, CbFlashGate, FLASH, cbFlash,
   QUALITY, QUALITY_BUILT, SKY_PLAIN, qualityKey, runwayGap, thinCity, thinTrees, METER_N, METER_SKIP_MS, METER_RUN_MS, METER_PARTS, METER_LABELS, MeterStats, MeterSet, GPU_POOL, GpuMeter, meterFigures, meterCells, meterReport };`)();
 // setAircraft also re-solves the PAPI siting in use for the new aircraft's eye and antenna (setPapiSiting), so the
 // `ils` siting exists from here on, as in the page.

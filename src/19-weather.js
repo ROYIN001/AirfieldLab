@@ -2,10 +2,10 @@
 // Plan items B10 and B11, owner's research round 4 (docs/research/04-weather.md: §2 climate, §3 METAR, §6.3–6.8 physics,
 // §8 WeatherState and its mapping table, §9 presets, §10 tests). One WeatherState (§8.1), plain data that is never
 // mutated, comes from a scene (sceneState), the statistics of a month and hour (climoState), a pasted report
-// (metarState, readReport) or the viewer's sliders (wxEdit); wxAir, wxWind, wxWindVar, wxCover and runwayInUse hand it to
+// (metarState, readReport) or the viewer's sliders (wxEdit); wxAir, wxWind, wxWindVar, runwayInUse and cloudScene (13-clouds.js) hand it to
 // the flight and the sky, wxText to the panel. The file stands before 20-flight.js and 21-metar.js: only functions here
 // use their names, nothing at the top level.
-// Not simulated yet, only stored and said to the viewer (wxNotDrawn): cloud bases (plan P7), rain (P8), braking by RWYCC
+// The clouds are drawn (plan P7: 13-clouds.js), and wxNotDrawn says which are left out. Not simulated yet, only stored and said: rain (P8), braking by RWYCC
 // (E3), the TREND timeline; no thermal (H4) and no microburst (H1).
 
 // ── Climate of VTBD ──
@@ -235,7 +235,7 @@ const hazeBeta = (pm25, rh) => HAZE_MODEL.betaR + 1e-6 * HAZE_MODEL.E * pm25 * h
 const hazeMor = (pm25, rh) => LN20 / hazeBeta(pm25, rh);                                          // MOR, m
 const hazePm25 = (mor, rh) => Math.max(0, (morBeta(mor) - HAZE_MODEL.betaR) / (1e-6 * HAZE_MODEL.E * hazeGrowth(rh)));   // the PM2.5 that would give this MOR
 // Lifting condensation level, m above the ground: 125 m per °C of T − Td (Lawrence 2005; §2.5, CLD-1). VTBD's reported
-// bases sit at about 60 % of it (§2.5), so clouds take the reported or median base; the page does not show it (kept for test CLD-1).
+// bases sit at about 60 % of it (§2.5), so clouds take the reported or median base; the viewer may choose it for a base that no report gives (cloudBaseFt, 13-clouds.js).
 const lclM = (tC, tdC) => 125 * Math.max(0, tC - tdC);
 
 // Limits of a report the sim can use (our choice, ค่าประมาณ). A pressure or temperature outside its range counts as missing
@@ -292,7 +292,7 @@ function wxMake(p, pm25 = null) {
     qnh_hPa: p.qnh_hPa, oat_C: p.oat_C, dew_C: p.dew_C,
     wind: { fromDeg: 0, kt: 0, gustKt: null, varFrom: null, varTo: null, vrb: false, ...p.wind }, turbulence: null,
     visibility_m: p.visibility_m, visMin: p.visMin ?? null, rvr: p.rvr ?? [], wx: p.wx, rain_mmh: metarRainMmh(now),
-    haze: { pm25: pm25 ?? (wxHazy(p.wx) ? hazePm25(p.visibility_m, rh) : WX_PM25[p.month - 1]), rh }, clouds: p.clouds, vv_ft: p.vv_ft ?? null,
+    haze: { pm25: pm25 ?? (wxHazy(p.wx) ? hazePm25(p.visibility_m, rh) : WX_PM25[p.month - 1]), rh }, clouds: p.clouds, cb: p.cb ?? [], vv_ft: p.vv_ft ?? null,   // cb: the CB and TCU groups the cloud slider took out of clouds (wxEdit)
     runway: { ...metarRunway(now), waterDepth_mm: null }, recent: p.recent, trend: p.trend ?? [], hazards: { microburst: null },
     imc: false, filled: p.filled ?? [], raw: p.raw ?? null, edited: p.edited ?? false,
     visOp: p.visOp ?? '',   // 'P': the report gave only a lower bound (9999, CAVOK, P6SM)
@@ -301,6 +301,10 @@ function wxMake(p, pm25 = null) {
   s.imc = s.visibility_m < 5000 || wxCeilingFt(s) < 1500;
   return s;
 }
+// The same limits on the clouds as the picture has them (rule: the viewer's choice for a base that no report gives, cloudReported): an overcast of the
+// slider at an LCL of 700 ft is IMC to see, so the brief, the circuits and the gates of a flight go by this. Under 'metar' it is s.imc.
+const wxCeiling = (s, rule = 'metar') => cloudReported(s, rule).filter((c) => c.amt === 'BKN' || c.amt === 'OVC').reduce((a, b) => (a && a.base_ft <= b.base_ft ? a : b), null);
+const wxImc = (s, rule = 'metar') => s.visibility_m < 5000 || (wxCeiling(s, rule)?.base_ft ?? Infinity) < 1500;
 
 // The obscuration code a visibility calls for (Annex 3 App. 3 as summarised in §3.3: FG under 1,000 m, BR 1,000–5,000 m,
 // HZ and FU at most 5,000 m): takes away or changes the ones that no longer fit (freezing fog as fog, none twice), adds BR or
@@ -323,7 +327,7 @@ const WX_SCENES = [
   { id: 'ts_sep_evening', label: 'ค่ำฤดูฝน ใกล้พายุฟ้าคะนอง', utc: Date.UTC(2024, 8, 1, 14, 0),
     report: 'VTBD 011400Z 23015KT 9000 -RA FEW018CB SCT040 BKN080 27/25 Q1006 TEMPO TL1450 4000 TSRA', about: 'METAR จริงของดอนเมือง 1 ก.ย. 2024 21:00 น.' },
   { id: 'hot_apr_afternoon', label: 'บ่ายร้อนจัด เมษายน', month: 4, localMin: 15 * 60, qnh_hPa: 1008.8, oat_C: 35.8, dew_C: 24.2,
-    wind: { fromDeg: 180, kt: 8 }, visibility_m: 10000, wx: [], clouds: [{ amt: 'FEW', base_ft: 2000, type: null }], recent: [], about: 'อุณหภูมิ ค่าปกติเดือนเมษายน (WMO 1991–2020 สถานี 48456) · ฐานเมฆ มัธยฐาน METAR 2016–2025 · จุดน้ำค้าง ลม และทัศนวิสัยเป็นค่าประมาณ' },
+    wind: { fromDeg: 180, kt: 8 }, visibility_m: 10000, wx: [], clouds: [{ amt: 'FEW', base_ft: 2000, type: null, est: true }], recent: [], about: 'อุณหภูมิ ค่าปกติเดือนเมษายน (WMO 1991–2020 สถานี 48456) · ฐานเมฆ มัธยฐาน METAR 2016–2025 · จุดน้ำค้าง ลม และทัศนวิสัยเป็นค่าประมาณ' },
 ];
 function sceneState(id) {
   const c = WX_SCENES.find((x) => x.id === id);
@@ -346,11 +350,13 @@ const wxR1 = (x) => Math.round(x * 10) / 10;
 
 // The typical day of a month at a time of day, or with rng (a function giving 0…1) one random day (CLM-4). The typical day
 // has the hourly mean T, Td and wind, the monthly mean QNH, no weather, the haze model's visibility at the month's PM2.5
-// (held to 10–40 km) and FEW at the month's median lowest base (FEW is the usual lowest layer, §2.5).
+// (held to 10–40 km) and FEW, the usual lowest layer (§2.5). est marks a base that no report gave, so the panel says ค่าประมาณ. true: the base of the
+// lowest cloud, which the rule of cloudBaseFt gives in the picture and the texts (13-clouds.js), not the month's median kept here, so that one air has one
+// base "of the statistics"; the median stands in the row of the month. 'fixed': what a storm, rain or fog of a random day stands for.
 function climoState(month, localMin, { rng = null } = {}) {
   month = clamp(Math.round(month) || 1, 1, 12); localMin = ((Math.round(localMin) || 0) % 1440 + 1440) % 1440;
   const mi = month - 1, T = wxHourly(WX_HOURLY.T[mi], localMin), Td = Math.min(T, wxHourly(WX_HOURLY.Td[mi], localMin));
-  const base = { source: 'climo', month, localMin, recent: [] }, few = [{ amt: 'FEW', base_ft: WX_MONTHLY.base[mi], type: null }];
+  const base = { source: 'climo', month, localMin, recent: [] }, few = [{ amt: 'FEW', base_ft: WX_MONTHLY.base[mi], type: null, est: true }];
   if (!rng) {
     const oat_C = wxR1(T), dew_C = wxR1(Td);
     return wxMake({ ...base, id: 'climo', label: `ค่าเฉลี่ยเดือน${WX_MONTH_TH[mi]}`, oat_C, dew_C, qnh_hPa: WX_MONTHLY.qnh[mi], wind: wxMeanWind(mi, localMin),
@@ -372,7 +378,7 @@ function climoState(month, localMin, { rng = null } = {}) {
 function wxRandomDay(mi, localMin, T, Td, few, rng) {
   const H = WX_HOURLY, Mo = WX_MONTHLY, h = Math.floor(localMin / 60), hit = (pct) => rng() * 100 < pct;
   const pick = (w) => { let u = rng() * w.reduce((a, b) => a + b, 0), i = 0; while (i < w.length - 1 && (u -= w[i]) >= 0) i++; return i; };
-  const spread = (lo, hi, sd) => clamp(gauss(rng) * sd, lo, hi), step = (x, d) => Math.floor(x / d) * d;
+  const spread = (lo, hi, sd) => clamp(gauss(rng) * sd, lo, hi), step = (x, d) => Math.floor(x / d) * d, fixed = (amt, base_ft, type = null) => ({ amt, base_ft, type, est: 'fixed' });
   // low visibility, its cause and class; rain, and then BR or HZ, outside it so that each as a whole keeps its share
   const low5 = H.low5[mi][h], br = H.br[mi][h], hz = H.hz[mi][h], ra = H.ra[mi][h], ts = H.ts[mi][h], rl = 0.055 * ra, sum = br + hz + rl;
   const low = hit(low5), cause = low ? (sum > 0 ? ['BR', 'HZ', 'RA'][pick([br, hz, rl])] : 'BR') : null;
@@ -393,10 +399,10 @@ function wxRandomDay(mi, localMin, T, Td, few, rng) {
     if (t - d > 2) { t = wet + 1.2; d = wet - 0.4; }
     if (!low) vis = 7000 + 1000 * Math.floor(rng() * 4);   // 7,000 m, 9,000 m, 10,000 m: P10, median, P90 of the RA reports
     wx = [`${!low ? '-' : vis < 3000 ? '+' : ''}${storm ? 'TS' : ''}RA`];
-    clouds = storm ? [{ amt: 'FEW', base_ft: 1800, type: 'CB' }, { amt: 'SCT', base_ft: 4000, type: null }, { amt: 'BKN', base_ft: 8000, type: null }] : [...few, { amt: 'BKN', base_ft: 8000, type: null }];
+    clouds = storm ? [fixed('FEW', 1800, 'CB'), fixed('SCT', 4000), fixed('BKN', 8000)] : [...few, fixed('BKN', 8000)];
   } else clouds = hit(Mo.noCloud[mi]) ? [] : few;
   const fog = haze === 'BR' && vis < 1000;
-  if (fog) { t = d = wet; clouds = [{ amt: 'SCT', base_ft: 300, type: null }]; } else if (haze === 'BR' && t - d > 3) { t = wet + 1; d = wet - 1; } else if (haze === 'HZ') d = Math.min(d, t - 5);   // RH 100 %, ≥ 83 %, ≤ 75 %
+  if (fog) { t = d = wet; clouds = [fixed('SCT', 300)]; } else if (haze === 'BR' && t - d > 3) { t = wet + 1; d = wet - 1; } else if (haze === 'HZ') d = Math.min(d, t - 5);   // RH 100 %, ≥ 83 %, ≤ 75 %
   const oat_C = Math.round(t), dew_C = Math.min(oat_C, Math.round(d)), rh = relHumidity(oat_C, dew_C);
   if (vis === null) { vis = clamp(hazeMor(WX_PM25[mi] * Math.exp(gauss(rng) * 0.4), rh), 6000, WX_LIMIT.vis[1]); if (vis < 10000) vis = step(vis, 1000); }
   if (haze === 'HZ' || haze === 'BR') wx = [fog ? 'FG' : haze];
@@ -504,13 +510,15 @@ function readReport(text, refMs = Date.now()) {
 // ── The viewer's sliders ──
 // A new state with the wind { fromDeg, kt }, visibility_m or cloud (null, 'FEW', 'SCT', 'BKN', 'OVC') replaced. A new wind is
 // steady (no gust, no variation); a new visibility drops RVR, the directional minimum and a VV it no longer supports, and
-// changes the obscuration code with it (§3.3); a new cloud keeps the lowest base (none: the month's
-// median). A group replaced is no longer one of those filled from the statistics. The turbulence is worked again.
+// changes the obscuration code with it (§3.3); a new cloud keeps the lowest base and what is said of it (none: est, the base of
+// the rule). It is the layer over the field only: a CB or TCU of the report stands where it stood, kept in `cb`. A group replaced
+// is no longer one of those filled from the statistics. The turbulence is worked again.
 function wxEdit(state, { wind, visibility_m, cloud } = {}) {
-  const s = { ...state, edited: true, label: state.edited ? state.label : state.label + ' (ปรับเอง)' }, newVis = visibility_m !== undefined, bases = state.clouds.map((c) => c.base_ft).filter((b) => b !== null);
+  const s = { ...state, edited: true, label: state.edited ? state.label : state.label + ' (ปรับเอง)' }, newVis = visibility_m !== undefined;
+  const known = state.clouds.filter((c) => c.base_ft !== null), at = known.length ? known.reduce((a, b) => (b.base_ft < a.base_ft ? b : a)) : state.clouds[0] ?? { base_ft: WX_MONTHLY.base[state.month - 1], est: true };
   if (wind) s.wind = { fromDeg: wind.fromDeg ?? state.wind.fromDeg, kt: wind.kt ?? state.wind.kt };
   if (newVis) Object.assign(s, { visibility_m, visOp: '', wx: wxFitCodes(state.wx, visibility_m, state.haze.rh), visMin: null, rvr: [], vv_ft: visibility_m < 1000 ? state.vv_ft : null });
-  if (cloud !== undefined) Object.assign(s, { vv_ft: null, clouds: cloud === null ? [] : [{ amt: cloud, base_ft: bases.length ? Math.min(...bases) : WX_MONTHLY.base[state.month - 1], type: null }] });
+  if (cloud !== undefined) Object.assign(s, { vv_ft: null, cb: [...state.clouds.filter((c) => c.type), ...state.cb], clouds: cloud === null ? [] : [{ amt: cloud, base_ft: at.base_ft, type: null, ...(at.est ? { est: at.est } : {}) }] });
   s.filled = state.filled.filter((k) => !((k === 'wind' && wind) || (k === 'visibility' && newVis) || (k === 'clouds' && cloud !== undefined)));
   return wxMake(s, newVis ? null : state.haze.pm25);
 }
@@ -554,13 +562,12 @@ function wxWindVar(flight, state, seed = 1) {
   return flight.windVaries = true;
 }
 
-// Sky cover for sky.setWeather({ cloud }): the threshold uCloud.x of cloudDensity (30-render.js) that hides 1.5/8, 3.5/8,
-// 6/8 and 8/8 of the sky (§8.2) by the one cloud layer the renderer has, counting as covered where the cloud is at least
-// half opaque (alpha 1.25·density ≥ 0.5; the clouds of the physical sky are as opaque there). Measured on the page's
-// noise texture (test/wxstate.test.mjs). The largest amount reported counts; an obscured sky (VV) is 8/8; layers without an
-// amount do not count.
-const WX_COVER = { FEW: 0.498, SCT: 0.614, BKN: 0.726, OVC: 1.05 };
-const wxCover = (state) => (state.vv_ft !== null ? WX_COVER.OVC : Math.max(0, ...state.clouds.map((c) => WX_COVER[c.amt] ?? 0)));
+// Sky cover: the number by which the page names an amount of cloud (cloudZ), that hides 1.5/8, 3/8, 6/8 and 8/8 of the sky, counting as covered where a line straight up is
+// at least half blocked. 1.5, 3.5, 6 and 8 oktas are the middles of what a report means (§8.2), but an observer counts the whole dome of the sky, where the sides of a cumulus
+// close the gaps low down. Counted in the picture more than 5° up, 16 places, low / medium / high: FEW 1.3 / 1.8 / 2.2 oktas, SCT 2.7 / 3.6 / 4.0 (with 3.5/8 straight up it was
+// 3.3 / 4.3 / 4.7 and looked broken), BKN 5.7 / 6.5 / 6.7. cloudZ (13-clouds.js) turns the number into a threshold of the pattern the layers are drawn with; measured on it
+// (test/clouds.test.mjs). An obscured sky (VV) is 8/8, and a layer without an amount FEW (cloudReported).
+const WX_COVER = { FEW: 0.498, SCT: 0.59, BKN: 0.726, OVC: 1.05 };
 
 // ── Thai text ──
 const wxNum = (x) => Math.round(x).toLocaleString('en-US');
@@ -586,8 +593,9 @@ function wxWindTh({ wind: w }) {
 const wxWindCode = ({ wind: w }) => [w.vrb ? 'VRB' : `${wxDir3(w.fromDeg)}°T`, `${wxNum(w.kt)}${w.gustKt === null ? '' : 'G' + wxNum(w.gustKt)}`];   // ['230°T', '15'], ['VRB', '5G16']
 const wxVisTh = (m) => (m < 5000 ? `${wxNum(m)} ม.` : `${wxNum(m / 1000)} กม.`);
 const wxTimeTh = (s) => `${s.source === 'climo' && s.id === 'climo' ? '' : s.day + ' '}${WX_MONTH_TH[s.month - 1]} ${wxClock(s.localMin)}`;
-const WX_AMT_TH = { FEW: 'เล็กน้อย', SCT: 'บางส่วน', BKN: 'มาก', OVC: 'ครึ้ม' };
-const wxCloudsTh = (layers) => layers.map((c) => `${WX_AMT_TH[c.amt] ? `${WX_AMT_TH[c.amt]} (${c.amt})` : 'ไม่ทราบปริมาณ'} ${c.base_ft === null ? 'ไม่ทราบฐาน' : wxNum(c.base_ft) + ' ft'}${c.type ? ' ' + c.type : ''}`).join(' · ');
+// An amount of cloud, everywhere on the page in the same words: the Thai one first, then the code of the report, 'บางส่วน (SCT)'
+const WX_AMT_TH = { FEW: 'เล็กน้อย', SCT: 'บางส่วน', BKN: 'มาก', OVC: 'เต็มฟ้า' }, wxAmtTh = (amt) => (WX_AMT_TH[amt] ? `${WX_AMT_TH[amt]} (${amt})` : 'ไม่ทราบปริมาณ');
+const wxCloudsTh = (layers) => layers.map((c) => `${wxAmtTh(c.amt)} ${c.base_ft === null ? 'ไม่ทราบฐาน' : wxNum(c.base_ft) + ' ft'}${c.type ? ' ' + c.type : ''}`).join(' · ');
 const WX_FILLED_TH = { wind: 'ลม', visibility: 'ทัศนวิสัย', clouds: 'เมฆ', temperature: 'อุณหภูมิ', dew: 'จุดน้ำค้าง', qnh: 'QNH' };
 const wxFilledTh = (s) => s.filled.map((k) => WX_FILLED_TH[k]).join(' ');
 const WX_COMPASS_TH = { N: 'เหนือ', NE: 'ตะวันออกเฉียงเหนือ', E: 'ตะวันออก', SE: 'ตะวันออกเฉียงใต้', S: 'ใต้', SW: 'ตะวันตกเฉียงใต้', W: 'ตะวันตก', NW: 'ตะวันตกเฉียงเหนือ' };
@@ -611,16 +619,42 @@ function wxSourceTh(s) {
   const d = s.issued && new Date(Date.parse(s.issued) + WX_TZ_MS);
   return `รายงานที่วางเอง (${s.label}) · ${d ? `ออก ${d.getUTCDate()} ${WX_MONTH_TH[d.getUTCMonth()]} ${d.getUTCFullYear()} ${wxClock(s.localMin)} (เวลาไทย) · รายงานบอกเพียงวันที่และเวลา เดือนและปีเป็นค่าที่ใกล้ปัจจุบันที่สุด` : 'ไม่มีเวลาออก'}${s.visibility_m > 9000 ? ' · ' + pm : ''}`;
 }
-// What the state holds that the scene does not show yet, one Thai line; '' when there is nothing to say
-function wxNotDrawn(s) {
-  const g = s.wx.map(wxGroup).filter(Boolean), no = [s.vv_ft !== null && 'ความสูงยอดหมอก (ทัศนวิสัยแนวตั้ง)', s.clouds.length > 0 && 'ฐานเมฆจริง (วาดเป็นชั้นเดียวที่ราว 1,700 ม.)',
-    g.some((w) => w.desc === 'SH' || w.ph.some((p) => METAR_PRECIP.includes(p))) && 'ฝนและหยาดน้ำฟ้า', (g.some((w) => w.desc === 'TS') || s.clouds.some((c) => c.type)) && 'เมฆ CB/TCU และฟ้าแลบ',
-    s.runway.wet && 'การเบรกบนทางวิ่งเปียก', s.trend.some((b) => b.kind !== 'NOSIG') && 'แนวโน้ม TREND (แสดงเป็นข้อความ)'].filter(Boolean);
-  return no.length ? `ซิมยังไม่จำลอง: ${no.join(' · ')}` : '';
+// The clouds of the state as the picture has them (rule: the viewer's choice for a base that no report gives, cloudBaseFt): every number the report
+// did not give says ค่าประมาณ
+const WX_BASE_TH = { metar: 'สถิติสนาม', lcl: ' LCL' }, wxThunder = (codes) => codes.filter((c) => wxGroup(c)?.desc === 'TS'), wxFt = (ft) => `${wxNum(Math.round(ft / 100) * 100)} ft`;   // reports give whole hundreds
+function wxSkyTh(s, rule = 'metar') {
+  const used = cloudReported(s, rule), ft = (x) => wxFt(x.base_ft);
+  const one = (c, u) => {
+    const amt = wxAmtTh(c.amt) + (c.amt ? '' : ` (ฉากใช้เมฆ${WX_AMT_TH[u.amt]} ค่าประมาณ)`);
+    return `${amt} ${c.base_ft === null ? `ไม่ทราบฐาน (ฉากใช้ ${ft(u)} ค่าประมาณ)` : u.fall ? `${ft(u)} (ฐานเป็นค่าประมาณจาก${WX_BASE_TH[rule]})` : u.baseEst ? `${ft(u)} (ค่าประมาณ)` : ft(u)}${c.type ? ' ' + c.type : ''}`;
+  };
+  // a storm stands in the picture without a layer too: a CB the slider left, or the one that thunder calls for (cbCells)
+  const kept = s.cb.length ? cloudReported({ ...s, clouds: s.cb, vv_ft: null }, rule).map((u, i) => one(s.cb[i], u)) : [], ts = wxThunder(s.wx), alone = !kept.length && ts.length && !s.clouds.some((c) => c.type);
+  const storm = [kept.length && `ห่างสนามออกไปยังมี ${kept.join(' · ')}`, alone && `มี CB ตามรหัส ${ts.join(' ')}`];
+  if (s.vv_ft !== null) return [`มองไม่เห็นท้องฟ้า ทัศนวิสัยแนวตั้ง ${s.vv_ft ? ft(used.at(-1)) : `ต่ำกว่า 100 ft หรือไม่มีค่า (ฉากใช้ ${ft(used.at(-1))} ค่าประมาณ)`}`, ...storm].filter(Boolean).join(' · ');
+  return [s.clouds.map((c, i) => one(c, used[i])).join(' · ') || (storm.some(Boolean) ? 'ไม่มีชั้นเมฆ' : 'ไม่มีเมฆที่ต้องรายงาน'), ...storm].filter(Boolean).join(' · ');
 }
-// The state as rows { key, label, value } for the panel and the briefing.
-function wxText(s) {
-  const w = s.turbulence.W20kt, ceil = wxCeilingFt(s), rows = [], add = (key, label, value) => { if (value) rows.push({ key, label, value }); };
+// Where the storms stand in the picture: no report gives it
+function wxCellsTh(cells) {
+  const way = Object.keys(WX_COMPASS_TH);
+  return cells.length ? `${cells.map((c) => `${c.type} ทางทิศ${WX_COMPASS_TH[way[Math.round(c.brg_deg / 45) % 8]]} ห่างราว ${wxNum(c.dist_m / 1000)} กม. ยอดราว ${wxNum(Math.round(c.top_m / FT / 1000) * 1000)} ft`).join(' · ')} (จำนวน ตำแหน่ง และยอดเป็นค่าประมาณ) · ความมืด หมอก หรือเมฆชั้นล่างอาจบัง` : '';
+}
+// What of the state the picture leaves out, in Thai, '' when there is nothing to say: a line about the clouds that this quality level (features, a row of
+// QUALITY_BUILT) does not draw, one about a CB layer that only its towers show, and one about what the simulator does not do yet. still: the viewer's device asks for less motion, so there is no lightning.
+function wxNotDrawn(s, features = null, { rule = 'metar', still = false } = {}) {
+  const { cells, rest } = cloudScene(s, { features, rule }), g = s.wx.map(wxGroup).filter(Boolean), flat = !!features && features.includes('clouds:flat');
+  const storm = (list) => `เมฆ ${[...new Set(list.map((c) => c.type))].join(' และ ')}${list.some((c) => c.flash) ? ' และฟ้าแลบ' : ''}`;
+  const name = (l) => `${wxAmtTh(l.amt)} ${wxFt(l.base_m / FT)}`, towers = rest.layers.filter((l) => l.cb && cells.length), left = [...rest.layers.filter((l) => !towers.includes(l)).map(name), rest.cells.length && storm(rest.cells)].filter(Boolean);
+  const not = [s.vv_ft !== null && 'ความสูงยอดหมอก',
+    g.some((w) => w.desc === 'SH' || w.ph.some((p) => METAR_PRECIP.includes(p))) && `ฝนและหยาดน้ำฟ้า${cells.some((c) => c.rain) ? ' (มีแต่ม่านฝนใต้ CB)' : ''}`,
+    s.runway.wet && 'การเบรกบนทางวิ่งเปียก', s.trend.some((b) => b.kind !== 'NOSIG') && `แนวโน้ม TREND (แสดงเป็นข้อความ${!still && cells.some((c) => c.flash) && !wxThunder(s.wx).length ? 'และฟ้าแลบของ CB' : ''})`].filter(Boolean);
+  return [left.length && `${flat ? 'คุณภาพระดับต่ำวาดเฉพาะเมฆชั้นล่างสุด' : `ฉากวาดเมฆได้ ${CLOUD_MAX} ชั้น`} จึงไม่มี: ${left.join(' · ')}`,
+    towers.length && `วาดเป็นหอเมฆ ไม่ได้วาดเป็นชั้นเหนือสนาม: ${towers.map((l) => `${name(l)} ${l.cb}`).join(' · ')}`,
+    still && cells.some((c) => c.flash) && 'ไม่มีฟ้าแลบ เพราะเครื่องนี้ตั้งให้ลดการเคลื่อนไหว', not.length && `ซิมยังไม่จำลอง: ${not.join(' · ')}`].filter(Boolean).join('\n');
+}
+// The state as rows { key, label, value } for the panel and the briefing; features and rule as in wxNotDrawn (without features no word of the storms in the picture).
+function wxText(s, { features = null, rule = 'metar' } = {}) {
+  const w = s.turbulence.W20kt, ceil = wxCeiling(s, rule), low = !!ceil && ceil.base_ft < 1500, est = !!ceil && ceil.baseEst && s.vv_ft === null, rows = [], add = (key, label, value) => { if (value) rows.push({ key, label, value }); };
   add('time', 'วันและเวลา', wxTimeTh(s));
   add('wind', 'ลม (ทิศจริง)', wxWindTh(s));
   add('vrb', 'ทิศที่ซิมใช้', s.wind.vrb && s.wind.kt > 0 && `แกว่ง ±90° รอบ ${wxDir3(s.wind.fromDeg)}° (ทิศเฉลี่ยของเดือนและเวลานี้ ค่าประมาณ)`);
@@ -628,8 +662,9 @@ function wxText(s) {
   add('rvr', 'RVR ทางวิ่ง', s.rvr.map(wxRvrTh).join(' · '));
   add('wx', 'อากาศ', s.wx.length ? wxCodesTh(s.wx) : s.source === 'metar' ? 'ไม่มีรหัสอากาศ' : 'ไม่มีปรากฏการณ์');   // a report's '//' is not "no weather"
   add('recent', 'เพิ่งผ่านไป', wxCodesTh(s.recent));
-  add('cloud', 'เมฆ', s.vv_ft !== null ? `มองไม่เห็นท้องฟ้า ทัศนวิสัยแนวตั้ง ${wxNum(s.vv_ft)} ft` : s.clouds.length ? wxCloudsTh(s.clouds) : 'ไม่มีเมฆที่ต้องรายงาน');
-  add('rules', 'VMC/IMC', s.imc ? `IMC (${[s.visibility_m < 5000 && 'ทัศนวิสัยต่ำกว่า 5 กม.', ceil < 1500 && 'เพดานเมฆต่ำกว่า 1,500 ft'].filter(Boolean).join(' และ')})` : 'VMC');
+  add('cloud', 'เมฆ', wxSkyTh(s, rule));
+  add('cb', 'CB/TCU ในฉาก', features && wxCellsTh(cloudScene(s, { features, rule }).cells));
+  add('rules', 'VMC/IMC', wxImc(s, rule) ? `IMC (${[s.visibility_m < 5000 && 'ทัศนวิสัยต่ำกว่า 5 กม.', low && `เพดานเมฆ${est ? 'ที่เป็นค่าประมาณ' : ''}ต่ำกว่า 1,500 ft`].filter(Boolean).join(' และ')})` : est ? 'VMC (เพดานเมฆเป็นค่าประมาณ)' : 'VMC');
   add('temp', 'อุณหภูมิ/จุดน้ำค้าง', `${wxR1(s.oat_C)}/${wxR1(s.dew_C)} °C · ความชื้นสัมพัทธ์ ${wxNum(s.haze.rh)}%`);
   add('qnh', 'QNH', `${Math.floor(s.qnh_hPa)} hPa`);
   add('turb', 'ความปั่นป่วน', w > 0 ? `${w >= 45 ? 'รุนแรง' : w >= 30 ? 'ปานกลาง' : 'เล็กน้อย'} · ${WX_REGIME_TH[s.turbulence.regime]} (ค่าประมาณ)` : 'ไม่มี');
@@ -638,11 +673,11 @@ function wxText(s) {
   add('trend', 'แนวโน้ม TREND', s.trend.map(wxTrendTh).join(' | '));
   if (s.source === 'climo') {
     const i = s.month - 1, h = Math.floor(s.localMin / 60);
-    add('normal', 'ค่าปกติของเดือน', `สูงสุด/ต่ำสุดเฉลี่ย ${WX_NORMALS.tmax[i]}/${WX_NORMALS.tmin[i]} °C · ฝน ${WX_NORMALS.precip_mm[i]} มม. · พายุฟ้าคะนอง (TS/VCTS, METAR 2016–2025) ${WX_TS.days[i]} วัน (ชั่วโมงนี้ ${wxR1(100 * WX_TS.hourCount[h] / WX_TS.hourCount.reduce((a, b) => a + b, 0))}% ของชั่วโมงพายุทั้งปี)`);
+    add('normal', 'ค่าปกติของเดือน', `สูงสุด/ต่ำสุดเฉลี่ย ${WX_NORMALS.tmax[i]}/${WX_NORMALS.tmin[i]} °C · ฝน ${WX_NORMALS.precip_mm[i]} มม. · พายุฟ้าคะนอง (TS/VCTS, METAR 2016–2025) ${WX_TS.days[i]} วัน (ชั่วโมงนี้ ${wxR1(100 * WX_TS.hourCount[h] / WX_TS.hourCount.reduce((a, b) => a + b, 0))}% ของชั่วโมงพายุทั้งปี) · ฐานเมฆต่ำสุด (มัธยฐานของเดือน) ${wxNum(WX_MONTHLY.base[i])} ft`);
     add('rwyShare', 'ลมปะทะหน้า', `RWY 03 ${wxR1(WX_MONTHLY.head03[i])}% · RWY 21 ${wxR1(100 - WX_MONTHLY.head03[i])}% ของรายงานที่ลมมีทิศ`);
   }
   add('filled', 'ใช้ค่าสถิติแทน', wxFilledTh(s));
   add('edited', 'หมายเหตุ', s.edited && 'ปรับค่าเองจากแถบเลื่อน');
-  add('source', 'แหล่งข้อมูล', wxSourceTh(s));
+  add('source', 'แหล่งข้อมูล', wxSourceTh(s) + (rule === 'lcl' && s.clouds.some((c) => c.est === true) ? ' · ฐานเมฆในฉากคำนวณจากอุณหภูมิ (LCL) ตามที่เลือก' : ''));
   return rows;
 }

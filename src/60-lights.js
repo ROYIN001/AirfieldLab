@@ -18,8 +18,8 @@ const SFL_FLASH = [0.08, 0.13];
 function makeLightMaterial() {
   return new THREE.ShaderMaterial({
     name: 'lights', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
-    uniforms: { uTime: { value: 0 }, uDay: { value: 1 }, uPx: { value: 1000 }, uBeta: SU.uBeta, uHazeH: SU.uHazeH, uOnAF: { value: 0 }, uNightF: { value: 0 }, uOnAC: { value: 1 }, uLand: { value: 1 }, uGlow: { value: 0 } },
-    vertexShader: /* glsl */`${HAZE_GLSL}
+    uniforms: { uTime: { value: 0 }, uDay: { value: 1 }, uPx: { value: 1000 }, uBeta: SU.uBeta, uHazeH: SU.uHazeH, uOnAF: { value: 0 }, uNightF: { value: 0 }, uOnAC: { value: 1 }, uLand: { value: 1 }, uGlow: { value: 0 }, uCldTex: SU.uCldTex, uCldN: SU.uCldN, uCld: SU.uCld, uCbTex: SU.uCbTex, uCbDist: SU.uCbDist, uCbOn: SU.uCbOn },
+    vertexShader: /* glsl */`${HAZE_GLSL}${CLOUD_GLSL}
       attribute vec3 aColA; attribute vec3 aColB; attribute vec2 aAxis; attribute float aKind; attribute vec4 aP;
       uniform float uTime, uDay, uPx, uBeta, uOnAF, uNightF, uOnAC, uLand, uGlow;
       varying vec3 vCol; varying float vI; varying float vG;
@@ -54,10 +54,12 @@ function makeLightMaterial() {
         float on = cat < 0.5 ? uOnAF : (cat < 1.5 ? 1.0 : (cat < 2.5 ? uNightF : uOnAC));
         I *= on * mix(1.0, aP.w, uDay);
         I *= exp(-hazeDepth(uBeta, cameraPosition.y, -toCam));   // the same MOR haze as the fog (30-render.js)
-        vCol = col;
-        vI = I * 2.2 / (1.0 + pow(dist / 3500.0, 1.4));
+        I *= cloudClear(wp.xyz, cameraPosition);                 // and the clouds between (30-render.js)
         vec4 mv = viewMatrix * wp;
         gl_Position = projectionMatrix * mv;
+        I *= cbClear(gl_Position, dist);                         // and the storms, their rain too
+        vCol = col;
+        vI = I * 2.2 / (1.0 + pow(dist / 3500.0, 1.4));
         float px = (2.4 + 22.0 / (1.0 + dist / 90.0)) * (uPx / 1000.0) * (0.75 + 0.25 * sqrt(max(aP.x, 0.0) / 0.4));
         px *= 1.0 + 0.9 * uGlow; vG = uGlow;
         gl_PointSize = vI < 0.0008 ? 0.0 : clamp(px, max(2.0, 1.6 * uPx / 1000.0) * (1.0 + 1.2 * uGlow), 64.0);

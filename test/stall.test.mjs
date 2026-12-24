@@ -162,7 +162,8 @@ for (const id of ['21R', '21L', '03L', '03R']) {
 // fix in the Evaluator and the HUD), and the HUD no longer uses the old α_stall − 4° rule.
 test('src/90-app.js drives the HUD STALL word and the horn from fl.ev.stallHorn', () => {
   const app = fs.readFileSync(new URL('../src/90-app.js', import.meta.url), 'utf8');
-  assert.match(app, /if \(fl\.ev\.stallHorn\) callout\('STALL'/, 'HUD STALL word');
+  const flow = fs.readFileSync(new URL('../src/87-flow.js', import.meta.url), 'utf8');
+  assert.match(app, /const bad = warnCall\(fl, [^;]*\); if \(bad\) callout\(bad, true/, 'the callout'); assert.match(flow, /if \(f\.ev\.stallHorn\) return 'STALL';/, 'HUD STALL word');
   assert.match(app, /horn\.set\([^;]*fl\.ev\.stallHorn\)/, 'horn');
   assert.doesNotMatch(app, /aStallFlap \* fl\.ac\.flaps - 4/, 'old HUD rule');
 });

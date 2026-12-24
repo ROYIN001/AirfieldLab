@@ -82,7 +82,9 @@ test('the harness fails fast, fetches through the proxy and seeds each flight', 
   assert.deepEqual([M.random(), M.random(), M.random()], first, 'the stream starts again');
   assert.match(shots, /^  await page\.evaluate\(\(\) => \{ const go = __app\.startFlight; __app\.startFlight = \(\.\.\.a\) => \{ __shotsSeed\(\); return go\(\.\.\.a\); \}; \}\);$/m);
   // CI holds the shaders of the sky to their functions in the tree it tests, never the base's (--dist) to this tree's
-  assert.match(shots, /async ci\(b\) \{\n[^\n]*\n[^\n]*\n\s+if \(!distArg\) await skyChecks\(page, 'medium'\);/);
+  assert.match(shots, /async ci\(b\) \{\n[^\n]*\n[^\n]*\n\s+if \(!distArg\) await skyChecks\(page, 'medium'\);\n\s+if \(!distArg\) await cloudBase\(page, 'medium', \[/);
+  // the base of the clouds in the picture: ± 100 ft as plan P7 asks, a mismatch fails the run, and the set `cloud` measures it at every level
+  assert.match(shots, /^const BASE_TOL = 100;$/m); assert.match(shots, /if \(Math\.abs\(got - base\) <= BASE_TOL && [^\n]*\) logs\.push\(msg\); else fail\(msg\);/); assert.match(shots, /async cloud\(b\) \{[^]*?for \(const q of \['low', 'high', 'medium'\]\)[^]*?await cloudBase\(page, q,/); assert.match(shots, /process\.exit\(failed \? 1 : 0\);/);
 });
 
 test('a failed three.js download says why, without the proxy credentials', () => {

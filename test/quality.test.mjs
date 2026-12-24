@@ -60,16 +60,18 @@ test('the table: worst level first, every level the same fields, frozen; the wor
     assert.ok(/[ก-๙]/.test(q.hint) && q.hint.length <= 105 && !q.hint.includes('\n'), `${k}: one short Thai line`);
   }
   // the features drawn today: a plan item that draws another (P6, P7, P8) moves this pin with it, after looking at the picture
-  assert.deepEqual(QUALITY_BUILT, { low: ['sky:analytic', 'clouds:flat'], medium: ['sky:lut', 'aerial', 'clouds:flat'], high: ['sky:lut', 'aerial', 'clouds:flat'] });
+  assert.deepEqual(QUALITY_BUILT, { low: ['sky:analytic', 'clouds:flat'], medium: ['sky:lut', 'aerial', 'clouds:layers'], high: ['sky:lut', 'aerial', 'clouds:layers'] });
   const pane = read('src/template.html').match(/id="segQ">[\s\S]*?<\/label>/)[0];
   for (const k of LEVELS) {
-    // `field:value`, a value this level or a lower one has in the table (`clouds:flat` still stands for the later clouds), or `field`, one it has
+    // `field:value`, a value this level or a lower one has in the table (high draws the cloud layers of medium until its ray marching is built), or `field`, one it has
     for (const b of QUALITY_BUILT[k]) { const [f, v] = b.split(':'); assert.ok(v ? LEVELS.slice(0, LEVELS.indexOf(k) + 1).some((l) => QUALITY[l][f] === v) : QUALITY[k][f], `${k}: ${b}`); }
-    const built = (f) => QUALITY_BUILT[k].some((b) => b.split(':')[0] === f && b !== 'clouds:flat');
+    const built = (f) => QUALITY_BUILT[k].some((b) => b.split(':')[0] === f);
     for (const [f, re] of [['sky', /ท้องฟ้า|บรรยากาศ/], ['clouds', /เมฆ/], ['rain', /ฝน/], ['drops', /หยด/], ['aerial', /หมอก|aerial/], ['wetReflect', /สะท้อน|เปียก/], ['shafts', /ลำแสง/]]) if (!built(f)) assert.doesNotMatch(QUALITY[k].hint + pane, re, `${k}: ${f} is not drawn yet`);
     // the sky of the table is the one drawn, its haze comes with it, and the hint says which of the two it is
     assert.ok(QUALITY_BUILT[k].includes('sky:' + QUALITY[k].sky), k); assert.equal(QUALITY[k].aerial, QUALITY[k].sky === 'lut', k); assert.equal(QUALITY_BUILT[k].includes('aerial'), QUALITY[k].aerial, k);
     assert.match(QUALITY[k].hint, QUALITY[k].sky === 'lut' ? /ท้องฟ้าสมจริงขึ้น/ : /ท้องฟ้าแบบง่าย/, k);
+    // and which clouds: one layer and no CB, or the layers of a report and its CB; nothing of a volume, which no level draws
+    const flat = QUALITY_BUILT[k].includes('clouds:flat'); assert.match(QUALITY[k].hint, flat ? /เมฆชั้นเดียว ไม่มี CB/ : /เมฆหลายชั้น.*และ.*CB/, k); assert.doesNotMatch(QUALITY[k].hint, /ปริมาตร|volum|3 มิติ|สามมิติ/i, k);
   }
 });
 test('qualityKey: a level as stored, `balanced` as medium, anything else the default of the device', () => {
@@ -160,11 +162,12 @@ test('GpuMeter: what is drawn between two frames (the PNG button) is not timed',
 test('GpuMeter: late results are never waited for, and the pool has a cap', () => {
   const { gl, got, m } = rig({ late: 1e9 }); m.start();
   for (let i = 0; i < 100; i++) drawn(gl, m);   // the stand-in throws if a result is read before it is there
-  assert.equal(got.length, 0); assert.equal(gl.most, GPU_POOL); assert.equal(gl.log.filter((c) => c === 'beginQuery').length, GPU_POOL, 'no new query while the pool is out');   // frame, sky, sky, clouds, twice
+  assert.equal(got.length, 0); assert.equal(gl.most, GPU_POOL); assert.equal(gl.log.filter((c) => c === 'beginQuery').length, GPU_POOL, 'no new query while the pool is out');
   // one check a frame, not one per query waiting
   const n = gl.log.length; m.frame(); assert.ok(gl.log.slice(n).filter((c) => c === 'available').length === 1);
   for (const p of m.pending) p.q.at = 0;
-  drawn(gl, m); assert.deepEqual(got.map(([l]) => l), [...METER_LABELS, ...METER_LABELS], 'all that is there is read'); for (let i = 0; i < 5; i++) drawn(gl, m); assert.equal(gl.most, GPU_POOL);
+  drawn(gl, m); assert.deepEqual(got.map(([l]) => l), Array.from({ length: GPU_POOL / 4 }, () => METER_LABELS).flat(), 'all that is there is read');   // four queries a turn: frame, sky twice, clouds
+  for (let i = 0; i < 5; i++) drawn(gl, m); assert.equal(gl.most, GPU_POOL);
 });
 test('GpuMeter: a mark from the driver (GPU_DISJOINT) drops everything under way, one from before the start nothing', () => {
   const { gl, got, m } = rig(); gl.disjoint = true; m.start(); assert.equal(gl.disjoint, false, 'the old mark is read away');
@@ -375,7 +378,9 @@ test('nothing a trainee needs depends on the level: every use of it in the code'
     ['90-app.js', /^b\.title = QUALITY\[b\.dataset\.q\]\.hint;$/],
     ['90-app.js', /^b\.onclick = \(\) => \{ if \(b\.dataset\.q === app\.q\) return; store\.set\('afl-quality', b\.dataset\.q\); if \(store\.get\('afl-quality', null\) !== b\.dataset\.q\) location\.replace\('#q=' \+ b\.dataset\.q\);/],
     ['90-app.js', /^\$\('#qHint'\)\.textContent = Q\.hint \+ \(skyPlain \? ` · แต่\$\{SKY_PLAIN\}` : ''\);$/],
-    ['90-app.js', /^renderer, meshes: \{ sky: sky\.dome, clouds: sky\.clouds \}, level: app\.q,/],
+    ['90-app.js', /^const cloudNow = \(rule = app\.cloudBase\) => cloudScene\(app\.wxs, \{ [^}]*features: QUALITY_BUILT\[app\.q\] \}\);$/],              // how many cloud layers are drawn: low the lowest (04-weather.md §7.6)
+    ['90-app.js', /^const wxApi = \{ [^\n]*features: QUALITY_BUILT\[app\.q\], clouds: cloudNow,/],                              // and the words of the weather panel say which
+    ['90-app.js', /^renderer, meshes: \{ sky: sky\.dome, clouds: sky\.clouds\.meshes \}, level: app\.q,/],
   ];
   const free = uses.filter((u) => !known.some(([f, re]) => u.startsWith(f + ' ') && re.test(u.slice(f.length + 1)))); assert.deepEqual(free, [], 'a use of the quality level this test does not know');
   for (const [f, re] of known) if (f !== '87-meter.js') assert.equal(uses.filter((u) => u.startsWith(f + ' ') && re.test(u.slice(f.length + 1))).length, 1, `${f}: ${re}`);
@@ -387,7 +392,7 @@ test('nothing a trainee needs depends on the level: every use of it in the code'
   const FIELD_JS = code('src/50-airfield.js'); assert.match(FIELD_JS, /const clI = classTexture\(data\.landIn\), clO = classTexture\(data\.landOut\);\s*const rtI = bakeLand\(renderer, clI, LAND\.in, bake\.inner\), rtO = bakeLand\(renderer, clO, LAND\.out, bake\.outer\);\s*out\.rebake = \(\) => \{ bakeLand\(renderer, clI, LAND\.in, bake\.inner, rtI\); bakeLand\(renderer, clO, LAND\.out, bake\.outer, rtO\); \};/, 'again at the same scale after a lost context'); assert.equal(FIELD_JS.split('bakeLand(').length, 6, 'its definition and these four');
   // SkySystem reads the sky and the size of its tables from the row, by their names in the table; both sizes exist
   const SKY = code('src/40-sky.js'), sizes = code('src/39-skylut.js').match(/const SKY_SIZES = \{ (\w+): \{[^}]*\}, (\w+): \{[^}]*\} \};/).slice(1);
-  assert.match(SKY, /constructor\(renderer, scene, \{ sky = 'lut', skyLut = 'pc' \} = \{\}\) \{/); assert.match(SKY, /this\.lut = sky === 'lut' && SkyLut\.works\(renderer\) \? new SkyLut\(renderer, skyLut\) : null;/);
+  assert.match(SKY, /constructor\(renderer, scene, \{ sky = 'lut', skyLut = 'pc', clouds = 'layers' \} = \{\}\) \{/); assert.match(SKY, /this\.lut = sky === 'lut' && SkyLut\.works\(renderer\) \? new SkyLut\(renderer, skyLut\) : null;/);
   for (const k of LEVELS) assert.ok(QUALITY[k].sky === 'lut' ? sizes.includes(QUALITY[k].skyLut) : QUALITY[k].skyLut === null, k);
   // the airfield's lights and the HUD are built with no level at all
   for (const f of ['60-lights.js', '80-hud.js', '70-aircraft.js', '40-sky.js']) assert.ok(!uses.some((u) => u.startsWith(f)), f);
@@ -420,7 +425,7 @@ function page({ stored, gl = new StubGL(), clipboard = true, copy = true } = {})
   const document = Object.assign(new El(), { hidden: false, createElement: (t) => new El(t), execCommand: () => copy });
   const navigator = clipboard ? { clipboard: { writeText: async (t) => { if (clipboard === 'blocked') throw new Error('NotAllowedError'); P.clip = t; } } } : {};
   // what three.js gives every mesh: empty hooks on the prototype
-  class Mesh { onBeforeRender() {} onAfterRender() {} } P.meshes = { sky: new Mesh(), clouds: new Mesh() };
+  class Mesh { onBeforeRender() {} onAfterRender() {} } P.meshes = { sky: new Mesh(), clouds: [new Mesh(), new Mesh(), new Mesh()] };   // a mesh a cloud layer
   const getExt = gl.getExtension.bind(gl), getPar = gl.getParameter.bind(gl); gl.RENDERER = 0x1F01;
   gl.getExtension = (n) => (n === 'WEBGL_debug_renderer_info' ? { UNMASKED_RENDERER_WEBGL: 0x9246 } : getExt(n)); gl.getParameter = (p) => (p === 0x9246 ? 'Test GPU' : getPar(p));
   const mount = new Function('document', 'navigator', 'performance', ...names, `'use strict'; ${read('src/86-wxui.js')}\n${read('src/87-meter.js')}\nreturn mountMeter;`)(document, navigator, { now: () => P.t }, ...vals);
@@ -431,7 +436,7 @@ function page({ stored, gl = new StubGL(), clipboard = true, copy = true } = {})
   P.at = (ms, script = 3) => {
     P.t += ms; const t0 = P.t, ns = gl.ns; P.m.frame(t0 - LATE); gl.tick(); P.m.begin('frame');
     gl.ns = ns / 2; P.m.begin('sky'); P.m.end('sky');   // half of the sky's time in its tables, half in the dome
-    for (const k of ['sky', 'clouds']) { P.meshes[k].onBeforeRender(); P.meshes[k].onAfterRender(); gl.ns = ns; }
+    for (const k of ['sky', 'clouds']) { const list = [P.meshes[k]].flat(); gl.ns /= list.length; for (const m of list) { m.onBeforeRender(); m.onAfterRender(); } gl.ns = ns; }   // the cloud layers share one time
     P.m.end('frame'); P.t = t0 + script; P.m.done(); P.t = t0;
   };
   P.run = (n, ms = 16, script) => { for (let i = 0; i < n; i++) P.at(ms, script); };
@@ -447,8 +452,8 @@ test('the overlay: off by default with no cost, on from either pane, kept per vi
   assert.deepEqual([P.gl.log, P.viewport.kids, P.saved], [[], [], []], 'off: no call to WebGL, nothing on the picture, nothing saved'); assert.ok(!Object.hasOwn(P.meshes.sky, 'onBeforeRender'));
   P.click(true, 1); assert.deepEqual(P.boxes.map((b) => b.checked), [true, true], 'one switch in two places'); assert.deepEqual(P.saved, [['afl-meter', '1']]); assert.ok(P.viewport.cls.has('metered'));
   P.run(200); assert.match(P.cell('level'), /กลาง/); assert.match(P.cell('frame'), /16\.0 ms/); assert.match(P.cell('script'), /3\.0/); assert.match(P.cell('gpu'), /1\.0/); assert.match(P.cell('weather'), /2\.0 งบ ~3 ms/); assert.equal(P.cell('size').trim(), '1600×900'); assert.match(P.cell('fps'), /6[23]/);
-  P.gl.log.length = 0; for (const m of Object.values(P.meshes)) { m.onBeforeRender(); m.onAfterRender(); } assert.deepEqual(P.gl.log, [], 'the PNG button draws between two frames: not timed');
-  P.click(false); assert.deepEqual([P.viewport.kids.length, P.viewport.cls.has('metered'), P.boxes[1].checked, P.gl.alive.size], [0, false, false, 0]); assert.ok(!Object.hasOwn(P.meshes.sky, 'onBeforeRender') && !Object.hasOwn(P.meshes.clouds, 'onAfterRender'), 'the hooks of three.js are back');
+  P.gl.log.length = 0; for (const m of Object.values(P.meshes).flat()) { m.onBeforeRender(); m.onAfterRender(); } assert.deepEqual(P.gl.log, [], 'the PNG button draws between two frames: not timed');
+  P.click(false); assert.deepEqual([P.viewport.kids.length, P.viewport.cls.has('metered'), P.boxes[1].checked, P.gl.alive.size], [0, false, false, 0]); assert.ok(!Object.hasOwn(P.meshes.sky, 'onBeforeRender') && P.meshes.clouds.every((m) => !Object.hasOwn(m, 'onAfterRender')), 'the hooks of three.js are back');
   P.gl.log.length = 0; P.run(20); assert.deepEqual(P.gl.log, []);
   assert.ok(page({ stored: '1' }).bar(), 'on again at the next visit'); for (const v of ['0', 'junk', '']) assert.ok(!page({ stored: v }).bar(), v); assert.deepEqual(page({ stored: '1' }).saved, [], 'loading saves nothing');
 });
@@ -530,13 +535,13 @@ test('the page wiring: three level buttons with their hint, the meter around the
   for (const id of ['chkMeter', 'chkMeterT']) { assert.equal(html.split(`id="${id}"`).length, 2, id); assert.match(html, new RegExp(`<label class="toggle"><input type="checkbox" id="${id}">แสดงตัววัดความลื่น \\(แถบล่างสุดของภาพ\\)</label>\\s*<p class="hint">[^<]*p95 คือ[^<]*งบเวลา GPU เป็นค่าประมาณ</p>`), 'where the numbers are (the picture is far above on a phone) and what they mean'); }
   const train = html.slice(html.indexOf('id="paneTrain"')), before = train.slice(0, train.indexOf('id="chkMeterT"')).replace(/<!--[\s\S]*?-->/g, '');
   assert.ok(html.indexOf('id="chkMeter"') < html.indexOf('id="paneTrain"')); assert.equal(before.slice(before.indexOf('>') + 1).split(/<div\b/).length, before.slice(before.indexOf('>') + 1).split('</div>').length, 'not inside a part of the pane');
-  assert.match(APP, /const meter = mountMeter\(viewport, \{\s*renderer, meshes: \{ sky: sky\.dome, clouds: sky\.clouds \}, level: app\.q, note: skyPlain \? SKY_PLAIN : '', boxes: \[\$\('#chkMeter'\), \$\('#chkMeterT'\)\], store, toast,/);
+  assert.match(APP, /const meter = mountMeter\(viewport, \{\s*renderer, meshes: \{ sky: sky\.dome, clouds: sky\.clouds\.meshes \}, level: app\.q, note: skyPlain \? SKY_PLAIN : '', boxes: \[\$\('#chkMeter'\), \$\('#chkMeterT'\)\], store, toast,/);
   // the figures start again with the mode, the view, the state of the training, its camera and the size of the picture
   // and with what the report states of the scene and what the sky and the clouds cost: time, visibility, cloud, weather
   const key = new Function('app', 'canvas', `return (${APP.match(/\n\s*key: (\(\) => \[[^\n]*\]),\n/)[1]})();`), wxs = {};
-  const scene = (o = {}, t = {}, c = {}) => key({ mode: 'train', view: 'overview', trainCam: 'chase', date: new Date(1e12), visIdx: 5, cloudIdx: 1, wxs, flight: wxs, looks: 0, ...o, train: { state: 'fly', warp: 1, ...t } }, { width: 800, height: 600, ...c });
+  const scene = (o = {}, t = {}, c = {}) => key({ mode: 'train', view: 'overview', trainCam: 'chase', date: new Date(1e12), visIdx: 5, cloudIdx: 1, cloudBase: 'metar', wxs, flight: wxs, looks: 0, ...o, train: { state: 'fly', warp: 1, ...t } }, { width: 800, height: 600, ...c });
   const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]); assert.ok(same(scene(), scene()), 'the same scene');
-  for (const c of [[{ mode: 'explore' }], [{ view: 'runway' }], [{ trainCam: 'cockpit' }], [{ date: new Date(1e12 + 6e4) }], [{ visIdx: 0 }], [{ cloudIdx: 3 }], [{ wxs: {} }], [{ wxs: null }], [{ flight: {} }], [{ looks: 1 }], [{}, { state: 'result' }], [{}, { warp: 0 }], [{}, {}, { width: 801 }], [{}, {}, { height: 601 }]]) assert.ok(!same(scene(), scene(...c)), JSON.stringify(c));
+  for (const c of [[{ mode: 'explore' }], [{ view: 'runway' }], [{ trainCam: 'cockpit' }], [{ date: new Date(1e12 + 6e4) }], [{ visIdx: 0 }], [{ cloudIdx: 3 }], [{ cloudBase: 'lcl' }], [{ wxs: {} }], [{ wxs: null }], [{ flight: {} }], [{ looks: 1 }], [{}, { state: 'result' }], [{}, { warp: 0 }], [{}, {}, { width: 801 }], [{}, {}, { height: 601 }]]) assert.ok(!same(scene(), scene(...c)), JSON.stringify(c));
   assert.match(APP, /flying: \(\) => app\.mode === 'train' && app\.train\.state === 'fly',/);
   // the flight keys work with the focus in the report's read-only text, not in a box one types in
   const typing = new Function('tg', `return !!(${APP.match(/const tg = e\.target;\s*if \((.*)\) return;/)[1]});`), box = (tagName, o = {}) => typing({ tagName, ...o });
@@ -549,7 +554,7 @@ test('the page wiring: three level buttons with their hint, the meter around the
   assert.match(APP, /new IntersectionObserver\(\(l\) => \{ const was = seen; seen = l\[l\.length - 1\]\.isIntersecting; if \(seen && !was\) app\.looks\+\+; \}\)\.observe\(viewport\);/);
   assert.equal(frame.split('renderer.render(').length, 2, 'one render a frame'); assert.equal(frame.split('updateLuts(').length, 2);
   // the tables of the sky count for the sky and, with the picture, for the whole frame; the camera does not move after them
-  assert.match(frame, /if \(draw\) \{\s*meter\.begin\('frame'\);\s*meter\.begin\('sky'\); sky\.updateLuts\(camera\); meter\.end\('sky'\);\s*renderer\.render\(scene, camera\); meter\.end\('frame'\);\s*\}/);
+  assert.match(frame, /if \(draw\) \{\s*meter\.begin\('frame'\);\s*meter\.begin\('sky'\); sky\.updateLuts\(camera\); meter\.end\('sky'\);\s*meter\.begin\('clouds'\); sky\.clouds\.draw\(camera\); meter\.end\('clouds'\);\s*renderer\.render\(scene, camera\); meter\.end\('frame'\);\s*\}/);
   assert.doesNotMatch(METER, /innerHTML|outerHTML|insertAdjacentHTML|document\.write|createContextualFragment|\beval\b/); assert.doesNotMatch(METER + PURE, /fetch\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|new Image/, 'nothing is sent anywhere');
   assert.doesNotMatch(PURE, /\bdocument\b|\bwindow\b|\bTHREE\b|localStorage/, 'pure');
   // the later plan items name their part once: METER_PARTS and a mesh with the same key

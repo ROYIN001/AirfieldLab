@@ -481,6 +481,7 @@ test('cost of a change: a new visibility and a new sun direction, each far under
 });
 
 // ── src/39-skylut.js on a stand-in for three.js: which table is drawn when, and what it leaves behind ──
+const NOISE = M.cloudNoise(), MIPS = M.cloudMips(NOISE);   // the pattern of the clouds, made once (0.3 s)
 const read = (f) => fs.readFileSync(new URL('../src/' + f, import.meta.url), 'utf8'), LUT_SRC = read('39-skylut.js');
 function gpu({ ext = ['EXT_color_buffer_float'], complete = true, lost = false } = {}) {
   class V {
@@ -492,19 +493,20 @@ function gpu({ ext = ['EXT_color_buffer_float'], complete = true, lost = false }
   class Mat { constructor() { this.elements = new Array(16).fill(0); } copy(m) { this.elements = [...m.elements]; return this; } equals(m) { return this.elements.every((x, i) => x === m.elements[i]); } setFromMatrix4({ elements: m }) { this.elements = [0, 1, 2, 4, 5, 6, 8, 9, 10].map((i) => m[i]); return this; } }
   class Obj { constructor(a = {}) { Object.assign(this, a); } add() {} }
   class RT { constructor(w, h) { this.width = w; this.height = h; this.texture = {}; } dispose() { this.gone = true; } }
+  class Geo extends Obj { setAttribute() {} setIndex() {} setDrawRange() {} }
   class Tex { constructor(data, w, h) { this.image = { data, width: w, height: h }; this.uploads = 0; } set needsUpdate(v) { this.uploads += v; } }
   class Mesh { constructor(g, m) { Object.assign(this, { geometry: g, material: m, position: new V(), rotation: {}, scale: new V() }); } }
   class Sun { constructor() { this.color = { setRGB: (...c) => { this.rgb = c; } }; this.shadow = {}; this.target = {}; } }
   class PMREM { fromScene() { drawn.push({ name: 'environment' }); return new RT(1, 1); } }
-  const THREE = { Vector2: V, Vector3: V, Vector4: V, Matrix3: Mat, Matrix4: Mat, Scene: Obj, Camera: Obj, PlaneGeometry: Obj, SphereGeometry: Obj, FogExp2: Obj, ShaderMaterial: Obj, WebGLRenderTarget: RT, DataTexture: Tex, ShaderChunk: { colorspace_fragment: 'analytic', lights_fragment_end: 'lights;' }, Mesh, DirectionalLight: Sun, PMREMGenerator: PMREM };
-  const SU = { uHazeH: { value: H }, uNight: { value: 0 }, uCloudAlt: { value: 1700 }, uFogHz: { value: Array.from({ length: 16 }, () => new V()) }, uCloud: { value: new V() }, uBeta: { value: 0 }, uBetaSky: { value: 0 }, uSunW: { value: new V() } }, PRE = { glsl: '', encode: '/*encode*/' }, drawn = [], on = {};
+  const THREE = { Vector2: V, Vector3: V, Vector4: V, Matrix3: Mat, Matrix4: Mat, Scene: Obj, Camera: Obj, Group: Obj, BufferGeometry: Geo, Float32BufferAttribute: Obj, PlaneGeometry: Obj, SphereGeometry: Obj, FogExp2: Obj, ShaderMaterial: Obj, WebGLRenderTarget: RT, DataTexture: Tex, ShaderChunk: { colorspace_fragment: 'analytic', lights_fragment_end: 'lights;' }, Mesh, DirectionalLight: Sun, PMREMGenerator: PMREM };
+  const SU = { uHazeH: { value: H }, uNight: { value: 0 }, uCldTex: {}, uCldN: { value: new V() }, uCldIn: { value: new V() }, uCldInC: { value: new V() }, uCbN: { value: 0 }, uCbOn: { value: new V() }, uCbFl: { value: new V() }, uCbTex: {}, uCbDist: {}, ...Object.fromEntries(['uCldA', 'uCldB', 'uCldC', 'uCldD'].map((k) => [k, { value: [new V(), new V(), new V()] }])), uFogHz: { value: Array.from({ length: 16 }, () => new V()) }, uBeta: { value: 0 }, uBetaSky: { value: 0 }, uSunW: { value: new V() } }, PRE = { glsl: '', encode: '/*encode*/' }, drawn = [], on = {};
   const gl = { FRAMEBUFFER: 1, FRAMEBUFFER_COMPLETE: 2, isContextLost: () => lost, checkFramebufferStatus: () => (complete ? 2 : 3) };
   const renderer = {
     autoClear: true, xr: { enabled: true }, shadowMap: { autoUpdate: true }, rt: 'screen', at: [0, 0], domElement: { addEventListener: (k, f) => { const was = on[k]; on[k] = () => { was?.(); f(); }; } }, extensions: { has: (x) => ext.includes(x) },
     getContext: () => gl, getRenderTarget() { return this.rt; }, getActiveCubeFace() { return this.at[0]; }, getActiveMipmapLevel() { return this.at[1]; }, getDrawingBufferSize: (v) => v.set(800, 500),
     setRenderTarget(rt, face = 0, mip = 0) { this.rt = rt; this.at = [face, mip]; }, render(s, c) { drawn.push({ rt: this.rt, name: lut.quad.material.name, clean: !this.autoClear && !this.xr.enabled && !this.shadowMap.autoUpdate }); },
   };
-  const { SkyLut, SKY_VIEW_DH, SkySystem } = new Function('THREE', 'SU', 'SKY_PRELUDE', 'HAZE_GLSL', 'GLSL_PRELUDE', 'FIELD', `'use strict'; ${['10-atmo.js', '12-skylut.js', '39-skylut.js', '40-sky.js'].map(read).join('\n')}\nreturn { SkyLut, SKY_VIEW_DH, SkySystem };`)(THREE, SU, PRE, '', '', M.FIELD);
+  const { SkyLut, SKY_VIEW_DH, SkySystem } = new Function('THREE', 'SU', 'SKY_PRELUDE', 'HAZE_GLSL', 'GLSL_PRELUDE', 'FIELD', 'cldF', 'NOISE', 'MIPS', `'use strict'; ${['10-atmo.js', '12-skylut.js', '13-clouds.js', '39-skylut.js', '40-sky.js', '41-clouds.js', '42-cb.js'].map(read).join('\n')}\ncloudNoise = () => NOISE; cloudMips = () => MIPS;\nreturn { SkyLut, SKY_VIEW_DH, SkySystem };`)(THREE, SU, PRE, '', '', M.FIELD, String, NOISE, MIPS);
   let lut = null; const works = SkyLut.works(renderer);
   const make = (size) => (lut = new SkyLut(renderer, size)), system = (q) => { const s = new SkySystem(renderer, new Obj(), q); lut = s.lut; return s; };
   return { THREE, SU, PRE, renderer, drawn, on, make, system, works, SKY_VIEW_DH, take: () => drawn.splice(0).map((d) => d.name) };
@@ -550,10 +552,13 @@ test('the numbers the shaders read: the sun, its azimuth, the ground, the pictur
   for (const k of ['uSkySun', 'uSunAz', 'uSkyGround', 'uSkyK', 'uSkyHaze', 'uSkyHazeT', 'uSkyHazeP', 'uHazeH']) assert.equal(lut.capU[k], U[k], `${k} of the image-based light's sky`);
 });
 
+const skyOf = (g) => { const r = M.readReport(`VTBD 010500Z 21008KT 9999 ${g} 31/23 Q1009`, Date.UTC(2026, 1, 1, 6)); assert.equal(r.error, null); return M.cloudScene(r.state); };
 test('SkySystem on the tables: sunlight, sky light, clouds and stars from one air, made again once for a change', () => {
-  const g = gpu(), sky = g.system({ sky: 'lut', skyLut: 'mobile' }), light = sky.lut.light, b = sunAt(5); let made = 0; sky.lut.light = function (...a) { made++; return light.apply(this, a); };
+  const g = gpu(), sky = g.system({ sky: 'lut', skyLut: 'mobile' }), light = sky.lut.light, b = sunAt(5), few = skyOf('FEW020 SCT100'); let made = 0; sky.setWeather({ clouds: few }); sky.lut.light = function (...a) { made++; return light.apply(this, a); };
   const check = (V, sun, msg) => {
-    const A = air(V), L = M.skyLights(A, sun), m = Math.max(...L.sunCol), u = sky.cloudMat.uniforms, y = Math.max(sun[1], 0), amb = M.skyIrradiance(A, sun, 6, 6, 16, 1700), at = M.skySunLight(A, sun[1], 1700), v = (q) => [q.x, q.y, q.z];
+    // the clouds: each layer takes the light at the height of its top; the upper one nothing else
+    const top = few.layers[1].base_m + few.layers[1].thick_m, u = sky.clouds.layers[1].mat.uniforms;
+    const A = air(V), L = M.skyLights(A, sun), m = Math.max(...L.sunCol), y = Math.max(sun[1], 0), amb = M.skyIrradiance(A, sun, 6, 6, 16, top), at = M.skySunLight(A, sun[1], top), v = (q) => [q.x, q.y, q.z];
     rel(sky.sun.intensity, m, 1e-12, `${msg}: the sunlight, with no second haze on it`); C.forEach((c) => {
       near(sky.sun.rgb[c], L.sunCol[c] / m, 1e-12, 'its colour'); near(sky.state.ambUp[c], L.ambUp[c], 1e-12, 'the light of the sky');
       near(v(u.uSunCol.value)[c], at[c], 1e-12, 'sunlight on the clouds'); near(v(u.uAmb.value)[c], (amb[c] / Math.PI) * 0.95, 1e-12, 'sky light on the clouds');
@@ -563,35 +568,35 @@ test('SkySystem on the tables: sunlight, sky light, clouds and stars from one ai
   };
   sky.setSunDir(b); check(20000, b, '20 km'); assert.equal(sky.mat.uniforms.uStars.value, 0, 'no stars by day');
   sky.setWeather({ visibility: 3000 }); check(3000, b, '3 km'); assert.equal(made, 2, 'a new visibility makes the light once');
-  sky.setWeather({ visibility: 3000 }); sky.setWeather({ cloud: 0.6 }); assert.equal(made, 2, 'the same air');
+  sky.setWeather({ visibility: 3000 }); sky.setWeather({ clouds: few }); assert.equal(made, 2, 'the same air');
   assert.deepEqual(g.take(), []); sky.updateEnv(true); assert.deepEqual(g.take(), ['sky-view-capture', 'environment'], 'the sky of the image-based light is drawn before it is used');
   sky.updateLuts(cam()); assert.deepEqual(g.take(), ['sky-view', 'sky-haze']);
   // a scene brings a visibility and an hour: setTime follows at once, so setWeather leaves the light to it (90-app.js, test/wxstate.test.mjs)
   made = 0; const day = new Date(Date.UTC(2026, 1, 2, 3)); sky.setWeather({ visibility: 500, relight: false }); assert.equal(made, 0); sky.setTime(day); assert.equal(made, 1, 'one light for a scene'); check(500, sky.state.sunDir, 'the fog of the scene');
   assert.match(appSrc, /const clock = \(state && !edit\) \|\| back;\s*applyWeather\(!clock\); if \(clock\) applyTime\(\); else refreshWx\(\);/); assert.match(appSrc, /\n  applyWeather\(false\); applyTime\(\);\n/, 'and at the start of the page');
+  // a report whose closed layer is not the lowest, on a page that has drawn one layer so far: the haze under it is asked for before that layer has any light
+  { const s = gpu().system({ sky: 'lut', skyLut: 'mobile' }); s.setWeather({ clouds: skyOf('FEW020'), visibility: 20000 }); s.setSunDir(b); for (const g of ['BKN006 OVC020', 'FEW010 SCT030 OVC080']) { s.setWeather({ clouds: skyOf(g), visibility: 4000, relight: false }); s.setTime(day); assert.ok(s.clouds.closed.under.every((x) => x > 0), g); } }
   // a lost context takes the map of the image-based light too, with either sky
   for (const kind of ['lut', 'analytic']) { const h = gpu(), s = h.system({ sky: kind, skyLut: 'mobile' }); s.setSunDir(b); s.updateEnv(true); h.take(); s.updateEnv(true); h.take(); assert.equal(s.envDirty, false); h.on.webglcontextrestored(); assert.equal(s.envDirty, true, kind); s.lastEnv = -1e9; s.updateEnv(); assert.deepEqual(h.take(), kind === 'lut' ? ['sky-view-capture', 'environment'] : ['environment'], `${kind}: made again`); }
   sky.setSunDir(sunAt(-14)); assert.equal(sky.mat.uniforms.uStars.value, 1, 'stars at night'); assert.match(sky.mat.fragmentShader, /uStars \* \(0\.02/);
 });
 
 test('a closed overcast: the haze under it takes the even grey of the clouds, and the sun\'s disc is gone; no other cover does that', () => {
-  const CLOUD = JSON.parse(appSrc.match(/const CLOUD = (\[[^\]]+\])/)[1]), { FEW, SCT, BKN, OVC } = M.WX_COVER;
-  for (const c of [...CLOUD, FEW, SCT, BKN]) assert.equal(M.skyClosed(c, 20000, 0.5), 0, `cover ${c}`);
+  const { FEW, SCT, BKN, OVC } = M.WX_COVER; assert.match(appSrc, /const CLOUD_AMT = \[null, 'FEW', 'SCT', 'BKN', 'OVC'\],/, 'the steps of the slider are these');
+  for (const c of [0, FEW, SCT, BKN]) assert.equal(M.skyClosed(c, 20000, 0.5), 0, `cover ${c}`);
   assert.equal(M.skyClosed(OVC, 20000, 0.5), 1); assert.equal(M.skyClosed(OVC, 6000, 0), 1, 'at sunset too');
   // rain or haze in 1.5 km and more stands under the layer (it once faded from 5 km down, and rain in 2 to 3 km had a cream glow toward the sun)
   for (const v of [1500, 2000, 3000]) assert.equal(M.skyClosed(OVC, v, 0.2), 1, `an overcast over ${v} m`); assert.ok(M.skyClosed(OVC, 1100, 0.5) > 0.2 && M.skyClosed(OVC, 1100, 0.5) < 0.8);
   for (const v of [800, 500]) assert.equal(M.skyClosed(OVC, v, 0.5), 0, 'fog has its own white'); assert.equal(M.skyClosed(OVC, 20000, Math.sin(-10 * D)), 0, 'at night the clouds are as dark as the sky');
   const g = gpu(), sky = g.system({ sky: 'lut', skyLut: 'mobile' }), U = () => g.SU.uSkyShut.value, cap = sky.lut.capU.uSkyShut.value;
   for (const el of [60, 10, 1, -3]) {
-    sky.setWeather({ cloud: OVC, visibility: 20000 }); sky.setSunDir(sunAt(el)); sky.updateLuts(cam());
-    // twin: the cloud shader (40-sky.js) where the layer is closed: d and shade 1, so light 0.35 × the sine of the sun's height
-    const u = sky.cloudMat.uniforms, s = [u.uSunCol, u.uAmb].map((q) => [q.value.x, q.value.y, q.value.z]), y = Math.max(0.3, Math.sin(el * D));
-    C.forEach((c) => near([U().x, U().y, U().z][c], s[0][c] * 0.35 * 0.26 * y + s[1][c] * 0.6, 1e-12, `the underside of the clouds, sun ${el}°`)); assert.equal(U().w, 1);
+    sky.setWeather({ clouds: skyOf('OVC020'), visibility: 20000 }); sky.setSunDir(sunAt(el)); sky.updateLuts(cam());
+    // the light of the layer's own underside (cloudLight, 13-clouds.js; its twin in the cloud shader is held in test/clouds.test.mjs)
+    C.forEach((c) => near([U().x, U().y, U().z][c], sky.clouds.layers[0].under[c], 1e-12, `the underside of the clouds, sun ${el}°`)); assert.equal(U().w, 1);
     assert.deepEqual([cap.x, cap.y, cap.z, cap.w].map((x) => +x.toPrecision(9)), [...Array(3).fill(M.lum(sky.state.ambUp) / Math.PI), 1].map((x) => +x.toPrecision(9)), 'the image-based light keeps its strength');
-    sky.updateLuts(cam(1690)); assert.ok(U().w < 0.01); sky.updateLuts(cam(3000)); assert.equal(U().w, 0, 'above the clouds the sky is clear'); sky.updateLuts(cam(800)); assert.equal(U().w, 1);
-    sky.setWeather({ cloud: BKN }); assert.equal(U().w, 0); assert.equal(cap.w, 0);
+    const base = 2000 * 0.3048; sky.updateLuts(cam(base + 70)); assert.ok(U().w < 0.01); sky.updateLuts(cam(3000)); assert.equal(U().w, 0, 'above the clouds the sky is clear'); sky.updateLuts(cam(base - 70)); assert.equal(U().w, 1);
+    sky.setWeather({ clouds: skyOf('BKN020') }); assert.equal(U().w, 0); near(cap.w, 0.8 * 0.75, 0.002, 'a broken layer greys the image-based light by its share of the sky'); sky.setWeather({ clouds: skyOf('NSC') }); assert.equal(cap.w, 0);
   }
-  const K = sky.cloudMat.fragmentShader.split('#else')[0]; assert.ok(K.includes('light = mix(1.0, 0.35, shade) * mix(1.0, max(0.3, uSunW.y), d * shade);')); assert.ok(K.includes('vec3 col = uSunCol * light * 0.26 + uAmb * mix(1.0, 0.6, d)'));
   assert.match(sky.mat.fragmentShader, /uSkyK\.rgb \* \(1\.0 - uSkyShut\.w\)/, 'the disc');
 });
 
@@ -603,11 +608,29 @@ test('clouds against the sky: contrast raised only before a bright sky, never tu
   for (const y of [0.05, 0.3, 0.4]) for (const r of [0.2, 0.9, 3]) assert.equal(out(r, y), r, 'dusk, night and a deep blue sky: the clouds as they are');
   for (const y of [0.5, 0.8, 1.1]) { assert.equal(out(1, y), 1); let was = 0; for (let r = 0.1; r < 5; r += 0.1) { const x = out(r, y); assert.ok(x > was && (r > 1.0001 ? x > r : r < 0.9999 ? x < r : true)); was = x; } }
   assert.ok(out(2, 1, 0.5) < out(2, 1) && out(2, 1, 0) === 2, 'the peach clouds of a low sun do not bleach');
-  const K = read('40-sky.js'); assert.match(K, /col \*= skyBesideK\(col, skyDome\(v\.y \/ dist, skyAz\(v\)\)\);/); assert.match(K, /clamp\(q \/ v\.y, -4\.0, 4\.0\)/, 'the tops of the clouds are the side toward an eye below');
+  const K = read('41-clouds.js'); assert.match(K, /vec3 sky = skyDome\(d\.y, skyAz\(d\)\);/); assert.match(K, /bright = smoothstep\(0\.4, 1\.0, [^;]*;\s*col \*= mix\(skyOwnK\(col\), skyBesideK\(col, sky\), bright\);/, 'before a bright sky; before a dark one and the ground a shoulder of its own');
+  // and no more of its colour left by the tone curve than that sky keeps, or a grey underside toward a low sun is olive (cloudLook)
+  assert.match(K, /return mix\(vec3\(dot\(col, vec3\(0\.2126, 0\.7152, 0\.0722\)\)\), col, mix\(1\.0, min\(skyBleach\(sky \* k\) \/ skyBleach\(col\), 1\.0\), bright\)\);/); assert.match(K, /col = cloudLook\(col, sky, d\.y\);/);
+});
+
+test('the side light on the clouds: half of what a wall facing the sun gets more of the sky than one facing away; red at sunset, next to nothing at night', () => {
+  for (const kind of ['lut', 'analytic']) {
+    const sky = gpu().system({ sky: kind, skyLut: 'pc' }), sunOf = (el, az) => { const e = el * Math.PI / 180, z = az * Math.PI / 180; return [Math.cos(e) * Math.sin(z), Math.sin(e), -Math.cos(e) * Math.cos(z)]; };
+    for (const [el, az] of [[40, 200], [8, 250], [0, 246], [-3, 246]]) {
+      const z = az * Math.PI / 180, sun = sunOf(el, az); sky.setSunDir(sun); const got = sky.sideLight(sun);
+      // the same, over the whole dome in fine steps: the light on a wall that faces the sun less that on one that faces away, by the cosine to each
+      const NE = 24, NA = 48, W = [0, 0, 0], a = [Math.sin(z), -Math.cos(z)];
+      for (let j = 0; j < NE; j++) for (let i = 0; i < NA; i++) { const y = (j + 0.5) / NE, r = Math.sqrt(1 - y * y), p = ((i + 0.5) / NA) * 2 * Math.PI, d = [r * Math.sin(p), y, -r * Math.cos(p)], L = sky.lut ? M.skyPage(sky.lut.air, 1000, d, sun, undefined, 16) : M.skyFull(d, sun); for (let k = 0; k < 3; k++) W[k] += (L[k] * (d[0] * a[0] + d[2] * a[1]) * 2 * Math.PI) / (NE * NA); }
+      const want = W.map((w) => w / (2 * Math.PI)), top = Math.max(...want); for (let k = 0; k < 3; k++) near(got[k], want[k], 0.15 * top, `${kind}, sun ${el}°, channel ${k}`);
+      if (el === 0) assert.ok(got[0] / got[2] > 2 * sky.state.ambUp[0] / sky.state.ambUp[2], `${kind}: redder than the light from above`);
+    }
+    sky.setSunDir(sunOf(-20, 246)); assert.ok(sky.sideLight(sunOf(-20, 246)).every((x, k) => Math.abs(x) < 0.12 * (sky.state.ambUp[k] / Math.PI) + 1e-4), `${kind}: ${sky.sideLight(sunOf(-20, 246))}, ${sky.state.ambUp}`);
+  }
+  const K = read('40-sky.js'); assert.match(K, /this\.lut \? \(h\) => \(\{ \.\.\.this\.lut\.lightAt\(s, h\), west \}\) : [^\n]* amb: this\.state\.ambUp, west \}\)/, 'with both skies');
 });
 
 test('the shaders: no smoothstep with its edges the wrong way round (undefined in GLSL ES 3.00 §8.3), and a mirrored sky under the shoulder of the sky', () => {
-  for (const src of [LUT_SRC, read('40-sky.js').split('#ifdef USE_SKYLUT').slice(1).map((x) => x.split(/#else|#endif/)[0]).join('\n')]) {
+  for (const src of [LUT_SRC, read('41-clouds.js'), read('42-cb.js'), read('30-render.js'), read('60-lights.js')]) {
     const calls = [...src.matchAll(/smoothstep\((-?[\d.]+), (-?[\d.]+),/g)]; assert.ok(calls.length); for (const m of calls) assert.ok(+m[1] < +m[2], m[0]);
   }
   const g = gpu(); g.system({ sky: 'analytic' }); assert.equal(g.THREE.ShaderChunk.lights_fragment_end, 'lights;', 'the analytic sky has no shoulder');
@@ -662,5 +685,5 @@ test('a device that cannot draw into half floats gets the analytic sky; the choi
   assert.match(chunk, /fogC = toneMapping\( skyGlare\( fogC \) \);[\s\S]*gl_FragColor\.rgb = fogC \+ \( gl_FragColor\.rgb - fogC \) \* fogT;[\s\S]*\/\*encode\*\/[\s\S]*skyDither/);
   const at = app.indexOf('new SkySystem(renderer, scene, Q)'); assert.ok(at > 0 && at < app.indexOf('renderer.render('), 'the sky before the first picture');
   // once a frame, after the camera has its place and before the picture
-  const u = app.indexOf('sky.updateLuts(camera)'); assert.ok(app.indexOf('sky.updateEnv();') < u && u < app.indexOf('renderer.render(scene, camera)', u), 'in the frame loop');
+  const u = app.indexOf('sky.updateLuts(camera)', app.indexOf('function drawFrame(')); assert.ok(app.indexOf('sky.updateEnv();') < u && u < app.indexOf('renderer.render(scene, camera)', u), 'in the frame loop');
 });

@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import { M, AIRCRAFT_CARD } from './harness.mjs';
 const { WX_NORMALS, WX_TS, WX_PM25, WX_HOURLY, WX_MONTHLY, WX_VIS_MEDIAN, WX_COVER, WX_VAR_TAU, WX_SCENES, WX_MONTH_TH, WX_DEFAULT,
   windOnRunway, runwayInUse, runwayWhy, hazeBeta, hazeMor, hazePm25, lclM, sceneState, climoState, metarState, readReport, parseMetar, metarRvrFor, metarGustSigmaKt,
-  wxEdit, wxW20, wxCeilingFt, wxAir, wxWind, wxWindRange, wxWindVar, wxCover, wxText, wxCodeTh, wxWindTh, wxWindCode, wxClock, wxVisTh, wxTimeTh, wxNotDrawn, wxError,
+  wxEdit, wxW20, wxCeilingFt, wxAir, wxWind, wxWindRange, wxWindVar, wxText, wxCodeTh, wxWindTh, wxWindCode, wxClock, wxVisTh, wxTimeTh, wxNotDrawn, wxError,
   Flight, Wind, SCENARIOS, RWY_END, setActiveRunway, relHumidity, airDensity, fieldPressure, densityAltitudeFt, FIELD, KT, FT } = M;
 const read = (p) => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const near = (got, exp, tol, what) => assert.ok(Math.abs(got - exp) <= tol, `${what}: ${got} (expect ${exp} ± ${tol})`);
@@ -45,7 +45,7 @@ function checkState(s, what = s.id) {
   assert.deepEqual(s.turbulence.thermal, { wStar: 0, zi: 0 }); assert.deepEqual(s.hazards, { microburst: null });   // plans H4 and H1
   for (const c of [...s.wx, ...s.recent]) ok(WX_CODE.test(c) && c, `code ${c}`);
   // imc: ICAO Annex 2 §4.2 and AIP Thailand ENR 1.2 §2 (no VFR landing in a control zone under 5 km or a 1,500 ft ceiling)
-  assert.equal(s.imc, s.visibility_m < 5000 || wxCeilingFt(s) < 1500, `${what}: imc`);
+  assert.equal(s.imc, s.visibility_m < 5000 || wxCeilingFt(s) < 1500, `${what}: imc`); assert.equal(M.wxImc(s), s.imc, `${what}: with the bases of the statistics the picture says the same`);
   assert.deepEqual({ ...wxW20(s), thermal: { wStar: 0, zi: 0 } }, s.turbulence, `${what}: turbulence follows from the state`);
   for (const r of wxText(s)) ok(r.key && r.label && typeof r.value === 'string' && r.value && !/undefined|null|NaN|Infinity|\[object/.test(r.value), `text ${JSON.stringify(r)}`);
   return s;
@@ -204,7 +204,7 @@ test('the scenes are the presets of §9 (microburst_training waits for plan H1, 
     const s = checkState(sceneState(p.id)), lay = (c) => ({ amt: c.amt, base_ft: c.base_ft, type: c.type ?? null });
     checkCodes(s, p.id);
     assert.deepEqual([s.id, s.source, s.month, s.oat_C, s.dew_C, s.qnh_hPa, s.wind.fromDeg, s.wind.kt, s.visibility_m], [p.id, 'scene', p.month, p.oat_C, p.dew_C, p.qnh_hPa, p.wind.fromDeg, p.wind.kt, p.visibility_m]);
-    assert.deepEqual(s.wx, p.wx ?? []); assert.deepEqual(s.clouds, p.clouds.map(lay)); assert.deepEqual(s.filled, []); assert.equal(s.edited, false);
+    assert.deepEqual(s.wx, p.wx ?? []); assert.deepEqual(s.clouds.map(lay), p.clouds.map(lay)); assert.deepEqual(s.filled, []); assert.equal(s.edited, false);
     assert.equal(Math.floor(s.localMin / 60), p.localHour, `${p.id} hour`);
     if (p.pm25) assert.equal(s.haze.pm25, p.pm25);
     if (p.rvr_m) assert.equal(metarRvrFor(s, '21R').m, p.rvr_m);
@@ -287,8 +287,8 @@ test('MET-4 VRB05G16KT: no direction reported, so the usual one of the hour is t
 });
 test('MET-7 VV001: the ceiling is 100 ft and the sky is hidden; MET-8 two RVR groups, one per runway end', () => {
   const a = checkState(paste('VTBD 020000Z 11005KT 0150 R21/0175N FG VV001 22/22 Q1010 BECMG TL0100 0550 FG').state);
-  assert.deepEqual([a.visibility_m, a.vv_ft, wxCeilingFt(a), metarRvrFor(a, '21R').m, wxCover(a)], [150, 100, 100, 175, WX_COVER.OVC]);
-  const x = checkState(paste('VTBD 020000Z 11005KT 0150 FG VV/// 22/22 Q1010').state); assert.deepEqual([x.vv_ft, wxCeilingFt(x), x.imc, wxCover(x)], [0, 0, true, WX_COVER.OVC], 'VV///: hidden sky of unknown depth');
+  assert.deepEqual([a.visibility_m, a.vv_ft, wxCeilingFt(a), metarRvrFor(a, '21R').m, M.cloudReported(a).at(-1).amt], [150, 100, 100, 175, 'OVC']);
+  const x = checkState(paste('VTBD 020000Z 11005KT 0150 FG VV/// 22/22 Q1010').state); assert.deepEqual([x.vv_ft, wxCeilingFt(x), x.imc, M.cloudReported(x).at(-1).amt], [0, 0, true, 'OVC'], 'VV///: hidden sky of unknown depth');
   const b = checkState(paste('VTBD 130030Z 11005KT 0800 R21/0650 R03/1800 FG SCT010 24/24 Q1012 TEMPO 0500 FG').state);
   assert.deepEqual([b.visibility_m, metarRvrFor(b, '21R').m, metarRvrFor(b, '03L').m, metarRvrFor(b, '03R').m], [800, 650, 1800, 1800]);
 });
@@ -419,17 +419,23 @@ test('the rows of each source, and what is not drawn yet only when the state hol
   for (const [k, re] of [['time', /1 กันยายน 21:00 น\./], ['wind', /^230°T 15 kt$/], ['cloud', /^เล็กน้อย \(FEW\) 1,800 ft CB · บางส่วน \(SCT\) 4,000 ft · มาก \(BKN\) 8,000 ft$/], ['trend', /TEMPO.*21:50 น\..*4,000 ม\..*TSRA/], ['runway', /RWYCC 5.*ค่าประมาณ/], ['turb', /^เล็กน้อย · .*\(ค่าประมาณ\)$/], ['source', /METAR จริงของดอนเมือง/]]) assert.match(row(sep, k), re, k);
   assert.match(row(sceneState('fog_feb_dawn'), 'rvr'), /^21 = 400 ม\./); assert.equal(row(sceneState('fog_feb_dawn'), 'rules'), 'IMC (ทัศนวิสัยต่ำกว่า 5 กม.)'); assert.equal(row(sep, 'rules'), 'VMC');
   assert.match(row(climoState(9, 900), 'source'), /Iowa Environmental Mesonet.*WMO 1991–2020 สถานี 48456.*CC BY 4\.0/); assert.match(row(clear, 'source'), /รายงานที่วางเอง.*2 กุมภาพันธ์ 2025 14:00 น\./);
-  assert.match(no('ts_sep_evening'), /ฐานเมฆ.*ฝนและหยาดน้ำฟ้า.*CB.*เบรก.*TREND/); assert.ok(/ฐานเมฆ/.test(no('hot_apr_afternoon')) && !/ฝน|CB|เบรก|TREND|หมอก/.test(no('hot_apr_afternoon'))); assert.equal(no('cool_jan_morning_haze'), ''); assert.equal(wxNotDrawn(clear), '');
+  assert.equal(no('ts_sep_evening'), 'ซิมยังไม่จำลอง: ฝนและหยาดน้ำฟ้า (มีแต่ม่านฝนใต้ CB) · การเบรกบนทางวิ่งเปียก · แนวโน้ม TREND (แสดงเป็นข้อความและฟ้าแลบของ CB)'); for (const id of ['hot_apr_afternoon', 'cool_jan_morning_haze']) assert.equal(no(id), '', id); assert.equal(wxNotDrawn(clear), '');
   // MET-7 without its TREND: the fog top; drizzle, snow, a storm nearby, showers nearby and a CB each named
-  const nd = (g) => wxNotDrawn(paste(`VTBD 020000Z 11005KT ${g} 22/22 Q1010`).state); assert.equal(nd('0150 R21/0175N FG VV001'), 'ซิมยังไม่จำลอง: ความสูงยอดหมอก (ทัศนวิสัยแนวตั้ง)');
+  const nd = (g) => wxNotDrawn(paste(`VTBD 020000Z 11005KT ${g} 22/22 Q1010`).state); assert.equal(nd('0150 R21/0175N FG VV001'), 'ซิมยังไม่จำลอง: ความสูงยอดหมอก');
   assert.match(nd('5000 -DZ NSC'), /หยาดน้ำฟ้า.*เบรก/); assert.equal(nd('3000 SN NSC'), 'ซิมยังไม่จำลอง: ฝนและหยาดน้ำฟ้า'); assert.equal(nd('9999 VCSH NSC'), 'ซิมยังไม่จำลอง: ฝนและหยาดน้ำฟ้า');
-  assert.equal(nd('9999 VCTS NSC'), 'ซิมยังไม่จำลอง: เมฆ CB/TCU และฟ้าแลบ'); assert.match(nd('9999 FEW018CB'), /ฐานเมฆ.*CB\/TCU และฟ้าแลบ$/);
+  for (const g of ['9999 VCTS NSC', '9999 FEW018CB', '9999 FEW018TCU SCT040 BKN080']) assert.equal(nd(g), '', `${g}: the clouds of a report are in the picture (plan P7)`);
   assert.deepEqual([500, 4999, 5000, 40000].map(wxVisTh), ['500 ม.', '4,999 ม.', '5 กม.', '40 กม.']); assert.deepEqual([wxTimeTh(sep), wxTimeTh(climoState(9, 1260))], ['1 กันยายน 21:00 น.', 'กันยายน 21:00 น.']);
   assert.equal(wxWindTh(climoState(1, 0)), wxWind(climoState(1, 0)).label);
   // each number to its own source: the scenes, and the storm days, which are a count of METARs, not a WMO normal (§2.2, §2.3, §2.5)
   assert.deepEqual(['fog_feb_dawn', 'ts_sep_evening', 'hot_apr_afternoon'].map((i) => row(sceneState(i), 'source').split('ฉากตัวอย่าง · ')[1]), ['METAR จริงของดอนเมือง 3 ก.พ. 2025 06:30 น.', 'METAR จริงของดอนเมือง 1 ก.ย. 2024 21:00 น.',
     'อุณหภูมิ ค่าปกติเดือนเมษายน (WMO 1991–2020 สถานี 48456) · ฐานเมฆ มัธยฐาน METAR 2016–2025 · จุดน้ำค้าง ลม และทัศนวิสัยเป็นค่าประมาณ']);
-  assert.match(row(climoState(4, 900), 'normal'), /สูงสุด\/ต่ำสุดเฉลี่ย 35\.8\/26\.7 °C · ฝน 91\.7 มม\. · พายุฟ้าคะนอง \(TS\/VCTS, METAR 2016–2025\) 6\.7 วัน/);
+  assert.match(row(climoState(4, 900), 'normal'), /สูงสุด\/ต่ำสุดเฉลี่ย 35\.8\/26\.7 °C · ฝน 91\.7 มม\. · พายุฟ้าคะนอง \(TS\/VCTS, METAR 2016–2025\) 6\.7 วัน.* · ฐานเมฆต่ำสุด \(มัธยฐานของเดือน\) [23],\d00 ft$/);
+  // the bases a random rain, storm or fog day stands for are estimates, and the row says so, under both rules; one air has one base "of the statistics", whatever gave no base
+  const rng = rngOf(5), days = [...seq(3000, () => climoState(9, 1080, { rng })), ...seq(3000, () => climoState(1, 420, { rng }))], sky = (s, rule) => M.wxSkyTh(s, rule);
+  const storm = days.find((s) => s.clouds.some((c) => c.type)), rain = days.find((s) => s.clouds.length === 2), mist = days.find((s) => s.clouds[0]?.base_ft === 300); assert.ok(storm && rain && mist);
+  for (const rule of ['metar', 'lcl']) { assert.equal(sky(storm, rule), 'เล็กน้อย (FEW) 1,800 ft (ค่าประมาณ) CB · บางส่วน (SCT) 4,000 ft (ค่าประมาณ) · มาก (BKN) 8,000 ft (ค่าประมาณ)'); assert.equal(sky(mist, rule), 'บางส่วน (SCT) 300 ft (ค่าประมาณ)'); assert.match(sky(rain, rule), / · มาก \(BKN\) 8,000 ft \(ค่าประมาณ\)$/); }
+  const dec = Date.UTC(2026, 11, 24, 6), ft = (s) => s && M.cloudScene(s).layers.map((l) => Math.round(l.base_m / 0.3048)), air = 'VTBD 240500Z 04008KT 9999';
+  assert.deepEqual([paste(`${air} SCT/// 31/23 Q1012`, dec).state, wxEdit(paste(`${air} NSC 31/23 Q1012`, dec).state, { cloud: 'SCT' }), paste(`${air} 31/23 Q1012`, dec).state].map(ft), [[2000], [2000], [2000]]);
   // a METAR has no month or year: the date it is given is said to be the nearest that fits
   assert.match(row(clear, 'source'), /ออก 2 กุมภาพันธ์ 2025 14:00 น\. \(เวลาไทย\) · รายงานบอกเพียงวันที่และเวลา เดือนและปีเป็นค่าที่ใกล้ปัจจุบันที่สุด/); assert.ok(!/เดือนและปี/.test(row(sep, 'source')));
   // RVR of a runway, with its 'more than' and 'less than' on either value
@@ -445,6 +451,23 @@ test('the rows of each source, and what is not drawn yet only when the state hol
 });
 
 // ── The sliders ──
+test('VMC or IMC by the clouds in the picture: no hour of any month draws a ceiling under 1,500 ft beside VMC, whatever the slider and the rule', () => {
+  let low = 0; const rules = (s, rule) => wxText(s, { rule }).find((r) => r.key === 'rules').value;
+  for (let m = 1; m <= 12; m++) for (let h = 0; h < 24; h++) for (const cloud of ['BKN', 'OVC']) for (const rule of ['metar', 'lcl']) {
+    const s = wxEdit(climoState(m, h * 60), { cloud }), base = M.cloudScene(s, { rule }).layers[0].base_m / 0.3048, imc = base < 1500; low += imc;
+    assert.equal(M.wxImc(s, rule), imc, `${m}/${h}: ${base} ft`); assert.equal(rules(s, rule), imc ? 'IMC (เพดานเมฆที่เป็นค่าประมาณต่ำกว่า 1,500 ft)' : 'VMC (เพดานเมฆเป็นค่าประมาณ)'); assert.equal(s.imc, false, 'the state itself keeps no estimate');
+  }
+  assert.equal(low, 2 * 78, 'month-hours of an LCL under 1,500 ft, two amounts each');
+  assert.equal(rules(wxEdit(climoState(9, 420), { cloud: 'SCT' }), 'lcl'), 'VMC', 'no ceiling, no IMC'); assert.equal(rules(paste('VTBD 010500Z 21008KT 9999 BKN014 31/23 Q1009').state, 'lcl'), 'IMC (เพดานเมฆต่ำกว่า 1,500 ft)');
+});
+test('the cloud slider and a storm: never a word of no cloud while a CB stands, at any step', () => {
+  const row = (s, k) => wxText(s, { features: M.QUALITY_BUILT.medium }).find((r) => r.key === k)?.value ?? '';
+  for (const g of ['VCTS NSC', 'TS SCT020 BKN025CB', '-RA FEW018CB SCT040 BKN080', '////// VCTS']) for (const cloud of [null, 'FEW', 'SCT', 'BKN', 'OVC']) {
+    const s = checkState(wxEdit(paste(`VTBD 011430Z 25015KT 9000 ${g} 27/25 Q1006`).state, { cloud }), g); assert.ok(M.cloudScene(s).cells.length); assert.match(row(s, 'cloud'), /CB/, g); assert.doesNotMatch(row(s, 'cloud'), /ไม่มีเมฆ/); assert.match(row(s, 'cb'), /^CB ทางทิศ/);
+  }
+  assert.equal(row(wxEdit(sceneState('ts_sep_evening'), { cloud: null }), 'cloud'), 'ไม่มีชั้นเมฆ · ห่างสนามออกไปยังมี เล็กน้อย (FEW) 1,800 ft CB'); assert.equal(row(paste('VTBD 010500Z 21008KT 9999 VCTS NSC 31/23 Q1009').state, 'cloud'), 'ไม่มีชั้นเมฆ · มี CB ตามรหัส VCTS');
+  assert.equal(row(paste('VTBD 010500Z 21008KT 9999 NSC 31/23 Q1009').state, 'cloud'), 'ไม่มีเมฆที่ต้องรายงาน');
+});
 test('wxEdit: wind, visibility and cloud each replaced alone; W20, imc and the codes follow; the first state is untouched', () => {
   const s = paste('VTBD 010500Z VRB05G16KT 9999 FEW020 33/23 Q1007 NOSIG', REF_SEP).state, keep = structuredClone(s);
   const w = checkState(wxEdit(s, { wind: { fromDeg: 30, kt: 20 } })); assert.deepEqual(w.wind, { fromDeg: 30, kt: 20, gustKt: null, varFrom: null, varTo: null, vrb: false });
@@ -456,7 +479,7 @@ test('wxEdit: wind, visibility and cloud each replaced alone; W20, imc and the c
   const gaps = paste('METAR VTBD 230430Z 9999 28/18').state, set = (p) => wxEdit(gaps, p).filled; assert.deepEqual(gaps.filled, ['wind', 'clouds', 'qnh']);
   assert.deepEqual([set({ wind: { fromDeg: 200, kt: 12 } }), set({ cloud: null }), set({ visibility_m: 5000 }), wxEdit(paste('VTBD 230430Z 23010KT //// NSC 28/18 Q1010').state, { visibility_m: 5000 }).filled], [['clouds', 'qnh'], ['wind', 'qnh'], gaps.filled, []]);
   // a hidden sky (VV) gives way to the cloud slider; freezing fog clears with the visibility, and no code stands twice
-  const vv = wxEdit(paste('VTBD 020000Z 11005KT 0150 FG VV001 22/22 Q1010').state, { cloud: null }); assert.deepEqual([vv.vv_ft, wxCover(vv)], [null, 0]);
+  const vv = wxEdit(paste('VTBD 020000Z 11005KT 0150 FG VV001 22/22 Q1010').state, { cloud: null }); assert.deepEqual([vv.vv_ft, M.cloudReported(vv)], [null, []]);
   assert.deepEqual([3000, 5000, 8000].map((v) => wxEdit(paste('EGLL 020000Z 11005KT 0500 FZFG M01/M01 Q1010').state, { visibility_m: v }).wx), [['BR'], ['BR'], []]); assert.deepEqual(wxEdit(paste('VTBD 020000Z 11005KT 0500 FG BR 22/22 Q1010').state, { visibility_m: 3000 }).wx, ['BR']);
   assert.deepEqual(['SCT', 'OVC', null].map((c) => checkState(wxEdit(s, { cloud: c })).clouds), [[{ amt: 'SCT', base_ft: 2000, type: null }], [{ amt: 'OVC', base_ft: 2000, type: null }], []]);
   assert.deepEqual(s, keep, 'not mutated');
@@ -476,22 +499,9 @@ test('wxWind and wxAir reach the flight: wind, W20, gust additive, QNH, temperat
   assert.deepEqual([f.ac.wind.fromDeg, f.ac.wind.kt, f.W20, f.qnh, f.oatC, f.dewC], [210, 12, s.turbulence.W20kt, 1007, 33, 23]); assert.equal(f.appr.gust, 12);
   assert.equal(wxWind(sceneState('ts_sep_evening')).gust, 0);
 });
-test('sky cover: the threshold hides 1.5/8, 3.5/8, 6/8 and 8/8 of the sky on the page\'s own noise (± 0.005 of the sky, own tolerance)', () => {
-  // the texture and the shader as they are drawn; these regexes fail when either changes, and WX_COVER must be measured again
-  const R = read('src/30-render.js'), K = read('src/40-sky.js');
-  assert.match(R, /vec2 p = \(xz \+ uCloud\.zw\) \* uCloud\.y;\s*float n = texture2D\(uNoise, p\)\.r \* 0\.62 \+ texture2D\(uNoise, p \* 3\.1 \+ 0\.37\)\.g \* 0\.38;\s*return smoothstep\(1\.0 - uCloud\.x, 1\.0 - uCloud\.x \+ 0\.2, n\);/);
-  assert.match(K, /clamp\(d \* 1\.25, 0\.0, 0\.96\)/);
-  assert.match(K, /0\.96 \* smoothstep\(0\.1, 0\.7, d\)/, 'the clouds of the physical sky: half opaque at the same density 0.4 (0.48; 0.5 at 0.408)');
-  const rng = /function makeRng[\s\S]*?\n}/.exec(read('src/20-flight.js'))[0], tex = R.slice(R.indexOf('function makeNoiseTexture'), R.indexOf('return tex;', R.indexOf('function makeNoiseTexture'))) + 'return tex;\n}';
-  const T = new Function('THREE', 'lerp', `${rng}\n${tex}\nreturn makeNoiseTexture(256);`)({ DataTexture: class { constructor(d) { this.data = d; } } }, (a, b, t) => a + (b - a) * t).data, S = 256;
-  const smp = (u, v, c) => { const x = u * S - 0.5, y = v * S - 0.5, i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, g = (a, b) => T[((((b % S) + S) % S) * S + (((a % S) + S) % S)) * 4 + c] / 255;
-    return (g(i, j) * (1 - fx) + g(i + 1, j) * fx) * (1 - fy) + (g(i, j + 1) * (1 - fx) + g(i + 1, j + 1) * fx) * fy; };
-  const N = 700, n = new Float64Array(N * N);   // the pattern repeats after 10 texture widths (3.1 × 10 = 31)
-  for (let b = 0, k = 0; b < N; b++) for (let a = 0; a < N; a++, k++) { const u = a * 10 / N + 3e-4, v = b * 10 / N + 7e-4; n[k] = smp(u, v, 0) * 0.62 + smp(u * 3.1 + 0.37, v * 3.1 + 0.37, 1) * 0.38; }
-  // smoothstep = 0.4 (half opaque) at t = 0.4329
-  const edge = (c) => 1 - c + 0.2 * 0.4329, hidden = (c) => n.reduce((x, y) => x + (y >= edge(c) ? 1 : 0), 0) / n.length;
-  for (const [a, f] of [['FEW', 1.5 / 8], ['SCT', 3.5 / 8], ['BKN', 6 / 8], ['OVC', 1]]) near(hidden(WX_COVER[a]), f, 0.005, `${a} share of the sky`);
-  const cov = (c) => wxCover({ clouds: c.map((amt) => ({ amt })), vv_ft: null }); assert.equal(cov([]), 0); assert.equal(cov(['FEW', 'BKN', 'SCT']), WX_COVER.BKN); assert.equal(cov([null]), 0);
+test('sky cover: the numbers of the four amounts hide 1.5/8, 3/8, 6/8 and 8/8 of the sky straight up', () => {
+  // by the formula of the pattern's threshold; counted on the pattern itself, kind by kind, in test/clouds.test.mjs
+  for (const [a, f] of [['FEW', 1.5 / 8], ['SCT', 3 / 8], ['BKN', 6 / 8], ['OVC', 1]]) near(M.cloudShare(WX_COVER[a]), f, 0.002, `${a} share of the sky`);
 });
 test('varying wind: the range of nnnVnnn and VRB, through north, whichever side the mean is on', () => {
   const R = (w) => wxWindRange({ wind: { fromDeg: 0, kt: 6, varFrom: null, varTo: null, vrb: false, ...w } });
@@ -609,10 +619,11 @@ const CARD = JSON.parse(fs.readFileSync(AIRCRAFT_CARD, 'utf8'));
 const CARDS = Object.fromEntries(['trainer', 'c172s', 'da40d', 'a320ceo'].map((id) => [id, { card: JSON.parse(read(`data/aircraft/${id}.json`)) }]));
 const DOC = { createElement: (t) => new El(t) }, names = Object.keys(M), vals = Object.values(M), code = (f) => read(f).replace(/^\s*\/\/.*$/gm, '');
 const UI = new Function('document', ...names, `'use strict'; ${read('src/86-wxui.js')}\nreturn { WX_METAR_URL, mountWeather, wxBrief };`)(DOC, ...vals);
-function panel(clock = { month: 12, min: 870 }, open = false) {
-  const host = new El(), P = { host, state: null, clock, refuse: false, sets: [] };
-  const api = { state: () => P.state, set: (s) => { P.sets.push(s); if (P.refuse) return false; P.state = s; if (s) P.clock = { month: s.month, min: s.localMin }; P.ui?.refresh(); return true; }, clock: () => P.clock, runway: () => (P.state ? runwayInUse(P.state.wind) : '03L') };
-  P.ui = UI.mountWeather(host, api, { open }); P.ui.refresh();
+function panel(clock = { month: 12, min: 870 }, open = false, level = 'medium', look = null) {
+  const host = new El(), P = { level, base: 'metar', still: false, slider: 'FEW', host, state: null, clock, refuse: false, sets: [] };
+  const api = { features: M.QUALITY_BUILT[P.level], base: () => P.base, setBase: (rule) => { P.base = rule; P.ui.refresh(); }, still: () => P.still, clouds: (rule = P.base) => M.cloudScene(P.state, { cover: P.slider, ...WX_DEFAULT, rule, features: api.features }),
+    state: () => P.state, set: (s) => { P.sets.push(s); if (P.refuse) return false; P.state = s; if (s) P.clock = { month: s.month, min: s.localMin }; P.ui?.refresh(); return true; }, clock: () => P.clock, runway: () => (P.state ? runwayInUse(P.state.wind) : '03L') };
+  P.ui = UI.mountWeather(host, api, { open, look }); P.ui.refresh();
   P.btn = (t) => host.all((e) => e.tag === 'button' && e.textContent.includes(t))[0]; P.tag = (t) => host.all((e) => e.tag === t); P.cls = (c) => host.all((e) => e.className === c)[0];
   P.paste = (t) => { P.tag('textarea')[0].value = t; P.btn('ใช้ METAR นี้').onclick(); return { err: P.cls('err').textContent, note: P.cls('note').kids.map((k) => k.textContent) }; };
   P.row = (label) => { const k = P.tag('dl')[0].kids, i = k.findIndex((e) => e.tag === 'dt' && e.textContent === label); return i < 0 ? null : k[i + 1].textContent; };
@@ -626,14 +637,17 @@ test('the panel: the default day and the four scenes as cards, the state in use 
   for (const { id } of WX_SCENES) {
     P.cls('cards').kids.find((b) => b.dataset.scene === id).onclick(); const s = sceneState(id), dd = P.tag('dd').map((e) => e.textContent), text = P.host.textContent;
     assert.deepEqual(P.state, s); assert.deepEqual(P.pressed(), [id]); assert.ok(P.cls('cards').textContent.includes(WX_MONTH_TH[s.month - 1]), `${id}: month on the cards`);
-    for (const r of wxText(s)) assert.ok(r.key === 'source' ? text.includes(`แหล่งข้อมูล: ${r.value}`) : dd.includes(r.value), `${id}: ${r.key}`);
-    assert.equal(P.row('ทางวิ่งที่แนะนำ'), '21R'); assert.ok(!text.includes('ตามลม'), 'downwind, to a pilot'); assert.equal(P.host.lastElementChild.textContent, wxNotDrawn(s), 'outside the details, so it stays in sight when they are closed');
+    for (const r of wxText(s, { features: M.QUALITY_BUILT.medium })) assert.ok(r.key === 'source' ? text.includes(`แหล่งข้อมูล: ${r.value}`) : dd.includes(r.value), `${id}: ${r.key}`);
+    assert.equal(P.row('ทางวิ่งที่แนะนำ'), '21R'); assert.ok(!text.includes('ตามลม'), 'downwind, to a pilot'); assert.equal(P.host.lastElementChild.textContent, wxNotDrawn(s, M.QUALITY_BUILT.medium), 'outside the details, so it stays in sight when they are closed');
   }
   // the wind of the default day is the slider's in explore, the wind card's in the training setup: the card's words hold in both
   assert.match(P.cls('cards').kids[0].textContent, /ทัศนวิสัยและเมฆตามแถบเลื่อนในหน้าสำรวจ · ลมตามที่เลือกไว้$/);
   P.paste('VTBD 020700Z 04010KT CAVOK 32/20 Q1010'); assert.equal(P.row('ทางวิ่งที่แนะนำ'), '03L');
   P.cls('cards').kids[0].onclick(); assert.equal(P.state, null); assert.equal(P.tag('dd').length, 0);
-  const t = P.tag('button'); assert.ok(t.length === 8 && t.every((b) => b.type === 'button'), 'no submit buttons');
+  const t = P.tag('button'); assert.ok(t.length === 10 && t.every((b) => b.type === 'button'), 'no submit buttons');
+  // the pane with a free camera has a button that turns it to the storm, only while there is one
+  let looked = 0; const X = panel(undefined, false, 'medium', () => { looked++; }), b = X.tag('button').at(-1); assert.equal(X.tag('button').length, 11); assert.equal(b.hidden, true);
+  X.paste('VTBD 010500Z 21008KT 9999 VCTS NSC 31/23 Q1009'); assert.deepEqual([b.hidden, b.textContent], [false, 'หันกล้องไปทาง CB ในฉาก']); b.onclick(); assert.equal(looked, 1); X.paste('VTBD 010500Z 21008KT 9999 FEW018TCU 31/23 Q1009'); assert.equal(b.textContent, 'หันกล้องไปทาง TCU ในฉาก'); X.cls('cards').kids[0].onclick(); assert.equal(b.hidden, true);
 });
 test('the panel: statistics of the month shown at the scene clock; a picked month holds until it is used', () => {
   const P = panel({ month: 9, min: 1260 }), sel = P.tag('select')[0]; assert.equal(sel.value, '9'); assert.equal(P.cls('readout').textContent, 'เวลา 21:00 น.');
@@ -665,11 +679,30 @@ test('the panel: a pasted report is used and its warnings shown; junk, TAF, NIL 
   // and so does the error of a refused text, not before: the clock alone does not clear it
   P.paste('hello'); P.ui.refresh(); assert.notEqual(P.cls('err').textContent, ''); P.cls('cards').kids[2].onclick(); assert.equal(P.cls('err').textContent, '');
 });
+test('the panel: the base of clouds that no report gives, as chosen, in numbers, and what a level or a device that wants less motion leaves out', () => {
+  const P = panel(), of = (e, c) => e.all((k) => k.className === c)[0], box = P.cls('base'), [stat, lcl] = of(box, 'seg').kids, says = () => of(box, 'hint').textContent, press = () => [stat, lcl].map((b) => b.attrs['aria-pressed']), rows = () => [P.row('เมฆ'), P.host.lastElementChild.textContent];
+  assert.equal(of(box, 'lbl').textContent, 'ฐานเมฆเมื่อไม่มีรายงาน'); assert.deepEqual([stat, lcl].map((b) => [b.textContent, b.dataset.base]), [['สถิติสนาม', 'metar'], ['คำนวณจากอุณหภูมิ (LCL)', 'lcl']]); assert.equal(of(box, 'seg').attrs['aria-label'], 'ฐานเมฆเมื่อไม่มีรายงาน');
+  // the default day: 2,000 ft of the statistics or 125 m × 8.2 °C = 1,025 m = 3,363 ft
+  assert.deepEqual(press(), ['true', 'false']); assert.equal(says(), 'ตอนนี้ชั้นเมฆ FEW มีฐานราว 2,000 ft · ถ้าใช้อีกแบบได้ราว 3,400 ft (ค่าประมาณ)');
+  lcl.onclick(); assert.deepEqual(press(), ['false', 'true']); assert.equal(says(), 'ตอนนี้ชั้นเมฆ FEW มีฐานราว 3,400 ft · ถ้าใช้อีกแบบได้ราว 2,000 ft (ค่าประมาณ)'); P.slider = null; P.ui.refresh(); assert.match(says(), /ไม่มีเมฆ ตัวเลือกนี้จึงไม่มีผล$/);
+  P.paste('VTBD 010500Z 21008KT 9999 VCTS NSC 31/23 Q1009'); assert.match(says(), /มีเพียงเมฆ CB\/TCU ตัวเลือกนี้จึงไม่มีผล$/, 'a storm with no layer');
+  // a report with every base: no estimate in its row, and the choice says that it changes nothing; `///` and the April scene take the base of the choice, labelled
+  P.paste('VTBD 010500Z 21008KT 9999 FEW018 SCT040 BKN080 31/23 Q1009'); assert.equal(rows()[0], 'เล็กน้อย (FEW) 1,800 ft · บางส่วน (SCT) 4,000 ft · มาก (BKN) 8,000 ft'); assert.match(says(), /ฐานเมฆครบแล้ว ตัวเลือกนี้จึงไม่มีผล$/);
+  for (const g of ['9999 //////CB', '0150 FG VV///', '9999 FEW020 SCT///CB']) { P.paste(`VTBD 010500Z 21008KT ${g} 31/31 Q1009`); assert.equal(says(), 'ฐานเมฆที่ไม่มีในรายงานของอากาศนี้เป็นค่าประมาณคงที่ ตัวเลือกนี้จึงไม่มีผล', g); }
+  P.paste('VTBD 010500Z 21008KT 9999 FEW018 BKN/// 31/23 Q1009'); assert.equal(rows()[0], 'เล็กน้อย (FEW) 1,800 ft · มาก (BKN) ไม่ทราบฐาน (ฉากใช้ 3,300 ft ค่าประมาณ)'); assert.equal(P.row('VMC/IMC'), 'VMC (เพดานเมฆเป็นค่าประมาณ)'); stat.onclick(); assert.equal(rows()[0], 'เล็กน้อย (FEW) 1,800 ft · มาก (BKN) ไม่ทราบฐาน (ฉากใช้ 2,000 ft ค่าประมาณ)');
+  P.cls('cards').kids.at(-1).onclick(); assert.equal(P.state.id, 'hot_apr_afternoon'); assert.equal(rows()[0], 'เล็กน้อย (FEW) 2,000 ft (ฐานเป็นค่าประมาณจากสถิติสนาม)'); assert.doesNotMatch(P.host.textContent, /คำนวณจากอุณหภูมิ \(LCL\) ตามที่เลือก/);
+  lcl.onclick(); assert.match(rows()[0], /^เล็กน้อย \(FEW\) \d,\d00 ft \(ฐานเป็นค่าประมาณจาก LCL\)$/); assert.match(P.host.textContent, /แหล่งข้อมูล: [^]*ฐานเมฆในฉากคำนวณจากอุณหภูมิ \(LCL\) ตามที่เลือก/, 'the source of the scene is no longer that of its base'); stat.onclick();
+  // the storm in words (its place is an estimate), and the lightning a still device does not show
+  const storm = 'VTBD 011400Z 23015KT 9000 VCTS FEW018CB SCT040 BKN080 OVC120 27/25 Q1006', L = (level) => { const X = panel(undefined, false, level); X.paste(storm); return [X.row('CB/TCU ในฉาก'), X.host.lastElementChild.textContent]; };
+  P.paste(storm); const [, left] = rows(); assert.match(P.row('CB/TCU ในฉาก'), /^CB ทางทิศ\S+ ห่างราว [\d.]+ กม\. ยอดราว \d\d,000 ft.*ค่าประมาณ/); assert.equal(left, 'ฉากวาดเมฆได้ 3 ชั้น จึงไม่มี: เต็มฟ้า (OVC) 12,000 ft', 'over the ceiling'); P.still = true; P.ui.refresh(); assert.equal(rows()[1].split('\n')[1], 'ไม่มีฟ้าแลบ เพราะเครื่องนี้ตั้งให้ลดการเคลื่อนไหว'); P.still = false;
+  P.paste('VTBD 011400Z 23015KT 9999 FEW007 FEW018CB SCT040 BKN080 27/25 Q1006'); assert.equal(rows()[1], 'วาดเป็นหอเมฆ ไม่ได้วาดเป็นชั้นเหนือสนาม: เล็กน้อย (FEW) 1,800 ft CB', 'a CB layer is not left out without a word'); P.paste('VTBD 011400Z 23015KT 9999 FEW007 FEW018 SCT040 BKN080 27/25 Q1006'); assert.equal(rows()[1], 'ฉากวาดเมฆได้ 3 ชั้น จึงไม่มี: เล็กน้อย (FEW) 1,800 ft'); assert.equal(L('high')[1], 'ฉากวาดเมฆได้ 3 ชั้น จึงไม่มี: เต็มฟ้า (OVC) 12,000 ft'); assert.deepEqual(L('low'), [null, 'คุณภาพระดับต่ำวาดเฉพาะเมฆชั้นล่างสุด จึงไม่มี: บางส่วน (SCT) 4,000 ft · มาก (BKN) 8,000 ft · เต็มฟ้า (OVC) 12,000 ft · เมฆ CB และฟ้าแลบ']);
+});
 test('the briefing: visibility, RVR of the runway chosen, weather and cloud before a footnote that names the source', () => {
-  const brief = (s, rwy, own, startFt = 1005) => { const el = new El(), foot = new El(); foot.append(new El('small')); el.append(new El(), foot); UI.wxBrief(el, s, rwy, own, startFt); return [el.kids.slice(1, -1).map((d) => d.kids.map((k) => k.textContent)), foot.textContent]; };
+  const brief = (s, rwy, own, startFt = 1005, rule) => { const el = new El(), foot = new El(); foot.append(new El('small')); el.append(new El(), foot); UI.wxBrief(el, s, rwy, own, startFt, rule); return [el.kids.slice(1, -1).map((d) => d.kids.map((k) => k.textContent)), foot.textContent]; };
   const s = paste('VTBD 022330Z 11003KT 0500 R21/0400N FG SCT003 23/23 Q1010 BECMG TL0030 1500 BR').state;
   const [cells, foot] = brief(s, '21R', true); assert.deepEqual(cells.map((c) => c[0]), ['ทัศนวิสัย', 'RVR ทาง 21R', 'อากาศ', 'เมฆ', 'VMC/IMC']); assert.equal(cells[0][1], '500 ม.'); assert.match(cells[1][1], /^400 ม\./); assert.match(cells[2][1], /FG/);
   assert.ok(foot.startsWith(s.label) && foot.includes('รายงานที่วางเอง') && !foot.includes('ตัวเลือกลม'));
+  const cloud = (rule) => brief(sceneState('hot_apr_afternoon'), '21R', true, undefined, rule)[0].find((c) => c[0] === 'เมฆ'); assert.deepEqual(cloud(undefined), ['เมฆ', 'เล็กน้อย (FEW) 2,000 ft (ฐานเป็นค่าประมาณจากสถิติสนาม)']); assert.match(cloud('lcl')[1], /จาก LCL\)$/, 'the base of the choice');
   // 9999 is a lower bound: what the scene draws is said to be an estimate; long words take a row of their own
   const nine = paste('VTBD 010500Z VRB05G16KT 9999 FEW020 33/23 Q1007 NOSIG').state; assert.equal(brief(nine, '21R', true)[0][0][1], `ตั้งแต่ 10 กม. (ฉากใช้ ${wxVisTh(nine.visibility_m)} ค่าประมาณ)`);
   // only a report's own lower bound reads so: also after its wind was edited, never when the visibility is missing or edited
@@ -695,15 +728,15 @@ test('wxWindCode, and the wording of an edited state and of a BECMG period', () 
 const cut = (src, a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); assert.ok(i >= 0 && j > i && src.indexOf(a, i + 1) < 0, `90-app.js: "${a}" … "${b}"`); return src.slice(i, j); };
 function pageRig() {
   const A = read('src/90-app.js'), els = {}, $ = (q) => (els[q] ??= new El()), calls = { sky: null, env: 0, rwy: [], preview: 0, view: [] };
-  const parts = [cut(A, 'const TZ', 'const makeDate') + cut(A, 'const makeDate', '\n'), cut(A, 'const inUse', '\n'), cut(A, 'const VIS = ', '\n'), cut(A, 'const CLOUD = ', 'async function main'),
-    "const app = { mode: 'explore', view: 'overview', wind: { fromDeg: 40, kt: 9 }, visIdx: 5, cloudIdx: 1, wx: { ...WX_DEFAULT }, wxs: null, demo: {}, train: { state: 'setup', scn: 'xr', rwy: '03L', dist: 5556, pilot: 'ap', assist: true, autoThr: true, type: 'trainer', scene: 'straight', level: 'ppl' } }; app.date = makeDate(2026, 11, 23, 1000);",
+  const parts = [cut(A, 'const TZ', 'const makeDate') + cut(A, 'const makeDate', '\n'), cut(A, 'const inUse', '\n'), cut(A, 'const OVERVIEW_M', '\n}\n') + '\n}\n', cut(A, 'const VIS = ', '\n'), cut(A, 'const CLOUD_AMT = ', 'async function main'),
+    "const app = { mode: 'explore', q: 'medium', view: 'overview', wind: { fromDeg: 40, kt: 9 }, visIdx: 5, cloudIdx: 1, cloudBase: 'metar', wx: { ...WX_DEFAULT }, wxs: null, demo: {}, train: { state: 'setup', scn: 'xr', rwy: '03L', dist: 5556, pilot: 'ap', assist: true, autoThr: true, type: 'trainer', scene: 'straight', level: 'ppl' } }; app.date = makeDate(2026, 11, 23, 1000);",
     cut(A, '  // visibility (MOR, m) and cloud cover now', '  // ── camera handling ──'), cut(A, "  $('#inWdir').oninput", '  // the weather panel of each pane'),
     cut(A, '  const circuitPick = ', '  for (const d of ['), cut(A, '  function writeScenes(circ)', '  // the brief of the circuit the flight will fly'),
     cut(A, '  const scnKeys', '  function buildScnCards'), cut(A, '  function buildScnCards', '  buildScnCards();\n').replace('function buildScnCards', 'function windCards'), 'let demoFirst = true;', cut(A, '  function newDemo()', '  function previewFlight()')];
   const sky = { state: { night: 0 }, setWeather: ({ relight, ...w }) => { calls.sky = w; calls.light = (calls.light ?? 0) + relight; } }, spy = (k) => () => { calls[k] = (calls[k] ?? 0) + 1; };
-  const R = new Function('$', 'document', 'setView', 'sky', 'LIGHTS_DAY_VIS_M', 'applyTime', 'buildScnCards', 'refreshSetup', 'previewFlight', 'setActiveRunway', 'TYPES', 'fmt', ...names.filter((n) => n !== 'setActiveRunway'),
-    `'use strict'; ${parts.join('\n')}\nreturn { startFt, pickRunway, app, setWeather, applyWeather, visNow, cloudNow, lightsOnF, scnOf, windTxt, flightOpts, newTraining, newDemo, localParts, wxPanels, windCards, circuitDef, circuitWhy, fitRunway, writeScenes };`)(
-    $, DOC, (v) => { R.app.view = v; calls.view.push(v); }, sky, 8046.72, spy('env'), spy('cards'), spy('setup'), spy('preview'), (r) => { calls.rwy.push(r); setActiveRunway(r); }, CARDS, (x) => x.toLocaleString('en-US'), ...names.filter((n) => n !== 'setActiveRunway').map((n) => M[n]));
+  const R = new Function('$', 'document', 'setView', 'sky', 'LIGHTS_DAY_VIS_M', 'applyTime', 'buildScnCards', 'refreshSetup', 'previewFlight', 'setActiveRunway', 'keepOverview', 'TYPES', 'fmt', ...names.filter((n) => n !== 'setActiveRunway'),
+    `'use strict'; ${parts.join('\n')}\nreturn { startFt, pickRunway, app, setWeather, applyWeather, visNow, cloudNow, lightsOnF, scnOf, windTxt, flightOpts, newTraining, newDemo, localParts, wxPanels, windCards, circuitDef, circuitWhy, fitRunway, writeScenes, overviewY };`)(
+    $, DOC, (v) => { R.app.view = v; calls.view.push(v); }, sky, 8046.72, spy('env'), spy('cards'), spy('setup'), spy('preview'), (r) => { calls.rwy.push(r); setActiveRunway(r); }, spy('over'), CARDS, (x) => x.toLocaleString('en-US'), ...names.filter((n) => n !== 'setActiveRunway').map((n) => M[n]));
   R.wxPanels.push({ refresh: spy('panels') }); R.applyWeather();
   for (const s of ['straight', 'east', 'west']) { const b = new El(); b.dataset.s = s; b.append(new El()); $('#sceneList').append(b); }
   for (const r of ['21R', '21L', '03L', '03R']) { const b = new El(); b.dataset.r = r; $('#rwyList').append(b); }
@@ -717,13 +750,13 @@ test('the date box: a year typed digit by digit is left alone, a Buddhist year i
 });
 
 test('the page: a state sets sky, lights, wind, runway, air, clock and training wind; the default day gives everything back', () => {
-  const R = pageRig(), { app } = R, T = app.train; setActiveRunway('03L');
-  assert.deepEqual([R.calls.sky, R.out(), R.pos(), R.lightsOnF()], [{ cloud: 0.32, visibility: 20000 }, ['040°T', '9 kt', '20 กม.', 'บางส่วน', '03L · ลมปะทะหน้า 9 kt'], [40, 9, 5, 1], 0]);
+  const R = pageRig(), { app } = R, T = app.train, LAYERS = M.QUALITY_BUILT.medium; setActiveRunway('03L');
+  assert.deepEqual([R.calls.sky, R.out(), R.pos(), R.lightsOnF()], [{ clouds: M.cloudScene(null, { cover: 'FEW', ...WX_DEFAULT, wind: app.wind, features: LAYERS }), visibility: 20000 }, ['040°T', '9 kt', '20 กม.', 'เล็กน้อย (FEW)', '03L · ลมปะทะหน้า 9 kt'], [40, 9, 5, 1], 0]);
   R.slide('#inWkt', 11); R.slide('#inCloud', 2); const before = JSON.stringify([app.wind, app.wx, app.visIdx, app.cloudIdx, T, R.out(), R.pos(), R.calls.sky, R.flightOpts().wind]), date = app.date;
-  const EXP = { cool_jan_morning_haze: [['060°T', '3 kt', '4,000 ม.', 'ไม่มี'], [60, 3, 3, 0], 1], fog_feb_dawn: [['110°T', '3 kt', '500 ม.', 'บางส่วน'], [110, 3, 0, 1], 1], ts_sep_evening: [['230°T', '15 kt', '9 กม.', 'มาก'], [230, 15, 4, 2], 0], hot_apr_afternoon: [['180°T', '8 kt', '10 กม.', 'เล็กน้อย'], [180, 8, 4, 1], 0] };
+  const EXP = { cool_jan_morning_haze: [['060°T', '3 kt', '4,000 ม.', 'ไม่มี'], [60, 3, 3, 0], 1], fog_feb_dawn: [['110°T', '3 kt', '500 ม.', 'บางส่วน (SCT)'], [110, 3, 0, 2], 1], ts_sep_evening: [['230°T', '15 kt', '9 กม.', 'มาก (BKN)'], [230, 15, 4, 3], 0], hot_apr_afternoon: [['180°T', '8 kt', '10 กม.', 'เล็กน้อย (FEW)'], [180, 8, 4, 1], 0] };
   for (const [id, [out, pos, lights]] of Object.entries(EXP)) {
     const s = sceneState(id); app.demo = {}; R.calls.env = R.calls.light = 0; assert.equal(R.setWeather(s), true);
-    assert.deepEqual([R.out().slice(0, 4), R.pos(), R.lightsOnF()], [out, pos, lights], id); assert.deepEqual(R.calls.sky, { cloud: wxCover(s), visibility: s.visibility_m });
+    assert.deepEqual([R.out().slice(0, 4), R.pos(), R.lightsOnF()], [out, pos, lights], id); assert.deepEqual(R.calls.sky, { clouds: M.cloudScene(s, { features: LAYERS }), visibility: s.visibility_m }, 'the clouds of the report'); assert.equal(app.clouds, R.calls.sky.clouds);
     assert.deepEqual([app.wind, app.wx, T.scn, T.rwy, R.clock(), app.demo], [{ fromDeg: s.wind.fromDeg, kt: s.wind.kt }, wxAir(s), 'wx', '21R', [s.month, s.day, s.localMin], null]); assert.deepEqual([R.calls.env, R.calls.light], [1, 0], 'the sun moves once, and the light is made with it, not before it too');
     // a screen reader hears what is printed beside each slider, not its step number
     for (const [i, o] of [['#inWdir', '#outWdir'], ['#inWkt', '#outWkt'], ['#inVis', '#outVis'], ['#inCloud', '#outCloud']]) assert.equal(R.$(i).attrs['aria-valuetext'], R.$(o).textContent, `${id} ${i}`);
@@ -741,11 +774,60 @@ test('the page: under 2 km the view goes from high up or far out to the runway, 
   // the default day uses 03L, the scenes 21R: there and back, by a slider too; no move while the runway stays
   assert.deepEqual(V('approach', () => R.setWeather(sceneState('ts_sep_evening'))), ['approach', 'approach']); assert.deepEqual(V('approach', () => R.setWeather(sceneState('hot_apr_afternoon'))), ['approach']);
   assert.deepEqual(V('approach', () => R.slide('#inWdir', 40)), ['approach', 'approach']); assert.deepEqual(V('approach', () => R.setWeather(null)), ['approach']); assert.deepEqual(V('overview', () => R.setWeather(sceneState('ts_sep_evening'))), ['overview']);
+  // a closed layer so low that nothing of the field shows from above does the same; under a higher one the overview goes down, over a few low clouds it stays
+  assert.deepEqual(V('overview', () => R.setWeather(paste('VTBD 020700Z 21006KT 9999 OVC004 25/24 Q1008').state)), ['runway', 'runway']); R.calls.over = 0; assert.deepEqual(V('overview', () => R.setWeather(paste('VTBD 020700Z 21006KT 9999 OVC008 25/24 Q1008').state)), ['overview']); assert.equal(R.calls.over, 1, 'to its new height');
+  R.slide('#inCloud', 1); assert.equal(R.calls.over, 2); R.setWeather(null); R.slide('#inCloud', 4); assert.equal(R.calls.over, 4, 'by the slider of the default day too'); R.slide('#inCloud', 1);
+  const y = (g) => R.overviewY(M.cloudScene(paste(`VTBD 020700Z 21006KT 9999 ${g} 25/24 Q1008`).state)), m = (ft) => Math.max(120, ft * 0.3048 - 150);
+  assert.deepEqual(['NSC', 'FEW020', 'OVC008', 'SCT040', 'BKN003', 'FEW003', 'FEW003 BKN012', 'BKN012 OVC030'].map(y), [820, m(2000), 120, 820, 0, 820, m(1200), m(1200)]); assert.deepEqual(['OVC006', 'OVC009', 'OVC010'].map(y), [120, m(900), m(1000)], 'never lower than 120 m, nor nearer to the base than 50 m'); assert.equal(R.overviewY(M.cloudScene(null, { cover: 'FEW' })), m(2000), 'the default day has a real FEW layer now, so its overview stands under it'); assert.equal(R.overviewY(undefined), 820);
   // the viewer's own wind on the default day: the sliders do the same, once, and leave another view alone
   R.setWeather(null); assert.deepEqual(V('approach', () => R.slide('#inWdir', 210)), ['approach', 'approach']); app.demo = {}; assert.deepEqual(V('approach', () => R.slide('#inWdir', 220)), ['approach']); assert.ok(app.demo, 'same runway: the demo flight goes on');
   assert.deepEqual(V('runway', () => R.slide('#inWdir', 40)), ['runway']); assert.equal(app.demo, null); app.mode = 'train'; assert.deepEqual(V('approach', () => R.slide('#inWdir', 210)), ['approach'], 'not under a training flight'); app.mode = 'explore'; R.slide('#inWdir', 40);
   // from the training setup the camera stays with the flight; explore opens on the view chosen here
   app.mode = 'train'; assert.deepEqual(V('overview', fog), ['runway']);
+});
+test('the page: a change of the clouds never shuts the camera of explore off from the field; one the viewer took over them stays', () => {
+  const A = read('src/90-app.js'), F = new Function(...names, `'use strict'; ${cut(A, 'const OVERVIEW_M', '// the Thai point of the compass')}\nreturn { overviewY, cloudView, stormView };`)(...vals);
+  const C = (g) => M.cloudScene(paste(`VTBD 020700Z 21006KT 9999 ${g} 25/24 Q1008`).state), day = (cover) => M.cloudScene(null, { cover }), few = day('FEW'), y0 = F.overviewY(few);
+  // the untouched overview goes to its new height, or to the runway where there is no overview; a slider or the base rule as well as a new report
+  assert.deepEqual([[y0, false, day('OVC')], [820, false, few], [y0, false, C('OVC003')], [820, false, C('OVC003')], [y0, false, C('OVC008')]].map(([y, own, now]) => F.cloudView('overview', y, own, now, few)), [null, 'overview', 'runway', 'runway', 'overview']);
+  // dragged up to 942 m, then the slider: back under the layer; a few clouds hide little; a camera under the base, or over the layer before, is left alone
+  assert.deepEqual(['SCT', 'BKN', 'OVC', 'FEW', null].map((c) => F.cloudView('overview', 942, true, day(c), few)), ['overview', 'overview', 'overview', null, null]);
+  assert.deepEqual([F.cloudView('overview', 500, true, day('OVC'), few), F.cloudView('overview', 942, true, day('OVC'), day('BKN')), F.cloudView('terminal', 160, false, C('OVC003'), few), F.cloudView('terminal', 160, false, C('OVC010'), few), F.cloudView('runway', 11, false, C('OVC001'), few)], [null, null, 'runway', null, null]);
+  // the storm: the camera follows it, and leaves when it has gone; from the far side of the field, looking at it and up
+  const s = C('FEW018CB SCT040'), t = M.cloudScene(paste('VTBD 030700Z 21006KT 9999 FEW020TCU 25/24 Q1008').state); assert.deepEqual([F.cloudView('storm', 60, false, s, s), F.cloudView('storm', 60, false, t, s), F.cloudView('storm', 60, false, few, s), F.cloudView('storm', 60, true, C('OVC003'), s)], [null, 'storm', 'overview', 'runway']);
+  const { p, t: at } = F.stormView(s.cells), c = s.cells[0]; near(Math.atan2(at[0] - p[0], at[1] - p[1]), Math.atan2(c.e, c.n), 1e-9, 'towards it'); near(Math.hypot(p[0], p[1]), 900, 1e-6, 'm'); assert.ok(at[2] > p[2] && p[2] === 60);
+  // the storm in the picture: 7 degrees of ground (12 on a phone, 13 on its side, whose buttons lie there) under the horizon, and over it the top of the tower; of its anvil at least the far half, and mostly half of the near one (74 degrees do not hold one that comes overhead)
+  let whole = 0, all = 0; for (let d = 1; d < 28; d++) for (const g of ['FEW018CB', 'FEW020TCU', 'TSRA FEW018CB']) for (const low of [undefined, 12, 13]) {
+    const [k] = M.cloudScene(paste(`VTBD ${String(d).padStart(2, '0')}0700Z 21006KT 9999 ${g} 31/24 Q1008`).state).cells, { p: a, t: b, fov } = F.stormView([k], low), mid = (Math.atan2(b[2] - a[2], Math.hypot(b[0] - a[0], b[1] - a[1])) * 180) / Math.PI;
+    near(fov / 2 - mid, low ?? 7, 1e-6, 'degrees of ground'); assert.ok(fov >= 46 && fov <= 74, `${fov}`); const top = (Math.atan2(k.top_m - 60, k.dist_m + 900) * 180) / Math.PI; assert.ok(mid + fov / 2 > top, `${g}: the top of the tower at ${top.toFixed(0)} degrees`); if (!k.anvil) { assert.ok(fov < 60, 'a TCU fills more of a narrower picture'); continue; }
+    const lean = (k.anvil.lean[0] * k.e + k.anvil.lean[1] * k.n) / k.dist_m, el = (r) => (Math.atan2(k.top_m, k.dist_m + 900 + lean - r * k.anvil.r_m) * 180) / Math.PI; assert.ok(mid + fov / 2 > el(0), `${g}: the middle of the anvil`); if (!low) { all++; whole += mid + fov / 2 > el(0.5); }
+  }
+  assert.ok(whole > 0.85 * all, `${whole} of ${all} with half of its near side`);
+  // the page gives a phone its degrees by the shape of the picture, and on its side the horizon stands over the buttons at the widest angle: the picture is 296 to 330 px high there, and they end 56 px over its foot
+  const lowOf = (w, h) => new Function('$', `${cut(A, 'const portrait = ', 'const PRESETS')}\nreturn stormLow();`)(() => ({ clientWidth: w, clientHeight: h })); assert.deepEqual([[1366, 840], [390, 523], [390, 412], [844, 330], [844, 390], [400, 400]].map((a) => lowOf(...a)), [7, 12, 12, 13, 13, 13]);
+  assert.ok(A.includes('t: () => stormView(app.clouds.cells, stormLow()).t, get fov() { return stormView(app.clouds.cells, stormLow()).fov; }')); for (const h of [296, 316, 330, 390]) { const y = (h / 2) * (1 - Math.tan((37 - 13) * Math.PI / 180) / Math.tan(37 * Math.PI / 180)); assert.ok(y > 60, `${h} px: the horizon ${y.toFixed(0)} px over the foot of the picture`); }
+  // where the page asks
+  assert.match(A, /const own = !placed \|\| \(!tween\.on && camera\.position\.distanceTo\(placed\) > 1\), to = cloudView\(app\.view, tween\.on \? placed\.y : camera\.position\.y, own, app\.clouds, cloudsWere\);/); assert.match(A, /cloudsWere = app\.clouds; app\.clouds = cloudNow\(\);/);
+  assert.match(A, /mountWeather\(\$\('#wxExplore'\), wxApi, \{ open: [^}]*look: lookAtStorm \}/); assert.ok(!/mountWeather\(\$\('#wxTrain'\), wxApi, /.test(A));
+  // the panel's button to a storm that no thunder brings near: it says where the storm is, since clouds and haze often hide it
+  const done = [], look = new Function('app', 'setView', 'selectSpot', 'intoSight', 'viewport', 'toast', 'wxNum', `${cut(A, '  function lookAtStorm() {', '  wxPanels.push(mountWeather')}\nreturn lookAtStorm;`)({ clouds: s }, (v) => done.push(v), () => {}, () => {}, null, (t) => done.push(t), (x) => String(Math.round(x))); look();
+  assert.equal(done[0], 'storm'); assert.match(done[1], new RegExp(`^CB อยู่กลางภาพ ห่างราว ${Math.round(s.cells[0].dist_m / 1000)} กม\\. \\(ค่าประมาณ\\) · ถ้ามองไม่เห็น `));
+});
+test('the page: the default day opens with the usual few clouds, and says so before the script runs', () => {
+  const A = read('src/90-app.js'), amt = new Function('wxAmtTh', `${A.match(/const CLOUD_AMT = [^\n]*/)[0]}\nreturn CLOUD_AMT;`)(M.wxAmtTh), idx = +A.match(/visIdx: 5, cloudIdx: (\d),/)[1];
+  assert.equal(amt[idx], 'FEW'); assert.ok(read('src/template.html').includes(`<output id="outCloud">${M.wxAmtTh('FEW')}</output>`));
+});
+test('the page: a cloud whose amount no report gives: the slider stands at the amount drawn and says that it is not known', () => {
+  const R = pageRig(), at = (g) => { R.setWeather(paste(`VTBD 010000Z 25005KT 6000 ${g} 27/24 Q1008`).state); assert.equal(R.$('#inCloud').attrs['aria-valuetext'], R.out()[3]); return [R.pos()[3], R.out()[3]]; };
+  assert.deepEqual(['///020', '//////CB', 'FEW018 ///080', 'SCT020', 'NSC', 'VCTS NSC'].map(at), [[1, 'ไม่ทราบปริมาณ (ฉากใช้ FEW)'], [1, 'ไม่ทราบปริมาณ (ฉากใช้ FEW)'], [1, 'เล็กน้อย (FEW)'], [2, 'บางส่วน (SCT)'], [0, 'ไม่มี'], [0, 'มีแต่ CB/TCU']]);
+});
+test('the page: a low overcast of the LCL is IMC for the circuit and the gates of the flight, as in the brief', () => {
+  const R = pageRig(), { app } = R, T = app.train; app.mode = 'train'; T.scene = 'east';
+  try {
+    M.setAircraft(CARDS.trainer.card); R.setWeather(wxEdit(climoState(10, 420), { cloud: 'OVC' })); assert.equal(R.circuitWhy(), null); assert.deepEqual([R.flightOpts().imc, !!R.flightOpts().circuit], [false, true]);
+    app.cloudBase = 'lcl'; R.applyWeather(); assert.ok(app.clouds.layers[0].base_m < 250, `${app.clouds.layers[0].base_m} m`); assert.equal(R.circuitWhy(), M.CIRCUIT_IMC); assert.deepEqual([R.flightOpts().imc, R.flightOpts().circuit], [true, false]); assert.deepEqual(R.newTraining().ev.gateFt, [1000, 500, 300]);
+    const el = new El(), foot = new El(); foot.append(new El('small')); el.append(new El(), foot); UI.wxBrief(el, app.wxs, '21R', true, 1005, 'lcl'); assert.match(el.textContent, /IMC \(เพดานเมฆที่เป็นค่าประมาณต่ำกว่า 1,500 ft\) · เพิ่มจุดตรวจความเสถียรที่ 1,000 ft/);
+  } finally { M.setAircraft(CARD); setActiveRunway('21R'); }
 });
 test('the page: the wind cards: headwind or tailwind in words, and for VRB the most that can come across', () => {
   const R = pageRig(); setActiveRunway('21R'); assert.deepEqual(Object.keys(R.cards()), ['calm', 'head', 'xr', 'xl'], 'no weather, no fifth card');
@@ -756,8 +838,9 @@ test('the page: the wind cards: headwind or tailwind in words, and for VRB the m
 });
 test('the page: a slider edits the state in use and leaves the viewer\'s own values, the clock and the training wind alone', () => {
   const R = pageRig(), { app } = R; R.setWeather(sceneState('ts_sep_evening')); const clock = R.clock(); app.train.scn = 'xl'; app.demo = {};
+  for (const [i, amt] of [[1, 'FEW'], [2, 'SCT'], [3, 'BKN'], [4, 'OVC']]) { R.slide('#inCloud', i); assert.deepEqual([app.wxs.clouds.map((c) => c.amt), R.pos()[3], R.out()[3]], [[amt], i, `${M.WX_AMT_TH[amt]} (${amt})`], 'a step is the amount it names'); }
   R.calls.panels = R.calls.light = R.calls.env = 0; R.slide('#inVis', 3); assert.deepEqual([R.calls.panels, R.calls.light, R.calls.env], [1, 1, 0], 'the panels follow an edit, and so does the light, with the sun where it is'); R.slide('#inCloud', 0); assert.ok(app.demo, 'same runway: the demo flight goes on'); R.slide('#inWdir', 40);
-  assert.deepEqual([R.out(), R.pos(), app.demo], [['040°T', '15 kt', '5 กม.', 'ไม่มี', '03L · ลมปะทะหน้า 15 kt'], [40, 15, 3, 0], null]); assert.deepEqual([app.wxs.id, app.wxs.edited, app.wxs.visibility_m, app.wxs.clouds], ['ts_sep_evening', true, 5000, []]);
+  assert.deepEqual([R.out(), R.pos(), app.demo], [['040°T', '15 kt', '5 กม.', 'มีแต่ CB/TCU', '03L · ลมปะทะหน้า 15 kt'], [40, 15, 3, 0], null]); assert.deepEqual([app.wxs.id, app.wxs.edited, app.wxs.visibility_m, app.wxs.clouds], ['ts_sep_evening', true, 5000, []]);
   assert.deepEqual([app.visIdx, app.cloudIdx, R.clock(), app.train.scn, app.train.rwy], [5, 1, clock, 'xl', '03L']);
   assert.deepEqual(['#inWdir', '#inWkt', '#inVis', '#inCloud'].map((q) => R.$(q).attrs['aria-valuetext']), R.out().slice(0, 4), 'after a slider too');
   R.setWeather(null); assert.deepEqual(app.wind, { fromDeg: 40, kt: 9 }, 'the viewer\'s wind was never written');
@@ -817,7 +900,12 @@ test('the page wiring: both hosts, no HTML from the panel, keys typed in the box
   const APP = code('src/90-app.js'), UISRC = code('src/86-wxui.js'), html = read('src/template.html');
   for (const id of ['wxExplore', 'wxTrain']) { assert.equal(html.split(`id="${id}"`).length, 2, id); assert.ok(APP.includes(`mountWeather($('#${id}'), wxApi`), id); }
   assert.doesNotMatch(UISRC, /innerHTML|outerHTML|insertAdjacentHTML|document\.write|createContextualFragment|\beval\b|fetch\(/);
-  assert.match(APP, /if \(app\.wxs\) wxBrief\(\$\('#brief'\), app\.wxs, app\.train\.rwy, app\.train\.scn === 'wx', app\.wxs\.imc && startFt\(\)\);/);
+  assert.match(APP, /if \(app\.wxs\) wxBrief\(\$\('#brief'\), app\.wxs, app\.train\.rwy, app\.train\.scn === 'wx', imcNow\(\) && startFt\(\), app\.cloudBase\);/);
+  // the choice of the base: read safely, saved, drawn at once, in the briefing of the training setup too
+  const stored = APP.match(/cloudBase: (store\.get\('afl-cloudbase'[^,]*, 'metar'\) === 'lcl' \? 'lcl' : 'metar'),/)[1]; assert.deepEqual(['lcl', 'metar', 'junk', null, 1].map((v) => new Function('store', `return ${stored}`)({ get: () => v })), ['lcl', 'metar', 'metar', 'metar', 'metar']);
+  const did = [], set = new Function('app', 'store', 'applyWeather', 'refreshWx', 'keepOverview', 'fitRunway', 'refreshSetup', 'previewFlight', `return ${APP.match(/setBase: (\(rule\) => \{.*?\}) \};/)[1]}`), W = { mode: 'explore' }, go = set(W, { set: (...a) => did.push(a.join()) }, ...['draw', 'words', 'view', 'runway', 'setup', 'flight'].map((k) => () => did.push(k)));
+  go('lcl'); assert.deepEqual([W.cloudBase, did.splice(0)], ['lcl', ['afl-cloudbase,lcl', 'draw', 'words', 'view']]); W.mode = 'train'; go('metar'); assert.deepEqual([W.cloudBase, did], ['metar', ['afl-cloudbase,metar', 'draw', 'words', 'view', 'runway', 'setup', 'flight']], 'a flight of the setup is made again under the new rule: it may be IMC now');
+  assert.match(html, /id="inCloud" min="0" max="4" step="1"><output id="outCloud">เล็กน้อย \(FEW\)<\/output>/);
   assert.match(APP, /for \(const k of app\.wxs \? \['wx', \.\.\.scnKeys\] : scnKeys\)/); assert.match(APP, /\$\('#scSub'\)\.textContent = `[^`]*scnOf\(app\.train\.scn\)\.label/);
   // nothing of a pasted report goes through innerHTML: the wind card's words are the panel's own, its wind only numbers and VRB
   for (const m of APP.matchAll(/innerHTML = [^\n]*/g)) assert.doesNotMatch(m[0], /app\.wxs|\.raw\b|\.warnings/, m[0].slice(0, 90));

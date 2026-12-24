@@ -13,7 +13,8 @@
 //   sky      'analytic' (10-atmo.js, 40-sky.js) or 'lut' (Hillaire 2020: 12-skylut.js, 39-skylut.js); skyLut: which LUT
 //            sizes of §7.1, 'mobile' (sky view 96×50, aerial perspective 32²×16) or 'pc' (200×100, 32³); aerial: aerial
 //            perspective in the haze, which comes with the 'lut' sky and is no switch of its own
-//   clouds   'flat' one 2D layer, 'layers' several with Cb impostors, 'volume' ray marched at a quarter of the resolution
+//   clouds   'flat' one 2D layer; 'layers' several, with the Cb and TCU ray marched in a small picture of their own (42-cb.js); 'volume' the same in finer steps
+//            until the layers too are ray marched, at a quarter of the resolution
 //   rain     streaks around the camera; drops: on the cockpit glass; wetReflect: runway reflections; shafts: light shafts
 //   budgetMs most GPU time per frame for those weather features (§7.6, ค่าประมาณ; the frame has 16.7 ms at 60 fps)
 // But for the sky and the haze (plan P6), `medium` draws exactly what `balanced` drew before plan P1, and `high` what `high`
@@ -23,17 +24,17 @@
 // viaducts, stations, the HUD; and at every level an object at the reported visibility keeps the 5 % contrast of the MOR.
 const QUALITY = Object.freeze({
   low: Object.freeze({
-    name: 'ต่ำ', hint: 'ภาพและเงาหยาบลง ใช้ท้องฟ้าแบบง่าย และลดต้นไม้ เมืองที่ไกลสนาม และไฟส่องลานจอด · สำหรับเครื่องที่ภาพกระตุก',
+    name: 'ต่ำ', hint: 'ภาพหยาบลง ท้องฟ้าแบบง่าย เมฆชั้นเดียว ไม่มี CB ลดต้นไม้ เมืองไกล และไฟลานจอด · สำหรับเครื่องที่ภาพกระตุก',
     pr: 1, shadow: 1024, bake: Object.freeze({ inner: 0.5, outer: 0.6 }), trees: 0.5, city: 1500, floods: 2, panel: 0.5,
     sky: 'analytic', skyLut: null, aerial: false, clouds: 'flat', rain: 2000, drops: false, wetReflect: false, shafts: false, budgetMs: 1,
   }),
   medium: Object.freeze({
-    name: 'กลาง', hint: 'ภาพและเงาคมปานกลาง ท้องฟ้าสมจริงขึ้น · เหมาะกับมือถือ',
+    name: 'กลาง', hint: 'ภาพและเงาคมปานกลาง ท้องฟ้าสมจริงขึ้น เมฆหลายชั้นมีความหนา และเมฆ CB · เหมาะกับมือถือ',
     pr: 1.25, shadow: 2048, bake: Object.freeze({ inner: 0.5, outer: 0.6 }), trees: 1, city: Infinity, floods: 4, panel: 0.75,
     sky: 'lut', skyLut: 'mobile', aerial: true, clouds: 'layers', rain: 8000, drops: true, wetReflect: false, shafts: false, budgetMs: 3,
   }),
   high: Object.freeze({
-    name: 'สูง', hint: 'ภาพและเงาคมที่สุด ท้องฟ้าสมจริงขึ้น ต้นไม้และเมืองหนาแน่นขึ้น · เหมาะกับคอมพิวเตอร์ที่มีการ์ดจอ',
+    name: 'สูง', hint: 'ภาพและเงาคมสุด ท้องฟ้าสมจริงขึ้น เมฆหลายชั้นและ CB ต้นไม้และเมืองแน่นขึ้น · สำหรับคอมพิวเตอร์ที่มีการ์ดจอ',
     pr: 2, shadow: 4096, bake: Object.freeze({ inner: 1, outer: 1 }), trees: 1, city: Infinity, floods: 4, panel: 1,
     sky: 'lut', skyLut: 'pc', aerial: true, clouds: 'volume', rain: 20000, drops: true, wetReflect: true, shafts: true, budgetMs: 6,
   }),
@@ -42,8 +43,8 @@ const QUALITY = Object.freeze({
 // rain and wet runway) adds its own; the UI and the documents may name no other.
 const QUALITY_BUILT = Object.freeze({
   low: Object.freeze(['sky:analytic', 'clouds:flat']),
-  medium: Object.freeze(['sky:lut', 'aerial', 'clouds:flat']),
-  high: Object.freeze(['sky:lut', 'aerial', 'clouds:flat']),
+  medium: Object.freeze(['sky:lut', 'aerial', 'clouds:layers']),
+  high: Object.freeze(['sky:lut', 'aerial', 'clouds:layers']),
 });
 // A device that cannot draw into half floats (SkyLut.works, 39-skylut.js) gets low's sky and haze at every level. The hint of
 // its level and the meter's report then say so.
@@ -138,7 +139,7 @@ class MeterSet {   // the statistics of one scene
 // A part that draws in two places has two queries in its frame, one after the other, and their sum is its one result: the sky
 // draws its tables before the picture and the dome inside it. So its median and 95th percentile are those of the whole part.
 // Results arrive some frames later and are only polled, never waited for. While off, no call reaches gl.
-const GPU_POOL = 8;   // most query objects alive (three labels, four queries, results a few frames late)
+const GPU_POOL = 24;   // most query objects alive (three labels, up to five queries a frame for the clouds, results a few frames late)
 class GpuMeter {
   constructor(gl, onResult, labels = METER_LABELS) {
     this.gl = gl; this.onResult = onResult; this.labels = labels;

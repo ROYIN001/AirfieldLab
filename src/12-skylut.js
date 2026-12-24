@@ -429,7 +429,7 @@ function skyIrradiance(A, sun, ...at) {
 // while the sun lights the sky. No sunbeam reaches the haze under it, so that haze takes the light of the cloud's underside and the
 // sun's disc is gone (skyShut, 39-skylut.js); without this an overcast late in the day stood before a clear golden horizon, and rain in
 // 2 to 3 km before a cream glow. It goes out toward fog, from 1,500 m down to 800 m: fog is white already, and with a vertical visibility
-// the "cloud" is the fog itself. Layers with a base and a light of their own are plan P7.
+// the "cloud" is the fog itself. The height it reaches up to is the base of the layer (SkyLut.shut).
 const skyClosed = (cover, visM, sunY) => smoothstep(0.75, 1, cover) * smoothstep(800, 1500, visM) * smoothstep(-0.16, -0.1, sunY);
 // Everything SkySystem needs for a sun direction in the air A (about 2 ms): the sunlight and the sky's irradiance (page), the
 // ground's radiance under them (rel, for skyRadiance), and the scale from rel to page radiance.
