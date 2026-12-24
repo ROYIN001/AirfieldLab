@@ -102,6 +102,7 @@ not fly this fictional aeroplane. Upper-wing markings and exact shades are estim
 | file | content | made by | licence |
 |---|---|---|---|
 | `models/trainer.json` | the trainer's 3D model for the page: a glTF 2.0 binary in base64 with its textures, the parts the simulator turns as separate nodes, and the SHA-256 of the binary | a Blender 5.3 build script of the project (not kept in this repository), from the card's dimensions | MIT (`LICENSE`) |
+| `models/c172s.json` | the 172's 3D model, shown for both 172 cards: the same form as the trainer's file. No maker's drawing, photo, scan or model is copied and no maker's mark is shown. The paint is drawn anew after photographs of the Royal Thai Air Force's T-41D (a military 172): national roundel, flag, service title and invented numbers, no unit badge, no royal emblem. Unofficial: not made, checked or endorsed by the air force | a Blender 5.3 build script of the project (not kept in this repository), from the dimensions of `aircraft/c172s.json` and published figures of the type | MIT (`LICENSE`) |
 
 ## Other sources in the page (not files in this folder)
 
@@ -154,3 +155,7 @@ https://www.openstreetmap.org/copyright และผู้ที่เผยแ�
 ไม่ได้ใช้แบบ ภาพ หรือโมเดลของผู้ผลิตรายใด และไม่มีตราผู้ผลิต รูปทรงและรายละเอียดที่บัตรไม่ได้กำหนดเป็นค่าประมาณ
 ลวดลายวาดใหม่ตามลาย แดง ขาว กรมท่า ของเครื่องฝึก PC-9 กองทัพอากาศไทยจากภาพถ่ายสาธารณะ มีวงกลมและธงชาติ ไม่มีตราหน่วย
 ตราราชการ หรือหมายเลขเครื่องจริง เป็นลายไม่เป็นทางการ กองทัพอากาศไม่ได้จัดทำหรือรับรอง และเครื่องลำนี้เป็นเครื่องสมมติ
+
+โมเดลสามมิติของ C172 `models/c172s.json` (ใช้กับบัตร `c172s.json` และ `c172r.json`) เป็นงานของ repo เอง สร้างใน Blender จากขนาดในบัตรและตัวเลขที่เผยแพร่ ใช้สัญญาอนุญาต MIT
+ไม่มีตราผู้ผลิต ลายสีวาดขึ้นใหม่โดยดูจากภาพถ่ายเครื่อง T-41D ของกองทัพอากาศไทย มีเครื่องหมายวงกลม ธงชาติ และชื่อกองทัพอากาศ หมายเลขเป็นเลขสมมุติ ไม่มีตราหน่วยและไม่มีตราสัญลักษณ์ราชวงศ์
+เป็นงานไม่เป็นทางการ กองทัพอากาศไม่ได้จัดทำ ตรวจ หรือรับรอง

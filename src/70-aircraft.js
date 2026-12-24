@@ -1,7 +1,8 @@
 // ───────────────────────── Generic two-seat turboprop trainer (procedural model) ─────────────────────────
 // Model axes: +X nose, +Y up, +Z right wing; origin at the centre of gravity. Gear points match the trainer's AC.gear.
 // The other types of the training pane (plan C1) fly this same model, fitted to their card by fit(spec) (spec from
-// modelSpec in 22-types.js): per-type shapes are later work, and the Thai type note says the picture is generic.
+// modelSpec in 22-types.js), unless the type has a model of its own (a row in TYPE_MODELS, 71-model.js); the Thai type
+// note says which of the two the picture is.
 
 function naca(m, p, t, x) {
   const yt = 5 * t * (0.2969 * Math.sqrt(x) - 0.126 * x - 0.3516 * x * x + 0.2843 * x ** 3 - 0.1036 * x ** 4);
