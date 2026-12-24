@@ -1479,8 +1479,8 @@ async function main() {
       const iasEl = $('#iIas'); iasEl.textContent = fmt(ias);
       // the tile's unit follows spdUnit (review of plans C3–C7): an airliner's kias() is KCAS, so its label reads CAS
       const iasLbl = iasEl.previousElementSibling, iasTxt = spdUnit() === 'KCAS' ? 'CAS kt' : 'IAS kt'; if (iasLbl.textContent !== iasTxt) iasLbl.textContent = iasTxt;
-      // green inside the band the flight is judged by: that of the gates on final, ±10 kt on a leg of a circuit
-      const [lo, hi] = fl.run && !fl.run.final ? [fl.run.kias - 10, fl.run.kias + 10] : fl.ev.speedBand(a.hWheel); iasEl.className = fl.ev.td ? '' : ias >= lo && ias <= hi ? 'ok' : 'am';
+      // green inside the band the flight is judged by: that of the gates on final, ±10 kt on a leg of a circuit and round the speed of flaps short of landing (SPD)
+      const [lo, hi] = fl.run && !fl.run.final ? [fl.run.kias - 10, fl.run.kias + 10] : V.leg ? [V.cmd - 10, V.cmd + 10] : fl.ev.speedBand(a.hWheel); iasEl.className = fl.ev.td ? '' : ias >= lo && ias <= hi ? 'ok' : 'am';
       $('#iAlt').textContent = fmt(Math.max(0, a.hWheel / FT)); $('#iVs').textContent = fmtVs(a.vs);
       $('#iHdg').textContent = brgText(magHeading(a.psi * RAD));   // magnetic, as the HUD
       const vor = dvorReadout(fl.ac.x[0], fl.ac.x[1], -fl.ac.x[2]);   // DVOR/DME BKK: radial (°M) and slant distance

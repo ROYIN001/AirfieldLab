@@ -697,7 +697,7 @@ test('the grey small print keeps 4.5:1 on the three inks', () => {
 });
 test('the page beside the flight: what a learner needs stays in sight and says what is true', () => {
   // the speed tile is green inside the band the flight is judged by
-  assert.match(APP, /\[fl\.run\.kias - 10, fl\.run\.kias \+ 10\] : fl\.ev\.speedBand\(a\.hWheel\); iasEl\.className = fl\.ev\.td \? '' : ias >= lo && ias <= hi \? 'ok' : 'am';/); assert.doesNotMatch(APP, /Math\.abs\(ias - V\.cmd\)/);
+  assert.match(APP, /\[fl\.run\.kias - 10, fl\.run\.kias \+ 10\] : V\.leg \? \[V\.cmd - 10, V\.cmd \+ 10\] : fl\.ev\.speedBand\(a\.hWheel\); iasEl\.className = fl\.ev\.td \? '' : ias >= lo && ias <= hi \? 'ok' : 'am';/); assert.doesNotMatch(APP, /Math\.abs\(ias - V\.cmd\)/);
   // the bank row of a circuit gives the limit of the leg flown (20° on the climb and the turn onto crosswind of the DA40s)
   assert.match(APP, /เอียงไม่เกิน \$\{bankLimit\(c, at\.i\)\}°/);
   // a new pane starts at its heading; the start of a flight stays in sight, long texts are folded; a flight can be left
