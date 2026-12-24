@@ -46,6 +46,25 @@ export function triangles({ json, glb, NODES }, names, material) {
     return T;
   }));
 }
+// the triangles of nodes and all they carry as the rig has them now, in the axes of `top`; keep(mesh) picks the meshes
+export function posed(N, names, top, keep = () => true) {
+  const T = []; for (const k of names) N[k].traverse((o) => {
+    if (!o.geometry?.attributes.position || !o.geometry.index || !keep(o)) return;
+    const a = o.geometry.attributes.position.array, ix = o.geometry.index.array, w = [], at = placeIn(o, [0, 0, 0], top), e = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((u) => placeIn(o, u, top).map((v, k) => v - at[k]));
+    for (let i = 0; i < a.length; i += 3) w.push(at.map((v, k) => v + a[i] * e[0][k] + a[i + 1] * e[1][k] + a[i + 2] * e[2][k]));
+    for (let i = 0; i < ix.length; i += 3) T.push([w[ix[i]], w[ix[i + 1]], w[ix[i + 2]]]);
+  });
+  return T;
+}
+// how many pairs of triangles, one of A and one of B, cut each other: an edge of one goes through the other
+export function crossings(A, B) {
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const through = (p, q, [a, b, c]) => { const d = sub(q, p), e = sub(b, a), f = sub(c, a), h = cross(d, f), k = dot(e, h); if (Math.abs(k) < 1e-14) return false; const s = sub(p, a), u = dot(s, h) / k, g = cross(s, e), v = dot(d, g) / k, t = dot(f, g) / k; return u >= 0 && v >= 0 && u + v <= 1 && t >= 0 && t <= 1; };
+  const cut = (s, t) => [0, 1, 2].some((i) => through(s[i], s[(i + 1) % 3], t)), box = (t) => [0, 1, 2].map((k) => [Math.min(t[0][k], t[1][k], t[2][k]), Math.max(t[0][k], t[1][k], t[2][k])]);
+  const boxes = B.map(box), all = [0, 1, 2].map((k) => [Math.min(...boxes.map((b) => b[k][0])), Math.max(...boxes.map((b) => b[k][1]))]); let n = 0;
+  for (const s of A) { const b = box(s); if (all.some(([lo, hi], k) => lo > b[k][1] || hi < b[k][0])) continue; B.forEach((t, i) => { if (boxes[i].every(([lo, hi], k) => lo <= b[k][1] && hi >= b[k][0]) && (cut(s, t) || cut(t, s))) n++; }); }
+  return n;
+}
 // the leading and trailing edge x of the right wing with its flap and aileron at each station z
 export function wingEdges(model, zs, names = ['wing', 'flapR', 'ailR'], material = 'AFL_paint') {
   const T = triangles(model, names, material);
@@ -153,22 +172,22 @@ export function typeNodes(ac, file) { const top = ac.body.children.find((o) => o
 // Every type's model in the rig: the parts turn the right way, each wheel point follows the ground up to the card's
 // stroke and no further, the lamps and the landing light move and go back, and fit(null) leaves the generic rig as it was.
 // rows: the text of the type's row (src/7N-model-….js); file: its model file; spec: modelSpec's result for the type.
-// url: the model's address, by default that of the first row in the text.
-export async function checkRig({ rows, file, spec, url = rows.match(/file: '([^']+)'/)[1], trainer = JSON.parse(read('data/models/trainer.json')) }) {
+// url: the row's file, for a text with more than one row.
+export async function checkRig({ rows, file, spec, trainer = JSON.parse(read('data/models/trainer.json')), url = rows.match(/file: '([^']+)'/)[1] }) {
   const { NODES } = openFile(file);
-  const { ac, said, asked } = await dress({ 'models/trainer.json': trainer, [url]: file }, { rows });
+  const { ac, said, asked, TYPE_MODELS } = await dress({ 'models/trainer.json': trainer, [url]: file }, { rows });
   const generic = { pos: [...ac.lights.geometry.attributes.position.array], lamp: [...ac.lights.geometry.attributes.aP.array], land: ac.land.position.clone() };
   assert.deepEqual(asked, ['models/trainer.json'], 'nothing is loaded before the type is chosen');
   ac.fit(spec); assert.ok(ac.root.visible && ac.body.position.y === spec.lift, 'the generic model stands there while the file is on its way');
   await ac.typeReady; assert.deepEqual(said, []);
   const { top, N } = typeNodes(ac, url), P = (k, p) => placeIn(N[k], p, top), far = { x: 0, y: 50, z: 0 };
-  assert.ok(top.visible && !ac.root.visible); assert.equal(ac.body.position.y, 0);
+  assert.ok(top.visible && !ac.root.visible); assert.equal(ac.body.position.y, 0); const own = TYPE_MODELS.find((r) => r.file === url); assert.equal(ac.viewScale, own.viewScale ?? 1, 'the room of the outside cameras');
   // surfaces, by where the trailing edge goes: + de and flaps down, da + right aileron up, dr + the rudder's trailing edge to the left of the nose's turn
   const aft = (k) => { const g = N[k].children.concat(N[k]).find((o) => o.geometry && o.geometry.attributes.position); let best = null; const a = g.geometry.attributes.position.array; for (let i = 0; i < a.length; i += 3) { const p = [a[i], a[i + 1], a[i + 2]], w = P(k, p); if (!best || w[0] < best.w[0]) best = { p, w }; } return best; };
   ac.group.position.set(far.x, far.y, far.z); ac.pose({ flaps: 0 });
-  const rest = Object.fromEntries(['ailL', 'ailR', 'flapL', 'flapR', 'elev', 'rud'].map((k) => [k, aft(k)])), moved = (k, axis) => P(k, rest[k].p)[axis] - rest[k].w[axis];
+  const rest = Object.fromEntries(['ailL', 'ailR', 'flapL', 'flapR', 'elev', 'rud'].map((k) => [k, aft(k)])), moved = (k, axis) => P(k, rest[k].p)[axis] - rest[k].w[axis], hinge = { flapL: P('flapL', [0, 0, 0]), flapR: P('flapR', [0, 0, 0]) }, turned = (k) => moved(k, 1) - (P(k, [0, 0, 0])[1] - hinge[k][1]);   // turned: less the way a flap slides down
   ac.pose({ de: 0.2, da: 0.2, dr: 0.2, flaps: 1 });
-  assert.ok(moved('ailR', 1) > 0.01 && moved('ailL', 1) < -0.01, 'ailerons'); assert.ok(moved('flapR', 1) < -0.05 && moved('flapL', 1) < -0.05, 'flaps'); assert.ok(moved('elev', 1) < -0.01, 'elevator'); assert.ok(Math.abs(moved('rud', 2)) > 0.01 && Math.sign(moved('rud', 2)) === Math.sign(rudderSide()), 'rudder');
+  assert.ok(moved('ailR', 1) > 0.01 && moved('ailL', 1) < -0.01, 'ailerons'); assert.ok(turned('flapR') < -0.05 && turned('flapL') < -0.05, 'flaps'); assert.ok(moved('elev', 1) < -0.01, 'elevator'); assert.ok(Math.abs(moved('rud', 2)) > 0.01 && Math.sign(moved('rud', 2)) === Math.sign(rudderSide()), 'rudder');
   // legs: hanging, a little way in, and past the stroke
   const legs = { nose: spec.stroke.nose, mainL: spec.stroke.main, mainR: spec.stroke.main }, foot = (k) => { const up = NODES[k + '_wheel'].parent; return P(up, NODES['DATUM_CONTACT_' + k].at.map((v, i) => v - NODES[up].at[i])); };   // the wheel point, held by what carries the wheel
   for (const k of Object.keys(legs)) {
@@ -180,7 +199,7 @@ export async function checkRig({ rows, file, spec, url = rows.match(/file: '([^'
   const r = NODES.mainL_wheel.at[1] - NODES.DATUM_CONTACT_mainL.at[1], y = -NODES.DATUM_CONTACT_mainL.at[1] - 0.03; ac.group.position.set(0, y, 0); ac.pose({}); const a0 = N.mainL_wheel.rotation.z; ac.group.position.set(r, y, 0); ac.pose({}); assert.ok(Math.abs(a0 - N.mainL_wheel.rotation.z - 1) < 1e-3, 'the wheels roll');
   // propellers: blades while the engine stands, discs of their size while it runs; the lamps; the cockpit view
   const props = N.blades ? [''] : ['1', '2'], pos = ac.lights.geometry.attributes.position, lamp = ac.lights.geometry.attributes.aP;
-  ac.spin(1, false); for (const k of props) assert.ok(N['blades' + k].visible && !N['disc' + k].visible && N['spinner' + k].rotation.x === 1); ac.spin(2, true); for (const k of props) assert.ok(!N['blades' + k].visible && N['disc' + k].visible);
+  ac.spin(1, false); for (const k of props) assert.ok(N['blades' + k].visible && !N['disc' + k].visible && N['spinner' + k].rotation.x === 1); ac.spin(2, true); for (const k of props) assert.ok(N['blades' + k].visible === !!own.fan && N['disc' + k].visible === !own.fan && N['spinner' + k].rotation.x === 2 && (own.fan ? N['blades' + k].rotation.x > 0 : N['blades' + k].rotation.x === 2), 'a fan in a duct keeps its blades, a propeller blurs');
   ['NAV_L', 'NAV_R', 'TAIL', 'STROBE_L', 'STROBE_R', 'BEACON_TOP', 'BEACON_BOT', 'LAND_L', 'LAND_R'].forEach((k, i) => { if (NODES['LT_' + k]) { near([...pos.array.slice(i * 3, i * 3 + 3)], NODES['LT_' + k].at, 1e-3, k); assert.equal(lamp.array[i * 4], generic.lamp[i * 4], k); } else assert.equal(lamp.array[i * 4], 0, k); });
   ac.inCockpit(true); assert.ok(top.visible && !N.pilotF.visible && !ac.root.visible); ac.inCockpit(false); assert.ok(N.pilotF.visible && !ac.root.visible);
   // back to the trainer, and to the type again without a second load
