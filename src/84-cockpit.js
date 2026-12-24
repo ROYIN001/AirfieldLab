@@ -15,7 +15,7 @@
 //            rest keeps the picture. It is the lit part of the screen, without bezel and labels. The drawing keeps its proportions
 //            on the real face (black at the sides if they differ). pad: pixels cut away beyond the rectangle and filled with the
 //            drawing's edge, for a round dial whose face is a little larger. dial: a printed instrument, lit by the day and only
-//            faintly by itself. mat: 'AFL_placard' where the face is of that material. With no drawer the fixed picture stays.
+//            faintly by itself. round: a round dial on a square face, whose corners would stand out over the bezel: they are left away. mat: 'AFL_placard' where the face is of that material. With no drawer the fixed picture stays.
 //   parts    { id, pick: [box, …], tris, pivot: [x, y, z], dof: ['rz', …], from(S, P), at(v), pace, range, on, also, make, tick }
 //            pick: boxes [x0, y0, z0, x1, y1, z1]; a connected piece of the mesh wholly inside one of them belongs to the part.
 //            tris: how many triangles that must be, so that a changed file loses the part (one warning) and fails its test and
@@ -66,8 +66,10 @@ function ckPick({ n, lo, hi }, boxes) {
 }
 // Cuts a soup of triangles (corners [x, y, z, nx, ny, nz, u, v], three to a triangle) along a rectangle of uv → { in, out }, both
 // soups with the places, normals and uv of the cut worked out along the edges
-function ckCut(soup, [u0, v0, u1, v1]) {
-  const sides = [(c) => c[6] - u0, (c) => u1 - c[6], (c) => c[7] - v0, (c) => v1 - c[7]], inn = [], out = [];
+// round: along the circle (a polygon of 32 sides) in the rectangle instead
+function ckCut(soup, [u0, v0, u1, v1], round = false) {
+  const sides = round ? Array.from({ length: 32 }, (_, i) => { const a = i / 16 * Math.PI, w = (u1 - u0) / 2, h = (v1 - v0) / 2; return (c) => Math.min(w, h) * (1 - (c[6] - u0 - w) / w * Math.cos(a) - (c[7] - v0 - h) / h * Math.sin(a)); })
+    : [(c) => c[6] - u0, (c) => u1 - c[6], (c) => c[7] - v0, (c) => v1 - c[7]], inn = [], out = [];
   const fan = (poly, to) => { for (let i = 2; i < poly.length; i++) to.push(poly[0], poly[i - 1], poly[i]); };
   for (let t = 0; t < soup.length; t += 3) {
     let poly = soup.slice(t, t + 3);
@@ -197,6 +199,7 @@ function ckBuild(row, file, N, mats, ac, lit) {
     if (!mesh) { said(spec.id); continue; }
     const face = soupOf(mesh), uv = spec.uv.map((v) => v / row.atlas), p = (spec.pad || 0) / row.atlas, cut = ckCut(face.rest, [uv[0] - p, uv[1] - p, uv[2] + p, uv[3] + p]);
     if (!cut.in.length) { said(spec.id); continue; }
+    if (spec.round) cut.in = ckCut(cut.in, uv, true).in;
     face.rest = cut.out; face.cut++;
     const o = new THREE.Mesh(geoFrom(cut.in), mesh.material); o.name = `ck_${spec.id}`; o.castShadow = false; o.receiveShadow = true; N[spec.node || home].add(o);
     screens.push({ spec, drawer, o, uv, base: mesh.material, aspect: ckAspect(cut.in, uv), mem: {}, late: Infinity, ctx: null, tex: null, mat: null, off: false });

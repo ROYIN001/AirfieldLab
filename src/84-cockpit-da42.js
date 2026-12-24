@@ -83,7 +83,7 @@
     atlas: 2048,
     screens: [
       { id: 'pfd', uv: [0, 0, 1269.8, 901.1], draw: ckGlass('g1000_pfd', 1082, 20), px: 1024 }, { id: 'mfd', uv: [0, 901.1, 1269.8, 1802.2], draw: ckGlass('g1000_mfd', 1082, 8), px: 1024 },
-      { id: 'asi', uv: [1515.5, 0, 1781.8, 266.2], draw: 'asi', px: 384, dial: true }, { id: 'ai', uv: [1781.8, 0, 2048, 266.2], draw: 'ai', px: 384, dial: true }, { id: 'altm', uv: [1515.5, 266.2, 1781.8, 532.5], draw: 'altm', px: 384, dial: true }, { id: 'compass', uv: [1781.8, 266.2, 2048, 532.5], draw: 'compass_d', px: 384, dial: true },
+      { id: 'asi', uv: [1515.5, 0, 1781.8, 266.2], draw: 'asi', px: 384, dial: true, round: true }, { id: 'ai', uv: [1781.8, 0, 2048, 266.2], draw: 'ai', px: 384, dial: true, round: true }, { id: 'altm', uv: [1515.5, 266.2, 1781.8, 532.5], draw: 'altm', px: 384, dial: true, round: true }, { id: 'compass', uv: [1781.8, 266.2, 2048, 532.5], draw: 'compass_d', px: 384, dial: true, round: true },
     ],
     parts: [
       ...common, console42(0.65), flat('lights', 0.7588, 0.459, -0.262, 0.186, 0.044, lights), flat('breakers', 0.7588, 0.34, 0.408, 0.116, 0.1, breakers),
@@ -104,8 +104,8 @@
     atlas: 2048,
     screens: [
       { id: 'pfd', uv: [3, 3, 1266.8, 898.1], draw: ckGlass('g1000_pfd', 1081, 20), px: 1024 }, { id: 'mfd', uv: [3, 904.1, 1266.8, 1799.2], draw: ckGlass('g1000_mfd', 1081, 8), px: 1024 }, { id: 'autopilot', uv: [1374, 1122, 1843, 1203], draw: autopilot, px: 512 },
-      { id: 'asi', mat: 'AFL_placard', uv: [1518.5, 3, 1778.8, 263.2], draw: 'asi', px: 384, dial: true }, { id: 'ai', mat: 'AFL_placard', uv: [1784.8, 3, 2045, 263.2], draw: 'ai', px: 384, dial: true }, { id: 'altm', mat: 'AFL_placard', uv: [1518.5, 269.2, 1778.8, 529.5], draw: 'altm', px: 384, dial: true },
-      { id: 'compass', mat: 'AFL_placard', uv: [1784.8, 269.2, 2045, 529.5], draw: 'compass_d', px: 384, dial: true },
+      { id: 'asi', mat: 'AFL_placard', uv: [1518.5, 3, 1778.8, 263.2], draw: 'asi', px: 384, dial: true, round: true }, { id: 'ai', mat: 'AFL_placard', uv: [1784.8, 3, 2045, 263.2], draw: 'ai', px: 384, dial: true, round: true }, { id: 'altm', mat: 'AFL_placard', uv: [1518.5, 269.2, 1778.8, 529.5], draw: 'altm', px: 384, dial: true, round: true },
+      { id: 'compass', mat: 'AFL_placard', uv: [1784.8, 269.2, 2045, 529.5], draw: 'compass_d', px: 384, dial: true, round: true },
     ],
     parts: [
       ...common, console42(0.655),
