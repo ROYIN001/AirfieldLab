@@ -9,7 +9,7 @@
   const box = (...b) => b.map((v, i) => v + (i < 3 ? -0.001 : 0.001));   // the boxes round the pieces are read off to a millimetre
   const FO = [[0, 0, 1.06]], DARK = [0.8125, 0.8125], METAL = [0.9375, 0.9375], WHITE = [0.0625, 0.9375];   // the other pilot's controls from the captain's; places in the model's palette
   // Where the levers turn (x, y: the pivot in the model) and stand (degrees from upright, + aft), and the plate they come out of: its height, its forward edge
-  const LEV = { top: 0.3735, x1: 16.47, thr: { x: 16.26, y: 0.3, a: [21, -26] }, flap: { x: 16.3, y: 0.27, a: (i) => -36 + 9 * i }, brake: { x: 16.3, y: 0.27, a: [-33, -21, 34] } };
+  const LEV = { top: 0.3735, x1: 16.47, thr: { x: 16.242, y: 0.3, a: [21, -26] }, flap: { x: 16.328, y: 0.27, a: (i) => -34 + 8.5 * i }, brake: { x: 16.335, y: 0.26, a: [-23, -13, 42] } };
   const at = (L, a) => (LEV.x1 - (L.x - Math.tan(a * DEG) * (LEV.top - L.y))) * 2000;   // where a lever comes through the plate
   // That plate, 2 units a millimetre, forward up: slots and names of the speed brake (left), the thrust levers and the flaps (right), and beside both wheels the scale of the trim, whose
   // pointer goes with the elevator's rest position (the sim trims with the elevator: a stabilizer waits for plan L2)
@@ -51,19 +51,20 @@
       { id: 'pfd', uv: [0, 0, 512, 675.84], draw: 'b_pfd', px: 800 }, { id: 'nd', uv: [512, 0, 1024, 675.84], draw: 'b_nd', px: 800 }, { id: 'eicas', uv: [1024, 0, 1536, 675.84], draw: 'b_eicas', px: 720 },
       { id: 'stby', uv: [0, 1556.48, 256, 1884.16], draw: 'b_stby', px: 320 }, { id: 'clock', uv: [256, 1556.48, 512, 1884.16], draw: 'b_clock', px: 256 },
       { id: 'mcp', uv: [0, 675.84, 2048, 880.64], draw: 'b_mcp', px: 1800, dial: true }, { id: 'cdu', uv: [76, 906, 438, 1175], draw: 'b_cdu', px: 420 }, { id: 'ped', uv: [512, 880.64, 1269.76, 1884.16], draw: 'b_ped', px: 900, dial: true },
+      { id: 'ovh', uv: [1269.76, 880.64, 2048, 2048], draw: 'b_ovh', px: 1000, dial: true },
     ],
     parts: [
       // columns 10° aft and 8° forward, wheels 107.5° to a side
       { id: 'column', pick: [box(16.516, 0.629, -0.564, 16.614, 0.717, -0.496), box(16.557, 0.072, -0.564, 16.833, 0.683, -0.496)], tris: 204, pivot: [16.8, 0.08, -0.53], also: FO, from: (S, P) => ckStick({ up: 22.2, down: 19.3, ail: 18 })(S, P)[0], range: [-1, 1], dof: ['rz'], at: (v) => [(v > 0 ? 10 : 8) * v * DEG] },
       { id: 'yoke', on: 'column', pick: [box(16.522, 0.645, -0.714, 16.596, 0.795, -0.346)], tris: 234, pivot: [16.562, 0.698, -0.53], also: FO, from: (S, P) => ckStick({ up: 22.2, down: 19.3, ail: 18 })(S, P)[1], range: [-1, 1], dof: ['rx', 'ry', 'rz'], at: (v) => wheel(107.5 * v * DEG) },
       ...[['L', -0.688, -0.572, -0.64, -0.62, -1], ['R', -0.488, -0.373, -0.44, -0.42, 1]].flatMap(([s, z0, z1, a0, a1, way]) => [
-        { id: 'pedal' + s, pick: [box(16.962, 0.197, a0, 17.028, 0.363, a1)], tris: 24, pivot: [17.02, 0.36, (a0 + a1) / 2], also: FO, from: ckPedal(26), range: [-1, 1], dof: ['rz'], at: (v) => [-20 * way * v * DEG] },
-        { id: 'brake' + s, on: 'pedal' + s, pick: [box(16.922, 0.141, z0, 16.988, 0.259, z1)], tris: 44, pivot: [16.965, 0.2, (z0 + z1) / 2], also: FO, from: ckBrake, pace: 4, dof: ['rz'], at: (v) => [-14 * v * DEG] },
+        { id: 'pedal' + s, pick: [box(16.962, 0.197, a0, 17.028, 0.363, a1)], tris: 24, pivot: [17.02, 0.36, (a0 + a1) / 2], also: FO, from: ckPedal(26), range: [-1, 1], dof: ['rz'], at: (v) => [20 * way * v * DEG] },
+        { id: 'brake' + s, on: 'pedal' + s, pick: [box(16.922, 0.141, z0, 16.988, 0.259, z1)], tris: 44, pivot: [16.945, 0.15, (z0 + z1) / 2], also: FO, from: ckBrake, pace: 4, dof: ['rz'], at: (v) => [-14 * v * DEG] },
       ]),
       ...[['1', -0.038, -0.026, -0.056, -0.008, 0], ['2', 0.026, 0.038, 0.008, 0.056, 1]].map(([s, a0, a1, b0, b1, i]) => (
-        { id: 'thr' + s, pick: [box(16.245, 0.33, a0, 16.325, 0.5, a1), box(16.288, 0.492, b0, 16.332, 0.532, b1)], tris: 76, pivot: [LEV.thr.x, LEV.thr.y, (a0 + a1) / 2], from: ckThr(i), dof: ['rz'], at: (v) => [(LEV.thr.a[0] + (LEV.thr.a[1] - LEV.thr.a[0]) * v + 13.5) * DEG] })),
+        { id: 'thr' + s, pick: [box(16.245, 0.33, a0, 16.325, 0.5, a1), box(16.288, 0.492, b0, 16.332, 0.532, b1)], tris: 76, pivot: [LEV.thr.x, LEV.thr.y, (a0 + a1) / 2], from: ckThr(i), dof: ['rz'], at: (v) => [(LEV.thr.a[0] + (LEV.thr.a[1] - LEV.thr.a[0]) * v + 19) * DEG] })),
       // nine positions; the handle is lifted out of one detent and dropped in the next
-      { id: 'flaps', pick: [box(16.275, 0.33, 0.106, 16.32, 0.44, 0.114), box(16.274, 0.435, 0.087, 16.296, 0.455, 0.132)], tris: 56, pivot: [LEV.flap.x, LEV.flap.y, 0.11], from: ckFlap, pace: 5, range: [0, 8], dof: ['rz', 'ty'], at: (v) => [(LEV.flap.a(v) - 4.9) * DEG, 0.005 * Math.sin(Math.PI * v) ** 2] },
+      { id: 'flaps', pick: [box(16.275, 0.33, 0.106, 16.32, 0.44, 0.114), box(16.274, 0.435, 0.087, 16.296, 0.455, 0.132)], tris: 56, pivot: [LEV.flap.x, LEV.flap.y, 0.11], from: ckFlap, pace: 5, range: [0, 8], dof: ['rz', 'ty'], at: (v) => [(LEV.flap.a(v) - 14.4) * DEG, 0.005 * Math.sin(Math.PI * v) ** 2] },
       { id: 'speedbrake', pick: [box(16.36, 0.33, -0.114, 16.41, 0.42, -0.106), box(16.385, 0.416, -0.127, 16.415, 0.434, -0.093)], tris: 56, pivot: [LEV.brake.x, LEV.brake.y, -0.11], from: (S) => S.b7?.sb, pace: 4, range: [0, 2], dof: ['rz'], at: (v) => { const a = LEV.brake.a, i = v < 1 ? 0 : 1; return [(a[i] + (a[i + 1] - a[i]) * (v - i) - a[0]) * DEG]; } },
       // the wheels run fast on the real one, many turns from stop to stop: 40° here for a degree of the elevator
       ...[['1', -0.189, -0.15], ['2', 0.15, 0.189]].map(([s, z0, z1]) => ({ id: 'trim' + s, pick: [box(16.175, 0.232, z0, 16.425, 0.478, z1)], tris: 180, pivot: [16.3, 0.355, (z0 + z1) / 2], from: ckTrim, range: [-20, 23], dof: ['rz'], at: (v) => [v * 40 * DEG] })),
@@ -83,7 +84,7 @@
     ],
     hot: [{ id: 'flaps', part: 'flaps', pad: 0.02 }, { id: 'gear', part: 'gear', pad: 0.025 }, { id: 'thr', part: ['thr1', 'thr2'], pad: 0.012 }, { id: 'trim', part: ['trim1', 'trim2'], pad: 0.006, axis: [-1, 0, 0] }],
     look: {
-      presets: { home: [0, 0, 58], panel: [0, -31, 30], levers: [52, -48, 46], left: [-75, -10, 62], right: [75, -10, 62], overhead: [28, 48, 62] },
+      presets: { home: [0, 0, 58], panel: [0, -31, 30], levers: [52, -48, 46], left: [-75, -10, 62], right: [75, -10, 62], overhead: [86, 47, 62] },
       limits: { yaw: [-120, 130], pitch: [-65, 65], fov: [18, 78] },
     },
   };

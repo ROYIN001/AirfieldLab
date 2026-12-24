@@ -44,7 +44,7 @@ async function open(url, { file = json('data/' + url), panels = drawers(), quali
   const { top, N } = type ? typeNodes(ac, url) : { top: ac.model, N: r.N }; ac.pose({ flaps: 1 });
   return { ...r, ac, top, N, ck: ac.cockpit, panels };
 }
-const state = (over = {}) => ({ cfg: { flap: 0, flapDeg: 0, gear: 1, gearPos: 1, gearLocked: true, ...over.cfg }, eng: [{ thr: over.thr ?? 0 }, { thr: over.thr ?? 0 }], trim: over.trim ?? 0, brake: over.brake ?? 0, nav: {} });
+const state = (over = {}) => ({ cfg: { flap: 0, flapDeg: 0, gear: 1, gearPos: 1, gearLocked: true, ...over.cfg }, eng: [{ thr: over.thr ?? 0 }, { thr: over.thr ?? 0 }], trim: over.trim ?? 0, brake: over.brake ?? 0, nav: {}, ...(over.b7 && { b7: over.b7 }) });
 // where the middle of a part stands: part, which copy, the state, the pose
 const mid = (ck, top, id, copy = 0) => { const o = ck.parts.get(id).o[copy], m = o.meshes[0] || o.made[0], a = m.geometry.attributes.position.array, lo = [9, 9, 9], hi = [-9, -9, -9]; for (let i = 0; i < a.length; i++) { lo[i % 3] = Math.min(lo[i % 3], a[i]); hi[i % 3] = Math.max(hi[i % 3], a[i]); } return placeIn(m, lo.map((v, k) => (v + hi[k]) / 2), top); };
 
@@ -108,6 +108,12 @@ const P0 = {}, MOVES = {
     // the marks of the file's scale are 14 mm apart; the pointer follows the flaps, not the lever
     ...[1, 2, 3].map((i) => ['flaps', { S: { cfg: { flap: i - 1 } } }, { S: { cfg: { flap: i } } }, 1, -0.0141, -0.0138]), ['pointer', { S: { cfg: { flap: 3 } } }, { S: { cfg: { flap: 3, flapDeg: 30 } } }, 1, -0.0421, -0.0417], ['flaps', P0, { S: { cfg: { flapDeg: 30 } } }, 1, 0, 0],
   ],
+  'models/b738.json': [
+    ['column', P0, { pose: { de: -22.2 * DEG } }, 0, -0.09, -0.03], ['column', P0, { pose: { de: 19.3 * DEG } }, 0, 0.02, 0.07], ['yoke', P0, { pose: { da: 18 * DEG } }, 2, 0.005, 0.05], ['yoke', P0, { pose: { da: -18 * DEG } }, 2, -0.05, -0.005], ['yoke', P0, { pose: { de: -22.2 * DEG } }, 0, -0.13, -0.08],
+    ['pedalR', P0, { pose: { dr: -26 * DEG } }, 0, 0.015, 0.06], ['pedalL', P0, { pose: { dr: -26 * DEG } }, 0, -0.06, -0.015], ['brakeR', P0, { pose: { dr: -26 * DEG } }, 0, 0.03, 0.08], ['brakeL', P0, { S: { brake: 1 } }, 0, 0.005, 0.03],
+    ['thr1', P0, { S: { thr: 1 } }, 0, 0.08, 0.18], ['thr2', P0, { S: { thr: 1 } }, 0, 0.08, 0.18], ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => ['flaps', { S: { cfg: { flap: i - 1 } } }, { S: { cfg: { flap: i } } }, 0, -0.03, -0.012]),
+    ['speedbrake', P0, { S: { b7: { sb: 1 } } }, 0, -0.04, -0.01], ['speedbrake', { S: { b7: { sb: 1 } } }, { S: { b7: { sb: 2 } } }, 0, -0.16, -0.06], ['gear', { S: { cfg: { gear: 0 } } }, P0, 1, -0.09, -0.04],
+  ],
 };
 test('every lever moves the way the real one does, on both pilots\' sides', async () => {
   for (const [url, moves] of Object.entries(MOVES)) {
@@ -125,6 +131,16 @@ test('the 172: the knobs keep in front of the panel, the flap lever stands at it
   // the quad with the scale: uv 1065…1304.6 of 2048 over y −0.179…−0.231; its lines stand at 1088, 1153, 1217 and 1281 px in the picture
   [1088, 1153, 1217, 1281].forEach((px, i) => { for (let k = 0; k < 90; k++) ck.update(state({ cfg: { flap: i, flapDeg: i * 10 } }), 1 / 60); const y = -0.179 - (px - 1065) / 239.6 * 0.052; near(mid(ck, top, 'flaps')[1], y, 0.0012, `flap lever ${i}`); near(mid(ck, top, 'pointer')[1], y, 0.0012, `pointer ${i}`); });
   let right = 0; const z = mid(ck, top, 'flaps')[2]; for (let k = 0; k < 90; k++) { ck.update(state({ cfg: { flap: 2 } }), 1 / 60); right = Math.max(right, mid(ck, top, 'flaps')[2] - z); } assert.ok(right > 0.004 && right < 0.007, `${right} m to the right on the way`); near(mid(ck, top, 'flaps')[2], z, 1e-6, 'and back in the slot');
+});
+
+test('the 737: the trim wheels turn aft for nose up, every lever stands at its name on the plate it comes out of, each pilot has the PFD outboard and the ND inboard', async () => {
+  const names = {}, g = { a: [1, 0, 0, 1, 0, 0] }, { ck, top } = await open('models/b738.json'), turn = (trim) => { ck.update(state({ trim }), 1); return ['trim1', 'trim2'].map((id) => ck.parts.get(id).o[0].pivot.rotation.z); }, zero = turn(0); turn(2).forEach((v, k) => assert.ok(v > zero[k] + 0.5)); turn(-2).forEach((v, k) => assert.ok(v < zero[k] - 0.5));
+  // the plate's drawing: 2 units a millimetre, its middle at x = 16.26; the names by where they are written
+  const env = { clamp, DEG, AC: SIM.AC, PK: {}, pkD: DEG, pkText: (_, t, x, y) => { (names[t] ||= []).push([x, y]); }, pkBox() {}, pkLine() {}, pkPoly() {}, pkDisc() {}, pkStill: (q, mem, key, x, y, w, h, paint) => paint(q) }, C = new Function('COCKPITS', ...Object.keys(env), `'use strict';\n${read('src/84-cockpit-b738.js')}\nfunction ckStick() {} function ckPedal() {} function ckThr() {} function ckFlap() {} function ckTrim() {} function ckBrake() {} function ckGear() {}\nlet ckDrawer = (d) => { throw d; }; return COCKPITS;`)({}, ...Object.values(env))['models/b738.json'];
+  let quad = null; try { C.parts.find((p) => p.id === 'quadrant').tick({ made: [{ material: { emissiveMap: { image: {} } } }] }, { type: 'b737_800' }, { glow: 0.9 }, 1); } catch (d) { quad = d; } const levers = json('data/aircraft/b737_800.json').aero.flaps.detents.v.map((d) => ({ label: String(d.name) })); quad.draw(g, { cfg: { flaps: levers }, trimN: 0 }, {});
+  const x = (t) => 16.26 - (names[t][0][1] - 420) / 2000, slot = (id) => { const o = ck.parts.get(id).o[0], m = o.pivot, v = 0.3735 - m.position.y, w = mid(ck, top, id); return m.position.x + (w[0] - m.position.x) / (w[1] - m.position.y) * v; };   // where the line from the pivot to the middle of the lever meets the plate
+  levers.forEach((d, i) => { for (let k = 0; k < 120; k++) ck.update(state({ cfg: { flap: i } }), 1 / 60); near(slot('flaps'), x(d.label), 0.006, `flaps ${d.label}`); }); ['DOWN', 'ARMED', 'UP'].forEach((t, sb) => { for (let k = 0; k < 120; k++) ck.update(state({ b7: { sb } }), 1 / 60); const at = t === 'UP' ? 16.26 - (names.UP.find((p) => p[0] < 290)[1] - 420) / 2000 : x(t); near(slot('speedbrake'), at, 0.006, `speed brake ${t}`); });
+  const z = (id) => { const a = ck.screens.find((s) => s.spec.id === id).o.geometry.attributes.position.array, l = [], r = []; for (let i = 2; i < a.length; i += 3) (a[i] < 0 ? l : r).push(a[i]); return [l, r].map((q) => (Math.min(...q) + Math.max(...q)) / 2); }; const [pl, pr] = z('pfd'), [nl, nr] = z('nd'); assert.ok(pl < nl && nr < pr, `${[pl, nl, nr, pr]}`); near(pl, -pr, 0.002); near(nl, -nr, 0.002);
 });
 
 test('the trainer\'s gear lamps: green down and locked, red on the way and with the handle against the legs, dark when up', async () => {
