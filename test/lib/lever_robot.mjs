@@ -40,3 +40,32 @@ export function flyLevers(M, f, { until = null, hook = null, tMax = 400, ...o } 
   }
   return { f, log };
 }
+// A go-around with the levers from a landing configuration (ASSIST; the throttle in hand unless autoThr): at `at` ft of wheel height
+// full power and a pull of 1.5°/s; the go-around flaps (`first`, the name of the detent; else one step up) and then the gear up once
+// it climbs, each further step `each` ft higher, always with the speed 8 kt over the stall warning of the flaps it leads to;
+// dump: all the flaps in one go instead.
+//   → { f, log: [{ h, what, ias, warn }], low (ft), margin (kt over the stall speed of the flaps as they are, the least) }
+export function flyAround(M, f, { at = 200, each = 100, first = null, dump = false, tMax = 200 } = {}) {
+  const { FT, DEG, KT } = M, L = M.AC.levers, I = f.input, log = [], big = !!M.AC.afcs, hand = !f.opts.autoThr;
+  const go1 = first === null ? L.land - 1 : L.flaps.findIndex((d) => d.name === first);
+  let going = false, low = Infinity, margin = Infinity, want = 0, al = f.ac.air.alpha, thrI = I.thr;
+  const say = (what) => log.push({ h: Math.round(f.ac.air.hWheel / FT), what, ias: +f.ac.kias().toFixed(1), warn: f.config().warn.join() });
+  while (f.ac.t < tMax && !f.ev.done && !f.crashed) {
+    const a = f.ac.air, h = a.hWheel / FT, g = f.cue(), c = f.config(), v = f.ac.kias(), vs = M.levAt(L, f.ac.flaps, 'vs');
+    if (!going && h < at) { going = true; say('go'); }
+    low = Math.min(low, h);
+    if (going && a.vs > 1) {
+      const to = dump ? 0 : c.flap === L.land ? go1 : c.flap - 1;
+      if (to >= 0 && to < c.flap && (dump || (!c.flapMoving && (c.flap === L.land || h > low + each * (go1 - to)) && v > L.flaps[to].vw + 8))) { f.setFlap(to); say('flaps ' + L.flaps[to].name); }
+      if (L.gear.retract && c.gear && (dump || f.lever.flap < L.land)) { f.setGear(0); say('gear'); }
+    }
+    const next = L.flaps[c.flap === L.land ? go1 : Math.max(0, c.flap - 1)].vw + 9;   // it climbs with the speed it has over this
+    if (going) margin = Math.min(margin, v - vs);
+    want = going ? Math.min(want + 1.5 * DEG * f.dt, cl((v - Math.max(1.2 * vs, next)) * 0.8, 1, 6) * DEG) : g.gammaCmd;
+    al += (a.alpha - al) * f.dt; I.x = cl((going ? 0 : g.phiCmd) / (33 * DEG));
+    I.y = big ? cl((al + want + 1.4 * (want - a.gamma) - f.laws.thHold) / (2 * DEG)) : cl((want - a.gamma) * 6 - a.q * 0.5);
+    if (hand) { const err = f.appr.target(a.hWheel) - a.ias / KT; thrI = cl(thrI + 0.0045 * err * f.dt, 0, 1); I.thr = going ? 1 : cl(thrI + 0.035 * err, 0, 1); }
+    f.tick(f.dt);
+  }
+  return { f, log, low, margin };
+}
