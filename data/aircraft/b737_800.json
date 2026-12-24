@@ -809,6 +809,18 @@
   }
  },
  "speeds": {
+  "VMO_kt": {
+   "v": 340,
+   "u": "kt CAS",
+   "scope": "aircraft",
+   "src": [
+    "B22",
+    "B14"
+   ],
+   "conf": "สูง",
+   "est": false,
+   "note": "174.9 m/s"
+  },
   "icao_approach_category": {
    "v": "D",
    "u": "-",
@@ -1508,6 +1520,74 @@
    "conf": "ต่ำ",
    "est": true,
    "note": "ค่าประมาณ: ตามแหล่ง: กางเองเมื่อ RA ต่ำกว่า 10 ft และล้อหลักหมุนเกิน 60 kt (หรือคันเร่ง idle) [K15][K58]; กางเต็มใน 0.6 s ตามโมเดล [Y15]; ส่วนที่เลือกเอง: ต้องแตะครบสองข้าง, คันเร่ง idle คือไม่เกิน idle_band เหนือ idle, เด้งแล้วยังกางอยู่ตราบที่คันเร่ง idle, ดันคันเร่งหรือล้อสูงเกิน h_stow แล้วเก็บ (h_stow ใช้ 10 ft เดียวกัน) และต้องครบทั้ง 60 kt และคันเร่ง idle [AL:M2]"
+  },
+  "flap_lever": {
+   "v": [
+    {
+     "name": "UP",
+     "label": "UP",
+     "detent": "0",
+     "t_s": 0
+    },
+    {
+     "name": "1",
+     "label": "1",
+     "detent": "1",
+     "t_s": 5
+    },
+    {
+     "name": "2",
+     "label": "2",
+     "detent": "2",
+     "t_s": 4
+    },
+    {
+     "name": "5",
+     "label": "5",
+     "detent": "5",
+     "t_s": 3,
+     "start": true
+    },
+    {
+     "name": "10",
+     "label": "10",
+     "detent": "10",
+     "t_s": 2
+    },
+    {
+     "name": "15",
+     "label": "15",
+     "detent": "15",
+     "t_s": 2
+    },
+    {
+     "name": "25",
+     "label": "25",
+     "detent": "25",
+     "t_s": 2
+    },
+    {
+     "name": "30",
+     "label": "30",
+     "detent": "30",
+     "t_s": 2
+    },
+    {
+     "name": "40",
+     "label": "40",
+     "detent": "40",
+     "t_s": 2
+    }
+   ],
+   "u": "s, deg",
+   "scope": "aircraft",
+   "src": [
+    "B13",
+    "AL:G3"
+   ],
+   "conf": "ต่ำ",
+   "est": true,
+   "note": "ค่าประมาณ: ตำแหน่งคันแฟลปและเวลาที่แฟลปวิ่งจากขั้นก่อนหน้า; ไม่พบเวลาจริงของผู้ผลิต; start คือแฟลปตอนเริ่มบินเมื่อเลือกจัดท่าเองระหว่างเข้า [AL:G3]"
   }
  },
  "ops": {
@@ -1803,6 +1883,27 @@
    "conf": "ต่ำ",
    "est": true,
    "note": "ค่าประมาณ: ขาล้อสปริง-แดมเปอร์เชิงเส้น 3 ขาของซิม (ล้อหน้าเลี้ยวได้ ล้อหลักมีเบรก; ล้อคู่และ bogie เป็นจุดสัมผัสเดียวต่อขา) b คือจุดสัมผัสเมื่อขายืดสุด จาก gear.geometry.*_contact_body_extended ของบัตรวิจัย ที่มวลตั้งต้น 66360 kg: น้ำหนักล้อหน้า N = W·(−x_main)/(x_nose − x_main) = 43440 N; ล้อหน้า: k strut_nose.k_linear, c c_compression (ด้านยุบ), stroke strut_nose.stroke; ล้อหลัก: k strut_main.k_linear, c c_compression (ด้านยุบ), stroke strut_main.stroke; ซิมไม่ปรับขาล้อตามมวลที่เลือก [AL:C4]"
+  },
+  "retract": {
+   "v": {
+    "time_s": 14,
+    "VLE_kt": 320,
+    "VLO_kt": {
+     "extend": 270,
+     "retract": 235
+    },
+    "belly_m": 2.09
+   },
+   "u": "s, kt CAS, m",
+   "scope": "gear",
+   "src": [
+    "B27",
+    "B48",
+    "AL:G3"
+   ],
+   "conf": "ต่ำ",
+   "est": true,
+   "note": "ค่าประมาณ: เวลากางล้อ 14 s ไม่พบค่าของแบบนี้ในแหล่งสาธารณะ ประมาณจาก A320 ที่ DLR วัดได้ 15.6 s และใช้กับการเก็บล้อด้วย; VLE และ VLO จากบัตรวิจัย; belly_m ระยะจาก CG ลงไปถึงส่วนที่ต่ำสุดเมื่อล้อเก็บ (ใต้ nacelle) วัดจากโมเดล 3D ของโครงการ [AL:G3]"
   }
  },
  "_na": {
@@ -2046,6 +2147,10 @@
     "what": "AirfieldLab plan D1 (research round 1 task list item 13): the leaf controls.actuators, the rate limit and first-order lag the simulator gives each control surface; the numbers every type had before the plan, lag 0",
     "link": "docs/research/01-flight-physics/06-controls.md"
    },
+   "AL:G3": {
+    "what": "AirfieldLab plan G3 (flap and gear levers): the leaves controls.flap_lever (the detents the lever has and the travel time of each step, worked out of the research's times and rates) and gear.retract (VLE and VLO of the research card, the transit time and the belly height, estimates). The gear time of the A320: 15.6 s from the lever to the legs down (12.5 s of leg travel after the doors, which close at 17.2 s), Deiler and Fezans, Modeling of the A320 Landing Gear Drag During Their Extension and Retraction, DLR / AIAA 2025, table 4",
+    "link": "https://elib.dlr.de/214681/"
+   },
    "AL:M2": {
     "what": "AirfieldLab plans M1, M2 and M5 (research round 3 topic 3.9, 09-afcs-autoland.md §3.9.9): the leaves afcs.laws, the numbers of the Autopilot's per-type laws; flare, retard, align and autothrust heights and poles from the research where it has them for the type (the ATR takes the A320's); theta_max_deg, tau_air, the Airbus retard timing and the other poles, limits and times chosen on this simulator (this generator's afcsLaws; see each note), and controls.ground_spoilers, the automatic ground spoilers of topic 3.10 §3.10.8 (spoilerLeaves)",
     "link": "tools/aircraft/build_airliners.mjs"
@@ -2082,6 +2187,10 @@
     "what": "Jamaica Civil Aviation Authority, Final Report, American Airlines Flight 331, Boeing 737-823 N977AN, 22 ธันวาคม 2009 (เผยแพร่ทางเว็บ 2024) (reference [B18] of docs/research/03-airliners/02-b737-800.md)",
     "link": "https://jcaa.gov.jm/wp-content/uploads/2024/06/2009-Dec-22-AA331-FINAL-REPORT.pdf"
    },
+   "B22": {
+    "what": "Australian Transport Safety Bureau, AO-2017-092 (รายงานฉบับสุดท้าย, 737-800), 30 กันยายน 2020 (reference [B22] of docs/research/03-airliners/02-b737-800.md)",
+    "link": "https://www.atsb.gov.au/sites/default/files/media/5778743/ao-2017-092_final.pdf"
+   },
    "B23": {
     "what": "Federal Aviation Administration, 14 CFR Part 25 Amendment 25-108: 1-g Stall Speed as the Basis for Compliance, Federal Register 67 FR, 26 พฤศจิกายน 2002 (reference [B23] of docs/research/03-airliners/02-b737-800.md)",
     "link": "https://www.govinfo.gov/content/pkg/FR-2002-11-26/pdf/02-29667.pdf"
@@ -2097,6 +2206,10 @@
    "B26": {
     "what": "flaps2approach (บล็อกผู้สร้าง home cockpit), Speed Trend Vector และบันทึกที่เกี่ยวข้อง, ไม่ระบุวันที่ (reference [B26] of docs/research/03-airliners/02-b737-800.md)",
     "link": "https://www.flaps2approach.com/journal/tag/Speed+Trend+Vector"
+   },
+   "B27": {
+    "what": "ผู้ใช้ Brainscape, B737-800 Flap/Gear Speeds (flashcards), ไม่ระบุวันที่ (reference [B27] of docs/research/03-airliners/02-b737-800.md)",
+    "link": "https://brainscape.com/flashcards/b737-800-flap-gear-speeds-12613954/packs/10535485"
    },
    "B28": {
     "what": "PPRuNe Forums, กระทู้ t-484799 (Vref ของ 737), ไม่ระบุวันที่ (reference [B28] of docs/research/03-airliners/02-b737-800.md)",
@@ -2133,6 +2246,10 @@
    "B47": {
     "what": "ตำราวิธีการ: D. P. Raymer Aircraft Design: A Conceptual Approach (AIAA), USAF DATCOM และ J. Roskam Airplane Design / Airplane Flight Dynamics (DARcorporation), C. D. Perkins และ R. E. Hage Airplane Performance, Stability and Control (Wiley 1949), E. Torenbeek Synthesis of Subsonic Airplane Design, N. S. Currey Aircraft Landing Gear Design (AIAA). ทุติยภูมิ (วิธีการ). หนังสือมีลิขสิทธิ์ ยกเว้น DATCOM ซึ่งเป็นงานของรัฐบาลสหรัฐฯ. ใช้ได้เฉพาะสูตรและวิธี (สูตรทางวิทยาศาสตร์ไม่มีลิขสิทธิ์) ห้ามคัดลอกข้อความหรือตาราง (reference [B47] of docs/research/03-airliners/02-b737-800.md)",
     "link": "docs/research/03-airliners/02-b737-800.md"
+   },
+   "B48": {
+    "what": "ผู้รวบรวมไม่ระบุ, 737-300/400 (และ 737-800) Limitations สำหรับการจำลอง, ไม่ระบุวันที่ (reference [B48] of docs/research/03-airliners/02-b737-800.md)",
+    "link": "https://bespin.federalproductions.com/mycloud/Aircraft%20Manuals/B738%20Manuals/737LIMITATIONS.PDF"
    },
    "B9": {
     "what": "Flyware, Substantiation Report B737-800SF (weight and balance, DEMO2), Issue 0, ตุลาคม 2024 (reference [B9] of docs/research/03-airliners/02-b737-800.md)",

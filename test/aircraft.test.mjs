@@ -183,7 +183,7 @@ test('trainer_r2 (plan D2): the trainer card holds the research proposal points 
   const flat = (o, p = '', out = {}) => { for (const [k, l] of Object.entries(o)) if (isLeaf(l)) out[p + k] = l.v; else if (!k.startsWith('_')) flat(l, `${p}${k}.`, out); return out; };
   const now = flat(CARD), r1 = flat(JSON.parse(fs.readFileSync(path.join(ROOT, 'docs/research/02-light-aircraft/scripts/lm_fixture_trainer_r1.json'), 'utf8')).trainer_r1);
   const same = (a, b) => { try { assert.deepEqual(a, b); return true; } catch { return false; } };
-  assert.deepEqual(Object.keys(r1).filter((k) => !same(now[k], r1[k])), ['airframe.identity', 'aero.legacy', 'propulsion.legacy', 'speeds.VS0_kt']);   // identity: "(round 1)" in the name
+  assert.deepEqual(Object.keys(r1).filter((k) => !same(now[k], r1[k])), ['airframe.identity', 'aero.legacy', 'aero.flaps.detents', 'propulsion.legacy', 'speeds.VS0_kt']);   // identity: "(round 1)" in the name; detents: plan G3 gave the lever a T/O detent at half the lift and both flaps their VFE
   assert.deepEqual([r1['airframe.inertia.Ixx'], r1['controls.surfaces.elevator'].travel_deg.up, r1['gear.legacy'][2].b[1]], [2600, 22, 1.55]);
 });
 

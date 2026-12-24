@@ -9,10 +9,10 @@
 //                                                       script would write (each differing id and its first 10
 //                                                       differing leaf paths; a missing file differs)
 //
-// Each card holds 45 copied leaves (COPIED: what acFromCard in src/20-flight.js reads, the speed table speeds.ias_cas
+// Each card holds 48 copied leaves (COPIED: what acFromCard in src/20-flight.js reads, the speed table speeds.ias_cas
 // (kt IAS → kt CAS), the flap detents, and the type's identity, MTOW, length and gear layout, which the selector text
 // and the round 2 helpers use), copied with all seven fields {v, u, scope, src, conf, est, note} from the resolved
-// round 2 card in docs/research/02-light-aircraft/params-light.json, and five generated leaves:
+// round 2 card in docs/research/02-light-aircraft/params-light.json, and these generated leaves:
 //  - aero.legacy gets the stall-warning angles aWarn and aWarnFlap, solved on the simulator's own trimmed lift curve
 //    for a warning 7 kt above the 1-g stall (the T-A-07 method of test/stall.test.mjs), and the trainer's release
 //    values aWarnHyst 0.5° and aWarnMinOn 0.5 s (plan A5);
@@ -20,6 +20,7 @@
 //  - airframe.geometry.gsAntenna_pos_FRD: no source gives the glide-slope antenna, so it sits at the eye;
 //  - controls.actuators (plan D1): the rate limit and first-order lag of each control surface that acFromCard reads as
 //    AC.act, from the research card's controls.pitch/roll/yaw.rate_limit (actuatorLeaf);
+//  - controls.flap_lever and, on the DA42s, gear.retract (plan G3): detents and travel times, VLE, VLO and BELLY;
 //  - thai_fleet: the civil schools and clubs in Thailand that fly the type, from common_light.thai_fleet.
 // Inertia from class radii of gyration (lm_inertia.inertiaFromRadii) is written only when a card has none (none of the
 // six today). Before it copies anything, prepare(id) applies the provenance fixes of the research's own rules (LM8:
@@ -51,7 +52,7 @@ const SELF = 'tools/aircraft/build_cards.mjs';
 export const TYPE_IDS = ['c172s', 'c172r', 'da42ng', 'da42_tae125', 'da40d', 'da40_180'];
 const TOPIC = { c172s: '04-c172s.md', c172r: '10-c172r.md', da42ng: '06-da42.md', da42_tae125: '06-da42.md', da40d: '05-da40.md', da40_180: '05-da40.md' };
 
-// The leaves copied from the research card (45 paths): what acFromCard reads, the speed table, the flap detents, and
+// The leaves copied from the research card (48 paths): what acFromCard reads, the speed table, the flap detents, and
 // the identity, MTOW, length and gear layout (read by the selector text of src/22-types.js or by round 2's helpers)
 const DER = ['CLq', 'CLadot', 'CLde', 'CYb', 'CYdr', 'CYr', 'Clb', 'Clp', 'Clr', 'Clda', 'Cldr', 'Cmq', 'Cmadot', 'Cmde', 'Cnb', 'Cnp', 'Cnr', 'Cnda', 'Cndr'];
 export const COPIED = [
@@ -62,13 +63,15 @@ export const COPIED = [
   'propulsion.legacy', 'propulsion.layout',
   'controls.surfaces.elevator', 'controls.surfaces.aileron', 'controls.surfaces.rudder',
   'gear.layout', 'gear.legacy',
-  'speeds.VS0_kt', 'speeds.VREF_kt', 'speeds.VAPP_kt', 'speeds.ias_cas',
+  'speeds.VS0_kt', 'speeds.VREF_kt', 'speeds.VAPP_kt', 'speeds.ias_cas', 'speeds.VS1_kt', 'speeds.VNO_kt', 'speeds.VNE_kt',
 ];
 // The units of the three legacy leaves, as the trainer card writes them (the research cards vary: '-' for the DA40
 // propulsion, 'AC.gear' for the DA42 gear); nothing reads them, they say what v holds
 const LEGACY_U = { 'aero.legacy': '-, 1/rad, deg, deg/f, s', 'propulsion.legacy': 'W, -, N, -', 'gear.legacy': 'm FRD, N/m, N s/m, m' };
 // The leaves this script writes itself (gear.legacy only where the research card has none)
-export const GENERATED = ['gear.legacy', 'airframe.geometry.gsAntenna_pos_FRD', 'controls.actuators', 'thai_fleet'];
+export const GENERATED = ['gear.legacy', 'airframe.geometry.gsAntenna_pos_FRD', 'controls.actuators', 'controls.flap_lever', 'thai_fleet'];
+// and on a type whose gear retracts, normalised from the research leaf of the same name and speeds.VLE_kt / VLO_kt
+export const GENERATED_RETRACT = ['gear.retract'];
 // The inputs of buildAC's legacyGear, whose sources gear.legacy carries
 const GEAR_INPUTS = ['gear.geometry.nose_contact_body_extended', 'gear.geometry.main_contact_body_extended', 'gear.geometry.cg_height_parked',
   'gear.strut_nose.spring', 'gear.strut_main.spring', 'gear.strut_nose.stroke', 'gear.strut_main.stroke', 'airframe.weights.training_mass'];
@@ -338,6 +341,37 @@ export function actuatorLeaf(card) {
       + ' ซึ่งยกค่าของเครื่องฝึกรอบที่ 1 มาใช้เพราะไม่มีข้อมูลของแบบนี้ (ระบบกลไก จำกัดด้วยมือนักบิน); lag อันดับหนึ่ง tau_s 0 s (สายเคเบิลหรือก้านต่อโดยตรง ไม่มี actuator); ซิมอ่านเป็น AC.act [AL:D1]' };
 }
 
+// The flap lever (plan G3): the detents of aero.flaps.detents in the order of the lever, each with t_s, the seconds of travel
+// from the detent before it, and v_kt, the speed flown with it (null: the landing detent, flown at VREF/VAPP). The research
+// gives the time of the whole travel or of each step (aero.flaps.transition_time_s, estimates: no handbook has one); a
+// whole travel is shared among the steps by angle. The speeds are those of the traffic circuit (CIRCUIT_TYPES of
+// src/22-circuit.js, 09-procedures.md §09.1.3): flaps up the downwind speed, a detent the leg on which the circuit takes it.
+export function flapLeverLeaf(id, card) {
+  const D = leaf(card, 'aero.flaps.detents'), tt = leaf(card, 'aero.flaps.transition_time_s'), T = M.CIRCUIT_TYPES[id];
+  const dets = [...D.v].sort((a, b) => a.flap_deg - b.flap_deg), full = dets.at(-1).flap_deg;
+  const t = (a, b) => (typeof tt.v === 'number' ? Math.round(10 * tt.v * (b.flap_deg - a.flap_deg) / full) / 10 : tt.v[`${a.name}-${b.name}`]);
+  const v = dets.map((d, i) => ({ name: String(d.name), label: i === 0 ? 'UP' : /^\d+$/.test(d.name) ? `${d.name}°` : String(d.name), t_s: i ? t(dets[i - 1], d) : 0,
+    v_kt: i === 0 ? T.V.downwind : i === dets.length - 1 ? null : T.flaps.abeam === String(d.name) ? T.V.abeam : T.V.base }));
+  if (v.some((d, i) => i && !(d.t_s > 0))) throw new Error(`${id}: aero.flaps.transition_time_s has no time for every step (${JSON.stringify(tt.v)})`);
+  return { v, u: 's, kt IAS', scope: 'aircraft', src: uniq([...tt.src, 'AL:G3']), conf: 'ต่ำ', est: true,
+    note: `${EST}: ตำแหน่งคันแฟลปตามลำดับ; t_s เวลาที่แฟลปวิ่งจากขั้นก่อนหน้า${typeof tt.v === 'number' ? ` แบ่งเวลาทั้งช่วง ${tt.v} s ตามมุม` : ''} (คู่มือไม่ให้เวลา);`
+      + ' v_kt ความเร็วที่ใช้กับแฟลปขั้นนั้น จากความเร็วของขาวงจร (09-procedures.md §09.1.3; null = แฟลปลงจอด ใช้ VREF/VAPP) [AL:G3]' };
+}
+
+// Retracting gear (plan G3): the research leaf's transit time, VLE and VLO of the type itself (speeds.*: the DA42 with the
+// TAE 125 inherits the NG's gear.retract, whose speeds are the NG's), and belly_m, the lowest part of the airframe under
+// the CG with the gear up. BELLY is measured on this repository's own model (data/models/*.json: the nacelle's underside;
+// the steps and exhausts below it are left out).
+const BELLY = { da42ng: 0.45, da42_tae125: 0.45 };
+export function retractLeaf(id, card) {
+  const g = leaf(card, 'gear.retract'), le = leaf(card, 'speeds.VLE_kt'), lo = leaf(card, 'speeds.VLO_kt');
+  if (!g || !le || !lo || !BELLY[id]) throw new Error(`${id}: retracting gear needs gear.retract, speeds.VLE_kt, speeds.VLO_kt and BELLY`);
+  return { v: { time_s: g.v.time_s, VLE_kt: le.v, VLO_kt: { extend: lo.v.extend, retract: lo.v.retract }, belly_m: BELLY[id] }, u: 's, kt IAS, m', scope: 'gear',
+    src: uniq(['LT5', 'LT9', ...le.src, ...lo.src, 'AL:G3']), conf: 'ต่ำ', est: true,
+    note: `${EST}: เวลากางหรือเก็บล้อ ${g.v.time_s} s (AFM ให้เวลาลงล้อ ${g.v.time_range_s.join('–')} s ไม่ให้เวลาเก็บ [LT5][LT9]); VLE และ VLO จาก AFM ของแบบนี้;`
+      + ` belly_m ระยะจาก CG ลงไปถึงส่วนที่ต่ำสุดของลำตัวหรือ nacelle เมื่อล้อเก็บ วัดจากโมเดล 3D ของโครงการ [AL:G3]` };
+}
+
 function antennaLeaf(eye) {
   return {
     v: eye.v.slice(), u: eye.u, scope: eye.scope, src: uniq([...eye.src, 'AL:C1']), conf: 'ต่ำ', est: true,
@@ -368,6 +402,7 @@ const FIXED_SOURCES = {
   'AL:A5': { what: 'AirfieldLab plan A5 design choice, no outside source: the stall warning goes off only 0.5° below its angle and after at least 0.5 s on, so a gust spike sounds as a short chirp; test/stall.test.mjs checks the behaviour', link: 'test/stall.test.mjs' },
   'AL:C3': { what: "AirfieldLab plan C3, this generator's own rule: the first point of a speeds.ias_cas row is the stall pair of speeds.stall_table where that pair lies at or below the row's first KIAS (no outside source beyond the POH tables it reads)", link: SELF },
   'AL:D1': { what: "AirfieldLab plan D1 (research round 1 task list item 13): the leaf controls.actuators, the rate limit and first-order lag the simulator gives each control surface; the numbers it had before the plan, lag 0", link: 'docs/research/01-flight-physics/06-controls.md' },
+  'AL:G3': { what: "AirfieldLab plan G3 (flap and gear levers): the leaves controls.flap_lever (travel times shared among the detents, the speed flown with each) and gear.retract (the type's own VLE and VLO beside the transit time, and the belly height measured on this repository's own 3D models)", link: SELF },
   'AL:C1': { what: "AirfieldLab plan C1, this generator's own derivations: the stall-warning angles solved on the simulator's lift curve, the gear struts through round 2's buildAC, the glide-slope antenna at the eye, the DA40 eye point from the seat station and the DA40 wheel stations from the wheelbase, the Thai fleet rows and, for a card without inertia, inertia from class radii", link: SELF },
 };
 // The description of a reference row with its Markdown, links and empty brackets taken out
@@ -406,7 +441,7 @@ function meta(id, doc) {
       + ' ใช้เพื่อการฝึกในเกมนี้เท่านั้น ไม่ใช้เพื่อการบินจริง; รูปแบบ leaf {v, u, scope, src, conf, est, note} ตาม docs/research/01-flight-physics/schema.md'
       + ' และ docs/research/02-light-aircraft/schema-ext.md; ความเร็วอ้างอิงเขียนในหน่วยที่แหล่งให้ (ส่วนมาก kt IAS) ซิมแปลง kt IAS เป็น kt CAS'
       + ' ด้วย speeds.ias_cas แถวแฟลปลงจอด และ HUD แสดง KIAS จากตารางเดียวกันตามตำแหน่งแฟลป (plan C3);'
-      + ' รหัส AL:A5, AL:C1, AL:C3 และ AL:D1 ไม่ใช่รูปแบบรหัสของรอบที่ 2 (lm_lib.validate ของรอบที่ 2 เตือนโดยตั้งใจ เช่นเดียวกับบัตรเครื่องฝึก)'
+      + ' รหัส AL:A5, AL:C1, AL:C3, AL:D1 และ AL:G3 ไม่ใช่รูปแบบรหัสของรอบที่ 2 (lm_lib.validate ของรอบที่ 2 เตือนโดยตั้งใจ เช่นเดียวกับบัตรเครื่องฝึก)'
       + ' บัตรใน data/aircraft อ่านรหัสทุกตัวผ่าน _meta.sources',
     sources: Object.fromEntries([...used].sort().map((c) => [c, sourceOf(c)])),
   };
@@ -433,6 +468,8 @@ export function buildCard(id) {
   if (!leaf(doc, 'gear.legacy')) put(doc, 'gear.legacy', noteRules('gear.legacy', gearLeaf(card, buildAC(card).gear)));
   put(doc, 'airframe.geometry.gsAntenna_pos_FRD', antennaLeaf(leaf(doc, 'airframe.geometry.eye_pos_FRD')));
   put(doc, 'controls.actuators', noteRules('controls.actuators', actuatorLeaf(card)));
+  put(doc, 'controls.flap_lever', noteRules('controls.flap_lever', flapLeverLeaf(id, card)));
+  if (val(card, 'gear.layout') === 'tricycle_retract') put(doc, 'gear.retract', noteRules('gear.retract', retractLeaf(id, card)));
   doc.thai_fleet = fleetLeaf(id);
   // the stall-warning angles, solved on the card as written so far (aWarn does not enter the forces)
   const legacy = leaf(doc, 'aero.legacy');

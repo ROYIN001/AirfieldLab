@@ -386,7 +386,7 @@ test('every airliner is labelled รุ่นทดลอง and ค่าปร
   assert.match(APP, /if \(m === 'explore'\) \{ useType\('trainer'\);/);
   // the live G/S row says nothing once an airliner is in its flare, which starts before the aim point; the height is the
   // type's own from the start, also in a flight by hand
-  assert.match(APP, /const past = a\.s > FIELD\.aim - 50 \|\| \(AC\.afcs && a\.hWheel < f\.ap\.hFlare\)/);
+  assert.match(APP, /const past = gone \|\| a\.s > FIELD\.aim - 50 \|\| \(AC\.afcs && a\.hWheel < f\.ap\.hFlare\)/);
   assert.match(APP, /แดง \$\{4 - nW\}\$\{AC\.afcs && a\.hWheel < fl\.ap\.hFlare \? '' : ` · /, 'and the PAPI line keeps its count but no verdict');
   try {
     for (const [id, lo, hi] of [['b737_800', 15.24, 15.24], ['a320ceo', 13.72, 18.29], ['atr72_600', 9.144, 9.144]]) {

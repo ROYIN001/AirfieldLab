@@ -155,13 +155,17 @@ test('T-I-12: standard gamepad profile', () => {
   near(p.x, 0.3019, 0.0005, 'roll'); near(p.y, 0.3930, 0.0005, 'pitch: stick back = pull = +y, no sign change'); near(p.rud, 0.3635, 0.0005, 'rudder from the triggers');
   near(I.clamp(0.3 + p.thrRate * 1, 0, 1), 0.4471, 0.0005, 'throttle after 1 s from 0.3');
   const rest = I.readPad(pad([0.05, -0.04, 0, 0.1]));
-  assert.deepEqual([rest.x, rest.y, rest.rud, rest.thrRate], [0, 0, 0, 0], 'at rest every channel is 0');
+  assert.deepEqual([rest.x, rest.y, rest.rud, rest.thrRate, rest.look], [0, 0, 0, 0, 0], 'at rest every channel is 0');
+  // the right stick sideways turns the head: nothing inside its wide dead zone, all of it at the stop, and no throttle with it
+  assert.deepEqual([0.29, -0.3, 1, -1].map((x) => I.readPad(pad([0, 0, x, 0])).look), [0, 0, 1, -1]); near(I.readPad(pad([0, 0, 0.65, 0])).look, 0.5, 1e-12, 'half way');
+  assert.equal(I.readPad(pad([0, 0, 1, 0.1])).thrRate, 0); assert.equal(I.readPad(pad([0, 0, 0.25, -1])).look, 0, 'a push for power, a little to the side');
   // buttons: bumpers = brakes, D-pad up / down = trim nose down / up, rising edges only and never on the first poll
   const b = I.readPad(pad([0, 0, 0, 0], { 4: 1, 13: 1, 0: 1 }));
   assert.deepEqual([b.brakeL, b.brakeR, b.trim, b.events.length], [1, 0, 1, 0]);
   const e1 = I.readPad(pad([0, 0, 0, 0], { 0: 1, 1: 1, 9: 1 }), b.pressed), e2 = I.readPad(pad([0, 0, 0, 0], { 0: 1, 1: 1, 9: 1 }), e1.pressed);
   assert.deepEqual(e1.events, ['cam', 'pause'], 'A was already down; B and Start went down'); assert.deepEqual(e2.events, []);
   assert.deepEqual(I.readPad(pad([0, 0, 0, 0], { 14: 1, 15: 1, 3: 1 }), e2.pressed).events, ['gear', 'flapUp', 'flapDn']);
+  assert.deepEqual(I.readPad(pad([0, 0, 0, 0], { 10: 1, 11: 1 }), e2.pressed).events, ['panel', 'ahead'], 'a press on the left and on the right stick');
   // other devices wait for the binding wizard; missing or broken values read as rest
   assert.equal(I.readPad(pad([0, 0, -1, 0], {}, '')), null); assert.equal(I.readPad(null), null);
   const odd = I.readPad({ mapping: 'standard', axes: [NaN, undefined], buttons: [null, 1, { pressed: true }] });
@@ -235,8 +239,8 @@ test('PilotInput: keys, Shift, throttle, brakes and gamepad buttons through one 
   step({ pad: padAt(0, 'A', {}) });
   assert.deepEqual(step({ pad: padAt(1, 'B', { 1: 1, 9: 1 }) }).events, [], 'a different pad: its held buttons do not fire');
   assert.deepEqual(step({ pad: padAt(1, 'B', { 1: 1, 9: 1 }) }).events, []);
-  assert.deepEqual(pi.buttons(padAt(1, 'B', { 0: 1, 1: 1, 9: 1 })), ['take'], 'between flights: buttons only');
-  assert.deepEqual(pi.buttons(null), []);
+  assert.deepEqual(pi.buttons(padAt(1, 'B', { 0: 1, 1: 1, 9: 1 })), { events: ['take'], look: 0 }, 'between flights: buttons, and the look of the right stick');
+  assert.deepEqual(pi.buttons(null), { events: [], look: 0 });
 });
 
 test('PilotInput: a stick moved after a held key takes over, without a jump', () => {
@@ -498,7 +502,8 @@ test('the app reads the gamepad and applies PilotInput (src/90-app.js wiring)', 
   assert.match(app, /I\.x = r\.x; I\.y = r\.y; I\.rud = r\.rud; I\.thr = r\.thr; I\.brake = r\.brake;/, 'every channel reaches app.input');
   assert.match(app, /if \(fl\.pilot === 'man'\) Object\.assign\(fl\.input, app\.input\)/, 'and the flight');
   assert.match(app, /for \(const ev of r\.events\) doAction\(ev\)/, 'gamepad buttons in a flight run the same actions as the keys');
-  assert.match(app, /for \(const ev of app\.pin\.buttons\(gp\)\) doAction\(ev\)/, 'and between flights');
+  assert.match(app, /const p = app\.pin\.buttons\(gp\); padLook = p\.look; for \(const ev of p\.events\) doAction\(ev\);/, 'and between flights, with the look');
+  assert.match(app, /I\.trim = r\.trim; padLook = r\.look;/, 'the right stick held over turns the head in a flight too'); assert.match(app, /look\.pad\(padLook\); look\.update\(dt, camera\.aspect\);/);
   assert.match(app, /if \(app\.train\.state !== 'fly'\) padButtons\(\);/);
   assert.match(app, /addEventListener\('gamepaddisconnected'[\s\S]{0,200}?if \(e\.gamepad\.index !== app\.padIndex\) return;[\s\S]{0,120}?if \(app\.mode === 'train' && app\.train\.state === 'fly' && app\.flight\.pilot === 'man' && app\.pin\.padUsed && app\.train\.warp\) \{\s*app\.train\.warp = 0; refreshLive\(\);/, 'only the pad being read, lost in a manual flight it was flying, pauses');
   assert.match(app, /const firstPad = \(\) => \{ const l = listPads\(\); return \(l && l\.find\(\(gp\) => gp\.mapping === 'standard'\)\) \|\| null; \};/, 'the lowest-index standard pad is read');

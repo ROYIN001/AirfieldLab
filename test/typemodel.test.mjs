@@ -8,7 +8,7 @@ import { M as SIM } from './harness.mjs';
 import { read, openFile, edited, dress, typeNodes, checkRig, legTurn } from './lib/model.mjs';
 
 const TRAINER = JSON.parse(read('data/models/trainer.json')), CARD = JSON.parse(read('data/aircraft/trainer.json')), { NODES } = openFile(TRAINER);
-const TY = new Function(`'use strict';\n${read('src/22-types.js')}\nreturn { AIRCRAFT_TYPES, AIRLINER_TYPES, typeInfo, modelSpec, MODEL_NOTE, OWN_MODEL_NOTE };`)();
+const TY = new Function(`'use strict';\n${read('src/22-types.js')}\nreturn { AIRCRAFT_TYPES, AIRLINER_TYPES, typeInfo, modelSpec, MODEL_NOTE, OWN_MODEL_NOTE, CAB_NOTE, CAB_NOTE_FIXED, CAB_GUEST, noModelTh };`)();
 // modelSpec knows the trainer as null, so its card is asked for under another name
 const SPEC = TY.modelSpec('x1', CARD, SIM.acFromCard(CARD)), ROW = `TYPE_MODELS.push({ file: 'models/x.json', types: ['x1', 'x2'] });`;
 const rename = (map) => (json) => { for (const n of json.nodes) if (map[n.name]) n.name = map[n.name]; };
@@ -96,7 +96,14 @@ test('the type note says whose shape the picture is', () => {
     assert.deepEqual(TY.typeInfo(id, c, ac).notes, has(false), id);
   }
   assert.match(TY.OWN_MODEL_NOTE, /ค่าประมาณ/);
-  assert.match(read('src/90-app.js'), /const typeInfoOf = \(id\) => \{[^\n]*, !!typeModel\(id\)\); \};/);
+  // the cockpit: no gear lever on a type whose gear is fixed; and nothing is promised of a model that could not be loaded
+  const notes = (id, lost) => { const c = JSON.parse(read(`data/aircraft/${id}.json`)); return TY.typeInfo(id, c, SIM.acFromCard(c), true, lost).notes; };
+  assert.ok(TY.CAB_NOTE.includes('คันล้อ') && !TY.CAB_NOTE_FIXED.includes('ล้อ'));
+  for (const [id, cab] of [['trainer', TY.CAB_NOTE], ['c172s', TY.CAB_NOTE_FIXED], ['da40_180', TY.CAB_NOTE_FIXED], ['da42ng', TY.CAB_NOTE], ['b737_800', TY.CAB_NOTE], ['a321neo', TY.CAB_GUEST]]) {
+    assert.ok(notes(id, false).includes(cab), id); const n = notes(id, true); assert.ok(n.includes(TY.noModelTh(id)), id); for (const t of [cab, TY.OWN_MODEL_NOTE, TY.MODEL_NOTE]) assert.ok(!n.includes(t), id);
+  }
+  assert.match(read('src/90-app.js'), /\(id === 'trainer' \? ac3\.dressed : ac3\.typeReady\)\.then\(\(\) => \{ if \(flownType !== id\) return; cabOver = true;[^\n]*toast\(noModelTh\(id\), 6000\); \}\);/);
+  assert.match(read('src/90-app.js'), /const typeInfoOf = \(id\) => \{[^\n]*, !!typeModel\(id\), id === flownType && cabNow\(\) === 'lost'\); \};/);
 });
 
 test('every row names a file in data/ and types that exist, and no type has two models', () => {

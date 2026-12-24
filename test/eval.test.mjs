@@ -107,7 +107,7 @@ test('the 41 rules: the research\'s ids, severities, points and thresholds, each
   }
   for (const [k, v] of Object.entries(LH.TH)) assert.equal(EV_TH[k], v, `threshold ${k}`);
   // not active: the signal is missing from the model, with the plan item that brings it and a Thai reason for the page
-  assert.deepEqual(Object.keys(EV_OFF).sort(), ['carb_heat', 'carb_heat_ga', 'ga_flaps_dump', 'gear_up', 'mixture', 'rotate_early', 'vy_hold']);
+  assert.deepEqual(Object.keys(EV_OFF).sort(), ['carb_heat', 'carb_heat_ga', 'mixture', 'rotate_early', 'vy_hold']);
   for (const [k, o] of Object.entries(EV_OFF)) assert.ok(EV_RULES[k] && /^[A-Z]\d+/.test(o.plan) && /[ก-๙]/.test(o.need), `${k}: ${JSON.stringify(o)}`);
 });
 
@@ -115,12 +115,11 @@ test('the inactive rules stay inactive only while the model lacks their signal: 
   const f = fly({ wind: SCENARIOS.calm });
   const F = f.rec.f;
   for (const k of ['carbHeat', 'mixture']) assert.ok(F.every((x) => !(k in x)) && !(k in f.ac) && !(k in f.ac.air) && !(k in f.input), `${k} is a signal now`);
-  for (const k of ['fl', 'gr']) assert.ok(F.every((x) => x[k] === 1), `${k}: flaps and gear move in flight now (gear_up, ga_flaps_dump; plan G3)`);
-  // no lever in any form: the pilot's input holds only these axes, the flap and gear buttons the pad already reads
-  // (PAD_EDGE of 25-input.js) go nowhere in the page, and a lever written into the input moves nothing
-  assert.deepEqual(Object.keys(f.input).sort(), ['brake', 'rud', 'thr', 'trim', 'x', 'y'], 'a new pilot input: is it a flap, gear, carburettor heat or mixture lever?');
-  assert.ok(!/flapUp|flapDn|flapNotch|['"]gear['"]|\.cmd\.(flaps|gear)/.test(APP), 'the page moves the flaps or the gear now');
-  for (const assist of [true, false]) { const h = new Flight({ wind: SCENARIOS.calm, pilot: 'man', assist, autoThr: false }); Object.assign(h.input, { flap: 0, flaps: 0, gear: 0, flapUp: 1, flapDn: 0 }); for (let i = 0; i < 480; i++) h.tick(h.dt); assert.deepEqual([h.ac.flaps, h.ac.gearPos], [1, 1], 'a lever in Flight.input moves the flaps or the gear now'); }
+  // since plan G3 the pilot has a flap and a gear lever (Flight.setFlap, Flight.setGear), so gear_up and ga_flaps_dump are judged;
+  // a flight that touches neither lever keeps both where they were, and the pilot's input holds no other lever
+  for (const k of ['fl', 'gr', 'fc', 'gc']) assert.ok(F.every((x) => x[k] === 1), `${k}: flaps and gear stay down in a flight that starts with them down`);
+  for (const k of ['gear_up', 'ga_flaps_dump']) assert.ok(!(k in EV_OFF), k);
+  assert.deepEqual(Object.keys(f.input).sort(), ['brake', 'rud', 'thr', 'trim', 'x', 'y'], 'a new pilot input: is it a carburettor heat or mixture lever?');
   assert.ok(F[0].wow === 0, 'every flight starts in the air (rotate_early, vy_hold need a takeoff)');
 });
 
@@ -667,17 +666,19 @@ test('a deviation in dots is words: the side, never a sign or -0.0', () => {
 });
 test('the live rows of 90-app.js name the side the aircraft is on, and say when the flaps are not set', () => {
   const src = APP.slice(APP.indexOf('  function gateRows('), APP.indexOf('  // The findings of the 41 rules'));
-  const gateRows = new Function('AC', 'FT', 'FIELD', 'EV_TH', 'EV_WHY', 'evDev', 'RAD', 'fmt', 'fmtVs', 'spdUnit', `${src}\nreturn gateRows;`)(M.AC, FT, FIELD, EV_TH, EV_WHY, evDev, 1 / DEG, String, String, () => 'KIAS');
-  const row = (right, up, flaps, name) => {   // the aircraft moved right of the centre line and above the path, m
-    const f = new Flight({ wind: SCENARIOS.calm }), ac = f.ac, E = RWY_END[FIELD.rwy], el = {};
-    ac.x[0] += E.r[0] * right; ac.x[1] += E.r[1] * right; ac.x[2] -= up; ac.flaps = flaps; ac.updateAir(); gateRows(el, f, true);
+  const gateRows = new Function('AC', 'FT', 'FIELD', 'EV_TH', 'EV_WHY', 'evDev', 'RAD', 'fmt', 'fmtVs', 'spdUnit', 'cfgRow', `${src}\nreturn gateRows;`)(M.AC, FT, FIELD, EV_TH, EV_WHY, evDev, 1 / DEG, String, String, () => 'KIAS', new Function(`${fs.readFileSync(new URL('../src/87-flow.js', import.meta.url), 'utf8')}\nreturn cfgRow;`)());
+  const row = (right, up, flaps, name, away = false) => {   // the aircraft moved right of the centre line and above the path, m; away: in a go-around
+    const f = new Flight({ wind: SCENARIOS.calm, pilot: away ? 'man' : 'ap' }), ac = f.ac, E = RWY_END[FIELD.rwy], el = {};
+    ac.x[0] += E.r[0] * right; ac.x[1] += E.r[1] * right; ac.x[2] -= up; ac.flaps = flaps; ac.updateAir(); if (away) f.ev.ga = { t: 0, h: 200 }; gateRows(el, f, true);
     return el.innerHTML.split('<div class="gate"').find((r) => r.includes(name)).match(/data-s="(\w*)".*<em>(.*)<\/em>/).slice(1).join(' ');
   };
   assert.match(row(60, 0, 1, 'LOC'), /^ok ขวา 0\.\d จุด$/); assert.match(row(-300, 0, 1, 'LOC'), /^bad ซ้าย \d\.\d จุด$/); assert.equal(row(0, 0, 1, 'LOC'), 'ok ตรงแนว');
   assert.match(row(0, 20, 1, 'G/S'), /^ok สูง 0\.\d จุด$/); assert.match(row(0, -80, 1, 'G/S'), /^bad ต่ำ \d\.\d จุด$/);
-  assert.deepEqual([row(0, 0, 1, 'แฟลป'), row(0, 0, 0, 'แฟลป')], ['ok ครบ', 'bad ยังไม่ครบ']);
+  assert.deepEqual([row(0, 0, 1, 'แฟลป'), row(0, 0, 0, 'แฟลป'), row(0, -150, 0, 'แฟลป')], ['ok ครบ', ' แฟลปกำลังกาง', 'bad แฟลปกำลังกาง'], 'no fault yet 200 ft and more above the first gate');
   // wheels at 10 m far before the aim point: low on the path for the trainer, the flare of the 737, which says nothing about the path
   const at10 = () => row(0, 10 - new Flight({ wind: SCENARIOS.calm }).ac.air.hWheel, 1, 'G/S');
+  // a pilot who goes around takes the flaps in and leaves the path: no fault, and no number of dots from it
+  assert.deepEqual([row(0, -150, 0, 'แฟลป', true), row(0, 400, 1, 'G/S', true)], [' แฟลปกำลังกาง', ' —']);
   assert.match(at10(), /^bad ต่ำ /); withType('b737_800', () => assert.equal(at10().trim(), '—'));
 });
 test('the HUD reads on any background: a dark casing under each line and figure, no glow', () => {
@@ -696,7 +697,7 @@ test('the grey small print keeps 4.5:1 on the three inks', () => {
 });
 test('the page beside the flight: what a learner needs stays in sight and says what is true', () => {
   // the speed tile is green inside the band the flight is judged by
-  assert.match(APP, /\[fl\.run\.kias - 10, fl\.run\.kias \+ 10\] : fl\.ev\.speedBand\(a\.hWheel\); iasEl\.className = fl\.ev\.td \? '' : ias >= lo && ias <= hi \? 'ok' : 'am';/); assert.doesNotMatch(APP, /Math\.abs\(ias - V\.cmd\)/);
+  assert.match(APP, /\[fl\.run\.kias - 10, fl\.run\.kias \+ 10\] : V\.leg \? \[V\.cmd - 10, V\.cmd \+ 10\] : fl\.ev\.speedBand\(a\.hWheel\); iasEl\.className = fl\.ev\.td \? '' : ias >= lo && ias <= hi \? 'ok' : 'am';/); assert.doesNotMatch(APP, /Math\.abs\(ias - V\.cmd\)/);
   // the bank row of a circuit gives the limit of the leg flown (20° on the climb and the turn onto crosswind of the DA40s)
   assert.match(APP, /เอียงไม่เกิน \$\{bankLimit\(c, at\.i\)\}°/);
   // a new pane starts at its heading; the start of a flight stays in sight, long texts are folded; a flight can be left
@@ -720,7 +721,7 @@ test('the page beside the flight: what a learner needs stays in sight and says w
   // the HUD: figures on a plate, the pitch ladder clear of the heading tape, the flight path marker and flight director over the
   // plates and under the figures (in a crosswind they lie on a box on a narrow screen: a plate drawn after them would hide them, and they the figures)
   const at = ['box(w * 0.24', 'box(w * 0.76', 'ctx.arc(p[0], p[1]', 'if (ra && !onBox)', 'for (const f of figs) f();'].map((s) => HUD.indexOf(s)); assert.ok(at.every((v, i) => v > (at[i - 1] ?? 0)), `plates, marker, figures: ${at}`);
-  assert.match(HUD, /ctx\.rect\(0, hy \+ 40 \* dpr, w, h\); ctx\.clip\(\);/); assert.match(HUD, /ctx\.fillStyle = 'rgba\(4,12,8,0\.62\)'; ctx\.fillRect\(/);
+  assert.match(HUD, /ctx\.rect\(0, hy \+ 40 \* dpr, w, Math\.max\(0, foot - hy - 40 \* dpr\)\); ctx\.clip\(\);/); assert.match(HUD, /ctx\.fillStyle = 'rgba\(4,12,8,0\.62\)'; ctx\.fillRect\(/);
 });
 test('the texts of the debrief: every finding has a title, most a figure, and what to do next time, in Thai with no plan code; three come first, one that only repeats a worse one waits', () => {
   const e = (id, more = {}) => ({ id, t: 0, h: 100, value: 1, limit: 1, sev: EV_RULES[id].sev, pts: EV_RULES[id].pts, why: ['spd'], gate: 500, what: 'crab', ...more });

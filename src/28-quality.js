@@ -1,13 +1,14 @@
 // ───────────────────────── Quality levels and the frame meter (pure parts; no DOM, no three.js) ─────────────────────────
 // Plan item P1, research R4-14, docs/research/04-weather.md §7.6 "ระดับคุณภาพและงบเวลา". The overlay is in 87-meter.js.
 
-// One row per level, worst first. The page uses pr, shadow, bake, trees, city, floods, sky and skyLut today; from `clouds` on
+// One row per level, worst first. The page uses pr, shadow, bake, trees, city, floods, panel, sky and skyLut today; from `clouds` on
 // the fields are the weather features of §7.6 for the plan items that draw them (QUALITY_BUILT says which exist).
 //   pr       cap of the pixel ratio (WebGL canvas only; the HUD canvas stays sharp)
 //   shadow   side of the sun's shadow map, texels
 //   bake     scale of the land-use textures (50-airfield.js): inner 2.5 m map, outer 8 m map
 //   trees    share of the placed trees that is drawn (thinTrees)
 //   city     generated city buildings are drawn up to about this many metres from a runway (thinCity)
+//   panel    scale of the canvases of the cockpit's live screens (84-cockpit.js)
 //   floods   apron flood lights that light the ground at night (the masts are drawn at every level)
 //   sky      'analytic' (10-atmo.js, 40-sky.js) or 'lut' (Hillaire 2020: 12-skylut.js, 39-skylut.js); skyLut: which LUT
 //            sizes of §7.1, 'mobile' (sky view 96×50, aerial perspective 32²×16) or 'pc' (200×100, 32³); aerial: aerial
@@ -24,17 +25,17 @@
 const QUALITY = Object.freeze({
   low: Object.freeze({
     name: 'ต่ำ', hint: 'ภาพหยาบลง ท้องฟ้าแบบง่าย เมฆชั้นเดียว ไม่มี CB ลดต้นไม้ เมืองไกล และไฟลานจอด · สำหรับเครื่องที่ภาพกระตุก',
-    pr: 1, shadow: 1024, bake: Object.freeze({ inner: 0.5, outer: 0.6 }), trees: 0.5, city: 1500, floods: 2,
+    pr: 1, shadow: 1024, bake: Object.freeze({ inner: 0.5, outer: 0.6 }), trees: 0.5, city: 1500, floods: 2, panel: 0.5,
     sky: 'analytic', skyLut: null, aerial: false, clouds: 'flat', rain: 2000, drops: false, wetReflect: false, shafts: false, budgetMs: 1,
   }),
   medium: Object.freeze({
     name: 'กลาง', hint: 'ภาพและเงาคมปานกลาง ท้องฟ้าสมจริงขึ้น เมฆหลายชั้นมีความหนา และเมฆ CB · เหมาะกับมือถือ',
-    pr: 1.25, shadow: 2048, bake: Object.freeze({ inner: 0.5, outer: 0.6 }), trees: 1, city: Infinity, floods: 4,
+    pr: 1.25, shadow: 2048, bake: Object.freeze({ inner: 0.5, outer: 0.6 }), trees: 1, city: Infinity, floods: 4, panel: 0.75,
     sky: 'lut', skyLut: 'mobile', aerial: true, clouds: 'layers', rain: 8000, drops: true, wetReflect: false, shafts: false, budgetMs: 3,
   }),
   high: Object.freeze({
     name: 'สูง', hint: 'ภาพและเงาคมสุด ท้องฟ้าสมจริงขึ้น เมฆหลายชั้นและ CB ต้นไม้และเมืองแน่นขึ้น · สำหรับคอมพิวเตอร์ที่มีการ์ดจอ',
-    pr: 2, shadow: 4096, bake: Object.freeze({ inner: 1, outer: 1 }), trees: 1, city: Infinity, floods: 4,
+    pr: 2, shadow: 4096, bake: Object.freeze({ inner: 1, outer: 1 }), trees: 1, city: Infinity, floods: 4, panel: 1,
     sky: 'lut', skyLut: 'pc', aerial: true, clouds: 'volume', rain: 20000, drops: true, wetReflect: true, shafts: true, budgetMs: 6,
   }),
 });

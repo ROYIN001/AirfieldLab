@@ -98,7 +98,7 @@ for (const end of ['21L', '03R']) for (const id of ['trainer', 'c172s']) {
   });
 }
 // Calm: all seven types on all four ends are inside (28 of 28; the two here and above, then one end of each other type).
-// Known gap: in 10 kt 17 of the 56 land short, at most 15 m before the window: the robot's flare is made for still air, and the
+// Known gap: in 10 kt 16 of the 56 land short, at most 13 m before the window: the robot's flare is made for still air, and the
 // light cards fly no wind additive (the owner's open question; plan E5 has the flare)
 const SHORT = { 'da40_180 21L head': 269, 'da40d 03R head': 256, 'c172r 03R xr': 258, 'c172s 21L xr': 277 };
 test('the robot in every type and every wind of the page: on the runway with no finding before final; inside the window in calm air, short of it by a few metres in some of the 10 kt winds (known gap)', (t) => {
@@ -212,7 +212,10 @@ test('the Autopilot takes a circuit only on final: refused on the legs, whose sp
     } });
     const c = f.run.c, V = M.CIRCUIT_TYPES[id].V, td = f.ev.td, W = evWindow(FIELD.aim, 'ppl');
     for (const [k, key] of [['downwind', 'downwind'], ['abeam', 'abeam'], ['to-base', 'abeam'], ['base', 'base'], ['to-final', 'base']]) {
-      assert.ok(seen[k].length > 200, `${id} ${k}`); assert.ok(seen[k].every((x) => x[0] === V[key] && x[1] === c.flapF[key]), `${id} ${k}: ${seen[k][0]}`); const x = seen[k].at(-1);
+      assert.ok(seen[k].length > 200, `${id} ${k}`); assert.ok(seen[k].every((x) => x[0] === V[key]), `${id} ${k}: ${seen[k][0]}`); const x = seen[k].at(-1);
+      // a step down waits until the speed is LEV.auto under its VFE
+      const wait = seen[k].findIndex((y) => y[1] === c.flapF[key]), d = M.AC.levers.flaps[M.levNear(M.AC.levers, c.flapF[key])]; assert.ok(wait >= 0 && seen[k].slice(wait).every((y) => y[1] === c.flapF[key]), `${id} ${k}: flaps ${x[1]}`);
+      assert.ok(seen[k].slice(0, wait).every((y) => y[2] > d.vfe - M.LEV.auto - 0.1), `${id} ${k}: waits for its VFE only`);
       near(x[2], V[key], 5, `${id} ${k}: KIAS at the end of the piece`); near(x[3], M.iasToCas(M.AC.kias, x[4], V[key]), 0.2, `${id} ${k}: the autothrottle's CAS`);
     }
     near(f.ac.flaps, 1, 1e-9, `${id} landing flaps`);
@@ -311,15 +314,16 @@ test('the page: scene cards with the ends that fit, airliners refused in Thai, o
   assert.match(app, /circuit: circ \? \{ type: app\.train\.type, card: TYPES\[app\.train\.type\]\.card \} : false/);
   assert.equal([...app.matchAll(/SCENARIOS\[/g)].length, 1, 'a fixed wind is read in scnOf only, which gives the wind of the weather state too');
   assert.match(app, /const scnOf = \(k\) => \(k === 'wx' \? \{ \.\.\.wxWind\(app\.wxs\), .*\} : SCENARIOS\[k\]\);/); assert.match(app, /function flightOpts\(\) \{ const sc = scnOf\(app\.train\.scn\), circ = circuitDef\(\); return \{ wind: sc, imc: imcNow\(\), circuit: circ \?/);
-  assert.match(app, /if \(!toMan && !app\.flight\.canAp\(\)\)/); assert.match(app, /fl\.guide\(\)/); assert.doesNotMatch(app, /fl\.ap\.guidance\(\)/);
-  assert.match(app, /a\.gsDots < -1\.6 && a\.s < 0 && !leg/);
+  assert.match(app, /const no = toMan \? '' : app\.flight\.apRefused\(\); if \(no\) \{ toast\(no, 3400\); return; \}/); assert.match(app, /fl\.guide\(\)/); assert.doesNotMatch(app, /fl\.ap\.guidance\(\)/);
+  assert.match(read('src/87-flow.js'), /a\.gsDots < -1\.6 && a\.s < 0 && !leg/); assert.match(app, /const bad = warnCall\(fl, fl\.config\(\)\.warn, fl\.lever\.gear\); if \(bad\) callout\(bad, true, 400\);/);
   assert.match(app, /Math\.floor\(r\.t \/ 60\)\}:\$\{String\(r\.t % 60\)\.padStart\(2, '0'\)/);
   assert.match(app, /else if \(isLiner\(app\.train\.type\)\) selectType\('trainer'\);\s*if \(app\.mode === 'train'\) refreshSetup\(\);/, 'the airliner cards may come after the user left the training');
   assert.match(app, /Math\.abs\(a\.gsDots\) <= f\.ev\.gsMax/, 'the live row and the gate share their limit');
   // a crash on a leg: no score (Evaluator.score), so no landing figures, no deductions and no touchdown on the chart
   assert.match(app, /showFindings\(f, sc \? sc\.findings : ev\.findings\(\), !!sc\)/); assert.match(app, /x\.ded && scored/); assert.match(hud, /fl\.ev\.td\.leg >= 7 \? fl\.ev\.td : null/);
-  // a phone held upright, cockpit view: the panel and the strip stand under the heading tape
-  assert.match(app, /viewport\.dataset\.cam = id;/); for (const c of ['instr', 'circ']) assert.match(html, new RegExp(`^ *\\.viewport\\.manual\\[data-cam="cockpit"\\] \\.${c} \\{ top: calc\\(12% \\+ 38px\\); \\}`, 'm'), c); assert.match(hud, /hy = h \* 0\.12/);
+  // a phone held upright, cockpit view: the strip stands under the heading tape and the panel under the strip
+  assert.match(app, /viewport\.dataset\.cam = id;/); assert.match(html, /^ *\.viewport\.manual\[data-cam="cockpit"\] \.instr \{ top: calc\(12% \+ 38px\); \}/m);
+  const up = html.slice(html.indexOf('@media (max-width: 560px) and (orientation: portrait) {')); assert.match(up, /^[^\n]*\n[^\n]*\n *\.viewport\[data-cam="cockpit"\] \.circ, \.viewport\.lev\[data-cam="cockpit"\] \.circ \{ top: calc\(12% \+ 134px\); \} \.viewport\[data-cam="cockpit"\] \.circ \{ left: 6px; right: 6px; width: auto;/, 'a band of two lines under the strip and the levers, over the boxes of the HUD'); assert.match(hud, /hy = h \* 0\.12/);
   assert.match(hud, /const leg = fl\.run && !fl\.run\.final/); assert.match(hud, /a\.s < FIELD\.aim - 50 && !leg/);
   assert.deepEqual(Object.keys(SCENARIOS), ['calm', 'head', 'xr', 'xl']); assert.deepEqual(Object.keys(SCENARIOS.xl), ['label', 'rel', 'kt', 'W20']);
   assert.doesNotMatch(read('src/22-circuit.js'), /does not use this module yet/);

@@ -52,14 +52,17 @@ Inputs: the round 2 cards in `docs/research/02-light-aircraft/params-light.json`
 `scripts/lm_lib.mjs`, gear and inertia rules from `lm_card.mjs` and `lm_inertia.mjs`); the reference rows of the
 research topic files (`docs/research/02-light-aircraft/0x-*.md`, `docs/research/01-flight-physics/*.md`), which give
 each `_meta.sources` entry its text and link; and the simulator itself through `test/harness.mjs`: the stall-warning
-angles are solved on the sim's trimmed lift curve, 7 kt above the 1-g stall. Each card keeps 45 copied leaves with
+angles are solved on the sim's trimmed lift curve, 7 kt above the 1-g stall. Each card keeps 48 copied leaves with
 their sources (what `acFromCard` reads, the speed table `speeds.ias_cas`, the flap detents, and the identity, MTOW,
 length and gear layout), the generated leaves (`controls.actuators` among them, the rate and lag of each control
 surface: plan D1, source code `AL:D1`, `actuatorLeaf`) and the Thai `thai_fleet` leaf of the civil schools and clubs that fly
 the type; `_meta.sources` links every source code. Plan C3: the leaf `speeds.ias_cas` is the research's, with the stall
 pair of `speeds.stall_table` as the first point of a row where that pair is at or below the row's first KIAS
-(`anchorStallRows`, source code `AL:C3`, an estimate: the HUD then reads the stall near the POH's white arc). The output is deterministic (no dates beyond the register's
-`as_of`).
+(`anchorStallRows`, source code `AL:C3`, an estimate: the HUD then reads the stall near the POH's white arc). Plan G3 (source code `AL:G3`, all thirteen cards):
+`controls.flap_lever`, the detents the flap lever has and the time the flaps take to each, and, on the types whose gear retracts,
+`gear.retract`, the time of travel, VLE, VLO and `belly_m`, how far the lowest part of the airframe lies under the CG with the gear up. The
+`belly_m` figures are the tables `BELLY` in both generators, measured on the 3D models in `data/models/` (the A330, which has none, from its
+engines): measure again when a model changes (`test/levers.test.mjs` compares them with the models). The output is deterministic (no dates beyond the register's `as_of`).
 
 Regenerate, and commit the cards in the same pull request, after a change to `params-light.json`, to a reference row
 of a research topic file, to `lm_lib.mjs`, `lm_card.mjs` or `lm_inertia.mjs`, to this script, or to physics that moves
@@ -85,7 +88,8 @@ ATR eyes and the Airbus eye's x and y stay the research's); it also copies `airf
 airliner the `controls.actuators` the simulator already flew (70 / 80 / 60 deg/s, no lag) and quotes the research's rates in
 its note, for plan L1. Source code `AL:M2` marks `afcs.laws` (the numbers of the airliners' Autopilot),
 `controls.ground_spoilers` (none on the ATR) and, on the A330 only, `aero.spoilers.ground_dCL`/`dCD`. `build_airliners.mjs` and `build_cards.mjs` import each other: neither may use the other's
-bindings at the top level.
+bindings at the top level. Plan G3 (`AL:G3`) gives every airliner the leaves `controls.flap_lever` (`LEVER`, `START_DETENT`: where a clean start
+stands) and `gear.retract` (`GEAR_S`: 15.6 s on the A320 family, measured by the DLR, elib 214681; the other times are estimates).
 
 ## JSBSim oracle (`jsbsim/`)
 

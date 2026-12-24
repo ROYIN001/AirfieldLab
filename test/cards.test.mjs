@@ -25,7 +25,7 @@ const card = (id) => JSON.parse(fs.readFileSync(path.join(DIR, `${id}.json`), 'u
 const trainer = () => JSON.parse(fs.readFileSync(AIRCRAFT_CARD, 'utf8'));
 after(() => setAircraft(trainer()));
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
-const TY = new Function('"use strict";\n' + read('src/22-types.js') + '\nreturn { AIRCRAFT_TYPES, AIRLINER_TYPES, typeInfo, modelSpec, MODEL_WHEEL_Z, SCENARIO_NOTE };')();
+const TY = new Function('"use strict";\n' + read('src/22-types.js') + '\nreturn { AIRCRAFT_TYPES, AIRLINER_TYPES, typeInfo, modelSpec, MODEL_WHEEL_Z, SCENARIO_NOTE, CAB_NOTE };')();
 const APP = read('src/90-app.js'), HUD = read('src/80-hud.js'), TPL = read('src/template.html');
 const infoOf = (id) => { const c = card(id); return TY.typeInfo(id, c, acFromCard(c)); };
 
@@ -168,9 +168,11 @@ const WHITELIST = [
   'airframe.geometry.eye_pos_FRD', 'airframe.geometry.length', 'aero.ref.S', 'aero.ref.b', 'aero.ref.c', 'aero.legacy',
   'aero.flaps.detents', ...DERIVS.map((k) => 'aero.derivatives.' + k), 'propulsion.legacy', 'propulsion.layout',
   'controls.surfaces.elevator', 'controls.surfaces.aileron', 'controls.surfaces.rudder', 'gear.layout', 'gear.legacy',
-  'speeds.VS0_kt', 'speeds.VREF_kt', 'speeds.VAPP_kt', 'speeds.ias_cas',
+  'speeds.VS0_kt', 'speeds.VREF_kt', 'speeds.VAPP_kt', 'speeds.ias_cas', 'speeds.VS1_kt', 'speeds.VNO_kt', 'speeds.VNE_kt',   // the last three: plan G3, the arcs of the airspeed scale
 ];
-const GENERATED = ['gear.legacy', 'airframe.geometry.gsAntenna_pos_FRD', 'controls.actuators', 'thai_fleet'];
+// plan G3: the flap lever on every card, the gear's times and limits on the two whose gear retracts
+const GENERATED = ['gear.legacy', 'airframe.geometry.gsAntenna_pos_FRD', 'controls.actuators', 'controls.flap_lever', 'thai_fleet'];
+const RETRACT = { da42ng: ['gear.retract'], da42_tae125: ['gear.retract'] };
 const isLeaf = (o) => o && typeof o === 'object' && !Array.isArray(o) && Object.hasOwn(o, 'v') && Object.hasOwn(o, 'src');
 function leaves(o, pre = '', out = []) {
   for (const [k, v] of Object.entries(o)) {
@@ -185,9 +187,9 @@ function leaves(o, pre = '', out = []) {
 const MILITARY = /royal[\s_-]*thai|air[\s_-]*force|\bnavy\b|\barmy\b|military|กองทัพ|ทหาร|กองบิน|ฝูงบิน|squadron|นายเรืออากาศ|T-41/i;
 
 test('every card holds exactly the copied and generated leaves, with clean provenance', () => {
-  assert.equal(WHITELIST.length, 45);
-  const want = [...new Set([...WHITELIST, ...GENERATED])].sort();
+  assert.equal(WHITELIST.length, 48);
   for (const id of TYPE_IDS) {
+    const want = [...new Set([...WHITELIST, ...GENERATED, ...(RETRACT[id] || [])])].sort();
     const text = fs.readFileSync(path.join(DIR, `${id}.json`), 'utf8'), c = JSON.parse(text), ls = leaves(c);
     assert.deepEqual(ls.map(([p]) => p).sort(), want, `${id}: leaf paths`);
     // 03-open-models.md §03.6: no number from a GPL model (the FlightGear DA40 is LB19)
@@ -321,12 +323,12 @@ test('typeInfo: the name, speeds (KIAS, whole knots) and Thai civil-school line 
 });
 
 test('typeInfo: the setup lede and the notes of each type, from the card\'s thai_fleet', () => {
-  // the trainer: the template's lede (the text before the script runs) and two notes, no links
+  // the trainer: the template's lede (the text before the script runs) and three notes, no links
   const t = TY.typeInfo('trainer', trainer(), acFromCard(trainer()));
   // 90-app.js swaps what follows this phrase for the start of a circuit (plan D6)
   for (const id of ['trainer', ...TYPE_IDS]) assert.match((id === 'trainer' ? t : infoOf(id)).lede, / เริ่มบนแนวร่อน /, id);
   assert.equal(t.lede, TPL.match(/<p class="lede" id="trLede">([^<]*)<\/p>/)[1]);
-  assert.deepEqual(t.notes, ['เครื่องฝึกเทอร์โบพร็อปสองที่นั่งแบบสมมติของ AirfieldLab ไม่ใช่เครื่องบินของผู้ผลิตจริง ค่าทุกตัวเป็นค่าประมาณ', 'โรงเรียนการบินพลเรือนในไทยไม่มีเครื่องฝึกเทอร์โบพร็อป']);
+  assert.deepEqual(t.notes, ['เครื่องฝึกเทอร์โบพร็อปสองที่นั่งแบบสมมติของ AirfieldLab ไม่ใช่เครื่องบินของผู้ผลิตจริง ค่าทุกตัวเป็นค่าประมาณ', 'โรงเรียนการบินพลเรือนในไทยไม่มีเครื่องฝึกเทอร์โบพร็อป', TY.CAB_NOTE]);
   assert.deepEqual(t.links, []);
   const s = infoOf('c172s');
   assert.equal(s.lede, 'Cessna 172S เครื่องยนต์ลูกสูบหนึ่งเครื่อง ปีกสูง เริ่มบนแนวร่อน 3° ฐานล้อพับไม่ได้ กางแฟลปลงจอด (30°) แล้ว');
@@ -371,7 +373,7 @@ test('T-LS-11: c172s is the first real type; the DA40 entries are the DA40 D and
   for (const id of TYPE_IDS) assert.ok(infoOf(id).notes.includes(TY.SCENARIO_NOTE), id);
   assert.ok(!TY.typeInfo('trainer', trainer(), acFromCard(trainer())).notes.includes(TY.SCENARIO_NOTE));
   assert.match(APP, /function writeTypeNote\(info\) \{\s*const el = \$\('#typeNote'\);[^\n]*\n\s*info\.notes\.forEach/);
-  assert.match(APP, /function refreshSetup\(\) \{\s*const info = typeInfoOf\(app\.train\.type\), circ = circuitDef\(\);[\s\S]{0,400}writeTypeNote\(info\);/);
+  assert.match(APP, /function refreshSetup\(\) \{\s*const info = typeInfoOf\(app\.train\.type\), circ = circuitDef\(\);[\s\S]{0,700}writeTypeNote\(info\);/);
   // (plan C4: an experimental airliner is labelled รุ่นทดลอง instead; airliners do land at Don Mueang)
   assert.match(APP, /\$\('#liveEyebrow'\)\.textContent = [^\n]* · \$\{info\.name\}\$\{info\.exp \? ' · รุ่นทดลอง' : info\.real \|\| app\.flight\.run \? ' · สถานการณ์สมมติ' : ''\}`;/);
 });
@@ -478,7 +480,7 @@ test('page wiring: cards load with the scene data, AC is switched only by useTyp
   // merge of main's PAPI siting, PR #22: setAircraft re-solves the siting for the new eye and antenna, so useType then
   // places the PAPI housings, lights and hotspot pin again, the same three steps as a siting button; a mass or rating
   // choice goes through useType too)
-  assert.match(APP, /function useType\(id\) \{\s*const T = TYPES\[id\]; setAircraft\(T\.card, typeOpts\(id\)\); ac3\.fit\(modelSpec\(id, T\.card, AC\)\); flownType = id;\s*field\.placePapi\(\); lights\.placePapi\(\);\s*const sp = SPOTS\.find\(\(x\) => x\.id === 'papi'\), P = sp\.p\(\); sp\.w = W3\(P\[0\], P\[1\], P\[2\]\);\s*if \(app\.spot === 'papi'\) \$\('#cardP'\)\.textContent = spotText\(sp\);\s*\}/);
+  assert.match(APP, /function useType\(id\) \{\s*const T = TYPES\[id\]; setAircraft\(T\.card, typeOpts\(id\)\); ac3\.fit\(modelSpec\(id, T\.card, AC\)\); flownType = id;\s*field\.placePapi\(\); lights\.placePapi\(\);\s*const sp = SPOTS\.find\(\(x\) => x\.id === 'papi'\), P = sp\.p\(\); sp\.w = W3\(P\[0\], P\[1\], P\[2\]\);\s*if \(app\.spot === 'papi'\) \$\('#cardP'\)\.textContent = spotText\(sp\);\s*cabOver = false; [^\n]*\n\s*\}/);
   assert.match(APP, /const typeOpts = \(id\) => \{\s*const o = \(isLiner\(id\) && app\.train\.opts\[id\]\) \|\| \{\};/);
   // the saved choice, kept only when its card is good
   assert.match(APP, /app\.train\.type = store\.get\('afl-type', 'trainer'\);\s*if \(!typeOk\(app\.train\.type\)\) app\.train\.type = 'trainer';/);
@@ -504,7 +506,7 @@ test('page wiring: cards load with the scene data, AC is switched only by useTyp
   assert.match(APP, /const spdUnit = \(id = app\.train\.type\) => \(isLiner\(id\) \? 'KCAS' : 'KIAS'\);/);
   assert.match(APP, /\['แบบ', info\.name, 2\], \['มวล \(ค่าประมาณ\)', `\$\{fmt\(AC\.m\)\} kg`\], \[V\.label, `\$\{fmt\(V\.Vref\)\} \$\{spdUnit\(\)\}`\], \[V\.kind === 'airbus' \? 'VAPP' : V\.kind === 'fixed' && V\.Keep \? 'Vapp \(รวม gust\)' : 'Vapp', `\$\{fmt\(V\.Vapp\)\} \$\{spdUnit\(\)\}`\]/);
   // (plan D3: the gate row's band is Evaluator.speedBand, from the flight's Approach; the debrief scores the speed at 50 ft)
-  assert.match(APP, /\[lo, hi\] = f\.ev\.speedBand\(a\.hWheel\), v = f\.ac\.kias\(\)[^]{0,1200}\[`ความเร็ว \$\{fmt\(lo\)\}–\$\{fmt\(hi\)\}`, [^\n]*`\$\{fmt\(v\)\} \$\{spdUnit\(\)\}`\]\);/);
+  assert.match(APP, /\[lo, hi\] = f\.ev\.speedBand\(a\.hWheel\), v = f\.ac\.kias\(\)[^]{0,1800}\[`ความเร็ว \$\{fmt\(lo\)\}–\$\{fmt\(hi\)\}`, [^\n]*`\$\{fmt\(v\)\} \$\{spdUnit\(\)\}`\]\);/);
   // the instrument strip's speed tile names the unit spdUnit gives (CAS kt on an airliner, IAS kt otherwise)
   assert.match(APP, /iasTxt = spdUnit\(\) === 'KCAS' \? 'CAS kt' : 'IAS kt'; if \(iasLbl\.textContent !== iasTxt\) iasLbl\.textContent = iasTxt;/);
   assert.match(APP, /\['ความเร็วที่ 50 ft \/ ตอนแตะพื้น', `\$\{ev\.v50 \? fmt\(ev\.v50\.ias\) : '—'\} \/ \$\{fmt\(td\.ias\)\} \$\{spdUnit\(\)\}`, P\.spd\]/);
@@ -517,8 +519,7 @@ test('page wiring: cards load with the scene data, AC is switched only by useTyp
   assert.match(APP, /const V = Approach\.brief\(\{ wind: sc, atOn: !man \|\| app\.train\.autoThr \}\);[^\n]*\n\s*const vb = new Evaluator\(V, [^\n]*\n[^\n]*\n\s*\$\('#brief'\)/);
   assert.match(APP, /ias = fl\.ac\.kias\(\), V = fl\.appr/);
   assert.match(HUD, /const ias = fl\.ac\.kias\(\);/);
-  assert.match(HUD, /const ap = fl\.appr;\s*box\([^\n]*fmt\(ias\), leg \? \[[^\n]*\] : \[`\$\{ap\.label\} \$\{fmt\(ap\.Vref\)\}\$\{[^`]*`/);
-  assert.match(HUD, /, `\$\{ap\.kind === 'airbus' \? 'VAPP' : 'Vapp'\} \$\{fmt\(ap\.cmd\)\}`/);
+  assert.match(HUD, /const ap = fl\.appr;\s*box\([^\n]*fmt\(ias\), hudSpeeds\(ap, leg\)\);/);   // hudSpeeds: test/flow.test.mjs
   for (const [f, t] of [['src/90-app.js', APP], ['src/80-hud.js', HUD]]) assert.doesNotMatch(t, /a\.ias \/ KT|AC\.V(?:ref|app|s0)\b/, `${f} reads the CAS or the card's CAS speeds for display`);
   for (const [f, t] of [['src/90-app.js', APP], ['src/80-hud.js', HUD]]) assert.doesNotMatch(t, /\$\{AC\.V(?:ref|app|s0)\}|' \+ AC\.V(?:ref|app|s0)\b/, `${f} shows a speed without fmt`);
   // the result names the type; the cockpit view hides a fitted type's model; shots.mjs can pick a type

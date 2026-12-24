@@ -290,6 +290,18 @@
   }
  },
  "speeds": {
+  "VMO_kt": {
+   "v": 250,
+   "u": "kt IAS",
+   "scope": "aircraft",
+   "src": [
+    "R12",
+    "R21"
+   ],
+   "conf": "สูง",
+   "est": false,
+   "note": "ATSB AO-2014-032: \"maximum operating speed (VMO) of the aircraft of 250 kt\""
+  },
   "icao_approach_category": {
    "v": "B",
    "u": "-",
@@ -1086,6 +1098,38 @@
    "conf": "ต่ำ",
    "est": true,
    "note": "ค่าประมาณ: อัตราเคลื่อนสูงสุดของพื้นผิวบังคับที่ซิมใช้กับทุกแบบก่อนแผน D1 (ค่าของเครื่องฝึกรอบที่ 1) และไม่มี lag; ค่าของงานวิจัยคือ elevator 60 deg/s, aileron 80 deg/s, rudder 60 deg/s ซึ่งยังไม่ใช้บิน รอ architecture ต่อแกนของแผน L1 (งานวิจัยรอบที่ 3 ข้อ 17 และ 18); ซิมอ่านเป็น AC.act [AL:D1]"
+  },
+  "flap_lever": {
+   "v": [
+    {
+     "name": "0",
+     "label": "0",
+     "detent": "0",
+     "t_s": 0
+    },
+    {
+     "name": "15",
+     "label": "15°",
+     "detent": "15",
+     "t_s": 8,
+     "start": true
+    },
+    {
+     "name": "30",
+     "label": "30°",
+     "detent": "30",
+     "t_s": 8
+    }
+   ],
+   "u": "s, deg",
+   "scope": "aircraft",
+   "src": [
+    "R46",
+    "AL:G3"
+   ],
+   "conf": "ต่ำ",
+   "est": true,
+   "note": "ค่าประมาณ: ตำแหน่งคันแฟลปและเวลาที่แฟลปวิ่งจากขั้นก่อนหน้า; ไม่พบเวลาจริงของผู้ผลิต; start คือแฟลปตอนเริ่มบินเมื่อเลือกจัดท่าเองระหว่างเข้า [AL:G3]"
   }
  },
  "afcs": {
@@ -1346,6 +1390,26 @@
    "conf": "ต่ำ",
    "est": true,
    "note": "ค่าประมาณ: ขาล้อสปริง-แดมเปอร์เชิงเส้น 3 ขาของซิม (ล้อหน้าเลี้ยวได้ ล้อหลักมีเบรก; ล้อคู่และ bogie เป็นจุดสัมผัสเดียวต่อขา) b คือจุดสัมผัสเมื่อขายืดสุด จาก gear.geometry.*_contact_body_extended ของบัตรวิจัย ที่มวลตั้งต้น 22350 kg: น้ำหนักล้อหน้า N = W·(−x_main)/(x_nose − x_main) = 17502 N; ล้อหน้า: k N/(z ขายืด − cg_height_parked) = N/0.1 m, c 2·0.6·√(k·N/g), stroke ยุบสถิต/0.3 (กฎ gearStaticFrac ของรอบที่ 2); ล้อหลัก: k N/(z ขายืด − cg_height_parked) = N/0.15 m, c 2·0.6·√(k·N/g), stroke strut_main.stroke; ซิมไม่ปรับขาล้อตามมวลที่เลือก [AL:C4]"
+  },
+  "retract": {
+   "v": {
+    "time_s": 10,
+    "VLE_kt": 185,
+    "VLO_kt": {
+     "extend": 170,
+     "retract": 160
+    },
+    "belly_m": 1.21
+   },
+   "u": "s, kt CAS, m",
+   "scope": "gear",
+   "src": [
+    "R21",
+    "AL:G3"
+   ],
+   "conf": "ต่ำ",
+   "est": true,
+   "note": "ค่าประมาณ: เวลากางล้อ 10 s ไม่พบค่าของแบบนี้ในแหล่งสาธารณะ ประมาณจาก A320 ที่ DLR วัดได้ 15.6 s และใช้กับการเก็บล้อด้วย; VLE และ VLO จากบัตรวิจัย; belly_m ระยะจาก CG ลงไปถึงส่วนที่ต่ำสุดเมื่อล้อเก็บ (ใต้ลำตัว) วัดจากโมเดล 3D ของโครงการ [AL:G3]"
   }
  },
  "_na": {
@@ -1621,6 +1685,10 @@
     "what": "AirfieldLab plan D1 (research round 1 task list item 13): the leaf controls.actuators, the rate limit and first-order lag the simulator gives each control surface; the numbers every type had before the plan, lag 0",
     "link": "docs/research/01-flight-physics/06-controls.md"
    },
+   "AL:G3": {
+    "what": "AirfieldLab plan G3 (flap and gear levers): the leaves controls.flap_lever (the detents the lever has and the travel time of each step, worked out of the research's times and rates) and gear.retract (VLE and VLO of the research card, the transit time and the belly height, estimates). The gear time of the A320: 15.6 s from the lever to the legs down (12.5 s of leg travel after the doors, which close at 17.2 s), Deiler and Fezans, Modeling of the A320 Landing Gear Drag During Their Extension and Retraction, DLR / AIAA 2025, table 4",
+    "link": "https://elib.dlr.de/214681/"
+   },
    "AL:M2": {
     "what": "AirfieldLab plans M1, M2 and M5 (research round 3 topic 3.9, 09-afcs-autoland.md §3.9.9): the leaves afcs.laws, the numbers of the Autopilot's per-type laws; flare, retard, align and autothrust heights and poles from the research where it has them for the type (the ATR takes the A320's); theta_max_deg, tau_air, the Airbus retard timing and the other poles, limits and times chosen on this simulator (this generator's afcsLaws; see each note), and controls.ground_spoilers, the automatic ground spoilers of topic 3.10 §3.10.8 (spoilerLeaves)",
     "link": "tools/aircraft/build_airliners.mjs"
@@ -1676,6 +1744,10 @@
    "R10": {
     "what": "National Transportation Safety Board, AAR-96/01: In-flight Icing Encounter and Loss of Control, Simmons Airlines (American Eagle Flight 4184), ATR 72-212, N401AM, Roselawn, Indiana, 31 October 1994, รับรอง 9 กรกฎาคม 1996 (reference [R10] of docs/research/03-airliners/01-atr72-600.md)",
     "link": "https://www.ntsb.gov/investigations/AccidentReports/Reports/AAR9601.pdf"
+   },
+   "R12": {
+    "what": "Australian Transport Safety Bureau, AO-2014-032: In-flight pitch disconnect involving ATR 72, VH-FVR, near Sydney, 20 February 2014, final 2019 (reference [R12] of docs/research/03-airliners/01-atr72-600.md)",
+    "link": "https://www.atsb.gov.au/sites/default/files/media/5776534/ao-2014-032_final.pdf"
    },
    "R13": {
     "what": "Civil Aviation Authority of New Zealand, Type Acceptance Report TAR 95/01: ATR 42 and ATR 72 series, Rev 2, 27 สิงหาคม 2024 (reference [R13] of docs/research/03-airliners/01-atr72-600.md)",

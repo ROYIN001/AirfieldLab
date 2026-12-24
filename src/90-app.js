@@ -108,9 +108,10 @@ const SPOTS = [
 
 const app = {
   mode: 'explore', q: qualityKey(store.get('afl-quality', null) ?? /^#q=(\w+)$/.exec(location.hash)?.[1], isTouch),   // a level of QUALITY (28-quality.js); #q=low where the browser keeps nothing for the page
-  view: 'overview', trainCam: 'chase', camPick: { any: null, man: null }, cueSaid: false, spot: null, looks: 0,   // camPick: the cameras the viewer picked in this visit (startCam); looks: how often the picture came back into sight
+  view: 'overview', trainCam: 'chase', camPick: { any: null, man: null }, cueSaid: false, lookSaid: false, spot: null, looks: 0,   // camPick: the cameras the viewer picked in this visit (startCam); looks: how often the picture came back into sight
   wind: { fromDeg: 40, kt: 9 }, visIdx: 5, cloudIdx: 1,
-  train: { state: 'setup', scn: 'xr', dist: 5556, pilot: 'ap', assist: true, autoThr: true, warp: 1, warpRun: 1, rwy: '03L', type: 'trainer', scene: 'straight' },
+  hud: true, landing: true,   // of this visit: the HUD (every visit starts with it); the landing light of the aircraft flown
+  train: { state: 'setup', scn: 'xr', dist: 5556, start: 'land', pilot: 'ap', assist: true, autoThr: true, warp: 1, warpRun: 1, rwy: '03L', type: 'trainer', scene: 'straight' },
   wx: { ...WX_DEFAULT },   // OAT, QNH, dew point of the flights and the briefing (setWeather sets them from app.wxs)
   wxs: null,               // the WeatherState in use (19-weather.js), null = the default day
   cloudBase: store.get('afl-cloudbase', 'metar') === 'lcl' ? 'lcl' : 'metar',   // the base of clouds that no report gives (cloudBaseFt, 13-clouds.js): the viewer's choice
@@ -186,7 +187,7 @@ async function main() {
   const field = buildAirfield(scene, renderer, data, app.q);
   const city = buildCity(scene, data, field, app.q);
   const lights = buildAirfieldLights(scene, field, city, data);
-  const ac3 = buildAircraft(); scene.add(ac3.group);
+  const ac3 = buildAircraft(); scene.add(ac3.group); ac3.quality = app.q;
   // The one place that switches the aircraft after start (one global AC, 20-flight.js): the card's numbers and the
   // generic model fitted to it (22-types.js modelSpec) or the type's own (71-model.js). A Flight advances only under the type it was built with:
   // setMode puts the trainer back for explore and the chosen type for training, and builds a new Flight for it.
@@ -195,11 +196,14 @@ async function main() {
   // and rating (chooseOpt) come here too; they do not move its eye or antenna (acFromCard reads both from the card's
   // geometry alone), so the PAPI stays where it was.
   let flownType = 'trainer';   // the type AC holds, named by the PAPI hint of the setup
+  // what is in its seat (cabState of 87-flow.js); cabOver: the loading of its model has ended, one way or the other
+  let cabOver = false; const cabNow = () => cabState(flownType === 'trainer' || !!typeModel(flownType) || !!COCKPIT_GUESTS[flownType], ac3.cockpit, cabOver);
   function useType(id) {
     const T = TYPES[id]; setAircraft(T.card, typeOpts(id)); ac3.fit(modelSpec(id, T.card, AC)); flownType = id;
     field.placePapi(); lights.placePapi();
     const sp = SPOTS.find((x) => x.id === 'papi'), P = sp.p(); sp.w = W3(P[0], P[1], P[2]);
     if (app.spot === 'papi') $('#cardP').textContent = spotText(sp);
+    cabOver = false; (id === 'trainer' ? ac3.dressed : ac3.typeReady).then(() => { if (flownType !== id) return; cabOver = true; if (cabNow() !== 'lost' || app.mode !== 'train') return; if (app.train.state === 'setup') refreshSetup(); toast(noModelTh(id), 6000); });
   }
   // points of interest from the scene data
   {
@@ -334,7 +338,7 @@ async function main() {
     app.trainCam = id; $('#viewName').textContent = trainCamName(id); renderDock();
     controls.enabled = id === 'free'; viewport.dataset.cam = id;
     if (id === 'free') { controls.target.copy(ac3.group.position); camera.position.copy(ac3.group.position).add(tmpV.set(-18, 7, 14).multiplyScalar(freeFar = ac3.viewScale || 1)); tween.on = false; camera.fov = 50; camera.updateProjectionMatrix(); }   // not the long lens the tower and side cameras leave behind
-    chase.init = false; app.camWas = null;
+    seatUi(); chase.init = false; app.camWas = null;
   }
   // a camera the viewer picks (button, C, gamepad), not one the page turns to; for a hand flight only what is picked in one, or in its setup, counts;
   // the orbit camera is for a look round and leaves the last pick as it was
@@ -428,7 +432,7 @@ async function main() {
   // the order of AIRCRAFT_TYPES (22-types.js). typeInfo writes the Thai text; school names come from the card, so they
   // are set as text, never as HTML. A card that failed to load shows its Thai error and cannot be chosen.
   // An airliner's text is that of the mass and rating chosen (acFromCard again with them).
-  const typeInfoOf = (id) => { const T = TYPES[id] || {}; return typeInfo(id, T.card, T.card && isLiner(id) ? acFromCard(T.card, typeOpts(id)) : T.ac, !!typeModel(id)); };
+  const typeInfoOf = (id) => { const T = TYPES[id] || {}; return typeInfo(id, T.card, T.card && isLiner(id) ? acFromCard(T.card, typeOpts(id)) : T.ac, !!typeModel(id), id === flownType && cabNow() === 'lost'); };
   function fillTypeButton(b) {
     const id = b.dataset.type, wait = isLiner(id) && !TYPES[id]?.card && linersP;
     const T = wait ? { error: 'กำลังโหลด…' } : TYPES[id] || { error: isLiner(id) ? 'ยังไม่ได้โหลด' : `โหลด aircraft/${id}.json ไม่ได้` }, info = typeInfoOf(id);
@@ -595,6 +599,15 @@ async function main() {
   buildScnCards();
   for (const b of $('#segDist').querySelectorAll('button')) b.onclick = () => { app.train.dist = +b.dataset.d; refreshSetup(); previewFlight(); };
   for (const b of $('#segLevel').querySelectorAll('button')) b.onclick = () => { app.train.level = b.dataset.level; store.set('afl-level', app.train.level); refreshSetup(); };
+  // How the aircraft is set at the start (plan G3): ready to land, as ever, or clean, where the pilot puts the gear and the flaps out on
+  // the way in. That is for a hand flight, so choosing it chooses one; why it cannot be flown now is said beside it, and the choice waits
+  for (const b of $('#segStart').querySelectorAll('button')) b.onclick = () => { app.train.start = b.dataset.start; if (app.train.start === 'clean') app.train.pilot = 'man'; refreshSetup(); previewFlight(); };
+  function writeStart(circ) {
+    const no = cleanNo(circ), on = cleanOn(circ), wheels = AC.levers.gear.retract, [land, clean] = $('#segStart').children, B = on ? cleanBrief(new Flight(flightOpts()), spdUnit(), imcNow() ? 1000 : EV_TH.gate_hi_ft) : null;
+    clean.disabled = !!no; clean.textContent = cleanName(wheels); clean.setAttribute('aria-pressed', String(on)); land.setAttribute('aria-pressed', String(!on));
+    $('#cleanTxt').textContent = no ? (app.train.start === 'clean' ? `เลือกตั้งเองไว้ แต่เที่ยวนี้เริ่มแบบพร้อมลงจอด: ${no}` : `ตั้งเองยังไม่ได้: ${no}`) : on ? `เริ่มที่ ${B.start} ต้องครบ${B.by} ตามลำดับ ${B.todo}${app.train.autoThr ? ' · คันเร่งอัตโนมัติลดความเร็วให้ตามแฟลปที่เลือก' : ''}` : cleanHint(wheels);
+    return B;
+  }
   for (const b of $('#segPilot').querySelectorAll('button')) b.onclick = () => { app.train.pilot = b.dataset.p; refreshSetup(); previewFlight(); };
   $('#chkAssist').onchange = (e) => { app.train.assist = e.target.checked; if (!app.train.assist) { app.train.autoThr = false; $('#chkAt').checked = false; } refreshSetup(); previewFlight(); };
   $('#chkAt').onchange = (e) => { app.train.autoThr = e.target.checked; refreshSetup(); previewFlight(); };
@@ -609,7 +622,8 @@ async function main() {
     const info = typeInfoOf(app.train.type), circ = circuitDef();
     for (const b of $('#typeList').children) b.setAttribute('aria-pressed', String(b.dataset.type === app.train.type));
     writeScenes(circ); writeCircBrief(circ);
-    $('#trLede').textContent = circ ? info.lede.replace(/ เริ่มบนแนวร่อน.*$/, ' เริ่มกลางขา downwind บินระดับและ trim แล้ว') : info.lede; writeTypeNote(info); writeExpOpts();
+    const B = writeStart(circ);
+    $('#trLede').textContent = circ ? info.lede.replace(/ เริ่มบนแนวร่อน.*$/, ' เริ่มกลางขา downwind บินระดับและ trim แล้ว') : B ? info.lede.replace(/ เริ่มบนแนวร่อน.*$/, ` เริ่มบนแนวร่อน 3° ${B.start} กางเองระหว่างเข้า`) : info.lede; writeTypeNote(info); writeExpOpts();
     for (const b of $('#typeList').children) if (isLiner(b.dataset.type) && b.dataset.type === app.train.type) fillTypeButton(b);   // its mass
     for (const b of $('#scnList').children) b.setAttribute('aria-pressed', String(b.dataset.k === app.train.scn));
     for (const b of $('#rwyList').children) b.setAttribute('aria-pressed', String(b.dataset.r === app.train.rwy));
@@ -637,11 +651,11 @@ async function main() {
     // flight will fly at this mass and in this wind, 'fixed' cards the card's own figures); whole knots
     const V = Approach.brief({ wind: sc, atOn: !man || app.train.autoThr });   // an Airbus: with its ground speed mini at 500 ft
     const vb = new Evaluator(V, { level: app.train.level }).speedBand(300);   // at the gates, before the speed comes down to Vref
-    rwyCells.unshift([`ช่วงแตะพื้นเต็มคะแนน (${L.name})`, `${fmt(W.from)}–${fmt(W.to)} ม. จากหัวทางวิ่ง`, 2], [V.extra >= 0.5 ? 'ที่ 500 ft (รวม GS mini)' : 'ความเร็วที่จุดตรวจ', `${fmt(vb[0])}–${fmt(vb[1])} ${spdUnit()}`]);
+    rwyCells.unshift([`ช่วงแตะพื้นเต็มคะแนน (${L.name})`, `${fmt(W.from)}–${fmt(W.to)} ม. จากหัวทางวิ่ง`, 2], [V.extra >= 0.5 ? 'ที่ 500 ft (รวม GS mini)' : 'ความเร็วที่จุดตรวจ', `${fmt(vb[0])}–${fmt(vb[1])} ${spdUnit()}`]); if (B) rwyCells.unshift(['ตั้งเครื่องเอง: เริ่มที่', B.start, 3], [`ต้องครบ${B.by}`, B.todo, 3]);
     $('#brief').innerHTML = [['แบบ', info.name, 2], ['มวล (ค่าประมาณ)', `${fmt(AC.m)} kg`], [V.label, `${fmt(V.Vref)} ${spdUnit()}`], [V.kind === 'airbus' ? 'VAPP' : V.kind === 'fixed' && V.Keep ? 'Vapp (รวม gust)' : 'Vapp', `${fmt(V.Vapp)} ${spdUnit()}`], ['แนวร่อน', `${FIELD.gs.toFixed(1)}°`], ['ลมผิวพื้น (ทิศจริง)', windTxt(sc)], ['อุณหภูมิ', `${fmt(wx.oatC)}°C`], ['จุดน้ำค้าง', wx.dewC == null ? '—' : `${fmt(wx.dewC)}°C`], ['QNH', `${Math.floor(qnh)} hPa`], ['ความชื้นสัมพัทธ์', wx.dewC == null ? '—' : `${fmt(relHumidity(wx.oatC, wx.dewC))}%`], ['Density altitude', `${fmt(Math.round(da / 100) * 100)} ft`], ...rwyCells]
       .map(([k, v, span]) => `<div${span ? ` style="grid-column: span ${span}"` : ''}><small>${k}</small><b>${v}</b></div>`).join('') + '<div style="grid-column: 1 / -1"><small>ค่าประมาณของวันทั่วไป: QNH เฉลี่ยทั้งปีและจุดน้ำค้างเฉลี่ยเวลา 11:00 น. จากสถิติ METAR ดอนเมือง 2016–2025 (Iowa Environmental Mesonet) · อุณหภูมิเป็นค่าเริ่มต้นของโปรแกรม</small></div>';
     $('#levelTxt').textContent = evLevelTh(app.train.level, V) + levelNote();
-    $('#startTxt').textContent = [info.name, circ ? `${circ.name} ลง ${FIELD.rwy}` : `ร่อนตรง ${FIELD.rwy}`, app.wxs && app.wxs.label + (imcNow() ? ' (IMC)' : ''), visNow() < 5000 && `ทัศนวิสัย ${wxVisTh(visNow())}`, sc.label, man ? (app.train.assist ? 'บินเอง มีระบบช่วย' : 'บินเอง ควบคุมตรง') : 'ออโต้ไพลอต'].filter(Boolean).join(' · ');
+    $('#startTxt').textContent = [info.name, circ ? `${circ.name} ลง ${FIELD.rwy}` : `ร่อนตรง ${FIELD.rwy}`, app.wxs && app.wxs.label + (imcNow() ? ' (IMC)' : ''), visNow() < 5000 && `ทัศนวิสัย ${wxVisTh(visNow())}`, sc.label, man ? (app.train.assist ? 'บินเอง มีระบบช่วย' : 'บินเอง ควบคุมตรง') : 'ออโต้ไพลอต', B && (AC.levers.gear.retract ? 'กางล้อและแฟลปเอง' : 'กางแฟลปเอง')].filter(Boolean).join(' · ');
     if (app.wxs) wxBrief($('#brief'), app.wxs, app.train.rwy, app.train.scn === 'wx', imcNow() && startFt(), app.cloudBase);   // visibility, RVR, weather, cloud, source (86-wxui.js)
   }
   // who flies, and the type flown; for a real type the T-LS-11 (ค) label: a light aircraft at Don Mueang is a made-up scene
@@ -667,20 +681,25 @@ async function main() {
     if (app.wxs) wxWindVar(f, app.wxs, seed);
     demoFirst = false; return f;
   }
-  function flightOpts() { const sc = scnOf(app.train.scn), circ = circuitDef(); return { wind: sc, imc: imcNow(), circuit: circ ? { type: app.train.type, card: TYPES[app.train.type].card } : false, dist: app.train.dist, pilot: app.train.pilot, assist: app.train.assist, autoThr: app.train.autoThr, seed: 7 + Math.floor(Math.random() * 1000), oatC: app.wx.oatC, qnh: app.wx.qnh, dewC: app.wx.dewC, dh: app.train.pilot === 'man' ? 12 : 0, dtl: app.train.pilot === 'man' ? 40 : 0 }; }
+  const cleanNo = (circ) => cleanRefused(app.train.dist, !!circ, { imc: imcNow() });   // why a flight of this setup cannot start clean; in IMC the first gate stands higher
+  const cleanOn = (circ) => startConfig(app.train.start, app.train.pilot, cleanNo(circ)) === 'clean';   // it starts with the gear up and the flaps short of landing
+  function flightOpts() { const sc = scnOf(app.train.scn), circ = circuitDef(); return { wind: sc, imc: imcNow(), circuit: circ ? { type: app.train.type, card: TYPES[app.train.type].card } : false, dist: app.train.dist, pilot: app.train.pilot, assist: app.train.assist, autoThr: app.train.autoThr, seed: 7 + Math.floor(Math.random() * 1000), oatC: app.wx.oatC, qnh: app.wx.qnh, dewC: app.wx.dewC, dh: app.train.pilot === 'man' ? 12 : 0, dtl: app.train.pilot === 'man' ? 40 : 0, config: cleanOn(circ) ? 'clean' : 'land' }; }
   function startFt() { const f = new Flight(flightOpts()); f.tick(f.dt); return f.ev.ra0; }   // the wheel height a flight of this setup starts at, ft
   function newTraining() { const o = flightOpts(), f = new Flight({ ...o, level: app.train.level }); if (app.train.scn === 'wx') wxWindVar(f, app.wxs, o.seed); return f; }   // a VRB or nnnVnnn wind wanders
-  function previewFlight() { setActiveRunway(app.train.rwy); app.flight = newTraining(); app.train.state = 'setup'; chase.init = false; }
+  function previewFlight() {
+    if (app.train.state !== 'setup') seat = null;   // back from a flight: the head looks ahead again
+    setActiveRunway(app.train.rwy); app.flight = newTraining(); app.train.state = 'setup'; chase.init = false;
+  }
   function startFlight() {
     if (app.tilt.want && !app.tilt.on) enableTilt();   // the option was kept from an earlier visit; this is a tap
     setActiveRunway(app.train.rwy);
     app.flight = newTraining();
     Object.assign(app.input, { x: 0, y: 0, rud: 0, thr: app.flight.ac.thr, brake: 0, trim: 0 }); app.pin.reset(); centreTilt(false);
-    app.train.state = 'fly'; app.train.warp = app.train.warpRun = 1; app.train.said = false; app.resultShown = false;
+    seat = null; app.train.state = 'fly'; app.train.warp = app.train.warpRun = 1; app.train.said = false; app.resultShown = false;
     const focus = paneFocus('fly'); showTrainPane('fly'); intoSight(viewport); focus(); refreshLive();
     const man = app.flight.pilot === 'man'; setTrainCam(startCam(app.camPick, man));
     updateCtlVisibility();
-    if (man && !(app.trainCam === 'cockpit' && app.cueSaid) && !$('#toast').classList.contains('on')) { toast(cueTh(app.trainCam, isTouch), 4500); app.cueSaid ||= app.trainCam === 'cockpit'; }   // in the cockpit once a visit: there the circles are in sight
+    if (man && !(app.trainCam === 'cockpit' && app.cueSaid) && !$('#toast').classList.contains('on')) { toast(cueNow(), 4500); app.cueSaid ||= app.trainCam === 'cockpit'; }   // in the cockpit once a visit: there the circles are in sight
   }
   function updateCtlVisibility() {
     const man = app.mode === 'train' && app.train.state === 'fly' && app.flight && app.flight.pilot === 'man';
@@ -689,13 +708,13 @@ async function main() {
     $('#thr').classList.toggle('on', man && !(app.flight.opts.assist && app.flight.opts.autoThr));
     $('#trm').classList.toggle('on', man && !app.flight.opts.assist);   // the trim is the pilot's only in DIRECT
     trimUp();   // a button hidden while held gets no pointerup
-    viewport.classList.toggle('manual', man);
+    viewport.classList.toggle('manual', man); seatUi();
   }
   $('#btnStart').onclick = startFlight;
   $('#btnAgain').onclick = startFlight;
   $('#btnRestart').onclick = startFlight;
   $('#btnSetup').onclick = $('#btnLeave').onclick = () => { const focus = paneFocus('setup'); showTrainPane('setup'); focus(); previewFlight(); setTrainCam(startCam(app.camPick, false)); updateCtlVisibility(); };
-  $('#btnTake').onclick = () => { if (!app.flight) return; const toMan = app.flight.pilot === 'ap'; if (!toMan && !app.flight.canAp()) { toast('ออโต้ไพลอตรับช่วงได้เมื่ออยู่บน final และตรงแนวทางวิ่งแล้ว', 3400); return; } if (toMan) { app.flight.opts.assist = app.train.assist; app.flight.opts.autoThr = app.train.assist && app.train.autoThr; } app.flight.setPilot(toMan ? 'man' : 'ap'); app.input.thr = app.flight.ac.thr; if (toMan) centreTilt(false); refreshLive(); updateCtlVisibility(); if (toMan) intoSight(viewport); toast(toMan ? 'คุณบังคับเองแล้ว ' + cueTh(app.trainCam, isTouch) : 'ออโต้ไพลอตรับช่วงต่อ', toMan ? 4500 : 2600); };
+  $('#btnTake').onclick = () => { if (!app.flight) return; const toMan = app.flight.pilot === 'ap'; const no = toMan ? '' : app.flight.apRefused(); if (no) { toast(no, 3400); return; } if (toMan) { app.flight.opts.assist = app.train.assist; app.flight.opts.autoThr = app.train.assist && app.train.autoThr; } app.flight.setPilot(toMan ? 'man' : 'ap'); app.input.thr = app.flight.ac.thr; if (toMan) centreTilt(false); refreshLive(); updateCtlVisibility(); if (toMan) intoSight(viewport); toast(toMan ? 'คุณบังคับเองแล้ว ' + cueNow() : 'ออโต้ไพลอตรับช่วงต่อ', toMan ? 4500 : 2600); };
   $('#btnReplay').onclick = () => {
     const f = app.flight; if (!f || !f.rec.f.length) return;
     app.train.state = 'replay'; app.replayT = Math.max(0, (f.ev.td ? f.ev.td.t : f.ac.t) - 28); app.replayEnd = f.rec.f[f.rec.f.length - 1].t;
@@ -734,6 +753,10 @@ async function main() {
     if (act === 'take' && app.train.state === 'fly') $('#btnTake').click();
     if (act === 'pause' && app.train.state === 'fly') { app.train.warp = app.train.warp ? 0 : app.train.warpRun; refreshLive(); }
     if (act === 'restart' && app.train.state !== 'setup') startFlight();
+    if (LEVER_ACT[act] && app.train.state === 'fly') say(LEVER_ACT[act](app.flight));
+    if (LOOK_ACT[act] && inSeat()) lookTo(LOOK_ACT[act]);
+    if (act === 'hud' && hudHere(app.train.state)) { app.hud = !app.hud; viewTools(); toast(hudTh(app.hud, inSeat(), cabNow())); }
+    if (act === 'light') { app.landing = !app.landing; viewTools(); toast(`${app.landing ? 'เปิด' : 'ปิด'}ไฟลงจอดแล้ว`); }
   }
   // Text fields, sliders and selects keep their keys; a checkbox (the #chkHorn mute in the flight pane) must not
   // swallow the flight keys after a click leaves focus on it, nor the read-only text of the meter's report.
@@ -748,7 +771,7 @@ async function main() {
   });
   window.addEventListener('keyup', (e) => app.keys.up(e));
   // after a mouse click or a tap (detail > 0) the control gives the focus up, or Space and Enter would press it again in the flight or the replay
-  for (const q of ['#trLive', '#trResult', '#dock', '.vp-actions']) $(q).addEventListener('click', (e) => { const on = document.activeElement; if (e.detail > 0 && on && e.currentTarget.contains(on)) on.blur(); });
+  for (const q of ['#trLive', '#trResult', '#dock', '.vp-actions', '#levers', '#looks']) $(q).addEventListener('click', (e) => { const on = document.activeElement; if (e.detail > 0 && on && e.currentTarget.contains(on)) on.blur(); });
   window.addEventListener('blur', () => app.keys.clear());
   document.addEventListener('visibilitychange', () => { if (document.hidden) app.keys.clear(); });
   // Gamepads (W3C Gamepad): the browser lists none until a button is pressed (anti-fingerprinting), and getGamepads()
@@ -773,7 +796,7 @@ async function main() {
     const gp = e.gamepad, used = firstPad(); refreshPadTxt();
     toast(gp.mapping !== 'standard' ? `พบ ${padName(gp)} แต่ยังใช้ไม่ได้ ใช้ได้กับจอยแบบ Xbox หรือ PlayStation`
       : used && used.index !== gp.index ? `พบจอย ${padName(gp)} แต่ตอนนี้ใช้ ${padName(used)} อยู่ ถอดจอยนั้นออกก่อนถ้าต้องการใช้จอยใหม่`
-      : `พบจอย ${padName(gp)} · ก้านซ้ายบังคับเครื่อง ไกซ้าย/ขวาเป็นหางเสือ ก้านขวาเป็นคันเร่งเมื่อปิดคันเร่งอัตโนมัติ`, 4200);
+      : `พบจอย ${padName(gp)} · ก้านซ้ายบังคับเครื่อง ไกซ้าย/ขวาเป็นหางเสือ ก้านขวาเป็นคันเร่งเมื่อปิดคันเร่งอัตโนมัติ · D-pad ขวา/ซ้าย แฟลป`, 4200);
   });
   window.addEventListener('gamepaddisconnected', (e) => {
     refreshPadTxt();
@@ -785,6 +808,7 @@ async function main() {
   });
   refreshPadTxt();
   $('#keysLive').hidden = isTouch; $('#keysLive p').append(...$('#keyHelp').cloneNode(true).childNodes);   // the setup's key list, at hand in the flight too
+  $('#cabHelp').textContent = `ในห้องนักบิน: ${isTouch ? 'ลากนิ้วเพื่อหันมอง กางสองนิ้วเพื่อซูม แตะสองครั้งเพื่อกลับมามองตรงไป แตะหรือลาก' : 'ลากเมาส์เพื่อหันมอง หมุนล้อเมาส์เพื่อซูม ดับเบิลคลิกเพื่อกลับมามองตรงไป คลิกหรือลาก'}คันแฟลป คันล้อ (แบบที่พับล้อได้) คันเร่ง และ trim ได้ที่คันในภาพ ปุ่มอื่นเป็นเพียงภาพ · ${PN_NOTE_TH}`; $('#cabEst').textContent = PN_NOTE_TH;
   const stick = $('#stick'), knob = $('#stickKnob'); const touchStick = { on: false, x: 0, y: 0 };
   const stickMove = (e) => { const r = stick.getBoundingClientRect(); const R = r.width / 2 - 20; let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2); const l = Math.hypot(dx, dy); if (l > R) { dx *= R / l; dy *= R / l; } touchStick.x = dx / R; touchStick.y = dy / R; knob.style.transform = `translate(${dx}px, ${dy}px)`; };
   // tilt mode: holding the circle still for 0.6 s re-centres (a quick touch, or a finger dragging it as if it were the
@@ -904,7 +928,7 @@ async function main() {
   // between flights (setup, replay, result) the gamepad's buttons still act, as C does on the keyboard
   function padButtons() {
     const gp = firstPad(); app.padIndex = gp ? gp.index : null;
-    for (const ev of app.pin.buttons(gp)) doAction(ev);
+    const p = app.pin.buttons(gp); padLook = p.look; for (const ev of p.events) doAction(ev);
   }
   // keys: held key actions this frame (app.keys.frame()); now: the frame time in ms
   function readInputs(dt, now, keys) {
@@ -913,10 +937,132 @@ async function main() {
     const g = app.tilt.on ? tilt.read(dt) : null;
     const r = app.pin.update(dt, now / 1000, { keys, pad: gp, touch: touchStick.on ? touchStick : null, tilt: g, thr: I.thr, brake: brakeHeld, trim: trimHeld });
     if (g) { const R = stick.clientWidth / 2 - 20; knob.style.transform = `translate(${g.x * R}px, ${g.y * R}px)`; }   // the circle shows the tilt
-    if (!app.train.said && app.train.warp && thrIgnored(app.flight, I.thr, r.thr)) { app.train.said = true; toast('คันเร่งอัตโนมัติถือความเร็วอยู่ ถ้าจะเร่งเอง ให้ปิดในหน้าตั้งค่าก่อนบิน', 4000); }   // once per flight
-    I.x = r.x; I.y = r.y; I.rud = r.rud; I.thr = r.thr; I.brake = r.brake; I.trim = r.trim;
-    for (const ev of r.events) doAction(ev);   // gamepad buttons: take control, camera, pause (gear and flaps wait for the model)
+    if (!app.train.said && app.train.warp && thrIgnored(app.flight, I.thr, r.thr)) { app.train.said = true; toast(AT_ON, 4000); }   // once per flight
+    I.x = r.x; I.y = r.y; I.rud = r.rud; I.thr = r.thr; I.brake = r.brake; I.trim = r.trim; padLook = r.look;
+    for (const ev of r.events) doAction(ev);   // gamepad buttons: take control, camera, pause, the levers, the looks
     tknob.style.top = `${(1 - I.thr) * (rail.clientHeight - 26)}px`; setText($('#thrTxt'), `THR ${Math.round(I.thr * 100)}%`);
+  }
+
+  // ── the cockpit view: looking round, the levers in the picture and beside it, HUD and lights ──
+  const inSeat = () => app.mode === 'train' && app.trainCam === 'cockpit';
+  const look = new LookAround(), lookList = $('#lookList'); let seat = null, lookAt = null, padLook = 0;
+  // The head (26-look.js) sits down and looks ahead again with every flight, type and cockpit; the model of a type may arrive later
+  function sitDown() {
+    seat = { type: flownType, ck: ac3.cockpit }; look.seat((ac3.cockpit && ac3.cockpit.look) || LOOK_SIDES); lookAt = null;
+    lookList.replaceChildren(...lookChips(look.presets).map(([id, name]) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.id = id; b.textContent = name; b.onclick = () => lookTo(id); return b; }));
+  }
+  function lookTo(id) { if (id === 'home') look.ahead(); else look.toggle(id); if (reduceMotion) look.settle(); }   // the same one again: back to where the pilot looked before
+  function turnHead(dt, keys) {
+    if (!seat || seat.type !== flownType || seat.ck !== ac3.cockpit) sitDown();
+    const on = (k) => (keys.has(k) ? 1 : 0); look.keys({ x: on('lookR') - on('lookL'), y: on('lookU') - on('lookD') }, dt); look.pad(padLook); look.update(dt, camera.aspect);
+    if (look.at !== lookAt) { lookAt = look.at; for (const b of lookList.children) b.setAttribute('aria-pressed', String(b.dataset.id === lookAt)); }
+  }
+  const cueNow = () => cueTh(app.trainCam, isTouch, app.hud, !!ac3.cockpit);
+  // Where the panel begins straight ahead, seen from the seat: degrees under the straight look (90: no cockpit to look at), sought once
+  // for each cockpit with rays through three columns of the picture. The HUD keeps above it, wherever the head turns
+  const EDGE = new WeakMap(), edgeRay = new THREE.Raycaster(); edgeRay.far = 1.6;   // m: the nose of the aircraft beyond the glass is no panel
+  function panelEdge() {
+    const C = ac3.cockpit; if (!C) return 90; if (EDGE.has(C)) return EDGE.get(C);
+    const solid = [], walk = (o) => { if (!o.visible) return; if (o.isMesh && !o.material.transparent) solid.push(o); o.children.forEach(walk); }; walk(ac3.group);
+    const eye = new THREE.Vector3(AC.eye[0], -AC.eye[2], AC.eye[1]).applyMatrix4(ac3.group.matrixWorld), met = (deg, side) => { edgeRay.set(eye, seatDir(deg, side)); return edgeRay.intersectObjects(solid, false).length > 0; };
+    let edge = 90; for (const side of [-5, 0, 5]) { let lo = 1, hi = 40; if (!met(hi, side)) continue; for (let k = 0; k < 8; k++) { const m = (lo + hi) / 2; if (met(m, side)) hi = m; else lo = m; } edge = Math.min(edge, hi); }
+    EDGE.set(C, edge); return edge;
+  }
+  const seatDir = (down, side = 0) => { const e = -(3 + down) * DEG, a = side * DEG; return new THREE.Vector3(Math.cos(e) * Math.cos(a), Math.sin(e), Math.cos(e) * Math.sin(a)).transformDirection(ac3.group.matrixWorld); };
+  const hudSill = () => { const d = panelEdge(), p = d < 90 && projectDir(camera, seatDir(d), W, H); return p ? p[1] : H; };
+  const hudFloor = () => { const top = $('#looks').hidden ? 0 : $('#looks').offsetTop; return Math.min($('#dock').offsetTop, top > H / 2 ? top : H); };   // the row of looks stands over the camera buttons, or on a large picture in the sky
+
+  // What a lever answers (leverPull, leverClick, LEVER_ACT of 87-flow.js): the throttle its new place, the others a word where one is due
+  const say = (r) => { if (r.thr !== undefined) app.input.thr = r.thr; else { if (r.th) toast(r.th, 3400); showLevers(); } return r.ok; };
+
+  // The pointer on the picture: on a lever of the model it works the lever, anywhere else it turns the head. Mouse and one finger drag,
+  // two fingers zoom, twice at one place looks ahead. The controls over the picture take their own pointers.
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), fingers = new Map(); ray.far = 4;
+  let grip = null, mouse = null, tap = null, lit = null;   // the lever held; where the mouse is; the last tap; the lever lit
+  const place = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const leverAt = (x, y) => { ray.setFromCamera(ndc.set(x / W * 2 - 1, 1 - y / H * 2), camera); return ac3.cockpit.hit(ray); };
+  function leverUnder(x, y, finger) {   // a finger covers what it presses, so the nearest lever up to 18 px beside it counts as well
+    if (!ac3.cockpit) return null;
+    let g = leverAt(x, y); for (const r of finger ? [9, 18] : []) for (let k = 0; k < 8 && !g; k++) g = leverAt(x + r * Math.cos(k * Math.PI / 4), y + r * Math.sin(k * Math.PI / 4));
+    return g;
+  }
+  function takeLever(g, e, x, y) {
+    const no = leverNo(g.id, app.train.state, app.flight); grip = { ...g, by: e.pointerId, x, y, no, slack: e.pointerType === 'mouse' ? 4 : 9, moved: false, t: performance.now() }; if (no) { toast(no, 3400); return; }
+    grip.way = ac3.cockpit.travel(g.id, camera, W, H); grip.v = leverPlace(g.id, app.flight, app.input.thr);
+    if (g.id === 'trim') { trimUp(); trimHeld = g.side; }   // pressed and held, as the trim buttons
+  }
+  function pullLever(x, y) {
+    const G = grip, dx = x - G.x, dy = y - G.y; if (G.no || G.v === undefined || (!G.moved && Math.hypot(dx, dy) < G.slack)) return;
+    G.moved = true; const r = leverPull(G.id, leverDrag(G.way, G.v, dx, dy), app.flight); if (r && !say(r)) G.no = true;   // refused: said once
+  }
+  function dropLever(done) {
+    const G = grip; grip = null; if (G.no) return;
+    if (G.id === 'trim') setTimeout(trimUp, Math.max(0, 300 - (performance.now() - G.t)));   // a short press still moves it by 0.15°
+    else if (done && !G.moved) say(leverClick(G.id, G.side, app.flight, app.input.thr));
+  }
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!inSeat() || e.button > 0) return;
+    const [x, y] = place(e), g = grip || fingers.size ? null : leverUnder(x, y, e.pointerType !== 'mouse'); canvas.setPointerCapture(e.pointerId);
+    if (g) return void takeLever(g, e, x, y);
+    fingers.set(e.pointerId, { x, y, x0: x, y0: y, t: e.timeStamp, far: 0 });   // the time of the event, also where a slow frame hands it over late
+    viewport.classList.add('drag');
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    const [x, y] = place(e), p = fingers.get(e.pointerId); if (e.pointerType === 'mouse') mouse = [x, y];
+    if (grip && grip.by === e.pointerId) return void pullLever(x, y);
+    if (!p || !inSeat()) return;
+    const h = H * Math.tan(look.fov * DEG / 2) / Math.tan(camera.fov * DEG / 2), o = [...fingers.values()].find((q) => q !== p);   // h: as if the picture were as high as the look's own lens (lookFov)
+    if (o) { const a = Math.hypot(p.x - o.x, p.y - o.y), b = Math.hypot(x - o.x, y - o.y); if (a > 20 && b > 20) look.zoom(a / b); look.drag((x - p.x) / 2, (y - p.y) / 2, W, h); } else look.drag(x - p.x, y - p.y, W, h);
+    p.x = x; p.y = y; p.far = Math.max(p.far, Math.hypot(x - p.x0, y - p.y0));
+  });
+  for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, (e) => {
+    const up = type === 'pointerup', p = fingers.get(e.pointerId), now = e.timeStamp; if (grip && grip.by === e.pointerId) return void dropLever(up);
+    if (!p) return; fingers.delete(e.pointerId); if (!fingers.size) viewport.classList.remove('drag');
+    if (!up || p.far > 8 || now - p.t > 300) tap = null;
+    else if (tap && now - tap.t < 400 && Math.hypot(p.x - tap.x, p.y - tap.y) < 30) { tap = null; lookTo('home'); } else tap = { t: now, x: p.x, y: p.y };
+  });
+  for (const el of [canvas, $('#stick')]) el.addEventListener('pointerleave', () => { mouse = null; });
+  // With a mouse the faint stick lets a lever under it through (a finger there means the stick)
+  for (const type of ['pointermove', 'pointerdown']) $('#stick').addEventListener(type, (e) => {
+    if (e.pointerType !== 'mouse' || !inSeat() || touchStick.on || grip) return; mouse = place(e); const g = type === 'pointerdown' && e.button === 0 && leverUnder(...mouse, false); if (!g) return;
+    e.stopImmediatePropagation(); canvas.setPointerCapture(e.pointerId); takeLever(g, e, ...mouse);
+  }, true);
+  // the wheel, by pixels, lines or pages; a pinch on a touch pad comes as a wheel with Ctrl and small steps
+  viewport.addEventListener('wheel', (e) => { if (!inSeat() || e.target.closest('.mrep')) return; e.preventDefault(); look.wheel(e.deltaY * [1, 33, 400][e.deltaMode] * (e.ctrlKey ? 6 : 1)); }, { passive: false });
+  // once a frame, with the camera where it is drawn: the lever under the mouse shines and says what a click does
+  function lightLever() {
+    const g = !inSeat() || !ac3.cockpit ? null : grip || (mouse && !fingers.size ? leverAt(...mouse) : null), id = g ? g.id : null, tip = $('#levTip'), f = app.flight;
+    if (ac3.cockpit && (id !== lit || seat?.ck !== ac3.cockpit)) ac3.cockpit.hover(id); lit = id;
+    viewport.classList.toggle('on-lever', !!g); const txt = g && mouse ? leverNo(id, app.train.state, f) || leverTip(id, g.side, AC.levers, f.lever.flap, f.lever.gear) : ''; tip.hidden = !txt; if (!txt) return;
+    setText(tip, txt); tip.classList.toggle('left', mouse[0] + tip.offsetWidth + 20 > W); tip.style.left = `${mouse[0]}px`; tip.style.top = `${Math.min(mouse[1], H - 48)}px`;
+  }
+
+  // The lever buttons of a flight, in every camera and whoever flies; with the Autopilot flying they say why they do not move
+  const levers = $('#levers'), lampBtn = $('#btnGear');
+  for (const [id, act] of [['#btnFlapUp', 'flapUp'], ['#btnFlapDn', 'flapDn'], ['#btnGear', 'gear']]) $(id).onclick = () => doAction(act);
+  function showLevers() {
+    if (levers.hidden) return;
+    const f = app.flight, L = AC.levers, c = f.config(), V = leverView(L, c, f.ac.flaps), no = !!f.leverNo(), label = (el, txt, off) => { if (el.getAttribute('aria-label') !== txt) el.setAttribute('aria-label', el.title = txt); el.setAttribute('aria-disabled', String(off)); };
+    setText($('#lvName'), V.name); setText($('#lvDeg'), V.sub); $('#lvAt').style.width = `${V.at * 100}%`; $('#lvLever').style.left = `${V.lever * 100}%`; $('#lvFlap').classList.toggle('move', c.flapMoving);
+    label($('#btnFlapUp'), `${V.up} (คีย์ V)`, no || c.flap === 0); label($('#btnFlapDn'), `${V.down} (คีย์ F)`, no || c.flap === L.land);
+    lampBtn.hidden = !V.gear; if (V.gear) { lampBtn.dataset.s = V.gear; setText($('#lvGear'), V.gearTh); label(lampBtn, `${V.gearTh} กดเพื่อ${V.gearDo} (คีย์ G)`, no); }
+  }
+
+  // HUD, panel light and landing light: the two lights have a button in the picture at night only, when they show
+  const CAB = [0, 0.5, 1, 1.5, 2], cab = CABIN_UNIFORMS.uCabBright; if (CAB.includes(+store.get('afl-cab', 1))) cab.value = +store.get('afl-cab', 1);
+  $('#btnHud').onclick = () => doAction('hud'); $('#btnLand').onclick = $('#chkLand').onchange = () => doAction('light');
+  $('#btnCab').onclick = () => { cab.value = CAB[(CAB.indexOf(cab.value) + 1) % CAB.length]; store.set('afl-cab', cab.value); viewTools(); };
+  function viewTools() {
+    const dark = sky.state.night > 0.22; $('#btnCab').hidden = $('#btnLand').hidden = !dark; setText($('#btnCab'), `ไฟแผง ${Math.round(cab.value * 100)}%`);
+    $('#btnHud').setAttribute('aria-pressed', String(app.hud)); $('#btnLand').setAttribute('aria-pressed', String(app.landing)); $('#chkLand').checked = app.landing;
+    $('#btnHud').hidden = !hudHere(app.train.state); $('#cabEst').hidden = !ac3.cockpit;
+    viewport.classList.toggle('nohud', !app.hud);
+  }
+  // what belongs to the view and the state: called when either changes
+  function seatUi() {
+    const fly = app.mode === 'train' && app.train.state === 'fly'; $('#looks').hidden = !inSeat(); levers.hidden = !fly; viewport.classList.toggle('lev', fly); viewport.classList.toggle('auto', app.train.state !== 'setup' && app.flight?.pilot === 'ap');
+    if (!inSeat()) { fingers.clear(); grip = mouse = tap = null; viewport.classList.remove('drag'); lightLever(); }
+    showLevers(); viewTools();
   }
 
   // ── per-frame aircraft pose from the simulation ──
@@ -1020,11 +1166,12 @@ async function main() {
       rows.push(['ห่างเส้นวงจร', at.near ? 'ok' : 'bad', `${fmt(at.off)} ม.`]);
     } else if (live) {
       const [lo, hi] = f.ev.speedBand(a.hWheel), v = f.ac.kias(), bank = Math.abs(a.phi) * RAD, low = a.hWheel < (f.ev.circuit ? EV_TH.gate_lo_ft : EV_TH.gate_hi_ft) * FT, sink = a.hWheel < EV_TH.sink_low_ft * FT ? f.ev.profile().sinkLow : EV_TH.sink_max_fpm;
-      const set = f.ac.gearPos > 0.98 && f.ac.flaps > 0.95; rows.push(['ล้อลงและแฟลปลงจอด', set ? 'ok' : 'bad', set ? 'ครบ' : 'ยังไม่ครบ']);
+      const gone = f.leaving, due = !gone && a.hWheel < (Math.max(...f.ev.gateFt) + 200) * FT, slow = gone || (!due && f.ac.flaps < 0.95);   // high above the first gate the gear and the flaps are no fault yet, nor the speed over what they are still to bring it down to; in a go-around (gone) the gear and the flaps come up and the glide path is left
+      rows.push(cfgRow(AC.levers, f.config(), f.ac.flaps, due));
       rows.push(['แนวกลาง (LOC)', Math.abs(a.locDots) <= 1 ? 'ok' : 'bad', evDev(a.locDots, 'ขวา', 'ซ้าย')]);
-      const past = a.s > FIELD.aim - 50 || (AC.afcs && a.hWheel < f.ap.hFlare), deg = (d) => `${(FIELD.gs + d * FIELD.gsDot).toFixed(1)}°`;   // past: near the aim point, or in the flare of an airliner, which starts before it and leaves the beam; in a circuit the band of the PAPI
+      const past = gone || a.s > FIELD.aim - 50 || (AC.afcs && a.hWheel < f.ap.hFlare), deg = (d) => `${(FIELD.gs + d * FIELD.gsDot).toFixed(1)}°`;   // past: near the aim point, or in the flare of an airliner, which starts before it and leaves the beam; in a circuit the band of the PAPI
       rows.push([f.ev.circuit ? `แนวร่อน ${deg(-f.ev.gsMax)}–${deg(f.ev.gsMax)}` : 'แนวร่อน (G/S)', past ? '' : Math.abs(a.gsDots) <= f.ev.gsMax ? 'ok' : 'bad', past ? '—' : f.ev.circuit ? deg(a.gsDots) : evDev(a.gsDots, 'สูง', 'ต่ำ')]);
-      rows.push([`ความเร็ว ${fmt(lo)}–${fmt(hi)}`, f.ev.td ? '' : v >= lo && v <= hi ? 'ok' : 'bad', `${fmt(v)} ${spdUnit()}`]);
+      rows.push([`ความเร็ว ${fmt(lo)}–${fmt(hi)}`, f.ev.td || (slow && v > hi) ? '' : v >= lo && v <= hi ? 'ok' : 'bad', `${fmt(v)} ${spdUnit()}`]);
       rows.push([`เอียงไม่เกิน ${EV_TH.bank_final_deg}°`, bank <= EV_TH.bank_final_deg ? 'ok' : low ? 'bad' : '', `${fmt(bank)}°`]);
       rows.push([`อัตราจม ≤ ${fmt(sink)} fpm`, a.vs / FT * 60 >= -sink ? 'ok' : 'bad', fmtVs(a.vs)]);
     }
@@ -1049,7 +1196,7 @@ async function main() {
       + `<details class="more"><summary>สิ่งที่ยังตรวจไม่ได้ ${off.length} ข้อ</summary><ul>${off.map(([id, need]) => `<li>${evText({ id }).title}: ${need}</li>`).join('')}</ul></details>`;
   }
   // an event of the flight that no finding tells
-  const eventTh = (e) => ({ stall: 'เกือบ stall: มุมปะทะเข้าใกล้มุม stall', excursion: e.over ? 'เลยปลายทางวิ่ง (overrun)' : 'ออกนอกทางวิ่ง', wingtip: 'ปลายปีกแตะพื้น', crash: evCrash(e) }[e.k] || e.k);
+  const eventTh = (e) => ({ stall: 'เกือบ stall: มุมปะทะเข้าใกล้มุม stall', excursion: e.over ? 'เลยปลายทางวิ่ง (overrun)' : 'ออกนอกทางวิ่ง', wingtip: 'ปลายปีกแตะพื้น', crash: evCrash(e), over: e.lim && evOver(e) }[e.k] || e.k);
   // The flown circuit from above and the approaches before the last one (plan D6; Evaluator.passes)
   function showCircuit(f) {
     const r = f.run, P = r ? f.ev.passes : []; $('#trackBlk').hidden = !r; $('#passBlk').hidden = !P.length; if (!r) return;
@@ -1197,10 +1344,7 @@ async function main() {
         if (fl.pilot === 'man') { fl._everMan = true; if (fl.opts.autoThr) app.input.thr = fl.input.thr; }
         if (!prevTd && fl.ev.td) { const td = fl.ev.td; toast(`แตะพื้น ${fmt(-td.vsFpm)} fpm · ห่างหัวทางวิ่ง ${fmt(td.s)} ม.`, 3800); }
         if (fl.ev.lastCallout && fl.ev.lastCallout !== prevCall && app.trainCam !== 'free') callout(fl.run ? fl.ev.lastCallout.v : CALL_TXT[fl.ev.lastCallout.v] || fl.ev.lastCallout.v, false, 900);   // a circuit has no minimums
-        const a = fl.ac.air, leg = fl.run && !fl.run.final;
-        if (fl.ev.stallHorn) callout('STALL', true, 400);
-        else if (!a.onGround && a.h < 300 && a.vs / FT * 60 < -1200) callout('SINK RATE', true, 400);
-        else if (!a.onGround && a.h < 300 && a.h > 15 && a.gsDots < -1.6 && a.s < 0 && !leg) callout('GLIDESLOPE', true, 400);
+        const bad = warnCall(fl, fl.config().warn, fl.lever.gear); if (bad) callout(bad, true, 400);
         if ((fl.finishedAt != null && fl.ac.t - fl.finishedAt > 2.5) || (fl.crashed && !app.resultShown)) { if (!app.resultShown) { app.resultShown = true; showResult(); } }
       } else if (app.train.state === 'replay') {
         app.replayT += dt; recF = fl.rec.at(app.replayT);
@@ -1243,10 +1387,10 @@ async function main() {
         camera.position.copy(chase.pos); camera.lookAt(new THREE.Vector3().copy(acPos).addScaledVector(fwdH, 14).add(new THREE.Vector3(0, 1.2, 0)));
         camera.fov = 50;
       } else if (cam === 'cockpit') {
-        camera.near = 0.15;
-        camera.position.set(AC.eye[0], -AC.eye[2], AC.eye[1]).applyMatrix4(ac3.group.matrixWorld);   // pilot's eye (FRD → model x fwd, y up, z right)
-        camera.quaternion.copy(ac3.group.quaternion).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -Math.PI / 2, 0))).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-3 * DEG, 0, 0)));
-        camera.fov = 58; ac3.inCockpit(true);   // the trainer hides its front helmet, a fitted type its whole model, a type with its own model only the left pilot
+        turnHead(dt, keys); const off = look.offset(); camera.near = lerp(0.12, 0.05, look.away());   // nearer as the head turns, or the frame, the sills and the seat beside it are cut open
+        camera.position.set(AC.eye[0] + off[0], -AC.eye[2] + off[1], AC.eye[1] + off[2]).applyMatrix4(ac3.group.matrixWorld);   // pilot's eye (FRD → model x fwd, y up, z right), moved as the head turns about the neck
+        camera.quaternion.copy(ac3.group.quaternion).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -Math.PI / 2, 0))).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-3 * DEG, 0, 0))).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(look.pitch * DEG, -look.yaw * DEG, 0, 'YXZ')));
+        camera.fov = lookFov(look.fov, look.away(), camera.aspect); ac3.inCockpit(true);   // the trainer hides its front helmet, a fitted type its whole model, a type with its own model only the left pilot
       } else if (cam === 'tower') {
         const p = field.towerCab.clone(); p.y += 1.4; const dir = tmpV.copy(acPos).sub(p); const dist = dir.length(); p.addScaledVector(dir.normalize(), 6.5);
         camera.position.copy(p); camera.lookAt(acPos); camera.fov = clamp(2 * Math.atan(16 * far / Math.max(dist, 1)) * RAD, 2.2, 50);
@@ -1256,12 +1400,22 @@ async function main() {
       }
       camera.updateProjectionMatrix();
     }
+    // the instruments and levers of the cockpit that is in sight (84-cockpit.js): the flight's, in a replay the recorded moment's
+    if (inSeat()) {
+      const o = { type: flownType, date: app.date, night: sky.state.night, light: app.landing };
+      if (fl && ac3.cockpit) ac3.cockpit.update(recF ? panelReplay(fl, recF, o) : panelState(fl, o), dt);
+      camera.updateMatrixWorld(); lightLever();
+      if (!app.lookSaid && app.train.state === 'fly' && cabNow() !== 'wait' && !$('#toast').classList.contains('on')) { app.lookSaid = true; toast(lookTh(isTouch, !!ac3.cockpit), 7000); }   // once a visit, in a flight (the levers answer in no other state), when it is known what can be worked
+    }
     // shadows around what the camera looks at
     let R;
     if (app.mode === 'explore') { shadowFocus.copy(controls.target); R = clamp(camera.position.distanceTo(controls.target) * 0.75, 60, 1500); }
     else if (app.trainCam === 'tower' || app.trainCam === 'side') { shadowFocus.copy(acPos).setY(0); R = 90; }
     else { shadowFocus.copy(acPos).setY(0); R = clamp(camera.position.distanceTo(acPos) * 1.2 + 25, 45, 600); }
-    sky.frame(camera, shadowFocus, R, T, ac3.group.position);
+    // in the cockpit view the shadow box closes in on the pilot's head (32-cabin.js)
+    const near = app.mode === 'train' && app.trainCam === 'cockpit' ? cabinShadow(ac3) : null;
+    if (near) { shadowFocus.copy(near.focus); R = near.R; }
+    sky.frame(camera, shadowFocus, R, T, ac3.group.position, near);
     ac3.discMat.uniforms.uA.value *= sky.clouds.veil(camera.position.distanceTo(ac3.group.position));   // the disc has no haze of its own
     sky.updateEnv();
     renderer.toneMappingExposure = lerp(renderer.toneMappingExposure, sky.state.exposure, 1 - Math.exp(-dt * 2.5));
@@ -1274,7 +1428,7 @@ async function main() {
       u.uOnAF.value = lerp(u.uOnAF.value, onAF, 1 - Math.exp(-dt * 3)); u.uNightF.value = night; u.uOnAC.value = 1; u.uGlow.value = night;
     }
     field.mats.window.emissiveIntensity = 0.09 * night; field.mats.interior.emissiveIntensity = 0.16 * night; field.mats.glass.emissiveIntensity = 0.06 * night;
-    ac3.land.intensity = 5200 * night * (fl && !fl.ev.done ? 1 : 0.2);
+    ac3.land.intensity = landLight(app.mode !== 'train' || app.landing, night, !fl || fl.ev.done);
     for (const L of floods) L.intensity = 1100 * night;
     nightAmb.intensity = 0.11 * night;
     // windsocks and radar
@@ -1309,9 +1463,11 @@ async function main() {
     if (app.mode === 'train' || hudOn) hctx.clearRect(0, 0, hud.width, hud.height);
     hudOn = app.mode === 'train';
     if (app.mode === 'train' && fl) {
-      const showAc = recF ? null : fl;
-      if (showAc && app.trainCam === 'cockpit' && app.train.state !== 'setup') drawHUD(hctx, hud.width, hud.height, dpr, camera, fl, fl.pilot === 'man' ? fl.cue(fl.guide()) : null, $('#dock').offsetTop * dpr);
-      else if (showAc && !(fl.run && !fl.run.final)) { const e = fl.ac.air.eye; drawILSWidget(hctx, ilsWidgetX(W, H, $('#thr').classList.contains('on')) * dpr, 50 * dpr, dpr, fl, papiFar(e) ? [-1, -1, -1, -1] : papiSeen(e[0], e[1], e[2])); }
+      const showAc = recF ? null : fl, away = inSeat() ? look.away() : 0, left = hudFade(away), step = String(Math.round(left.box * 20) / 20);
+      if (viewport.style.getPropertyValue('--ahead') !== step) { viewport.style.setProperty('--ahead', step); viewport.classList.toggle('away', left.box < 0.5); }   // the strip and the touch controls fade with it (template)
+      if (showAc && inSeat() && app.train.state !== 'setup' && (app.hud || ac3.cockpit)) { if (app.hud && left.sym > 0.01) drawHUD(hctx, hud.width, hud.height, dpr, camera, fl, fl.pilot === 'man' ? fl.cue(fl.guide()) : null, hudFloor() * dpr, { ...left, sill: hudSill() * dpr }); }
+      else if (showAc && !(inSeat() && ac3.cockpit) && !(fl.run && !fl.run.final)) { const e = fl.ac.air.eye, over = levers.hidden ? 44 : levers.offsetTop + levers.offsetHeight;   // under the lever buttons; a working panel shows it all itself
+        drawILSWidget(hctx, ilsWidgetX(W, H, $('#thr').classList.contains('on')) * dpr, (over + 6) * dpr, dpr, fl, papiFar(e) ? [-1, -1, -1, -1] : papiSeen(e[0], e[1], e[2])); }
     }
     if (performance.now() > calloutUntil) $('#callout').classList.remove('on');
     // DOM readouts at 10 Hz
@@ -1323,8 +1479,8 @@ async function main() {
       const iasEl = $('#iIas'); iasEl.textContent = fmt(ias);
       // the tile's unit follows spdUnit (review of plans C3–C7): an airliner's kias() is KCAS, so its label reads CAS
       const iasLbl = iasEl.previousElementSibling, iasTxt = spdUnit() === 'KCAS' ? 'CAS kt' : 'IAS kt'; if (iasLbl.textContent !== iasTxt) iasLbl.textContent = iasTxt;
-      // green inside the band the flight is judged by: that of the gates on final, ±10 kt on a leg of a circuit
-      const [lo, hi] = fl.run && !fl.run.final ? [fl.run.kias - 10, fl.run.kias + 10] : fl.ev.speedBand(a.hWheel); iasEl.className = fl.ev.td ? '' : ias >= lo && ias <= hi ? 'ok' : 'am';
+      // green inside the band the flight is judged by: that of the gates on final, ±10 kt on a leg of a circuit and round the speed of flaps short of landing (SPD)
+      const [lo, hi] = fl.run && !fl.run.final ? [fl.run.kias - 10, fl.run.kias + 10] : V.leg ? [V.cmd - 10, V.cmd + 10] : fl.ev.speedBand(a.hWheel); iasEl.className = fl.ev.td ? '' : ias >= lo && ias <= hi ? 'ok' : 'am';
       $('#iAlt').textContent = fmt(Math.max(0, a.hWheel / FT)); $('#iVs').textContent = fmtVs(a.vs);
       $('#iHdg').textContent = brgText(magHeading(a.psi * RAD));   // magnetic, as the HUD
       const vor = dvorReadout(fl.ac.x[0], fl.ac.x[1], -fl.ac.x[2]);   // DVOR/DME BKK: radial (°M) and slant distance
@@ -1334,12 +1490,14 @@ async function main() {
       const wm = fl.ac.wind.mean(Math.max(a.h, 1)); const wdir = wrap360(Math.atan2(-wm[1], -wm[0]) * RAD), wkt = Math.hypot(wm[0], wm[1]) / KT;
       $('#iWind').textContent = wkt < 0.5 ? 'สงบ' : `${String(Math.round(wdir / 10) * 10 % 360).padStart(3, '0')}/${fmt(wkt)}`;
       if (fl.pilot === 'man' && !fl.opts.assist) $('#trmTxt').textContent = trimText(fl.laws.trimDe);
+      showLevers(); viewTools(); viewport.classList.toggle('aloft', app.train.state === 'fly' && !a.onGround && a.hWheel > 200 * FT);
       const ph = fl.phase(), out = ph === 'DONE' && fl.ev.events.find((e) => e.k === 'excursion' && e.t >= fl.ev.t0);
       const fma = fl.pilot === 'ap'
         ? [['A/P', ''], ph === 'APP' ? ['LOC', ''] : ['', ''], ph === 'APP' ? ['G/S', ''] : ph === 'FLARE' ? ['FLARE', ''] : ['ROLLOUT', ''], ['SPD ' + fmt(V.cmd), 'c']]
         : [['MAN', 'w'], [fl.opts.assist ? 'ASSIST' : 'DIRECT', 'a'], [fl.opts.autoThr ? 'A/THR SPD ' + fmt(V.cmd) : `THR ${Math.round(fl.ac.thr * 100)}%`, fl.opts.autoThr ? 'c' : 'w'], ['FD', 'c']];
       $('#fma').innerHTML = fma.filter(([t]) => t).map(([t, c]) => `<span class="${c}">${t}</span>`).join('');
       if (app.train.state === 'fly') {
+        const no = fl.pilot === 'man' ? fl.apRefused() : ''; $('#btnTake').setAttribute('aria-disabled', String(!!no)); if ($('#btnTake').title !== no) $('#btnTake').title = no;
         gateRows($('#gates'), fl, true);
         $('#gatesH').textContent = leg ? 'เกณฑ์ของขานี้' : 'เกณฑ์แนวร่อนเสถียร';
         const e = a.eye, pw = papiSeen(e[0], e[1], e[2]);
@@ -1355,7 +1513,7 @@ async function main() {
         $('#liveTitle').textContent = flightTitle({ phase: ph, rwy: FIELD.rwy, ap: fl.pilot === 'ap', leaving: fl.leaving, off: out && eventTh(out) });
         // the trainer's law starts its flare at about 20 ft; a type with its own laws at its flare height (30 to 50 ft)
         const flareFt = AC.afcs ? Math.round(fl.ap.hFlare / FT / 10) * 10 : 20;
-        $('#liveLede').textContent = fl.pilot === 'ap' ? `ออโต้ไพลอตบินตาม${FIELD.appr === 'ILS' ? 'สัญญาณ ILS' : 'แนวร่อน RNP 3°'} เริ่ม flare ที่ราว ${flareFt} ft จัดหัวให้ตรงทางวิ่งก่อนแตะพื้น แล้วเบรกจนหยุด` : (app.tilt.on ? `บังคับด้วยการเอียงโทรศัพท์: ${TILT_BANK[app.tilt.stick.grip]} เอียงขอบบนเข้าหาตัวเพื่อเงยหัว ออกจากตัวเพื่อกดหัว กดค้างที่วงกลมเพื่อตั้งศูนย์ใหม่` : isTouch ? 'ลากคันบังคับซ้ายล่าง: ซ้าย/ขวาเพื่อเอียง ลงเพื่อเงยหัว ขึ้นเพื่อกดหัว' : 'ใช้ลูกศรบังคับ ↑ กดหัว ↓ เงยหัว ←/→ เอียง') + (fl.opts.assist ? '' : ` · ถ้าต้องค้างคันไว้ ให้กด${isTouch ? 'ปุ่ม trim ▲ เงย หรือ ▼ ก้ม' : 'คีย์ trim ( [ = หัวลง, ] = หัวขึ้น )'} ค้างไว้จนปล่อยคันแล้วหัวนิ่ง`) + (fl.opts.assist && fl.opts.autoThr ? '' : isTouch ? ' · คันเร่งคือแถบทางขวา' : ' · คันเร่ง: คีย์ = เพิ่ม, - ลด · Q/E หางเสือ · B เบรก') + ' · ' + cueTh(app.trainCam, isTouch);
+        $('#liveLede').textContent = fl.pilot === 'ap' ? `ออโต้ไพลอตบินตาม${FIELD.appr === 'ILS' ? 'สัญญาณ ILS' : 'แนวร่อน RNP 3°'} เริ่ม flare ที่ราว ${flareFt} ft จัดหัวให้ตรงทางวิ่งก่อนแตะพื้น แล้วเบรกจนหยุด` : (app.tilt.on ? `บังคับด้วยการเอียงโทรศัพท์: ${TILT_BANK[app.tilt.stick.grip]} เอียงขอบบนเข้าหาตัวเพื่อเงยหัว ออกจากตัวเพื่อกดหัว กดค้างที่วงกลมเพื่อตั้งศูนย์ใหม่` : isTouch ? 'ลากคันบังคับซ้ายล่าง: ซ้าย/ขวาเพื่อเอียง ลงเพื่อเงยหัว ขึ้นเพื่อกดหัว' : 'ใช้ลูกศรบังคับ ↑ กดหัว ↓ เงยหัว ←/→ เอียง') + (fl.opts.assist ? '' : ` · ถ้าต้องค้างคันไว้ ให้กด${isTouch ? 'ปุ่ม trim ▲ เงย หรือ ▼ ก้ม' : 'คีย์ trim ( [ = หัวลง, ] = หัวขึ้น )'} ค้างไว้จนปล่อยคันแล้วหัวนิ่ง`) + (fl.opts.assist && fl.opts.autoThr ? '' : isTouch ? ' · คันเร่งคือแถบทางขวา' : ' · คันเร่ง: คีย์ = เพิ่ม, - ลด · Q/E หางเสือ · B เบรก') + (fl.ac.air.onGround || (fl.lever.flap === AC.levers.land && fl.config().gearLocked) ? '' : isTouch ? ' · ปุ่มแฟลปและล้ออยู่มุมขวาบนของภาพ' : ` · แฟลป F กาง V เก็บ${AC.levers.gear.retract ? ' · ล้อ G' : ''}`) + ' · ' + cueNow();
       }
     }
     if (firstFrame) { firstFrame = false; window.__ready(); }
@@ -1363,7 +1521,7 @@ async function main() {
     if (draw) meter.done();
   }
   requestAnimationFrame(frame);
-  window.__app = { app, scene, camera, controls, renderer, sky, field, city, cloudScene, setMode, setView, setTrainCam, startFlight, selectSpot, applyTime, applyWeather, makeDate, localParts, lights, ac3, setType: selectType, TYPES, setWeather, sceneState, climoState, readReport, flightOpts };
+  window.__app = { app, scene, camera, controls, renderer, sky, field, city, cloudScene, setMode, setView, setTrainCam, startFlight, selectSpot, applyTime, applyWeather, makeDate, localParts, lights, ac3, setType: selectType, TYPES, setWeather, sceneState, climoState, readReport, flightOpts, look, panelEdge, leverAt: (x, y) => (ac3.cockpit ? leverAt(x, y) : null) };
 }
 
 main().catch((e) => { console.error(e); window.__stop(startErrorTh(e, location.protocol)); });

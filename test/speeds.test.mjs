@@ -347,7 +347,7 @@ test('the approach speed shown to the pilot lies inside the band it is judged by
       if (a.kind === 'fixed') assert.deepEqual([a.Vref, a.Vapp, a.Keep], [K.Vref, K.Vapp + (atOn ? 0 : Math.min(10, gust / 2)), atOn ? 0 : Math.min(10, gust / 2)], what);
     }
   }
-  assert.match(read('src/80-hud.js'), /\$\{ap\.label\} \$\{fmt\(ap\.Vref\)\}\$\{ap\.Keep >= 0\.5 \? '\+' \+ fmt\(ap\.Keep\) : ''\}/, 'the part kept to the threshold stands beside Vref');
+  assert.match(read('src/87-flow.js'), /\$\{ap\.label\} \$\{v\(ap\.Vref\)\}\$\{ap\.Keep >= 0\.5 \? '\+' \+ v\(ap\.Keep\) : ''\}/, 'hudSpeeds: the part kept to the threshold stands beside Vref');
 });
 
 test('mass changes the speeds a flight flies: a lighter 737 and A320ceo are slower on the approach and in the Evaluator\'s Vref', () => {

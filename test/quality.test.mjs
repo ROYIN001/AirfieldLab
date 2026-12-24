@@ -45,10 +45,11 @@ test('the levels against the table of §7.6: every feature and budget, the secti
 });
 test('but for the sky, medium draws what `balanced` drew before the plan item and high what `high` drew; low goes no higher than medium', () => {
   const now = ({ pr, shadow, bake, trees, city, floods }) => ({ pr, shadow, bake: { ...bake }, trees, city, floods });
+  assert.deepEqual(LEVELS.map((k) => QUALITY[k].panel), [0.5, 0.75, 1], 'the canvases of the cockpit screens, drawn at every level');
   assert.deepEqual(now(QUALITY.medium), { pr: 1.25, shadow: 2048, bake: { inner: 0.5, outer: 0.6 }, trees: 1, city: Infinity, floods: 4 });
   assert.deepEqual(now(QUALITY.high), { pr: 2, shadow: 4096, bake: { inner: 1, outer: 1 }, trees: 1, city: Infinity, floods: 4 });
   assert.deepEqual(now(QUALITY.low), { pr: 1, shadow: 1024, bake: { inner: 0.5, outer: 0.6 }, trees: 0.5, city: 1500, floods: 2 });
-  const sharp = (q) => [q.pr, q.shadow, q.bake.inner, q.bake.outer, q.trees, q.city, q.floods, q.rain, q.budgetMs];
+  const sharp = (q) => [q.pr, q.shadow, q.bake.inner, q.bake.outer, q.trees, q.city, q.floods, q.panel, q.rain, q.budgetMs];
   for (const [a, b] of [['low', 'medium'], ['medium', 'high']]) sharp(QUALITY[a]).forEach((v, i) => assert.ok(v <= sharp(QUALITY[b])[i], `${a} ≤ ${b}, field ${i}`));
 });
 test('the table: worst level first, every level the same fields, frozen; the words of a level name only what it draws now', () => {
@@ -363,6 +364,7 @@ test('nothing a trainee needs depends on the level: every use of it in the code'
     ['55-city.js', /^const trees = placeTrees\(cls, LAND\.in, quality, rnd, site\);$/],
     ['55-city.js', /^const drawn = thinTrees\(trees, QUALITY\[quality\]\.trees\);$/],
     ['87-meter.js', /budget|level/],
+    ['84-cockpit.js', /^const w = Math\.max\(64, Math\.round\(\(spec\.px \|\| 512\) \* QUALITY\[ac\.quality \|\| 'high'\]\.panel\)\), /],          // sharpness of the cockpit's live screens
     ['90-app.js', /^mode: 'explore', q: qualityKey\(store\.get\('afl-quality', null\) \?\? \/\^#q=\(\\w\+\)\$\/\.exec\(location\.hash\)\?\.\[1\], isTouch\),$/],
     ['90-app.js', /^const Q = QUALITY\[app\.q\];$/],
     ['90-app.js', /^const sky = new SkySystem\(renderer, scene, Q\), skyPlain = Q\.sky === 'lut' && !sky\.lut;$/],        // the sky and the colour of the haze, not the visibility
@@ -371,6 +373,7 @@ test('nothing a trainee needs depends on the level: every use of it in the code'
     ['90-app.js', /^const field = buildAirfield\(scene, renderer, data, app\.q\);$/],
     ['90-app.js', /^const city = buildCity\(scene, data, field, app\.q\);$/],
     ['90-app.js', /^const floods = field\.masts\.slice\([^\n]*Q\.floods \/ 2\)\)\.slice\(0, Q\.floods\)\.map\(/],          // light on the apron, not the masts
+    ['90-app.js', /^const ac3 = buildAircraft\(\); scene\.add\(ac3\.group\); ac3\.quality = app\.q;$/],                                  // for the screens above
     ['90-app.js', /^b\.setAttribute\('aria-pressed', String\(b\.dataset\.q === app\.q\)\);$/],
     ['90-app.js', /^b\.title = QUALITY\[b\.dataset\.q\]\.hint;$/],
     ['90-app.js', /^b\.onclick = \(\) => \{ if \(b\.dataset\.q === app\.q\) return; store\.set\('afl-quality', b\.dataset\.q\); if \(store\.get\('afl-quality', null\) !== b\.dataset\.q\) location\.replace\('#q=' \+ b\.dataset\.q\);/],
@@ -559,18 +562,20 @@ test('the page wiring: three level buttons with their hint, the meter around the
 });
 // ── The HUD above the bar ──
 test('the HUD: the localizer scale stays above the camera buttons, which the meter moves up, and where it was when there is room', () => {
-  const src = ['10-atmo.js', '15-geo.js', '18-keys.js', '19-eval.js', '19-weather.js', '20-flight.js', '80-hud.js'].map((f) => read('src/' + f)).join('\n');
+  const src = ['10-atmo.js', '15-geo.js', '18-keys.js', '19-eval.js', '19-weather.js', '20-flight.js', '23-levers.js', '80-hud.js', '87-flow.js'].map((f) => read('src/' + f)).join('\n');
   // nothing of the outside world is in view of this camera, so only the instruments are drawn; ctx keeps the circles
   class Vector3 { set() { return this; } copy() { return this; } addScaledVector() { return this; } normalize() { return this; } length() { return 0; } project() { this.x = this.y = 0; this.z = 2; return this; } }
   const H = new Function('THREE', `"use strict";\n${src}\nconst W3 = () => new THREE.Vector3(), rw = W3;\nreturn { drawHUD, setAircraft, Flight };`)({ Vector3 }); H.setAircraft(JSON.parse(read('data/aircraft/trainer.json')));
   const fl = new H.Flight({ dist: 5500, seed: 5 });
-  const scale = (w, h, dpr, dock) => {   // the localizer scale: the row of circles beside the middle of the picture, CSS px
-    const c = []; const ctx = new Proxy({ arc: (x, y) => c.push([x, y]), measureText: (t) => ({ width: 8 * dpr * t.length }) }, { get: (t, k) => t[k] ?? (() => {}), set: () => true }); H.drawHUD(ctx, w * dpr, h * dpr, dpr, { position: {} }, fl, null, dock === undefined ? undefined : dock * dpr);
+  const scale = (w, h, dpr, dock, sill) => {   // the localizer scale: the row of circles beside the middle of the picture, CSS px
+    const c = []; const ctx = new Proxy({ arc: (x, y) => c.push([x, y]), measureText: (t) => ({ width: 8 * dpr * t.length }) }, { get: (t, k) => t[k] ?? (() => {}), set: () => true }); H.drawHUD(ctx, w * dpr, h * dpr, dpr, { position: {} }, fl, null, dock === undefined ? undefined : dock * dpr, sill && { sill: sill * dpr });
     const row = c.filter(([x]) => Math.abs(x - w * dpr / 2) < 40 * dpr); assert.equal(row.length, 4); assert.ok(row.every(([, y]) => y === row[0][1])); return row[0][1] / dpr;
   };
   near(scale(960, 600, 1, 544), 492, 1e-9, 'a desktop: 0.82 of the height'); near(scale(960, 600, 1), 492, 1e-9, 'no buttons');
   for (const dpr of [1, 2]) near(scale(390, 412, dpr, 330), 318, 1e-9, 'a phone held upright, the meter on two lines: 12 px above the buttons, a diamond of 6');
-  assert.match(code('src/90-app.js'), /drawHUD\(hctx, hud\.width, hud\.height, dpr, camera, fl, [^\n]*, \$\('#dock'\)\.offsetTop \* dpr\);/);
+  for (const dpr of [1, 2]) { near(scale(900, 600, dpr, 544, 440), 428, 1e-9, 'a drawn cockpit: just above its panel'); near(scale(900, 600, dpr, 544, 330), 356, 1e-9, 'a panel that begins at the runway: on the cover over the instruments'); }
+  assert.match(code('src/90-app.js'), /drawHUD\(hctx, hud\.width, hud\.height, dpr, camera, fl, [^\n]*, hudFloor\(\) \* dpr, \{ \.\.\.left, sill: hudSill\(\) \* dpr \}\);/);
+  assert.match(code('src/90-app.js'), /return Math\.min\(\$\('#dock'\)\.offsetTop, top > H \/ 2 \? top : H\); \};/, 'over the camera buttons, and over the row of looks where it stands on them');
 });
 test('the screenshot set: the three levels and the meter', () => {
   const s = code('test/shots.mjs'); for (const set of ['quality', 'sky']) assert.match(s, new RegExp(`const SETS = \\[[^\\]]*'${set}'`)); assert.match(s, /for \(const q of \['low', 'medium', 'high'\]\)/);
