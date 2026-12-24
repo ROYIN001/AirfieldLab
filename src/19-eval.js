@@ -14,7 +14,8 @@
 //   halfWidth m · len m (threshold to the far end of the runway) · and, only from a flight: vlo, vhi kt (the speed the
 //   flight should fly there, below) · fin (on final) · ar (the program moves the rudder: ASSIST with the pedals centred, so a skid is not the pilot's).
 //   Signals the model does not have yet: carbHeat, mixture (EV_OFF).
-// Profile P: Vapp, Vref, VS0 (kt, the HUD's scale) · VR, VY · aim m · landFlap · retract, carb · sinkLow fpm.
+// Profile P: Vapp, Vref, VS0 (kt, the HUD's scale) · VR, VY · aim m · landFlap · retract, carb · sinkLow fpm · from a flight: detent(f),
+//   the name on the lever for flap position f.
 const EV_TH = {
   gate_hi_ft: 500, gate_lo_ft: 300,            // AFH p.9-6: stable by 500 ft in VMC, go around if not stable below 300 ft
   spd_lo: -5, spd_hi_ppl: 10, spd_hi_cpl: 5,   // AFH p.9-6, ACS PA.IV.B +10/−5 kt, CA.IV.B ±5 kt
@@ -92,7 +93,8 @@ const evKt = (v) => evN(v, Math.abs(v - Math.round(v)) < 0.05 ? 0 : 1);   // a d
 const evPath = (e, side) => (e.deg ? `${side}แนวร่อน ${evN(EV_TH.gp_deg + Math.sign(e.value) * EV_TH.papi_deg, 1)}°` : `${side}แนวร่อนเกิน 1 จุด`);
 const EV_RULES = {
   unstable_500: { phase: 'final', sev: 'major', pts: 10, th: (e) => `ยังไม่เสถียรที่ ${(e.gates || [{ ft: e.gate || 500 }]).map((g) => evN(g.ft)).join(' และ ')} ft`, seen: (e) => `ผิดเกณฑ์: ${(e.gates || [e]).map((g, i, a) => (a.length > 1 ? `${evN(g.ft)} ft ` : '') + g.why.map((k) => EV_WHY[k]).join(' ')).join(' · ')}`, fix: 'ตั้งความเร็ว อัตราร่อน แนวร่อน และแฟลปให้ครบก่อนถึงความสูงนี้' },
-  unstable_300: { phase: 'final', sev: 'major', pts: 10, th: 'ยังไม่เสถียรที่ 300 ft', seen: (e) => `ผิดเกณฑ์: ${e.why.map((k) => EV_WHY[k]).join(' ')}`, fix: (e) => (e.ga ? `ตั้งความเร็ว อัตราร่อน แนวร่อน และแฟลปให้ครบก่อนถึง ${evN(e.top || 500)} ft` : 'ต่ำกว่า 300 ft แล้วยังไม่เสถียร ให้ go-around ทันที') },
+  // moved: ours, not the research's: stable at 300 ft, then the flap lever left the landing detent before the touchdown (plan G3)
+  unstable_300: { phase: 'final', sev: 'major', pts: 10, th: (e) => (e.moved ? 'เก็บแฟลปก่อนแตะพื้น' : 'ยังไม่เสถียรที่ 300 ft'), seen: (e) => (e.moved ? `ขยับคันแฟลปที่ ${evN(e.h)} ft แตะพื้นด้วยแฟลป ${e.moved}` : `ผิดเกณฑ์: ${e.why.map((k) => EV_WHY[k]).join(' ')}`), fix: (e) => (e.moved ? 'ต่ำกว่า 300 ft แล้วคงแฟลปลงจอดไว้จนแตะพื้น ถ้าจะเก็บแฟลปให้ go-around ก่อน' : e.ga ? `ตั้งความเร็ว อัตราร่อน แนวร่อน และแฟลปให้ครบก่อนถึง ${evN(e.top || 500)} ft` : 'ต่ำกว่า 300 ft แล้วยังไม่เสถียร ให้ go-around ทันที') },
   continued_unstable: { phase: 'landing', sev: 'critical', pts: 30, th: 'ลงจอดต่อทั้งที่ยังไม่เสถียรที่ 300 ft', fix: 'ให้ go-around: เพิ่มกำลังเต็ม แล้วยกหัวเป็นท่าไต่' },
   high_on_path: { phase: 'final', sev: 'minor', pts: 3, th: (e) => evPath(e, 'สูงกว่า'), seen: (e) => (e.deg ? `สูงสุดที่แนว ${evN(e.deg, 1)}°` : `สูง ${evN(e.value, 1)} จุด`), fix: 'ลดกำลังเล็กน้อยแล้วรักษาความเร็ว อย่ากดหัวลงแรง' },
   low_on_path: { phase: 'final', sev: 'major', pts: 6, th: (e) => evPath(e, 'ต่ำกว่า'), seen: (e) => (e.deg ? `ต่ำสุดที่แนว ${evN(e.deg, 1)}°` : `ต่ำ ${evN(-e.value, 1)} จุด`), fix: 'เพิ่มกำลังพร้อมยกหัวเล็กน้อย ให้กลับเข้าแนวก่อนร่อนต่อ' },
@@ -128,7 +130,8 @@ const EV_RULES = {
   carb_heat_ga: { phase: 'go_around', sev: 'minor', pts: 3, th: 'go-around แล้ว carb heat ยังเปิดอยู่', fix: 'ปิด carb heat ทันทีหลังเพิ่มกำลังเต็ม' },
   mixture: { phase: 'final', sev: 'minor', pts: 3, th: 'mixture ยังไม่ rich ขณะร่อน', fix: 'ตั้ง mixture ให้ rich ก่อนเข้า final' },
   trim: { phase: 'final', sev: 'minor', pts: 2, th: 'ค้างแรงที่คันนานเกินไป', seen: (e) => `elevator ห่างจุดพัก ${evN(Math.abs(e.value))}°`, fix: 'กด trim จนปล่อยคันแล้วหัวนิ่ง' },
-  gear_up: { phase: 'final', sev: 'critical', pts: 30, th: 'ล้อยังไม่ลงที่ 500 ft', fix: 'กางล้อและตรวจไฟล้อก่อนเข้า final' },
+  // late: ours: down and locked at 500 ft, but not at the ground; the lever then up (0) or down (1)
+  gear_up: { phase: 'final', sev: 'critical', pts: 30, th: (e) => (e.late == null ? 'ล้อยังไม่ลงที่ 500 ft' : 'ล้อไม่ได้กางและล็อกตอนถึงพื้น'), seen: (e) => (e.late == null ? '' : e.late ? 'ล้อยังกางไม่สุด' : 'คันล้ออยู่ที่เก็บ'), fix: (e) => (e.late == null ? 'กางล้อและตรวจไฟล้อก่อนเข้า final' : 'กางล้อแล้วคงไว้จนจอด ถ้า go-around ให้เก็บเมื่อเครื่องไต่ขึ้นแล้ว') },
   ga_late: { phase: 'go_around', sev: 'major', pts: 6, th: 'ตัดสินใจ go-around ช้า', seen: (e) => `เริ่มที่ ${evN(e.value)} ft`, fix: 'ถ้ายังไม่เสถียรที่ 300 ft ให้ go-around เลย ไม่ต้องรอ' },
   ga_pitch_first: { phase: 'go_around', sev: 'major', pts: 6, th: 'ยกหัวก่อนเพิ่มกำลัง', seen: (e) => `หัวขึ้นไป ${evN(e.value)}° ก่อนกำลังมา`, fix: 'เพิ่มกำลังเต็มก่อน แล้วจึงยกหัวเป็นท่าไต่' },
   ga_flaps_dump: { phase: 'go_around', sev: 'major', pts: 6, th: 'เก็บแฟลปหมดทีเดียวขณะต่ำ', fix: 'เก็บแฟลปทีละขั้นเมื่อไต่แล้ว' },
@@ -160,7 +163,7 @@ function evTouchdown(S) {
 
 // Run the rules over a series. opts: level 'ppl' | 'cpl' · gates (heights, ft) · gateTop ft (the bank, slow and fast rules count below it: a circuit turns final and slows to Vapp above
 // its 300 ft gate) · gsMax how far off the glide path counts, dots (as at the gates), and degDot the degrees of a dot, for a text in degrees · from the Evaluator, which sees every step: live (its gate records by height), ga ({ t, climb, at } or
-// null; after the touchdown: a bounce flown away; climb: known by the climb alone, at: with the autothrottle on). Findings, worst first: { id, t, h ft, value, limit, sev, pts, … },
+// null; after the touchdown: a bounce flown away; climb: known by the climb alone, at: with the autothrottle on), belly (the crash of a gear not locked down). Findings, worst first: { id, t, h ft, value, limit, sev, pts, … },
 // t of the first sample that tripped the rule; value, limit and h of the furthest it went, whichever of its times that was (`held`)
 function evDetect(S, P, opts = {}) {
   const T = EV_TH, level = opts.level || 'ppl', ev = [], spdHi = evLevel(level).hi, gateTop = opts.gateTop ?? T.gate_hi_ft, gsMax = opts.gsMax ?? T.dots;
@@ -194,6 +197,7 @@ function evDetect(S, P, opts = {}) {
     }
   }
   if (P.retract) for (let i = 1; i < S.length && !(iGA >= 0 && i > iGA); i++) if (S[i - 1].h >= T.gear_ft && S[i].h < T.gear_ft && S[i].gear < 0.98) add('gear_up', S[i], S[i].gear, 0.98);
+  if (opts.belly && !has('gear_up')) add('gear_up', { t: opts.belly.t, h: 0 }, opts.belly.gearPos, 0.98, { late: opts.belly.lever });
   const away = iGA >= 0 && !(iTD >= 0 && iTD < iGA);   // a go-around before any touchdown
   let unst300 = false;
   const upper = [], top = Math.max(...atGate.map(([g]) => g));   // the gates above 300 ft that failed (500 ft, in IMC 1,000 ft too), one finding; the first gate the flight came to
@@ -204,6 +208,12 @@ function evDetect(S, P, opts = {}) {
     else { upper.push({ ft: g, why }); add('unstable_500', x, why.length, 0, { why, gate: g, ga: away, gates: upper }); }
   }
   if (unst300 && td && !(iGA >= 0 && iGA < iTD)) add('continued_unstable', td, 1, 0);
+  // landing flaps at the 300 ft gate, by the lever or the flaps themselves no longer at the touchdown
+  const flapOf = (x) => Math.min(x.flapCmd ?? x.flap, x.flap), low = P.landFlap - 0.05;
+  if (td && !away && flapOf(td) < low && atGate.some(([g, , it]) => g === T.gate_lo_ft && it.cfg) && !unst300) {
+    let i = iTD; while (i > 0 && flapOf(S[i - 1]) < low) i--;
+    add('unstable_300', S[i], flapOf(td), P.landFlap, { why: ['cfg'], gate: T.gate_lo_ft, moved: P.detent ? P.detent(flapOf(td)) : `${Math.round(100 * flapOf(td))}%` });
+  }
   // deviations that last, on final
   const endA = away ? iGA : iTD >= 0 ? iTD : S.length;
   // opts.join: out of a circuit final is joined level and under the path after a long downwind, so low counts once the path
@@ -354,9 +364,10 @@ function evPapiTh(w) {
   return (w.low ? `${was}ให้เพิ่มกำลังพร้อมยกหัวเล็กน้อย · ` : '') + (w.ils ? `บน ILS ${note} ILS ให้ยึด ILS` : `${note}ร่อน`);
 }
 // Why the simulator called it a crash (Flight.tick: over 900 fpm, 40° of bank or 12° nose down on the ground, or down without the gear locked), in Thai
-const evCrash = (e) => ({ sink: `กระแทกพื้นแรงเกินไป ${evN(-e.vsFpm)} fpm`, bank: `เครื่องพลิกบนพื้น เอียง ${evN(Math.abs(e.bank))}°`, nose: `หัวเครื่องทิ่มพื้น ก้ม ${evN(-e.pitch)}°`, gear: `${e.gearPos > 0 ? 'ล้อยังกางไม่สุด' : 'ล้อไม่ได้กาง'} ตัวเครื่องจึงครูดพื้น` }[e.why] || 'กระแทกพื้น');
+// (lever 0 with the gear part of the way: it was raised)
+const evCrash = (e) => ({ sink: `กระแทกพื้นแรงเกินไป ${evN(-e.vsFpm)} fpm`, bank: `เครื่องพลิกบนพื้น เอียง ${evN(Math.abs(e.bank))}°`, nose: `หัวเครื่องทิ่มพื้น ก้ม ${evN(-e.pitch)}°`, gear: `${!(e.gearPos > 0) ? 'ล้อไม่ได้กาง' : e.lever === 0 ? 'เก็บล้อก่อนแตะพื้น' : 'ล้อยังกางไม่สุด'} ตัวเครื่องจึงครูดพื้น` }[e.why] || 'กระแทกพื้น');
 // A speed limit of the flaps or the gear exceeded (event 'over', Flight.watchLimits; plan G3), in Thai: told, not scored
-const evOver = (e) => `เร็วเกิน ${e.lim === 'vfe' ? `VFE ของแฟลป ${e.name}` : e.lim === 'vle' ? 'VLE (ล้อกางอยู่)' : `VLO (ล้อกำลัง${e.down ? 'กาง' : 'เก็บ'})`} ${evN(e.limit)} kt: ขึ้นถึง ${evN(e.ias)} kt ที่ ${evN(e.h)} ft นาน ${evN(e.s, 1)} วินาที`;
+const evOver = (e) => `เร็วเกิน ${e.lim === 'vfe' ? `VFE ของแฟลป ${e.name}` : e.lim === 'vle' ? 'VLE ขณะกางล้ออยู่' : `VLO ขณะล้อกำลัง${e.down ? 'กาง' : 'เก็บ'}`} (${evN(e.limit)} kt): ถึง ${evN(e.ias)} kt ที่ความสูง ${evN(e.h)} ft นาน ${evN(e.s, 1)} วินาที`;
 // The research (§08.7.2) wants a go-around after a failed gate praised: '' unless one was flown, before any touchdown and not late
 const evPraise = (ga, gates, ev) => (ga && !ga.after && Object.values(gates).some((g) => !g.ok) && !ev.some((e) => e.id === 'ga_late') ? 'แนวร่อนยังไม่เสถียรแล้วเลือก go-around คือการตัดสินใจที่ถูกต้อง' : '');
 // a deviation in dots as words: the side, never a sign or -0.0 (locDots + = right of the centre line, gsDots + = above the path)
