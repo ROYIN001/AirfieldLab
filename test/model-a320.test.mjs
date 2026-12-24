@@ -56,6 +56,7 @@ for (const { id, file, card, ac: AC, row, model: MODEL, rig } of TYPES) {
       ac.pose({ gearPos: g }); for (const [k, u, d] of pairs) assert.ok(hyp(u(), d()) < 2e-3, `${k} apart by ${hyp(u(), d())} m, gear ${g}`);
       for (const { s, A, up, down } of knees) { assert.ok(hyp(up(), down()) < 2e-3, `stay ${s} apart by ${hyp(up(), down())} m at the knee, gear ${g}`); near(at(`stay${s}_U`), A, 1e-6, 'the stay hangs on the wing'); const L = hyp(at(`stay${s}_U`), at(`stay${s}_D`)); assert.ok(L < 0.82 + 0.91 + 1e-6 && L > 0.09, `stay ${s} spans ${L} m, gear ${g}`); assert.equal(N[`stay${s}_U`].visible, g >= 0.2); }
     }
+    assert.equal(row.fan, true, 'jet engines: no propeller disc');
     // the outside cameras stand back for this model only
     assert.equal(ac.viewScale, 2.2); const spec = TY.modelSpec(id, card, AC); ac.fit(null); assert.equal(ac.viewScale, 1); ac.fit(spec); assert.equal(ac.viewScale, 2.2);
     // flaps slide aft and slats forward and down, the inner pairs with the outer ones; the elevator's halves move as one

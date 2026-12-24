@@ -22,7 +22,7 @@
   const rig = {
     parts: ['blades1', 'blades2', 'elevR', 'flapLi', 'flapRi', 'slatL', 'slatR', 'slatLi', 'slatRi', 'doorMainL', 'doorMainR', 'doorNoseL', 'doorNoseR', 'doorAftL', 'doorAftR', 'landLtL', 'landLtR', 'DATUM_PILOT_EYE',
       'nose_oleo', 'mainL_oleo', 'mainR_oleo', 'linkN_U', 'linkN_D', 'linkL_U', 'linkL_D', 'linkR_U', 'linkR_D', 'stayL_U', 'stayL_D', 'stayR_U', 'stayR_D', 'H_nose', 'H_mainL', 'H_mainR'],
-    viewScale: 2.2, fold: FOLD, doorDeg: { main: 90, nose: 96 },
+    viewScale: 2.2, fan: true, fold: FOLD, doorDeg: { main: 90, nose: 96 },
     // the belly doors and the front nose doors are open only while the legs pass
     doors: (g) => { const n = doorStep(0, 0.1, g) * (1 - doorStep(0.9, 1, g)); return { main: n, nose: n }; },
     extra(N, state, g) {

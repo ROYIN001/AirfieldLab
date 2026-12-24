@@ -181,7 +181,7 @@ export async function checkRig({ rows, file, spec, trainer = JSON.parse(read('da
   ac.fit(spec); assert.ok(ac.root.visible && ac.body.position.y === spec.lift, 'the generic model stands there while the file is on its way');
   await ac.typeReady; assert.deepEqual(said, []);
   const { top, N } = typeNodes(ac, url), P = (k, p) => placeIn(N[k], p, top), far = { x: 0, y: 50, z: 0 };
-  assert.ok(top.visible && !ac.root.visible); assert.equal(ac.body.position.y, 0); assert.equal(ac.viewScale, TYPE_MODELS.find((r) => r.file === url).viewScale ?? 1, 'the room of the outside cameras');
+  assert.ok(top.visible && !ac.root.visible); assert.equal(ac.body.position.y, 0); const own = TYPE_MODELS.find((r) => r.file === url); assert.equal(ac.viewScale, own.viewScale ?? 1, 'the room of the outside cameras');
   // surfaces, by where the trailing edge goes: + de and flaps down, da + right aileron up, dr + the rudder's trailing edge to the left of the nose's turn
   const aft = (k) => { const g = N[k].children.concat(N[k]).find((o) => o.geometry && o.geometry.attributes.position); let best = null; const a = g.geometry.attributes.position.array; for (let i = 0; i < a.length; i += 3) { const p = [a[i], a[i + 1], a[i + 2]], w = P(k, p); if (!best || w[0] < best.w[0]) best = { p, w }; } return best; };
   ac.group.position.set(far.x, far.y, far.z); ac.pose({ flaps: 0 });
@@ -199,7 +199,7 @@ export async function checkRig({ rows, file, spec, trainer = JSON.parse(read('da
   const r = NODES.mainL_wheel.at[1] - NODES.DATUM_CONTACT_mainL.at[1], y = -NODES.DATUM_CONTACT_mainL.at[1] - 0.03; ac.group.position.set(0, y, 0); ac.pose({}); const a0 = N.mainL_wheel.rotation.z; ac.group.position.set(r, y, 0); ac.pose({}); assert.ok(Math.abs(a0 - N.mainL_wheel.rotation.z - 1) < 1e-3, 'the wheels roll');
   // propellers: blades while the engine stands, discs of their size while it runs; the lamps; the cockpit view
   const props = N.blades ? [''] : ['1', '2'], pos = ac.lights.geometry.attributes.position, lamp = ac.lights.geometry.attributes.aP;
-  ac.spin(1, false); for (const k of props) assert.ok(N['blades' + k].visible && !N['disc' + k].visible && N['spinner' + k].rotation.x === 1); ac.spin(2, true); for (const k of props) assert.ok(!N['blades' + k].visible && N['disc' + k].visible);
+  ac.spin(1, false); for (const k of props) assert.ok(N['blades' + k].visible && !N['disc' + k].visible && N['spinner' + k].rotation.x === 1); ac.spin(2, true); for (const k of props) assert.ok(N['blades' + k].visible === !!own.fan && N['disc' + k].visible === !own.fan && N['blades' + k].rotation.x === 2, 'a fan in a duct keeps its blades, a propeller blurs');
   ['NAV_L', 'NAV_R', 'TAIL', 'STROBE_L', 'STROBE_R', 'BEACON_TOP', 'BEACON_BOT', 'LAND_L', 'LAND_R'].forEach((k, i) => { if (NODES['LT_' + k]) { near([...pos.array.slice(i * 3, i * 3 + 3)], NODES['LT_' + k].at, 1e-3, k); assert.equal(lamp.array[i * 4], generic.lamp[i * 4], k); } else assert.equal(lamp.array[i * 4], 0, k); });
   ac.inCockpit(true); assert.ok(top.visible && !N.pilotF.visible && !ac.root.visible); ac.inCockpit(false); assert.ok(N.pilotF.visible && !ac.root.visible);
   // back to the trainer, and to the type again without a second load
