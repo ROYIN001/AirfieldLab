@@ -503,7 +503,7 @@ test('the app reads the gamepad and applies PilotInput (src/90-app.js wiring)', 
   assert.match(app, /if \(fl\.pilot === 'man'\) Object\.assign\(fl\.input, app\.input\)/, 'and the flight');
   assert.match(app, /for \(const ev of r\.events\) doAction\(ev\)/, 'gamepad buttons in a flight run the same actions as the keys');
   assert.match(app, /const p = app\.pin\.buttons\(gp\); padLook = p\.look; for \(const ev of p\.events\) doAction\(ev\);/, 'and between flights, with the look');
-  assert.match(app, /I\.trim = r\.trim; padLook = r\.look;/, 'the right stick held over turns the head in a flight too'); assert.match(app, /look\.pad\(padLook\); look\.update\(dt\);/);
+  assert.match(app, /I\.trim = r\.trim; padLook = r\.look;/, 'the right stick held over turns the head in a flight too'); assert.match(app, /look\.pad\(padLook\); look\.update\(dt, camera\.aspect\);/);
   assert.match(app, /if \(app\.train\.state !== 'fly'\) padButtons\(\);/);
   assert.match(app, /addEventListener\('gamepaddisconnected'[\s\S]{0,200}?if \(e\.gamepad\.index !== app\.padIndex\) return;[\s\S]{0,120}?if \(app\.mode === 'train' && app\.train\.state === 'fly' && app\.flight\.pilot === 'man' && app\.pin\.padUsed && app\.train\.warp\) \{\s*app\.train\.warp = 0; refreshLive\(\);/, 'only the pad being read, lost in a manual flight it was flying, pauses');
   assert.match(app, /const firstPad = \(\) => \{ const l = listPads\(\); return \(l && l\.find\(\(gp\) => gp\.mapping === 'standard'\)\) \|\| null; \};/, 'the lowest-index standard pad is read');
