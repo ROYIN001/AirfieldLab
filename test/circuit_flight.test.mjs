@@ -311,8 +311,8 @@ test('the page: scene cards with the ends that fit, airliners refused in Thai, o
   assert.match(app, /circuit: circ \? \{ type: app\.train\.type, card: TYPES\[app\.train\.type\]\.card \} : false/);
   assert.equal([...app.matchAll(/SCENARIOS\[/g)].length, 1, 'a fixed wind is read in scnOf only, which gives the wind of the weather state too');
   assert.match(app, /const scnOf = \(k\) => \(k === 'wx' \? \{ \.\.\.wxWind\(app\.wxs\), .*\} : SCENARIOS\[k\]\);/); assert.match(app, /function flightOpts\(\) \{ const sc = scnOf\(app\.train\.scn\), circ = circuitDef\(\); return \{ wind: sc, imc: !!\(app\.wxs && app\.wxs\.imc\), circuit: circ \?/);
-  assert.match(app, /if \(!toMan && !app\.flight\.canAp\(\)\)/); assert.match(app, /fl\.guide\(\)/); assert.doesNotMatch(app, /fl\.ap\.guidance\(\)/);
-  assert.match(app, /a\.gsDots < -1\.6 && a\.s < 0 && !leg/);
+  assert.match(app, /const no = toMan \? '' : app\.flight\.apRefused\(\); if \(no\) \{ toast\(no, 3400\); return; \}/); assert.match(app, /fl\.guide\(\)/); assert.doesNotMatch(app, /fl\.ap\.guidance\(\)/);
+  assert.match(read('src/87-flow.js'), /a\.gsDots < -1\.6 && a\.s < 0 && !leg/); assert.match(app, /const bad = warnCall\(fl, fl\.config\(\)\.warn, fl\.lever\.gear\); if \(bad\) callout\(bad, true, 400\);/);
   assert.match(app, /Math\.floor\(r\.t \/ 60\)\}:\$\{String\(r\.t % 60\)\.padStart\(2, '0'\)/);
   assert.match(app, /else if \(isLiner\(app\.train\.type\)\) selectType\('trainer'\);\s*if \(app\.mode === 'train'\) refreshSetup\(\);/, 'the airliner cards may come after the user left the training');
   assert.match(app, /Math\.abs\(a\.gsDots\) <= f\.ev\.gsMax/, 'the live row and the gate share their limit');

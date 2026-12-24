@@ -26,41 +26,45 @@ const TYPE_TEXT = {
 // tools/aircraft/build_airliners.mjs, in its order: by the number of each type based at Don Mueang (03-airliners.md).
 // The explore mode always flies the trainer.
 const AIRLINER_TYPES = ['a320ceo', 'b737_800', 'a320neo', 'a330_300', 'a321neo', 'atr72_600', 'a321ceo'];
-// ap: a line about the type's Autopilot, kept in sight. Every type lands with its own laws (plans M1, M2, M5; afcs.laws;
+// guest: it shows the A320's cockpit. ap: a line about the type's Autopilot, kept in sight. Every type lands with its own laws (plans M1, M2, M5; afcs.laws;
 // test/r3cards.test.mjs AIRLINER_AUTOLAND), so only the ATR has one.
 const AIRLINER_TEXT = {
   a320ceo: { name: 'Airbus A320ceo', desc: 'Airbus A320ceo เจ็ตลำตัวแคบสองเครื่องยนต์ (CFM56-5B)' },
   b737_800: { name: 'Boeing 737-800', desc: 'Boeing 737-800 เจ็ตลำตัวแคบสองเครื่องยนต์ (CFM56-7B)', note: 'flat rating ของ CFM56-7B 30 °C ทุก rating (ซิมยังไม่ลดแรงขับตามอุณหภูมิอากาศ)' },
   a320neo: { name: 'Airbus A320neo', desc: 'Airbus A320neo เจ็ตลำตัวแคบสองเครื่องยนต์ (LEAP-1A)',
     ownNote: 'โมเดลกว้าง 35.80 m เมื่อรวม sharklet ส่วนบัตรใช้ 34.10 m เป็นความกว้างปีกอ้างอิง' },
-  a330_300: { name: 'Airbus A330-300', desc: 'Airbus A330-300 เจ็ตลำตัวกว้างสองเครื่องยนต์ (Trent 772B)', note: 'การเอียงและปัดหัวของ A330 เป็นค่าประมาณ ระยะ aileron และ rudder ยังไม่พบในแหล่งสาธารณะ' },
-  a321neo: { name: 'Airbus A321neo', desc: 'Airbus A321neo เจ็ตลำตัวแคบสองเครื่องยนต์ (LEAP-1A)', note: 'LEMAC ของ A321 จาก FAA TCDS A28NM ความเชื่อมั่นต่ำ' },
+  a330_300: { name: 'Airbus A330-300', desc: 'Airbus A330-300 เจ็ตลำตัวกว้างสองเครื่องยนต์ (Trent 772B)', note: 'การเอียงและปัดหัวของ A330 เป็นค่าประมาณ ระยะ aileron และ rudder ยังไม่พบในแหล่งสาธารณะ', guest: true },
+  a321neo: { name: 'Airbus A321neo', desc: 'Airbus A321neo เจ็ตลำตัวแคบสองเครื่องยนต์ (LEAP-1A)', note: 'LEMAC ของ A321 จาก FAA TCDS A28NM ความเชื่อมั่นต่ำ', guest: true },
   atr72_600: { name: 'ATR 72-600', desc: 'ATR 72-600 เทอร์โบพร็อปสองเครื่องยนต์ ปีกสูง', note: 'ซิมยังไม่จำลองใบพัดสองข้าง แรงบิด และ governor ของ ATR', ap: 'ATR 72-600 จริงไม่มีระบบลงจอดอัตโนมัติ (autoland) และไม่มี autothrottle การที่ออโต้ไพลอตของซิมพาแบบนี้ลงจอดจึงเป็นการสาธิตเท่านั้น' },
-  a321ceo: { name: 'Airbus A321ceo', desc: 'Airbus A321ceo เจ็ตลำตัวแคบสองเครื่องยนต์ (CFM56-5B)', note: 'LEMAC ของ A321 จาก FAA TCDS A28NM ความเชื่อมั่นต่ำ' },
+  a321ceo: { name: 'Airbus A321ceo', desc: 'Airbus A321ceo เจ็ตลำตัวแคบสองเครื่องยนต์ (CFM56-5B)', note: 'LEMAC ของ A321 จาก FAA TCDS A28NM ความเชื่อมั่นต่ำ', guest: true },
 };
 for (const [id, t] of Object.entries(AIRLINER_TEXT)) TYPE_TEXT[id] = { ...t, exp: true };
 const EXP_SWITCH = 'รุ่นทดลอง';
 const EXP_NOTES = [
   'รุ่นทดลอง: ตัวเลขทุกตัวเป็นค่าประมาณ ซิมยังไม่มีแบบจำลองเครื่องยนต์และระบบบังคับเฉพาะของแบบนี้ จึงใช้สมการการบินชุดเดียวกับเครื่องฝึก',
   'สายการบินไม่เผยแพร่มวลและ rating เครื่องยนต์ที่ใช้จริง ค่าด้านบนเป็นค่าตั้งต้น เปลี่ยนได้ (ขาล้อยังคิดที่มวลตั้งต้นเสมอ)',
-  'แฟลปตำแหน่งกลางเป็นค่าประมาณ เที่ยวบินเริ่มที่แฟลปลงจอด',
+  'แฟลปตำแหน่งกลางเป็นค่าประมาณ',
   'ออโต้ไพลอตลงจอดเครื่องบินโดยสารได้เอง ด้วยกฎการควบคุมที่คำนวณจากค่าของแต่ละแบบในซิม (ค่าประมาณ ไม่ใช่ของผู้ผลิต) ส่วนระบบช่วยบังคับปรับตามแบบเฉพาะการก้มเงยและการเอียง คันเร่งอัตโนมัติและหางเสือยังตั้งไว้สำหรับเครื่องฝึก',
   'ground spoiler (ATR ไม่มี) กางเองเมื่อล้อหลักแตะพื้นและคันเร่งอยู่ที่ idle',
   'ลมแรงหรืออากาศปั่นป่วนอาจทำให้แตะพื้นแรงหรือเด้งได้ และอาจได้ยินเสียงเตือน stall หรือถูกแจ้งว่าร่อนช้าเกินเกณฑ์ ถ้าให้ออโต้ไพลอตรับช่วงต่อตอนใกล้พื้นมาก เครื่องอาจกระแทกพื้นหรือแตะพื้นก่อนถึงทางวิ่ง ซิมยังไม่มี go-around อัตโนมัติ',
 ];
 // every airliner: the Evaluator still marks the touchdown's place and speed by the light aircraft's rules (until plan M3)
 const AIRLINER_TD_NOTE = 'คะแนนจุดแตะพื้นและความเร็วตอนแตะพื้นยังใช้เกณฑ์ของเครื่องบินเล็กไปก่อน จึงอาจถูกแจ้งว่าแตะพื้นเลยช่วงที่กำหนดหรือเร็วไป แม้ออโต้ไพลอตลงจอดตามปกติในลมสงบ';
+// the cockpit of a type with a model of its own (COCKPITS, 84-cockpit.js); what the figures on its screens are worth says PN_NOTE_TH (24-panel.js)
+const CAB_NOTE = 'ห้องนักบินใช้งานได้: จอ มาตรวัด คันแฟลป คันล้อ คันเร่ง และ trim ทำงานตามเที่ยวบิน ปุ่มและสวิตช์อื่นเป็นเพียงภาพ';
+const CAB_GUEST = 'มุมมองห้องนักบินใช้ห้องนักบินของ A320 แทน ค่าบนจอเป็นของแบบที่บิน แต่หน้าตาจอและตำแหน่งคันของเครื่องจริงต่างออกไปบ้าง';   // COCKPIT_GUESTS, 71-model.js
 const TRAINER_LEDE = 'เครื่องฝึกเทอร์โบพร็อปสองที่นั่ง (แบบสมมติ) เริ่มบนแนวร่อน 3° กางล้อและแฟลปลงจอดแล้ว';
 const TRAINER_NOTES = [
   'เครื่องฝึกเทอร์โบพร็อปสองที่นั่งแบบสมมติของ AirfieldLab ไม่ใช่เครื่องบินของผู้ผลิตจริง ค่าทุกตัวเป็นค่าประมาณ',
   'โรงเรียนการบินพลเรือนในไทยไม่มีเครื่องฝึกเทอร์โบพร็อป',
+  CAB_NOTE,
 ];
 // T-LS-11 (ค): a light aircraft on the Don Mueang approach is a made-up scene (02-thai-schools.md §02.4.2: Thai schools
 // train at regional fields; the AIP names no school that trains at VTBD)
 const SCENARIO_NOTE = 'สถานการณ์สมมติ: โรงเรียนการบินในไทยฝึกที่สนามภูมิภาค ไม่ได้ฝึกวงจรที่ดอนเมืองเป็นประจำ';
 const MODEL_NOTE = 'ภาพเครื่องบินในฉากเป็นแบบทั่วไป ไม่ใช่รูปทรงจริงของแบบนี้';
 // in its place for a type with a model of its own (TYPE_MODELS of 71-model.js)
-const OWN_MODEL_NOTE = 'ภาพเครื่องบินเป็นโมเดลที่โครงการสร้างเอง ขนาดหลักตามบัตร รูปทรงและรายละเอียดเป็นค่าประมาณ ลายบนตัวเครื่องวาดใหม่จากภาพถ่าย ไม่เป็นทางการ และไม่ใช่ลายของโรงเรียนการบินพลเรือนแห่งใด ไม่มีตราผู้ผลิตหรือสีของสายการบินใด แผงหน้าปัดเป็นภาพนิ่ง';
+const OWN_MODEL_NOTE = 'ภาพเครื่องบินเป็นโมเดลที่โครงการสร้างเอง ขนาดหลักตามบัตร รูปทรงและรายละเอียดเป็นค่าประมาณ ลายบนตัวเครื่องวาดใหม่จากภาพถ่าย ไม่เป็นทางการ และไม่ใช่ลายของโรงเรียนการบินพลเรือนแห่งใด ไม่มีตราผู้ผลิตหรือสีของสายการบินใด';
 const TH_MONTH = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 const thaiDate = (iso) => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(String(iso)); return m ? `${+m[3]} ${TH_MONTH[+m[2] - 1]} ${m[1]}` : String(iso); };
 // the landing detent: the entry of aero.flaps.detents with the largest flap_deg (as acFromCard reads it)
@@ -76,7 +80,7 @@ function mixed(T, users, n) {
 // em and the brief show Vref and Vapp in KIAS as the HUD does (plan C3: ac.kias, the card's own figures or its kt CAS read
 // back through speeds.ias_cas), rounded for display; note 4 says what the HUD reads and what the sim flies. They are not
 // all manual figures: the da42ng ones come from a school's deck, the C172 Vapp is the middle of the POH range.
-// own: the type has its own 3D model, which changes the last note.
+// own: the type has its own 3D model, which changes the last notes.
 function typeInfo(id, card, ac, own = false) {
   const T = TYPE_TEXT[id] || { name: String(id) }, real = id !== 'trainer';
   const out = { name: T.name, em: '', span: '', lede: '', notes: [], links: [], real, exp: !!T.exp };
@@ -104,7 +108,7 @@ function typeInfo(id, card, ac, own = false) {
   if (T.note) out.notes.push(T.note);
   if (ac.kias) out.notes.push(`HUD และคะแนนใช้ KIAS เหมือนมาตรวัดจริง ซิมบินด้วย KCAS (แฟลปลงจอด: Vref ${Math.round(ac.kias.Vref)} KIAS = ${Math.round(ac.Vref)} KCAS, Vapp ${Math.round(ac.kias.Vapp)} KIAS = ${Math.round(ac.Vapp)} KCAS)`);
   out.notes.push(`ตัวเลขการบินในซิมเป็นค่าประมาณจากเอกสารสาธารณะของผู้ผลิตและหน่วยงาน ดูที่มาทุกค่าใน aircraft/${id}.json`);
-  out.notes.push(SCENARIO_NOTE, own ? OWN_MODEL_NOTE : MODEL_NOTE);
+  out.notes.push(SCENARIO_NOTE, own ? OWN_MODEL_NOTE : MODEL_NOTE); if (own) out.notes.push(CAB_NOTE);
   const reg = card._meta && card._meta.sources && card._meta.sources.LS1;
   if (reg && /^https:\/\//.test(reg.link)) out.links.push({ text: 'ทะเบียนอากาศยานของ กพท.', href: reg.link });
   out.links.push({ text: `aircraft/${id}.json`, href: `aircraft/${id}.json` });
@@ -123,7 +127,7 @@ function airlinerInfo(id, T, card, ac, out, own) {
   out.notes.push(...EXP_NOTES, AIRLINER_TD_NOTE);
   out.notes.push(`HUD แสดงความเร็วเป็น KCAS${bus ? ' · VLS ที่แฟลปเต็มคือ Vref ของ Airbus' : ''}`);
   if (T.note) out.notes.push(T.note);
-  out.notes.push(`ตัวเลขทุกตัวพร้อมที่มาอยู่ใน aircraft/${id}.json`, own ? OWN_MODEL_NOTE : MODEL_NOTE);
+  out.notes.push(`ตัวเลขทุกตัวพร้อมที่มาอยู่ใน aircraft/${id}.json`, own ? OWN_MODEL_NOTE : MODEL_NOTE); if (own || T.guest) out.notes.push(T.guest ? CAB_GUEST : CAB_NOTE);
   if (own && T.ownNote) out.notes.push(T.ownNote);   // where the model leaves the card
   out.links.push({ text: `aircraft/${id}.json`, href: `aircraft/${id}.json` });
   return out;
