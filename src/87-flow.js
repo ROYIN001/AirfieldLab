@@ -63,10 +63,10 @@ const hudFade = (away) => ({ box: 1 - smoothstep(0, 0.55, away), sym: 1 - smooth
 const lookFov = (fov, away, aspect) => 2 * Math.atan(Math.tan(fov * DEG / 2) * lerp(1, clamp(1.3 / aspect, 1, 1.55), away)) * RAD;
 
 // A drag on a lever: from place t (0…1 of its way) by dx, dy px along the way it has on the screen (cockpit.travel; null or seen end
-// on: downward). A way shorter than 60 px is taken as 60, or a finger could not set it.
+// on: downward). A way shorter than 40 px is taken as 40, or a finger could not set it.
 function leverDrag(way, t, dx, dy) {
   const len = way ? Math.hypot(way.x, way.y) : 0, [ux, uy] = len > 6 ? [way.x / len, way.y / len] : [0, 1];
-  return clamp(t + (dx * ux + dy * uy) / Math.max(len, 60), 0, 1);
+  return clamp(t + (dx * ux + dy * uy) / Math.max(len, 40), 0, 1);
 }
 // What a lever of the cockpit does when it is clicked on that side (cockpit.hit), for the label beside the mouse
 function leverTip(id, side, L, i, gear) {

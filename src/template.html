@@ -238,8 +238,8 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
 #btnGear[data-s="down"] .lamps i { background: var(--good); border-color: var(--good); } #btnGear[data-s="move"] .lamps i { background: var(--warn); border-color: var(--warn); }
 .viewport.lev .circ { top: 104px; }
 /* the cockpit view: looks, HUD and lights in a row over the camera bar (its box lets a drag through, only the buttons take it), and what a lever under the mouse does */
-.looks { left: 50%; bottom: 55px; transform: translateX(-50%); display: flex; gap: 5px; padding: 7px 4px; max-width: calc(100% - 16px); overflow-x: auto; scrollbar-width: none; pointer-events: none; }
-.looks button { position: relative; flex: none; pointer-events: auto; background: rgba(9, 14, 21, 0.62); border: 1px solid var(--line); border-radius: 999px; padding: 3px 11px; font-size: 12.5px; color: var(--text); white-space: nowrap; } .looks button::after { content: ""; position: absolute; inset: -7px 0; }
+.looks { left: 50%; bottom: 53px; transform: translateX(-50%); display: flex; gap: 5px; padding: 9px 4px; max-width: calc(100% - 16px); overflow-x: auto; scrollbar-width: none; pointer-events: none; }
+.looks button { position: relative; flex: none; pointer-events: auto; background: rgba(9, 14, 21, 0.62); border: 1px solid var(--line); border-radius: 999px; padding: 3px 11px; font-size: 12.5px; color: var(--text); white-space: nowrap; } .looks button::after { content: ""; position: absolute; inset: -9px 0; }
 .looks button[aria-pressed="true"] { border-color: var(--cyan); color: var(--cyan); } .looks .tools { display: flex; gap: 5px; padding-left: 6px; border-left: 1px solid var(--line-2); }
 #lookList { display: flex; gap: 5px; }
 /* a large picture: under the levers, over the sky, so that the row does not lie on the pilot's screens (a circuit's panel stands there) */
@@ -247,9 +247,11 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
   .viewport:not(:has(.circ:not([hidden]))) .looks { left: auto; right: 10px; bottom: auto; top: 100px; transform: none; width: 210px; margin: 0; }
   .viewport:not(:has(.circ:not([hidden]))) :is(.looks, #lookList, .looks .tools) { flex-wrap: wrap; justify-content: flex-end; overflow: visible; } .viewport:not(:has(.circ:not([hidden]))) .looks .tools { border: 0; padding: 0; }
 }
+/* a picture less than about 790 px wide: the levers under the heading tape, which reaches 175 px to each side */
+@media (min-width: 1001px) and (max-width: 1160px) and (min-height: 600px) { .viewport.lev[data-cam="cockpit"] .levers { top: calc(12% + 38px); } .viewport.lev[data-cam="cockpit"] :is(.circ, .looks) { top: calc(12% + 90px); } }
 .levtip { z-index: 5; transform: translate(14px, 16px); background: rgba(5, 8, 12, 0.88); border: 1px solid var(--line-2); border-radius: 7px; padding: 2px 9px; font-size: 12.5px; white-space: nowrap; pointer-events: none; }
 .levtip.left { transform: translate(calc(-100% - 10px), 16px); }
-.app[data-mode="train"] .viewport[data-cam="cockpit"] > canvas { cursor: grab; } .app[data-mode="train"] .viewport[data-cam="cockpit"].on-lever > canvas { cursor: pointer; } .app[data-mode="train"] .viewport[data-cam="cockpit"].drag > canvas { cursor: grabbing; }
+.app[data-mode="train"] .viewport[data-cam="cockpit"] > canvas { cursor: grab; } .app[data-mode="train"] .viewport[data-cam="cockpit"].on-lever > :is(canvas, .stick) { cursor: pointer; } .app[data-mode="train"] .viewport[data-cam="cockpit"].drag > canvas { cursor: grabbing; }
 /* --ahead: 1 looking ahead, 0 elsewhere (LookAround.away). The strip repeats what the panel shows, so it leaves with the HUD; the touch controls only step back. With a mouse the stick is a spare: it waits faintly */
 .viewport[data-cam="cockpit"] .instr { opacity: var(--ahead, 1); }
 .viewport[data-cam="cockpit"] .ctl { opacity: calc(0.55 + 0.45 * var(--ahead, 1)); }
@@ -257,6 +259,7 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
 .viewport[data-cam="cockpit"].aloft .brk { visibility: hidden; }   /* no wheels to brake up there, and it would lie over the instruments */
 .callout { left: 50%; top: 34%; transform: translate(-50%, -50%); font-family: var(--f-display); font-weight: 700; font-size: clamp(28px, 6vw, 54px); color: rgba(255, 255, 255, 0.92); text-shadow: 0 2px 18px rgba(0, 0, 0, 0.6); pointer-events: none; opacity: 0; transition: opacity 0.25s; }
 .callout.on { opacity: 1; }
+.viewport[data-cam="cockpit"] .callout { top: calc(20% + 14% * var(--ahead, 1)); font-size: calc(clamp(28px, 6vw, 54px) * (0.5 + 0.5 * var(--ahead, 1))); }   /* small and over the glareshield while the pilot reads the panel */
 .callout.warn { color: var(--bad); }
 .ctl { bottom: 70px; touch-action: none; }
 .ctl:not(.on) { display: none !important; }
@@ -295,7 +298,9 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
 .viewport.manual[data-cam="cockpit"] .instr { top: calc(12% + 38px); }
 .viewport.manual[data-cam="cockpit"] .instr div:is(:nth-child(1), :nth-child(3), :nth-child(4)) { display: none; }
 .viewport.manual.nohud[data-cam="cockpit"] .instr div:is(:nth-child(1), :nth-child(3), :nth-child(4)) { display: block; }   /* HUD off, and no working instruments in this type's picture */
-.app[data-mode="train"] .viewport:not(.manual)[data-cam="cockpit"] .instr { top: 52px; bottom: auto; }   /* the Autopilot flies: clear of the instruments too */
+/* the same while the Autopilot flies (.auto); before the start, without the HUD, all of it stands at the top, clear of the instruments */
+.viewport.auto[data-cam="cockpit"] .instr { top: calc(12% + 38px); bottom: auto; } .viewport.auto:not(.nohud)[data-cam="cockpit"] .instr div:is(:nth-child(1), :nth-child(3), :nth-child(4)) { display: none; }
+.app[data-mode="train"] .viewport:not(.manual, .auto)[data-cam="cockpit"] .instr { top: 52px; bottom: auto; }
 @media (min-height: 810px), (min-width: 1001px) and (min-height: 600px) { .viewport.manual[data-cam="cockpit"] .circ { top: calc(12% + 38px); } }   /* the circuit panel too, where it still ends above the throttle rail */
 @media (min-height: 810px), (min-width: 1001px) and (min-height: 600px) { .viewport.lev[data-cam="cockpit"] .circ { top: max(104px, calc(12% + 38px)); } }
 /* the frame meter (87-meter.js): one line along the bottom edge, two (.m2) where the cells need them; what stands above it moves up. It lies under every other overlay, so where the larger touch area of its button reaches one of them, that one takes the tap */
@@ -327,7 +332,7 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
   .panel { border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
   .spots { grid-template-columns: 1fr 1fr; }
 }
-@media (max-width: 1000px) and (max-height: 720px), (max-height: 480px) { .viewport.manual[data-cam="cockpit"]:not(.fs) .instr .vor { display: none; } }   /* a low picture: the row would lie over the HUD's airspeed */
+@media (max-width: 1000px) and (max-height: 720px), (max-height: 480px) { .viewport.manual[data-cam="cockpit"]:not(.fs) .instr .vor { display: none; } } @media (max-width: 1000px) and (max-height: 720px), (max-height: 480px) { .viewport.auto[data-cam="cockpit"]:not(.fs) .instr .vor { display: none; } }   /* a low picture: the row would lie over the HUD's airspeed */
 @media (max-width: 1000px) and (max-height: 480px) {   /* a phone on its side, where the picture fills the window: a finger can still move the page to the tabs and the panel */
   .app[data-mode="explore"] .viewport { min-height: min(330px, calc(100svh - 44px)); }
   .app[data-mode="train"] .viewport:not(.fs):not([data-cam="free"]), .app[data-mode="train"] .viewport:not(.fs):not([data-cam="free"]) > canvas { touch-action: pan-y !important; }   /* over the one OrbitControls writes on the canvas; explore and หมุนรอบเครื่อง turn the picture with the finger */
@@ -354,13 +359,15 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
   /* flown by hand in the cockpit view: the circuit panel under the heading tape too, without its map */
   .viewport.manual[data-cam="cockpit"] .circ { top: calc(12% + 38px); }
   .viewport.manual[data-cam="cockpit"] .circ .cmap { display: none; }
-  /* the levers right of the strip, under the heading tape too; the thumbs' controls move up over the row of looks */
-  .levers { right: 6px; } .viewport.manual[data-cam="cockpit"] .levers { top: calc(12% + 38px); } .viewport.manual.lev[data-cam="cockpit"] .circ { top: calc(12% + 90px); }
-  .viewport[data-cam="cockpit"] .ctl { bottom: 102px; } .viewport[data-cam="cockpit"] .trm { bottom: 152px; } .viewport[data-cam="cockpit"] .thr .rail { height: 104px; }
+  /* the levers right of the strip, under the heading tape too; the looks beside the stick, and the right thumb's controls over them */
+  .levers { right: 6px; } .viewport.lev[data-cam="cockpit"] .levers { top: calc(12% + 38px); } .viewport.manual.lev[data-cam="cockpit"] .circ { top: calc(12% + 90px); }
+  .viewport.manual .looks { left: 140px; right: 4px; transform: none; max-width: none; }
+  .viewport[data-cam="cockpit"] .ctl:not(.stick) { bottom: 102px; } .viewport[data-cam="cockpit"] .trm { bottom: 152px; } .viewport[data-cam="cockpit"] .thr .rail { height: 104px; }
   .viewport.lev:not([data-cam="cockpit"]) .toast { top: 102px; }   /* a lever's answer beside the levers, not over them */
 }
 @media (max-width: 380px) { .circ { width: 140px; } }   /* beside the instruments, not over them */
 @media (max-width: 400px) { .levers div { width: 50px; } #btnGear { width: 52px; } }
+@media (max-width: 370px) { .levers { right: 3px; } .levers div { width: 44px; } .levers .way { width: 38px; } #btnGear { width: 50px; } }
 @media (max-width: 400px) {   /* a narrow phone flown by hand: the strip left of the ILS widget, and the FMA left of the two view buttons (without FD, which is always on) */
   .viewport.manual .instr { left: 6px; } .viewport.manual .instr div { min-width: 0; padding: 4px 5px; } .viewport.manual .instr b { font-size: 12.5px; }
   .viewport.manual .instr .vor { width: 0; min-width: 100%; } .viewport.manual[data-cam="cockpit"] .instr { min-width: 165px; }   /* DVOR on one line, whatever the length of the wind */
@@ -370,7 +377,7 @@ canvas.chart { width: 100%; height: 230px; display: block; background: var(--ink
 @media (orientation: landscape) and (max-height: 480px) {   /* a phone on its side: two low rows, clear of the touch stick */
   .instr { grid-template-columns: repeat(4, auto); } .instr .vor { grid-column: span 2; }
   .instr div { padding: 2px 9px; line-height: 1.1; } .instr b { font-size: 14px; }
-  .viewport.manual[data-cam="cockpit"] .instr { grid-template-columns: repeat(3, auto); } .viewport.manual[data-cam="cockpit"] .instr .vor { grid-column: 1 / -1; }   /* one row, clear of the stick and the pitch ladder */
+  .viewport:is(.manual, .auto)[data-cam="cockpit"] .instr { grid-template-columns: repeat(3, auto); } .viewport:is(.manual, .auto)[data-cam="cockpit"] .instr .vor { grid-column: 1 / -1; }   /* one row, clear of the stick and the pitch ladder */
   .circ { top: 46px; padding: 4px 8px 5px; } .circ b, .circ p { font-size: 11.5px; margin-top: 0; } .circ .tgt { font-size: 11px; } .circ .cmap { margin: 2px 0; height: 40px; }
   .viewport:has(.thr.on) .circ { right: 80px; }   /* left of the throttle rail */
   .levers { top: 46px; height: 44px; } .viewport.lev .circ { top: 94px; }

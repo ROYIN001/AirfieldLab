@@ -719,7 +719,7 @@ test('the page beside the flight: what a learner needs stays in sight and says w
   // the HUD: figures on a plate, the pitch ladder clear of the heading tape, the flight path marker and flight director over the
   // plates and under the figures (in a crosswind they lie on a box on a narrow screen: a plate drawn after them would hide them, and they the figures)
   const at = ['box(w * 0.24', 'box(w * 0.76', 'ctx.arc(p[0], p[1]', 'if (ra && !onBox)', 'for (const f of figs) f();'].map((s) => HUD.indexOf(s)); assert.ok(at.every((v, i) => v > (at[i - 1] ?? 0)), `plates, marker, figures: ${at}`);
-  assert.match(HUD, /ctx\.rect\(0, hy \+ 40 \* dpr, w, Math\.max\(0, sill - hy - 40 \* dpr\)\); ctx\.clip\(\);/); assert.match(HUD, /ctx\.fillStyle = 'rgba\(4,12,8,0\.62\)'; ctx\.fillRect\(/);
+  assert.match(HUD, /ctx\.rect\(0, hy \+ 40 \* dpr, w, Math\.max\(0, foot - hy - 40 \* dpr\)\); ctx\.clip\(\);/); assert.match(HUD, /ctx\.fillStyle = 'rgba\(4,12,8,0\.62\)'; ctx\.fillRect\(/);
 });
 test('the texts of the debrief: every finding has a title, most a figure, and what to do next time, in Thai with no plan code; three come first, one that only repeats a worse one waits', () => {
   const e = (id, more = {}) => ({ id, t: 0, h: 100, value: 1, limit: 1, sev: EV_RULES[id].sev, pts: EV_RULES[id].pts, why: ['spd'], gate: 500, what: 'crab', ...more });

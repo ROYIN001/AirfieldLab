@@ -26,7 +26,7 @@ const fmtVs = (vs) => { const v = Math.round(vs / FT * 60) || 0; return `${v >= 
 // panel (sill, canvas px); where the panel begins so high that the runway would be there, on the plain dark cover over the instruments.
 const hudLocY = (h, floor, dpr, sill = h) => Math.min(h * 0.82, floor - 12 * dpr, sill < h * 0.6 + 12 * dpr ? sill + 26 * dpr : sill - 12 * dpr);
 // box, sym (0…1): what is left of the boxes and scales, and of what is drawn on the world, while the pilot looks away (hudFade).
-// sill: where the panel of a drawn cockpit begins (canvas px): the ladder ends there, or it would lie on the instruments
+// sill: where the panel of a drawn cockpit begins (canvas px): nothing of the ladder lies on the instruments
 function drawHUD(ctx, w, h, dpr, cam, fl, guide, floor = h, { box: show = 1, sym = 1, sill = h } = {}) {
   const ac = fl.ac, a = ac.air;
   ctx.save(); ctx.globalAlpha = sym;
@@ -34,9 +34,9 @@ function drawHUD(ctx, w, h, dpr, cam, fl, guide, floor = h, { box: show = 1, sym
   ctx.lineJoin = 'round'; const stroke = () => hudStroke(ctx, dpr), text = (s, x, y) => hudText(ctx, dpr, s, x, y);
   const fs = Math.round(13 * dpr);
   ctx.font = `${fs}px "B612 Mono", ui-monospace, monospace`; ctx.textBaseline = 'middle';
-  const psi = a.psi, hy = h * 0.12;
+  const psi = a.psi, hy = h * 0.12, ly = hudLocY(h, floor, dpr, sill), foot = sill < h && ly < sill ? ly - 12 * dpr : sill;   // foot: in a cockpit the ladder ends over the localizer scale, or over the panel
   // horizon and pitch ladder (conformal), kept out of the heading tape and its caption
-  ctx.save(); ctx.beginPath(); ctx.rect(0, hy + 40 * dpr, w, Math.max(0, sill - hy - 40 * dpr)); ctx.clip();
+  ctx.save(); ctx.beginPath(); ctx.rect(0, hy + 40 * dpr, w, Math.max(0, foot - hy - 40 * dpr)); ctx.clip();
   const line = (p, q, dash) => { if (!p || !q) return; ctx.setLineDash(dash ? [6 * dpr, 5 * dpr] : []); ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); stroke(); };
   line(projectDir(cam, dirAzEl(psi - 0.6, 0), w, h), projectDir(cam, dirAzEl(psi + 0.6, 0), w, h));
   for (let el = -15; el <= 20; el += 5) {
@@ -116,7 +116,7 @@ function drawHUD(ctx, w, h, dpr, cam, fl, guide, floor = h, { box: show = 1, sym
     for (let k = -2; k <= 2; k++) if (k) { ctx.beginPath(); ctx.arc(gx, gy + k * gd, 2.5 * dpr, 0, Math.PI * 2); stroke(); }
     const gs = clamp(-a.gsDots, -2.5, 2.5);
     diamond(ctx, gx, gy + gs * gd, 6 * dpr, true, stroke);
-    const lx = w / 2, ly = hudLocY(h, floor, dpr, sill);
+    const lx = w / 2;
     for (let k = -2; k <= 2; k++) if (k) { ctx.beginPath(); ctx.arc(lx + k * gd, ly, 2.5 * dpr, 0, Math.PI * 2); stroke(); }
     diamond(ctx, lx + clamp(-a.locDots, -2.5, 2.5) * gd, ly, 6 * dpr, false, stroke);
   }

@@ -141,10 +141,10 @@ test('hudFade: whole looking ahead, the boxes gone before the symbols, nothing l
   for (const [aspect, away, fov] of [[1.6, 1, 46], [0.75, 0, 46], [1.3, 1, 46]]) assert.ok(Math.abs(F.lookFov(46, away, aspect) - fov) < 1e-9); assert.ok(F.lookFov(46, 1, 1) > 55 && F.lookFov(46, 1, 1) < 60); assert.equal(F.lookFov(46, 1, 0.5), F.lookFov(46, 1, 0.3));
 });
 
-test('leverDrag: along the way the lever has in the picture, over at least 60 px; downward where it has none', () => {
+test('leverDrag: along the way the lever has in the picture, over at least 40 px; downward where it has none', () => {
   const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ${b}`);
-  near(S.leverDrag({ x: 0, y: 120 }, 0.25, 0, 60), 0.75); near(S.leverDrag({ x: 0, y: 120 }, 0.25, 90, 0), 0.25); near(S.leverDrag({ x: -100, y: 0 }, 0.5, 20, 7), 0.3); near(S.leverDrag({ x: 12, y: 0 }, 0, 30, 0), 0.5);
-  near(S.leverDrag(null, 0.2, 0, 30), 0.7); near(S.leverDrag({ x: 1, y: -2 }, 0.2, 0, 30), 0.7); assert.equal(S.leverDrag({ x: 0, y: 50 }, 0.9, 0, 400), 1); assert.equal(S.leverDrag({ x: 0, y: 50 }, 0.1, 0, -400), 0);
+  near(S.leverDrag({ x: 0, y: 120 }, 0.25, 0, 60), 0.75); near(S.leverDrag({ x: 0, y: 120 }, 0.25, 90, 0), 0.25); near(S.leverDrag({ x: -100, y: 0 }, 0.5, 20, 7), 0.3); near(S.leverDrag({ x: 12, y: 0 }, 0, 30, 0), 0.75);
+  near(S.leverDrag(null, 0.2, 0, 20), 0.7); near(S.leverDrag({ x: 1, y: -2 }, 0.2, 0, 20), 0.7); assert.equal(S.leverDrag({ x: 0, y: 50 }, 0.9, 0, 400), 1); assert.equal(S.leverDrag({ x: 0, y: 50 }, 0.1, 0, -400), 0);
 });
 
 test('the lever buttons and the live row: every detent has a name, what moves is told, a fixed gear has no button', () => {

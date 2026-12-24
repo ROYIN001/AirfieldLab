@@ -962,7 +962,8 @@ async function main() {
     if (!inSeat() || e.button > 0) return;
     const [x, y] = place(e), g = grip || fingers.size ? null : leverUnder(x, y, e.pointerType !== 'mouse'); canvas.setPointerCapture(e.pointerId);
     if (g) return void takeLever(g, e, x, y);
-    fingers.set(e.pointerId, { x, y, x0: x, y0: y, t: performance.now(), far: 0 }); viewport.classList.add('drag');
+    fingers.set(e.pointerId, { x, y, x0: x, y0: y, t: e.timeStamp, far: 0 });   // the time of the event, also where a slow frame hands it over late
+    viewport.classList.add('drag');
   });
   canvas.addEventListener('pointermove', (e) => {
     const [x, y] = place(e), p = fingers.get(e.pointerId); if (e.pointerType === 'mouse') mouse = [x, y];
@@ -973,18 +974,23 @@ async function main() {
     p.x = x; p.y = y; p.far = Math.max(p.far, Math.hypot(x - p.x0, y - p.y0));
   });
   for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, (e) => {
-    const up = type === 'pointerup', p = fingers.get(e.pointerId), now = performance.now(); if (grip && grip.by === e.pointerId) return void dropLever(up);
+    const up = type === 'pointerup', p = fingers.get(e.pointerId), now = e.timeStamp; if (grip && grip.by === e.pointerId) return void dropLever(up);
     if (!p) return; fingers.delete(e.pointerId); if (!fingers.size) viewport.classList.remove('drag');
     if (!up || p.far > 8 || now - p.t > 300) tap = null;
     else if (tap && now - tap.t < 400 && Math.hypot(p.x - tap.x, p.y - tap.y) < 30) { tap = null; lookTo('home'); } else tap = { t: now, x: p.x, y: p.y };
   });
-  canvas.addEventListener('pointerleave', () => { mouse = null; });
+  for (const el of [canvas, $('#stick')]) el.addEventListener('pointerleave', () => { mouse = null; });
+  // With a mouse the faint stick lets a lever under it through (a finger there means the stick)
+  for (const type of ['pointermove', 'pointerdown']) $('#stick').addEventListener(type, (e) => {
+    if (e.pointerType !== 'mouse' || !inSeat() || touchStick.on || grip) return; mouse = place(e); const g = type === 'pointerdown' && e.button === 0 && leverUnder(...mouse, false); if (!g) return;
+    e.stopImmediatePropagation(); canvas.setPointerCapture(e.pointerId); takeLever(g, e, ...mouse);
+  }, true);
   // the wheel, by pixels, lines or pages; a pinch on a touch pad comes as a wheel with Ctrl and small steps
   viewport.addEventListener('wheel', (e) => { if (!inSeat() || e.target.closest('.mrep')) return; e.preventDefault(); look.wheel(e.deltaY * [1, 33, 400][e.deltaMode] * (e.ctrlKey ? 6 : 1)); }, { passive: false });
   // once a frame, with the camera where it is drawn: the lever under the mouse shines and says what a click does
   function lightLever() {
     const g = !inSeat() || !ac3.cockpit ? null : grip || (mouse && !fingers.size ? leverAt(...mouse) : null), id = g ? g.id : null, tip = $('#levTip'), f = app.flight;
-    if (ac3.cockpit && (id !== lit || seat.ck !== ac3.cockpit)) ac3.cockpit.hover(id); lit = id;
+    if (ac3.cockpit && (id !== lit || seat?.ck !== ac3.cockpit)) ac3.cockpit.hover(id); lit = id;
     viewport.classList.toggle('on-lever', !!g); const txt = g && mouse ? leverTip(id, g.side, AC.levers, f.lever.flap, f.lever.gear) : ''; tip.hidden = !txt; if (!txt) return;
     setText(tip, txt); tip.classList.toggle('left', mouse[0] > W - 230); tip.style.left = `${mouse[0]}px`; tip.style.top = `${Math.min(mouse[1], H - 48)}px`;
   }
@@ -1011,7 +1017,7 @@ async function main() {
   }
   // what belongs to the view and the state: called when either changes
   function seatUi() {
-    const fly = app.mode === 'train' && app.train.state === 'fly'; $('#looks').hidden = !inSeat(); levers.hidden = !fly; viewport.classList.toggle('lev', fly);
+    const fly = app.mode === 'train' && app.train.state === 'fly'; $('#looks').hidden = !inSeat(); levers.hidden = !fly; viewport.classList.toggle('lev', fly); viewport.classList.toggle('auto', app.train.state !== 'setup' && app.flight?.pilot === 'ap');
     if (!inSeat()) { fingers.clear(); grip = mouse = tap = null; viewport.classList.remove('drag'); lightLever(); }
     showLevers(); viewTools();
   }
@@ -1415,7 +1421,8 @@ async function main() {
       const showAc = recF ? null : fl, away = inSeat() ? look.away() : 0, left = hudFade(away), step = String(Math.round(left.box * 20) / 20);
       if (viewport.style.getPropertyValue('--ahead') !== step) viewport.style.setProperty('--ahead', step);   // the strip and the touch controls fade with it (template)
       if (showAc && inSeat() && app.train.state !== 'setup' && (app.hud || ac3.cockpit)) { if (app.hud && left.sym > 0.01) drawHUD(hctx, hud.width, hud.height, dpr, camera, fl, fl.pilot === 'man' ? fl.cue(fl.guide()) : null, hudFloor() * dpr, { ...left, sill: hudSill() * dpr }); }
-      else if (showAc && !(fl.run && !fl.run.final)) { const e = fl.ac.air.eye; drawILSWidget(hctx, ilsWidgetX(W, H, $('#thr').classList.contains('on')) * dpr, (levers.hidden ? 50 : levers.offsetTop + levers.offsetHeight + 6) * dpr, dpr, fl, papiFar(e) ? [-1, -1, -1, -1] : papiSeen(e[0], e[1], e[2])); }
+      else if (showAc && !(inSeat() && ac3.cockpit) && !(fl.run && !fl.run.final)) { const e = fl.ac.air.eye, over = [levers, $('#looks')].map((b) => (b.hidden || b.offsetTop > H / 2 ? 44 : b.offsetTop + b.offsetHeight));   // under what stands above it; a working panel shows it all itself
+        drawILSWidget(hctx, ilsWidgetX(W, H, $('#thr').classList.contains('on')) * dpr, (Math.max(...over) + 6) * dpr, dpr, fl, papiFar(e) ? [-1, -1, -1, -1] : papiSeen(e[0], e[1], e[2])); }
     }
     if (performance.now() > calloutUntil) $('#callout').classList.remove('on');
     // DOM readouts at 10 Hz
