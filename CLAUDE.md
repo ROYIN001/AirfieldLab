@@ -60,7 +60,8 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
     `autoland` (1 min, the airliners' own laws and ground spoilers: research T-O-*, sampled winds, limits, bounce, hand-overs,
     ASSIST, robustness; its header says what is a known gap), `assist` (a robot pilot in ASSIST and
     DIRECT), `direct` (the pilot's trim, hand-overs, actuators; known gap T-C-12, 0.183 s for 0.10 s through the key ramp),
-    `stall`, `modes`, `controls` (nz, ny), `numerics` (time step, interpolation, pause), `trim`, `weather` (air and wind).
+    `stall`, `modes`, `controls` (nz, ny), `numerics` (time step, interpolation, pause), `trim`, `weather` (air and wind),
+    `levers` (40 s, the flap and gear levers: each card's table and times, limits and warnings, clean starts flown by a robot, a landing without wheels).
   - `aircraft` (reader, leaf format of every card, `Aircraft.step` ≤ 20 µs), `cards` (the six light cards, the generator's
     `--check`, the selector), `kias`, `speeds` (`SPD`, `Approach`), `r3cards` (the airliner cards; `AIRLINER_AUTOLAND`, the
     Autopilot's regression table: no crash, main wheels first; and the Thai notes that follow it), `airliner` (trims; `GAPS` waits for plan K1, `UNREAD` for K4;
@@ -85,11 +86,15 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
     04-weather.md §7.6, low's city as a subset of medium's, every line of `src/` that reads the quality level: a new one is added
     there, after checking that it gates nothing a trainee needs; `QUALITY_BUILT` is pinned per level, so a plan item that draws a new
     feature moves it).
+  - The cockpit: `panel` (8 s, the instrument state of every type against its flight; every screen for every type and state on a recording
+    2D context: finite figures, no maker's name), `panel-boeing` (the 737's displays), `look` (the head), `cockpit` (each row of
+    `COCKPITS` against its model file: screens, levers, covers, clicks), `cabin` (the light solver and the materials that read it).
   Autoland score floors sit at or just under the measured values and are not lowered to get green (plan D3's new rules lowered `xl` of the trainer and three
   light types on purpose, `XL_FLOOR` in `types`; the assist robot's floor is a loose 50); touchdown points and every mode value have regression bands.
   A physics change that moves them updates the test in the same PR.
   `test/lib/` is for tests only: `fstd.mjs` (`trim`, `linearise`, `modes`), `rcard.mjs` (`researchCard(id)`, a card in memory for a
-  round 2 type with no file in `data/aircraft/`), the robots `stall_recovery.mjs` and `circuit_robot.mjs`, `png.mjs`, `oracle.mjs`.
+  round 2 type with no file in `data/aircraft/`), the robots `stall_recovery.mjs`, `circuit_robot.mjs` and
+  `lever_robot.mjs`, `panel.mjs` (the screens without a browser), `png.mjs`, `oracle.mjs`.
   The oracle flies from the state, `AC` numbers and field elevation recorded in its fixture, so tuning `AC` (the
   card) or retrimming `setApproach` does not touch it; a change to the terms of `Aircraft.deriv`, a new or renamed
   numeric `AC` field, or `AC.engines` other than one engine along body +x through the CG (the oracle checks it), needs
@@ -102,12 +107,12 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   `ORACLE_AC_FROZEN=1` also compares `AC` with the fixture's numbers, for a change that should keep them; since plan D2 it
   fails by design on the nine the trainer took from trainer_r2 (CD0, K, aStall, aStallFlap, aWarn, aWarnFlap, eta, idle, Vs0),
   so run it before and after such a change and compare (`tools/jsbsim/README.md`).
-  `test/harness.mjs` evaluates `10-atmo.js + 12-skylut.js + 13-clouds.js + 15-geo.js + 18-keys.js + 19-eval.js + 19-weather.js + 20-flight.js + 21-metar.js + 22-circuit.js + 25-input.js +
-  28-quality.js` with
+  `test/harness.mjs` evaluates `10-atmo.js + 12-skylut.js + 13-clouds.js + 15-geo.js + 18-keys.js + 19-eval.js + 19-weather.js + 20-flight.js + 21-metar.js + 22-circuit.js +
+  23-levers.js + 24-panel.js + 25-input.js + 26-look.js + 28-quality.js` with
   `new Function` in strict mode and calls `setAircraft` with `data/aircraft/trainer.json` before any test runs (its `return` line
   names what `M` holds: add a new function there); other tests evaluate `17-siting.js`, `22-types.js`, `85-shot.js` and `87-flow.js`
-  the same way, so those sixteen files must stay DOM-free. `39-skylut.js`, `40-sky.js`, `41-clouds.js`, `42-cb.js`, `48-data.js`, `60-lights.js`, `86-wxui.js` and `87-meter.js` may use three.js and
-  the DOM inside their functions, never at the top level; `80-hud.js` makes one `THREE.Vector3` there and may use nothing else.
+  the same way, so those nineteen files must stay DOM-free. `32-cabin.js`, `39-skylut.js`, `40-sky.js`, `41-clouds.js`, `42-cb.js`, `48-data.js`, `60-lights.js`, `81-` to `83-panel-*.js`, `84-cockpit*.js`, `86-wxui.js` and `87-meter.js`
+  may use three.js and the DOM inside their functions, never at the top level; `80-hud.js` makes one `THREE.Vector3` there and may use nothing else.
   Since plan B3 `AC` is empty until `setAircraft` runs, so a script that evaluates `src/*.js` itself with
   `new Function` instead of importing `test/harness.mjs` (several in `docs/research/01-flight-physics/scripts/`, e.g.
   `e4_autoland.mjs`) stops in `Aircraft.deriv` on `AC.engines`: have it return `setAircraft` too and call
@@ -121,7 +126,8 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
   unless told otherwise, so it can drive a build from before plan P1), `sky` (29 images, about 8 min: the physical sky
   by hour and visibility, after the checks below at medium and high), `cloud` (33 images, about 12 min: the base of the clouds
   measured at every level, the four scenes, a closed layer from below, inside and above, a CB by day and night, a device without
-  half floats), `all`). It builds the
+  half floats), `cockpit` (38 images, about 8 min, not in CI: the pilot's seat of the eight models by day and night, levers on their way, a phone
+  upright, on its side and full screen), `all`). It builds the
   working tree into `.cache/shots-dist` unless `--dist` is given, writes PNGs to `shots/`, and serves three.js from
   `.cache/three-<version>` (downloaded once by `test/lib/three-pin.mjs`, through `HTTPS_PROXY` when set, and checked
   against pinned SHA-256s; `--pin` adds another build's pin). Math.random is seeded and starts again at each flight
@@ -163,17 +169,21 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 | 15-geo.js | pure: ARP, local projection `llToNE`/`neToLL`, `PAPI_GEOM`, `papiFromMEHT` and `PAPI_MEHT_ANG`, `RWY_DATA` from AIP (with `thrElev`, `declared`, LOC/GP/DME), derived `RUNWAYS` and `RWY_END[id]` (`gpST`: the GP mast), `ARP.pub`, `MAGVAR`/`magHeading`, `brgText`, wind cones `WDI`/`WDI_POS`, `OBSTACLES` (AD 2.10) and `DVOR` with `dvorReadout(n, e, h)` (radial °M, slant DME NM) and `radialText` (R-001…R-360) |
 | 17-siting.js | pure: where something tall may stand: obstacle limitation surfaces `olsHeight(e, n)`, approach light lanes `alsLaneOf`, `ALS` (length and spacing per system), `RWY_PAD`, `TWY_W`, `SiteIndex` (clearances from buildings, decks, aprons, taxiways, water, the DVOR circle; the land-use class under a point), the estimated shapes `OBSTACLE_SIZE`/`obstacleBox` and `DVOR_SIZE`, `STATIONS` and `stationSites(af)`, `mappedSite`, `placeTrees`, `siteBuildings` (`buildingProblem`, `groundShare`); also `rwyST`, `rwyEN`, `onAnyRunway`, `pointInPoly`, `nearestOnLine`, `lineLength`, `pointAlong` |
 | 18-keys.js | pure: `DEFAULT_KEYMAP` (physical key codes), `TOGGLE_ACTIONS`, `resolveKey`, `keymapProblems`, `isToggleEdge`, `KeyState` (held keys + keydown/keyup decisions + `frame()` with sub-frame taps; `app.keys`) |
-| 19-eval.js | pure: the landing evaluation (plan D3): `EV_TH` (thresholds and sources), `EV_LEVEL` (PPL/CPL), `evWindow(aim, level)`, `evLevelTh` (the standard in Thai), `evGateList`, `evGateItems`, `evBand`, `EV_RULES` (the 41 rules with their Thai texts), `EV_OFF` (the rules that wait for a signal, with the plan item), `EV_OFF_AT`, `evDetect`, `evScore`, `evText`, `evHead`, `evPraise` (a go-around after a failed gate), `evDev` (a LOC or G/S deviation in words), `evEyeWheel` |
+| 19-eval.js | pure: the landing evaluation (plan D3): `EV_TH` (thresholds and sources), `EV_LEVEL` (PPL/CPL), `evWindow(aim, level)`, `evLevelTh` (the standard in Thai), `evGateList`, `evGateItems`, `evBand`, `EV_RULES` (the 41 rules with their Thai texts), `EV_OFF` (the rules that wait for a signal, with the plan item), `EV_OFF_AT`, `evDetect`, `evScore`, `evText`, `evHead`, `evPraise` (a go-around after a failed gate), `evDev` (a LOC or G/S deviation in words), `evOver` (a flap or gear limit exceeded, in words), `evEyeWheel` |
 | 19-weather.js | pure: climate tables of VTBD (`WX_NORMALS`, `WX_TS`, `WX_PM25`, `WX_HOURLY`, `WX_MONTHLY`), `windOnRunway`, `runwayInUse`, `runwayWhy` (its Thai reason), haze from PM2.5 and humidity (`hazeMor`, `hazePm25`), the weather state from `sceneState(id)` (`WX_SCENES`), `climoState(month, min, { rng })`, `metarState`, `readReport(text)` (the paste box) and `wxEdit`; to the simulator `wxAir`, `wxWind`, `wxW20`, `wxWindVar`, `wxImc(s, rule)`; the amounts of cloud `WX_COVER`; Thai text `wxText`, `wxSkyTh`, `wxCellsTh`, `wxAmtTh`, `wxNotDrawn`. It stands before 20-flight.js and 21-metar.js, so only its functions use their names, nothing at the top level |
 | 20-flight.js | pure: `FIELD` + active-runway frame (`setActiveRunway(id)`), `PAPI` and `papiSeen`, `Wind` (shear + Dryden), `AC` (empty until `setAircraft(card, opts)` fills it from an aircraft card; `acFromCard`, `inertiaInverse`; `AC.K_CL_offset` of the drag polar), `table1`/`table2` (clamped tables), `toSI`/`UNIT_SI` (card units), `pctMAC`/`armAtPctMAC`, `engineLoads`, `eyeAboveBeam`, `eyeAboveWheels`, `PAPI_SITINGS` + `setPapiSiting(mode)` (called by `setAircraft`, so the `ils` siting follows the type flown, airliners included), `SPD` (Vref, VLS, VS1g, V2min, VAPP by mass, configuration and wind; `AC.spd`) and `Approach` (the speeds one flight flies), `Aircraft` (6-DOF), `Autopilot`, `PilotLaws`, `Evaluator`, `Recorder`, `SCENARIOS`, `Flight` |
 | 21-metar.js | pure: METAR/SPECI decoder `parseMetar` (research round 4 §3, OD-METAR: our own decoder; TAF not read), and the helpers `metarCeilingFt`, `metarRvrFor`, `metarGustSigmaKt`, `metarRainMmh`, `metarRunway`, `metarIssuedMs`; `19-weather.js` makes the weather state from its result |
 | 22-circuit.js | pure: traffic circuits (plan D6, research round 2 §09.1–§09.2): `circuitFor(endId, typeId, opt)` for the trainer and the light types on `VTBD_CIRCUITS` (21L/03R east, 03L/21R west, both as the AIP; 800 ft, turboprop 1,000 ft (our reading, ค่าประมาณ); สถานการณ์สมมติ), `makeCircuit`, `circuitTarget` (height, KIAS, flaps, track, heading, bank), `legAt`, `turnCue`, `circuitPoints`, `windLeg`, `circuitAir` (wind and TAS of an `Aircraft`; they size the turns and the downwind offset, so draw, score and brief the one circuit made with them); base where the 3° final starts at 400 ft (`baseRule: 'gate'`); `CircuitRun` leads one flight round it; `circuitMap`, `circuitBrief`; `circuitRefused` (why none can be flown, in Thai); signatures in its header |
-| 22-types.js | pure: `AIRCRAFT_TYPES` (selector order), `AIRLINER_TYPES` (plan C4, behind รุ่นทดลอง), `typeInfo` (Thai card, lede, notes from the card's `thai_fleet`; `airlinerInfo` for the airliners), `EXP_SWITCH`/`EXP_NOTES`, `massOptions`/`ratingOptions`/`ratingName`, `modelSpec` (generic model fit) |
+| 22-types.js | pure: `AIRCRAFT_TYPES` (selector order), `AIRLINER_TYPES` (plan C4, behind รุ่นทดลอง), `typeInfo` (Thai card, lede, notes from the card's `thai_fleet`; `airlinerInfo` for the airliners), `EXP_SWITCH`/`EXP_NOTES`, `massOptions`/`ratingOptions`/`ratingName`, `modelSpec` (generic model fit), `CAB_NOTE`/`CAB_GUEST` (what works in the cockpit) |
+| 23-levers.js | pure: the flap and gear levers (plan G3): `leversFrom` (builds `AC.levers`), `levMove` (travel), `levHold` (the speed of a detent), `levConfig` (`Flight.config`: positions and warnings), `levLimit`, `LEV_TH`, `LEV_CLEAN_MIN` and `cleanRefused` (from where a clean start is offered) |
+| 24-panel.js | pure: `panelState(fl, …)`, everything the cockpit screens show, read from the flight and never written to it; `PN_TYPE` and `PN_ENG` (limits, arcs, engine gauges per type, with sources), `PN_NOTE_TH` |
 | 25-input.js | pure: `INPUT_CFG` (estimates from research §11), calibration and dead-zone helpers, `shapeAxis` / `shapeLever`, `keyRamp` + `KeyAxis`, `readPad` (W3C standard gamepad), `Arbiter` (last-moved source wins) + `InputAxis` (no jump on a switch), `TiltStick` (phone tilt), `PilotInput` (one frame from keys, pad, touch and tilt; `app.pin`) |
-| 28-quality.js | pure: the quality table `QUALITY` (low, medium, high), `QUALITY_BUILT`, `qualityKey`, the thinning of low's city and trees (`thinCity`, `thinTrees`, `runwayGap`); of the frame meter: `MeterStats`, `MeterSet`, `GpuMeter`, `meterFigures`, `meterCells`, `meterReport` |
+| 26-look.js | pure: `LookAround`, the pilot's head: aims, presets, drag, zoom, limits (`LOOK`), critically damped; `away()` 0…1 |
+| 28-quality.js | pure: the quality table `QUALITY` (low, medium, high; `panel` scales the cockpit screens), `QUALITY_BUILT`, `qualityKey`, the thinning of low's city and trees (`thinCity`, `thinTrees`, `runwayGap`); of the frame meter: `MeterStats`, `MeterSet`, `GpuMeter`, `meterFigures`, `meterCells`, `meterReport` |
 | 30-render.js | render frame `RW` (follows the active runway through `globalThis.__onRwy`), `W3(e,n,y)`, shared uniforms `SU`, shader patching `enhance()` (fog = MOR haze, `HAZE_GLSL`; `SKY_PRELUDE`, where the physical sky puts its own haze), what clouds do to everything else (`CLOUD_GLSL`: shadows `cloudShadowW` and `cbSun`, the lights they hide `cloudClear` and `cbClear`, the cloud round the eye `uCldIn`; one uniform array `uCld`), `Batch` |
+| 32-cabin.js | the light inside the cockpits: the solver `cabinSolve` (pure), `lightCabin(model)` (hooked into `openModel`), `cabinShadow(ac)`, the flood light `CABIN_UNIFORMS.uCabBright` |
 | 39-skylut.js | the physical sky on the GPU (`SkyLut`): the tables, the GLSL twins, the dome, the haze chunk of every surface and its own sky for the image-based light; three.js inside functions only |
-| 40-sky.js | `SkySystem`: the analytic sky or the tables of 39-skylut.js (by quality level), the analytic sky's horizon fog palette, sun light, image-based light and shadow box; it owns the `CloudSystem` and gives each layer the light at its height |
+| 40-sky.js | `SkySystem`: the analytic sky or the tables of 39-skylut.js (by quality level), the analytic sky's horizon fog palette, sun light, image-based light and shadow box (`frame(…, ac, close)`: `close` is the cockpit's own small box); it owns the `CloudSystem` and gives each layer the light at its height |
 | 41-clouds.js | `CloudSystem`: the layers drawn, one slab each (`CLOUD_STEPS`: the steps of each quality level, with the texture readings they cost in its header), their light from the top down, the draw order round the aircraft; three.js inside functions only |
 | 42-cb.js | `CbTowers`: CB and TCU ray marched into a small picture of their own that is laid on the page's, with anvil, rain curtain and lightning; three.js inside functions only |
 | 48-data.js | loads `vtbd_af.json`, `land_in.png`, `land_out.png`, `city.json` and the aircraft card `aircraft/trainer.json` (90-app.js hands it to `setAircraft`); every fetch is `no-cache` (Pages caches files 10 min, so a new page would read old cards); progress stops at the first failed file, whose Thai error names it; `loadCards` (the other types' cards, beside `loadData`; never rejects, a failed card disables its entry, and one with no answer in `CARD_WAIT_MS` (30 s) has failed; the airliner cards only once รุ่นทดลอง is on); `startErrorTh` (why the page cannot start, in Thai) |
@@ -181,19 +191,24 @@ runs **Orbitlab**, a space-physics site; this project reuses Orbitlab's physics 
 | 55-city.js | instanced city buildings (those that pass `siteBuildings`), OSM footprints, tollway / SRT viaduct / BTS (`VIADUCT` deck sizes) + stations from `stationSites`, trees from `placeTrees`, parked airliners |
 | 60-lights.js | point-sprite lights with directional colour (`LightSet`); `airfieldLights(field, data)` is the whole lighting layout as data, `alsStands(E)` the approach light stands, `taxiEdgeLights(af)` the places of the taxiway edge lights, `papiOffset(E)` and `papiPlace(pp)` where an end's PAPI housings stand, `papiLightAt(pp)` where a PAPI light stands, `buildAirfieldLights` draws the lights (its `placePapi` moves the PAPI lights) |
 | 70-aircraft.js | trainer model, control-surface and gear animation; `fit(spec)` fits it to another type (raised to the card's wheels, flap angle, fixed gear, twin nacelles), `inCockpit` |
-| 71-model.js | the trainer's Blender model: a small GLB reader for `data/models/trainer.json` and `dressTrainer(ac)`, which puts the model's parts into the rig of 70-aircraft.js (same `pose`, `spin`, `fit`, `inCockpit`) and adds gear doors, retraction jacks, strut travel, wheel spin and lit instruments. It wraps `buildAircraft`, so the page starts with the drawn trainer and changes over when the file arrives; any error keeps the drawn one and is only logged. The model's cockpit screens are a fixed picture (dashes in place of values), not live readings; the HUD has the flight's values; then the models of the other types: a row per model in `TYPE_MODELS` (added by `72-model-….js` and on, contract in the comments there), loaded when the type is first chosen (it does not wait for the trainer's file), shown in place of the generic model by `dressTypes(ac)` (`ac.typeReady`; `ac.viewScale`, a row's own, is the room the outside cameras of 90-app.js give it: chase and free stand back, tower and side widen); a late change to the generic rig goes through `ac.aside` |
+| 71-model.js | the trainer's Blender model: a small GLB reader for `data/models/trainer.json` and `dressTrainer(ac)`, which puts the model's parts into the rig of 70-aircraft.js (same `pose`, `spin`, `fit`, `inCockpit`) and adds gear doors, retraction jacks, strut travel, wheel spin and lit instruments. It wraps `buildAircraft`, so the page starts with the drawn trainer and changes over when the file arrives; any error keeps the drawn one and is only logged. The cockpit screens in the files are a fixed picture (dashes); 84-cockpit.js puts the live ones over them (`COCKPITS`, `COCKPIT_GUESTS`, `ac.cockpit`, null when there is none); then the models of the other types: a row per model in `TYPE_MODELS` (added by `72-model-….js` and on, contract in the comments there), loaded when the type is first chosen (it does not wait for the trainer's file), shown in place of the generic model by `dressTypes(ac)` (`ac.typeReady`; `ac.viewScale`, a row's own, is the room the outside cameras of 90-app.js give it: chase and free stand back, tower and side widen); a late change to the generic rig goes through `ac.aside` |
 | 72-model-c172s.js | the 172's row of `TYPE_MODELS` (`data/models/c172s.json`, both 172 cards) and its two control wheels, which turn with the ailerons and slide with the elevator |
 | 73-model-da40.js | the `TYPE_MODELS` row of the DA40 180 and the DA40 D (`models/da40.json`) |
 | 74-model-da42.js | the two DA42 rows of `TYPE_MODELS` (`data/models/da42ng.json` and `data/models/da42_tae125.json`), which share one description because both airframes move alike: the raked nose strut, the dampers of the main legs, and the cockpit view, where the model moves so that the seat is under the card's eye |
 | 75-model-atr72.js | the ATR 72-600's row of `TYPE_MODELS` (`data/models/atr72_600.json`; `viewScale: 1.5`): the long front nose doors that open only while the leg moves, the flap over each main leg, the shock absorbers and retraction struts of the main legs, and the same move of the model in the cockpit view |
 | 77-model-a320.js | two rows of `TYPE_MODELS`, the A320ceo's and the A320neo's (`data/models/a320ceo.json`, `a320neo.json`; an airliner without a row keeps the generic model), with one rig: leaning legs, side stays, torque links, belly and nose doors, slats, a second pair of flaps, and the cockpit view as on the DA42 NG |
 | 78-model-b738.js | the 737-800's row of `TYPE_MODELS` (`data/models/b738.json`; `viewScale: 2.2`: room for the outside cameras; `fan: true`: its fans stay in sight where a propeller becomes a disc): the inner flaps, both elevators, the slats, the torque links and the drag strut of the nose leg, and the cockpit view as on the DA42 NG |
-| 80-hud.js | conformal HUD, ILS/PAPI widget, debrief charts, the circuit map (`circuitSvg`) |
+| 80-hud.js | conformal HUD (`drawHUD`; it fades as the pilot looks away, and its scales stand above the panel's edge), ILS/PAPI widget, debrief charts, the circuit map (`circuitSvg`) |
+| 81-panel-kit.js | what every cockpit screen is drawn with on a 2D canvas: the registry `PANELS` and `pkPanel(id, …)`, `kitLayer` (the parts that stay), text, tapes, arcs, compass; colours after FAA AC 25-11B |
+| 82-panel-ga.js | the screens of the light types and the trainer (glass cockpit, round gauges, `tr_…`) |
+| 83-panel-….js | the airliners' screens: `-boeing` (`b_…`), `-airbus` (`a_…`), `-atr` (`t_…`) |
+| 84-cockpit.js | `buildCockpit(row, file, …)`: cuts screens and levers out of a model file at load, draws the screens, moves the levers, says what a click meets; its head says how to add a row |
+| 84-cockpit-….js | a row of `COCKPITS` per model file: `-trainer`, `-c172s` (both 172s), `-da40` (both DA40s), `-da42` (two rows), `-atr`, `-b738`, `-a320` (ceo and neo) |
 | 85-shot.js | pure: `SHOT_CREDIT` and `stampCredit(g, w, h)`, the credit drawn into the PNG snapshot (ODbL 4.3 and 4.6) |
 | 86-wxui.js | the weather panel of both panes (`mountWeather`), with the choice of the cloud base and, in explore, the button that turns the camera to the storm, and the weather cells of the briefing (`wxBrief`); text nodes only, never HTML |
-| 87-flow.js | pure: the decisions of the page around a flight: `viewScroll`, `ilsWidgetX`, `thrIgnored`, `awake` (screen wake lock), `flightTitle`, `replayText`, `cueTh`, `startCam`, `cueEdge` |
+| 87-flow.js | pure: the decisions of the page around a flight: `viewScroll`, `ilsWidgetX`, `thrIgnored`, `awake` (screen wake lock), `flightTitle`, `replayText`, `cueTh`, `startCam`, `cueEdge`; of the cockpit the looks (`LOOK_NAMES`, `lookChips`), `hudFade`, `lookFov`, `leverDrag`, `leverTip`, `leverView`, `cfgRow`, `warnCall` (the warning word), `panelReplay` |
 | 87-meter.js | the frame meter's bar, its two switches and the 10 s measurement with its report (`mountMeter`); text nodes only |
-| 90-app.js | UI, camera presets and hotspots (Thai), input, training flow, aircraft type selector (AC is switched only by `useType`; explore always flies the trainer), stall-warning horn (Web Audio), frame loop |
+| 90-app.js | UI, camera presets and hotspots (Thai), input, training flow, aircraft type selector (AC is switched only by `useType`; explore always flies the trainer), the pilot's seat (looking round, levers under the mouse and finger, the buttons on the picture), stall-warning horn (Web Audio), frame loop |
 
 `src/template.html` holds a second, classic script before the module, in ES5 so that it runs where the module cannot: it shows
 the one message over the picture (`__step` progress, `__ready` first frame, `__stop` failure, `__resume`; an error of another script shows there only until the module runs), offers a reload after
@@ -252,7 +267,7 @@ render target: anything new of that kind must be added there. The 3D picture is 
   until plan F3's propeller, not an efficiency), idle thrust 0, VS0 67.5 kt; Vref 88 and Vapp 95 stay. Measured:
   best glide L/D 11.3 at 113 kt, also at idle, Vy 139 kt with 4,035 fpm, V_SR UP/T-O/LDG 77.3/72.9/69.3 kt, takeoff to
   50 ft 554 m, landing from 50 ft with full braking 676 m. Points
-  6–10 (Ixx, elevator travel, wheels) are research item 27; 11 (beta in flight idle) waits for F3, 12 (a T/O detent) has no item.
+  6–10 (Ixx, elevator travel, wheels) are research item 27; 11 (beta in flight idle) waits for F3; 12, a T/O detent, came with plan G3 (20°, VS1 75.3 kt, VMO 300 kt).
   It is the default and the only aircraft of the explore mode. The training pane also offers (plan C1, research
   round 2 task item 10, owner decision OD-TYPES) the six light aircraft Thai civil schools fly: `c172s`, `c172r`,
   `da42ng`, `da42_tae125`, `da40d`, `da40_180` (no DA40 NG: no Thai civil school has one, T-LS-11). The selector
@@ -263,7 +278,7 @@ render target: anything new of that kind must be added there. The 3D picture is 
   the `ils` siting), `setMode` puts the trainer back for explore and the
   chosen type for training, and a type changes only in the setup pane, so a Flight only advances under its own type.
   A type with a row in `TYPE_MODELS` flies under its own model, which stays visible in the cockpit view with only the
-  left pilot hidden, and its Thai note is `OWN_MODEL_NOTE`. Every other type keeps the trainer's model, fitted (raised
+  left pilot hidden, and its Thai notes are `OWN_MODEL_NOTE` and `CAB_NOTE`. Every other type (now the A321ceo, A321neo and A330-300) keeps the trainer's model, fitted (raised
   to the card's wheels, its landing flap angle, fixed gear, nacelles where the card has several engines) and hidden in the cockpit view
   of a real type; a Thai note says the picture is generic.
 - Experimental airliners (plan C4, research round 3 R3-1, R3-C5, R3-C6, R3-2, R3-39; owner decisions OD-LEMAC,
@@ -428,12 +443,12 @@ render target: anything new of that kind must be added there. The 3D picture is 
   at least 0.5 s, and is off on the ground; it drives the horn and the HUD STALL word.
 - Load factor `air.nz` / `air.ny` (g, body axes) from the specific force (aero + thrust + gear, no gravity), set in
   `updateAir()` (research round 1 task 5, T-C-01): cos θ cos φ in unaccelerated flight (≈ 1 near
-  level, 0.978 at θ 12°), 1 when parked; ny + = to the right (ny < 0 when β > 0). Nothing reads it yet
-  (HUD, Evaluator and Recorder do not); at touchdown the linear gear damper makes it peak at first contact
+  level, 0.978 at θ 12°), 1 when parked; ny + = to the right (ny < 0 when β > 0). Only the cockpit screens
+  read it (G, the Airbus speed limits, the slip ball in the air; HUD, Evaluator and Recorder do not); at touchdown the linear gear damper makes it peak at first contact
   (1.8 g at 130 fpm, 2.2 g at 200 fpm), so keep it out of scoring and hard-landing checks until the new strut model
   (`07-gear.md` task 1); on the ground ny carries the velocity-based tyre side force (`07-gear.md` §7.0, §7.12 task 3)
   and reaches 0.27–0.44 g after a touchdown in wind (21R autoland, seed 5: 0.44 g in `xr`, 0.28 g in `xl` (0.31 in the
-  rollout), 0.27 g in `head`, against ≤ 0.11 g in the air), so a HUD ball or side-load use waits for that tyre model too.
+  rollout), 0.27 g in `head`, against ≤ 0.11 g in the air), so the ball rests on the ground, and a side-load use waits for that tyre model too.
 - Air (plan A8, research round 4 §6.1–6.2, §13 item 1): `Aircraft.atm(h)` gives the ISA pressure profile scaled to
   QNH, ISA lapse + isaDev, and humid air from the dew point measured at the field (constant mixing ratio, capped at
   saturation); lift, drag and air data use it. Thrust (`thrustAvail(V)`) sees the air only through TAS: shaft power
@@ -516,8 +531,8 @@ render target: anything new of that kind must be added there. The 3D picture is 
   (PPL) or 200 ft (CPL) beyond it (FAA ACS): 21R 284–436 / 284–375 m, 03R 261–413 m; speed is judged at 50 ft, Vref −5 to Vapp +10
   (the research's Vapp −5 there would take 4 points from the trainer and the da42_tae125, which cross at the POH's Vref), and the touchdown at Vapp −5 or less.
   The trainee picks PPL or CPL in the setup (`afl-level`, default PPL; brief and debrief show it). The debrief shows three findings
-  with what to do next time, the rest folded, and what cannot be checked yet: 7 rules (carb heat 2, mixture, gear lever, flap lever, takeoff 2;
-  plans J1, G3/G5, J2, M4). Two rules differ from the research's: `dir_control`'s 2 m/s counts when moving away, 2 m or more off the centre
+  with what to do next time, the rest folded, and what cannot be checked yet: 5 rules (carb heat 2, mixture, takeoff 2;
+  plans J1, J2, M4; `gear_up` and `ga_flaps_dump` are judged since plan G3, the second by the lever). Two rules differ from the research's: `dir_control`'s 2 m/s counts when moving away, 2 m or more off the centre
   line, and 3 m/s (estimate) on the way back or near it; a go-around is full power held or, at any power, a climb of 100 ft that leaves the path 2 dots above
   (estimates), so it also works with the autothrottle on, the page's default, which leaves `ga_pitch_first` and `ga_no_climb` unjudged and
   brings the power up slowly (about 10 s; the setup says so). Before those 100 ft `Flight.leaving` (climbing after a lowest point under 500 ft, 30 ft over it and 1 dot high, estimates)
@@ -525,13 +540,13 @@ render target: anything new of that kind must be added there. The 3D picture is 
   wheels with the eye at MEHT; `papiWhy` (text `evPapiTh`) says why the eye saw fewer than 2 white: a PAPI placed by MEHT, an aircraft low on the path, or both.
   A finding is timed and charged from its first sample and tells the furthest of all its times, with the height there; a crash gives its cause (`evCrash`). 8 m beyond an edge or the far end of the
   runway (`FIELD.rwyLen`; the overrun half is ours), on the wheels, the flight ends as an `excursion` with no stopping distance. The `'stall'` event (σ (`air.stall`) > 0.25 or α > α_stall(flaps) − 4°) is not scored. `Recorder` (10 Hz) also
-  keeps φ, θ, β, crab, drift, GS, wheels, horn and `ar` (ASSIST moves the rudder: no `skid_turn`).
+  keeps φ, θ, β, crab, drift, GS, wheels, horn, `ar` (ASSIST moves the rudder: no `skid_turn`) and the two levers (`fc`, `gc`).
 - Traffic circuits (plan D6, research round 2 task item 17): the setup's "รูปแบบการฝึก" offers วงจรฝึก 21L/03R and 03L/21R beside the
   straight-in approach (`circuitRefused`: disabled for airliners, `CIRCUIT_NONE`, and in a weather state below). `Flight({ circuit: { type, card } })` starts trimmed and crabbed abeam
   the middle of the runway and holds one `CircuitRun` (`run`), drawn for its own air and mean wind, which gives the HUD, the brief, the
   panel `#circ`, the debrief map and the Evaluator the leg, height, KIAS, flaps and next turn; the ILS and PAPI displays return on
-  final. The pilot flies: the Autopilot is refused until final, 2 dots and 30° of track (`canAp`). The flaps follow the legs by
-  themselves until there is a lever (G3, G5); `Approach.leg` gives the autothrottle the speed of the leg. Base and crosswind are
+  final. The pilot flies: the Autopilot is refused until final, 2 dots and 30° of track (`apRefused`). The flaps follow the legs by
+  themselves until the pilot moves the lever; `Approach.leg` gives the autothrottle the speed of the leg. Base and crosswind are
   where the pilot turns (`legAt`: `dx`; a late base keeps its height until the 3° path meets it), an orbit or a turn too close in stays
   downwind (`LEG_AT.join`), and a go-around climbs straight on to 300 ft below the circuit height. The Evaluator reads
   `leg`: callouts and the 300 ft gate (glide path 2.5°–3.5°, `gsMax`, also for the path findings) from the turn onto base, threshold and go-around from the turn onto final; bank counts below 300 ft, fast
@@ -751,6 +766,7 @@ render target: anything new of that kind must be added there. The 3D picture is 
   | sky and haze | analytic | physical: sky 96×50, haze 32²×16 | physical: 200×100, 32³ |
   | clouds | the lowest layer | up to 3 layers, CB and TCU | the same, finer |
   | shadow map | 1024 | 2048 | 4096 |
+  | cockpit screens, scale of the canvas | 0.5 | 0.75 | 1 |
   | land-use bake, inner / outer | 0.5 / 0.6 | 0.5 / 0.6 | 1 / 1 |
   | apron flood lights (the mast lamps stay) | 2 | 4 | 4 |
   | generated buildings / trees drawn | 16,829 / 3,695 | 54,772 / 7,390 | 89,851 / 16,627 |
@@ -904,10 +920,11 @@ render target: anything new of that kind must be added there. The 3D picture is 
 ## Controls (current)
 - Keyboard (physical keys, `KeyboardEvent.code`, so a Thai layout works; map in `src/18-keys.js`): W/S or ↑/↓
   pitch, A/D or ←/→ roll, Q/E rudder, = / - (or PageUp/PageDown, Numpad 9/3) throttle, [ / ] (or
-  Home/End, Numpad 7/1) trim nose down/up in DIRECT, B brake, C camera, T take control, P pause and go on, R restart. No Ctrl, Meta or Alt in the map: pressing one releases every held flight key
+  Home/End, Numpad 7/1) trim nose down/up in DIRECT, B brake, F / V flaps one detent out / in, G gear, C camera, T take control, P pause and go on, R restart; in the cockpit J/L/I/K turn the head while held,
+  O looks ahead, U at the panel and back, H switches the HUD, N the landing light. No Ctrl, Meta or Alt in the map: pressing one releases every held flight key
   and keys pressed with one are ignored. Ctrl (the old throttle-down key) with W made Ctrl+W, which closes the
   Chrome tab before the page can block it (research round 1 §11.4.5). On macOS, Cmd's keyup also releases held keys
-  (the browser sends no keyup for a key released while Cmd is down). C/T/P/R act once per press (key repeat
+  (the browser sends no keyup for a key released while Cmd is down). All but the held flight and head keys act once per press (key repeat
   ignored); while flying, bound keys and Space (which has no job; in a replay too) do not scroll the page; a control clicked with the mouse gives
   the focus up, so Space and Enter cannot press it again, and one reached by Tab still answers to them; held keys are released when the window loses focus or
   the tab is hidden. Hiding the tab during a training flight also pauses it (warp 0, touch controls released). Every pause shows
@@ -929,8 +946,11 @@ render target: anything new of that kind must be added there. The 3D picture is 
   mapping drives the aircraft, other devices wait for a binding page): left stick roll and pitch (scaled radial dead
   zone 0.08, expo 0.5), triggers rudder (right − left), right stick up/down throttle rate 0.5/s, bumpers brakes,
   A/✕ take control, B/○ camera (also between flights, like C), Start pause. Browsers list no pad until a button is
-  pressed. A pad lost while it flies the aircraft pauses the flight. D-pad down/up trims nose up/down.
-  D-pad left/right flaps, Y gear and split brakes are read but wait for the model.
+  pressed. A pad lost while it flies the aircraft pauses the flight. D-pad down/up trims nose up/down,
+  right/left moves the flaps out/in, Y the gear; the right stick held sideways looks aside, R3 looks ahead, L3 at the panel. Split brakes are read but wait for the model.
+- Mouse in the cockpit: a drag turns the head, the wheel zooms, a double click looks ahead. A click on a lever steps it, a drag moves flaps, gear or throttle,
+  and the trim runs while it is pressed (DIRECT). Touch: one finger looks, two zoom, a double tap looks ahead, and levers have a wider edge for a finger. Every camera
+  has buttons for flaps and gear on the picture (`#levers`); the cockpit has buttons for its looks (`#looks`).
 - Keyboard, pad and touch stick share an axis (`InputAxis` in `src/25-input.js`, research §11.5.4): the source that
   moved last controls it. A key counts as moving only when it goes down (its ramp and self-centring do not), a finger
   when it touches or moves the stick, a stick when it leaves the centre or moves by more than 0.02. Switching never
@@ -939,7 +959,7 @@ render target: anything new of that kind must be added there. The 3D picture is 
 - Touch: virtual stick, throttle rail, brake button; in DIRECT also hold-to-trim buttons ▲ เงย / ▼ ก้ม around the trim
   readout (`#trm`, shown on every device; ▲ = elevator trimmed nose up; compact in a portrait window and in one 720 px high or less; one that is
   both also drops the circuit map above the throttle rail). In a stacked window 480 px high
-  or less (a phone on its side) a finger on the training picture pans the page (`touch-action: pan-y`, not with the orbit camera or
+  or less (a phone on its side) a finger that moves up or down on the training picture pans the page (`touch-action: pan-y`, not with the orbit camera or
   in full screen; `.ctl` stays `none`), and explore keeps 44 px of the page in sight.
 - Phone tilt (option "บังคับด้วยการเอียงโทรศัพท์" in the training setup, shown on touch devices in a secure context;
   `TiltStick` in `src/25-input.js`; not in the research report: geometry from the W3C DeviceOrientation Event spec,
@@ -963,6 +983,45 @@ render target: anything new of that kind must be added there. The 3D picture is 
   running flight, a paused one included; continuous on slow frames, and fades out by itself 2.5 frame intervals
   (0.25–1 s) after frames stop); checkbox `#chkHorn` in the flight pane turns it off (saved per viewer; flight keys
   still work while it has focus); no key.
+
+## Cockpit (current)
+- Plan G3 and the flap lever of G5. **Levers** (`23-levers.js`; `AC.levers`, not enumerable, from the card's `controls.flap_lever` and `gear.retract`):
+
+  | | detents | flaps, full travel | gear |
+  |---|---|---|---|
+  | trainer | UP, T/O, LDG | 6 s | 6 s |
+  | C172S, C172R | 0, 10, 20, 30 | 9 s | fixed |
+  | DA40s | UP, T/O, LDG | 8 s | fixed |
+  | DA42s | UP, APP, LDG | 9 s | 8 s |
+  | ATR 72-600 | 0, 15, 30 | 16 s | 10 s |
+  | 737-800 | UP, 1, 2, 5, 10, 15, 25, 30, 40 | 22 s | 14 s |
+  | A320 family; A330 | 0, 1, 2, 3, FULL | 33–34 s; 41 s | 15.6 s; 16 s |
+
+  Times are estimates (ค่าประมาณ) but for the A320's gear (DLR, elib 214681). VFE, VLO and VLE are the cards'. `Flight.setFlap`, `flapStep`, `setGear` and `toggleGear`
+  return `{ ok, th }`. They are refused while the Autopilot flies and after the flight, the gear also on the ground and where it is fixed. A speed over a limit is told, not prevented:
+  a warning from ½ kt over, an event `over` in the debrief after 1 s (`watchLimits`; not scored). `Flight.config()` has positions and warnings (gear up below
+  500 ft or with landing flaps, `vfe`, `vlo`, `vle`).
+- Gear that is not down and locked (position under 0.98) carries nothing: the aircraft comes down on its belly (`gear.belly`), a crash with the cause `gear`.
+- Once the pilot has the flap lever the autothrottle holds the speed of the detent (`levHold`: at least 10 kt over the stall warning, always 5 kt under VFE) and comes to Vapp with the landing flaps. The Autopilot
+  takes over only with gear and landing flaps out (`apRefused` says why not): it lands in no other configuration.
+- **Start** (`#segStart`): a flight starts configured for landing, bit for bit as before plan G3, unless the pilot picks ตั้งเอง (`Flight({ config: 'clean' })`): trimmed on the
+  3° path, gear up, flaps at the lever's `start` (UP; 737 5, Airbus 2, ATR 15) or the next one that idle can hold, flown by hand. The least distance is 3 NM, for the jets 4 NM (`LEV_CLEAN_MIN`). The choice is not stored.
+- **Screens:** `panelState` reads the flight, the drawers (`pkPanel`) draw it. Speeds are the HUD's unit, headings °M, altitude MSL on QNH; the LOC and G/S are flagged outside
+  their ICAO Annex 10 coverage. Engine, fuel and temperature figures are estimates from the throttle, with a lag, until plan F3 (`PN_NOTE_TH`, in `#cabHelp`);
+  the published ends of the scales are cited in `PN_ENG`. No maker's name on a screen (`panel` fails on it). The ATR's marks for what the real one lacks (autothrottle, autoland) are boxed SIM.
+- **Model files** stay as they are (each holds the SHA-256 of its data, which the tests check). A row of `COCKPITS` says which triangles are a screen or a lever; `buildCockpit` cuts them out at load. A part whose
+  count of triangles differs stays a picture, with one warning, and fails `cockpit`. Covers hide what some files let into the cabin (struts, wheel roots): check both again with a new
+  model file. Lever travels are estimates, but for the 172's flap lever (POH section 7). At most two screens are drawn again in a frame (all of them the first time), each at its own rate.
+- The A321ceo, A321neo and A330-300 have no model: in the cockpit view they borrow the A320ceo's flight deck (`COCKPIT_GUESTS`, `CAB_GUEST` says so), with their own values on the screens.
+- **Looking round** (`LookAround`): ahead again at a new flight, type or cockpit; each row has its own looks. The HUD fades as the head turns away (`hudFade`) and H switches it off
+  (`afl-hud`); without a working cockpit the strip then keeps speed, height and heading. The small ILS display is not drawn over a working cockpit, whose panel has it.
+- **Light** (`32-cabin.js`): sky, sun off the walls and the glow of the screens through the real windows, worked out after load in slices of about 5 ms; only the cockpit's materials read it,
+  and only while the camera is inside. A new cockpit material needs `model.cabin.light(mat)`. The cockpit has its own shadow box. At night there are a panel light (`afl-cab`)
+  and a landing light. The tones and lamp strengths were set by eye (estimates).
+- **Replay** moves screens and levers from the Recorder's samples (`panelReplay`); it has no gusts, load factor or flight director.
+- Known gaps: 737 flaps 30 and Airbus CONF 3 are no landing configuration and the lever has no 1+F; between UP and landing the stall and the speeds come from one lift
+  increment and are too high (up to 27 kt over the card tables); the gear gives no pitching moment; no speed brake lever; every other knob, the overhead panel
+  and the radios are pictures; no reflection or tint in the glass; no frame rate is measured on a real GPU or phone.
 
 ## Research reports (docs/research/)
 - The owner's 5-round research program lives in `docs/research/`: `01-flight-physics.md`, `02-light-aircraft.md`,
@@ -1015,11 +1074,11 @@ render target: anything new of that kind must be added there. The 3D picture is 
 The approved development plan (its item codes, E5 or M2, are used here and in the code) orders this work; it is not in the
 repository, so ask the owner for it. The task list at the end of `docs/research/01-flight-physics.md` refines most of the
 list below, and the research reports cite it by number. Each item gets a Node test before tuning by feel in the browser:
-1. Input: flap and gear controls, differential brakes, sensitivity settings (key ramps, gamepad and trim are done).
+1. Input: differential brakes, sensitivity settings (key ramps, gamepad, trim, flap and gear levers are done).
 2. Propeller/engine: thrust from power and advance ratio with an efficiency curve, turbine spool-up lag,
    torque, P-factor and slipstream yaw/roll.
 3. Control effectiveness with dynamic pressure and slipstream; trim and stick-force model.
-4. Configuration changes: flap/gear transition time, pitching moments, speed limits.
+4. Configuration changes: lift, drag and pitching moment of each detent and of the gear (travel times and speed limits are done).
 5. Stall behaviour: wing drop and departure; buffet cue.
 6. Ground handling: speed-limited nosewheel steering, better tyre model, wet runway.
 7. Validation against reference trainer numbers: stall speeds, best-rate climb, glide ratio, takeoff and landing
@@ -1048,7 +1107,7 @@ list below, and the research reports cite it by number. Each item gets a Node te
   host refuses `.bin`, so binary data travels inside JSON.
 - `aircraft/trainer.json` (plan B3): the fictional trainer's parameters, written from the `AC` numbers `src/20-flight.js`
   held before, in the form of the round 2 trainer card; since plan D2 the polar, stall angles, power, idle and VS0 are round
-  2's trainer_r2 (`LP2`, `LP16`, `LP19`, `LP27`). Every value is an estimate of the project with its sources in
+  2's trainer_r2 (`LP2`, `LP16`, `LP19`, `LP27`); plan G3 added the T/O detent, `controls.flap_lever`, `gear.retract`, VS1 and VMO (`AL:G3`). Every value is an estimate of the project with its sources in
   `_meta.sources` (`R1:V19` the old `AC`, `LM0` the few assumptions round 2's fixture added: length, flap angle, MTOW,
   engine position); the repo's own data under MIT (`data/LICENSE-DATA.md`, its own table), no OpenStreetMap data, so
   it adds no footer credit. `_meta` carries `source` and `license`. A card in `data/aircraft/` resolves its `src`
@@ -1056,16 +1115,16 @@ list below, and the research reports cite it by number. Each item gets a Node te
   design (the `_meta.note` says so): `training_mass` stays the fixture's plain number, not D3's
   `{kg, empty_kg, crew_kg, fuel_kg}` (no source to split it), and `R3:D3`, `AL:A5`, `AL:D1` and `AL:D2` are not R2-03 code forms.
 - The six light-aircraft cards `aircraft/<id>.json` (plan C1): generated by
-  `tools/aircraft/build_cards.mjs` from the round 2 cards in `docs/research/02-light-aircraft/params-light.json` (45
+  `tools/aircraft/build_cards.mjs` from the round 2 cards in `docs/research/02-light-aircraft/params-light.json` (48
   copied paths: what `acFromCard` reads, the speed table `speeds.ias_cas`, the flap detents, and the identity, MTOW,
   length and gear layout, which the selector text and round 2's helpers use; then the generated stall-warning angles,
-  `gear.legacy` where the research card has none, the antenna at the eye, `controls.actuators`, and the Thai `thai_fleet` leaf of civil
+  `gear.legacy` where the research card has none, the antenna at the eye, `controls.actuators`, `controls.flap_lever` and, on the DA42s, `gear.retract`, and the Thai `thai_fleet` leaf of civil
   schools and clubs). Each value names its sources and confidence; estimates say ค่าประมาณ. The repository's own
   compilation under MIT, manufacturer, authority and register figures used as cited numbers only; no OpenStreetMap
   data, so no footer credit. On the two C172 cards the eye point, gear stations, track and spring rates and the flap
   drag and pitch increments (`aero.flaps.detents` dCD0/dCm0, which `aero.legacy` carries as CDflap/Cmflap) are numbers
   read from the JSBSim `c172r` model (LB3, cited, no file or text copied; plan C1 R1). No FlightGear number and no
-  LB19 code reaches a card. The DA40 wheel
+  LB19 code reaches a card. `belly_m` in `gear.retract` (`BELLY` in both generators) is measured on the repo's own 3D models: measure it again when a model changes (`levers`). The DA40 wheel
   stations and eye x are worked from the AFM wheelbase and seat station (the generator and the cards' notes say how).
 - `models/trainer.json`: the fictional trainer's 3D model, made in Blender by a script of the project that is not in this
   repository, sized from `aircraft/trainer.json`; original shape, no maker's mark, MIT. Shapes the card does not give are
