@@ -112,26 +112,28 @@ function warnCall(f, warn, gearDown) {
 // ── the instruments of a replay ──
 // panelState (24-panel.js) reads a Flight; a replay has only the samples of its Recorder. panelReplay puts a sample p
 // (Recorder.at) into a stand-in with the shape of that flight and reads that, so every screen and lever shows the recorded moment.
-// Recorded: attitude, speed, height, vertical speed, deviations, throttle, flaps, gear, levers, brake, stall horn, leg. Worked out from
-// the samples beside it: the way over the ground and the turn. Not recorded: gusts, load factor, the flight director (off).
+// Recorded: attitude, speed, height, vertical speed, deviations, throttle, flaps, gear, levers, brake, stall horn, leg, who flew and in which mode, the
+// commanded speed, the trim, the pilot's hands and feet, the ground spoilers. Worked out from the samples: the way over the ground, the turn and (panelState)
+// the fuel burnt until then. Not recorded: gusts, load factor, the flight director (off).
 const REPLAY = new WeakMap();
 function panelReplay(fl, p, o) {
   let R = REPLAY.get(fl);
   if (!R) {
     const ac = Object.create(fl.ac); Object.assign(ac, { air: {}, cmd: {}, x: new Float64Array(13), kias: () => ac.air.kias });
     const run = fl.run && Object.create(fl.run, { at: { value: { i: 8 }, writable: true } });
-    R = Object.create(fl, { ac: { value: ac }, run: { value: run }, lever: { value: {} }, laws: { value: {} }, ap: { value: { out: null } }, ev: { value: {} }, cue: { value: () => ({ phiCmd: ac.air.phi, gammaCmd: ac.air.gamma }) }, crashed: { value: false } }); REPLAY.set(fl, R);
+    R = Object.create(fl, { ac: { value: ac }, run: { value: run }, lever: { value: {} }, laws: { value: {} }, ap: { value: { out: null } }, ev: { value: {} }, pilot: { value: 'ap', writable: true }, opts: { value: {} }, input: { value: {} }, leaving: { value: false, writable: true }, appr: { value: Object.create(fl.appr, { cmd: { value: 0, writable: true } }) }, cue: { value: () => ({ phiCmd: ac.air.phi, gammaCmd: ac.air.gamma }) }, crashed: { value: false } }); REPLAY.set(fl, R);
   }
   const { ac } = R, a = ac.air, L = AC.levers, h = 0.1, A = fl.rec.at(p.t - h), B = fl.rec.at(p.t + h), dt = Math.max(B.t - A.t, 1e-3), psi = (q) => qToEuler(q)[2];
   const vn = (B.n - A.n) / dt, ve = (B.e - A.e) / dt, vs = p.vs * FT / 60, turn = wrapPi(psi(B.q) - psi(A.q)) / dt, at = ac.atm(p.h), onGround = p.wow > 0;
   ac.t = p.t; ac.x.set([p.n, p.e, p.d, vn, ve, -vs, ...p.q]);
   for (const [k, s] of [['flaps', 'fl'], ['gearPos', 'gr'], ['thr', 'thr'], ['brake', 'brake'], ['de', 'de'], ['da', 'da'], ['dr', 'dr']]) ac[k] = p[s];
-  ac.cmd.flaps = p.fc; ac.cmd.gear = p.gc; ac.spoil = AC.spoil && onGround && p.thr < 0.1 ? 1 : 0;
+  ac.cmd.flaps = p.fc; ac.cmd.gear = p.gc; ac.spOut = p.sp === 2; ac.spArm = p.sp === 1; ac.spoil = ac.spOut ? 1 : 0;
   Object.assign(a, { kias: p.ias, h: p.h, hWheel: p.hw, vs, onGround, rho: at.rho, V: iasToCas(AC.kias, p.fl, p.ias) * KT * Math.sqrt(RHO0 / at.rho), gs: p.gs * KT, s: p.s, t: p.tl, antS: p.s + AC.gsAnt[0], locDots: p.locd, gsDots: p.gsd,
     phi: p.phi * DEG, theta: p.theta * DEG, psi: psi(p.q), beta: p.beta * DEG, wind: ac.wind.mean(Math.max(p.h, 1)), nz: 1 });
   a.track = p.gs > 5 ? Math.atan2(ve, vn) : a.psi; a.gamma = Math.atan2(vs, Math.max(a.gs, 1)); a.alpha = onGround ? a.theta : a.theta - a.gamma;
   a.q = turn * Math.sin(a.phi) * Math.cos(a.theta); a.r = turn * Math.cos(a.phi) * Math.cos(a.theta); a.ny = onGround ? 0 : at.rho * a.V * a.V * AC.S * (AC.CYb * a.beta + AC.CYdr * p.dr) / (2 * AC.m * G0);
-  R.lever.flap = levNear(L, p.fc); R.lever.gear = p.gc ? 1 : 0; R.ev.stallHorn = !!p.horn; R.laws.trimDe = p.de - (p.dtr || 0) * DEG;
-  R.ap.mode = onGround ? 'ROLLOUT' : p.hw < fl.ap.hFlare ? 'FLARE' : 'APP'; if (R.run) R.run.at.i = p.lg;
+  R.lever.flap = levNear(L, p.fc); R.lever.gear = p.gc ? 1 : 0; R.ev.stallHorn = !!p.horn; R.laws.trimDe = p.tde;
+  R.pilot = p.mode === 'MAN' ? 'man' : 'ap'; R.ap.mode = p.mode; R.opts.assist = !!(p.who & 1); R.opts.autoThr = !!(p.who & 2); R.leaving = !!(p.who & 4); R.appr.setAt(R.pilot === 'ap' || R.opts.autoThr); R.appr.cmd = p.vc;
+  R.input.x = p.sx; R.input.y = p.sy; R.input.rud = p.sr; R.input.brake = p.sb; if (R.run) R.run.at.i = p.lg;
   const S = panelState(R, o); S.fd.on = false; return S;
 }

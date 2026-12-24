@@ -123,6 +123,16 @@ function pnEngine(E, e, u, c, w) {
   }
 }
 
+// What P engines have burnt from the start of the flight to now, worked out from its Recorder (10 Hz): for a cockpit that is first read later on, as in a replay
+function pnBurnt(E, fl, P) {
+  const ac = fl.ac, idle = AC.idle || 0, e = {}, w = {}; let used = 0, u = null, was = 0; if (!fl.rec) return 0;
+  for (const p of fl.rec.f) {
+    if (p.t > ac.t) break; const dt = p.t - was, x = clamp((p.thr - idle) / (1 - idle), 0, 1), air = ac.atm(p.h); was = p.t; u = u === null ? x : u + (x - u) * (1 - Math.exp(-dt / E.tau));
+    pnEngine(E, e, u, { V: iasToCas(AC.kias, p.fl, p.ias) * KT * Math.sqrt(RHO0 / air.rho), rho: air.rho, p: air.p, ground: p.wow > 0 }, w); used += P * e.ff * dt / 3600;
+  }
+  return used;
+}
+
 // the lever table when AC.levers is missing (a flight from before the levers): the card's own detents
 function pnLevers(card, T) {
   const D = card && card.aero.flaps.detents.v, full = D && D.reduce((a, d) => (d.flap_deg > a.flap_deg ? d : a)), lay = card && card.gear && card.gear.layout ? card.gear.layout.v : '';
@@ -276,7 +286,7 @@ function panelState(fl, o = {}) {
     const e = S.eng[k] || (S.eng[k] = {}); e.thr = ac.thr; pnEngine(En, e, u, c, warm); burn += e.ff;
     for (const q in warm) e[q] = lag(q + k, warm[q], 45);
   }
-  M.used = (fresh ? 0 : M.used) + burn * dt / 3600; const U = S.fuel; U.l = Math.max(0, T.fuel[0] - M.used / 2); U.r = Math.max(0, T.fuel[1] - M.used / 2); U.total = U.l + U.r; U.cap = T.fuel[2]; U.unit = T.fu; U.used = M.used;
+  M.used = (fresh ? pnBurnt(En, fl, P) : M.used) + burn * dt / 3600; const U = S.fuel; U.l = Math.max(0, T.fuel[0] - M.used / 2); U.r = Math.max(0, T.fuel[1] - M.used / 2); U.total = U.l + U.r; U.cap = T.fuel[2]; U.unit = T.fu; U.used = M.used;
   if (AC.spd && AC.spd.kind === 'boeing') pnBoeing(S, M, fl, En);
   // map: the smallest range that holds the threshold, a little late to change back
   const m = S.map; m.e = x[1]; m.n = x[0]; m.psi = a.psi * RAD; const need = Math.max(N.dist, vor.dme) * 1.12;

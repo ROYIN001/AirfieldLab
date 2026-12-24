@@ -179,9 +179,23 @@ test('panelReplay: the instruments and levers of a recorded moment read what the
       if (f.ev.td && Math.abs(t - f.ev.td.t) < 1) continue;   // the sample stands up to 0.05 s beside it: at the touchdown that is much
       const R = S.panelReplay(f, f.rec.at(t), { type: id, card });
       q('pitch', L.pitch, R.pitch, 0.5); q('roll', L.roll, R.roll, 1); q('ias', L.ias, R.ias, 1); q('gs', L.gs, R.gs, 1); q('alt', L.alt, R.alt, 5); q('ra', L.ra, R.ra, 5); q('vs', L.vs, R.vs, 90); q('hdg', S.wrapPi((L.hdg - R.hdg) * S.DEG), 0, S.DEG); q('trk', S.wrapPi((L.trk - R.trk) * S.DEG), 0, 1.5 * S.DEG);
-      if (L.nav.gsOk) { q('loc', L.nav.loc, R.nav.loc, 0.05); q('gsd', L.nav.gs, R.nav.gs, 0.05); } q('flapDeg', L.cfg.flapDeg, R.cfg.flapDeg, 0.5); q('gearPos', L.cfg.gearPos, R.cfg.gearPos, 0.02); q('thr', L.eng[0].thr, R.eng[0].thr, 0.05);
+      if (L.nav.gsOk) { q('loc', L.nav.loc, R.nav.loc, 0.05); q('gsd', L.nav.gs, R.nav.gs, 0.05); } q('flapDeg', L.cfg.flapDeg, R.cfg.flapDeg, 0.5); q('gearPos', L.cfg.gearPos, R.cfg.gearPos, 0.02); q('thr', L.eng[0].thr, R.eng[0].thr, 0.05); q('cmd', L.spd.cmd, R.spd.cmd, 0.5); q('trim', L.trim, R.trim, 0.05);
       assert.deepEqual([R.cfg.flap, R.cfg.gear, R.fd.on], [L.cfg.flap, L.cfg.gear, false], `${id} ${t.toFixed(1)}`);
     }
     for (const [k, v] of Object.entries(n)) assert.ok(v <= 1, `${id}: ${k} ${v.toFixed(2)} of its tolerance`);
+  }
+});
+test('panelReplay: who flew, the mode line, trim, commanded speed, stick, spoilers and fuel are those of the moment, not of the end of the flight', () => {
+  // the Autopilot with the levers in the pilot's hand, taken over at 250 ft; given back to it at 60 ft on some types, else landed by hand with the last flap stage late
+  for (const [id, back, assist] of [['trainer', false, true], ['c172s', false, false], ['a320ceo', false, true], ['a320ceo', true, true], ['b737_800', false, true], ['atr72_600', true, false]]) {
+    const card = cards[id], f = fly(id, { dist: 3000, pilot: 'ap' }), live = [], o = { type: id, card };
+    for (let i = 0; i < 240 * 200 && f.ac.air.gs > 20; i++) {
+      const a = f.ac.air, h = a.hWheel / S.FT; if (f.pilot === 'ap' && h < 250 && h > 240) { f.setPilot('man'); Object.assign(f.opts, { assist, autoThr: assist }); } if (back && f.pilot === 'man' && h < 100) f.setPilot('ap');
+      if (f.pilot === 'man') Object.assign(f.input, { x: 0.15 * Math.sin(3 * f.ac.t) - a.phi, y: a.onGround ? 0 : S.clamp(((h < 40 ? -0.8 : -3) * S.DEG - a.gamma) * 6 - a.q, -0.7, 0.7), rud: a.onGround ? 0 : 0.06, thr: h < 30 ? 0 : 0.2, brake: a.onGround ? 0.4 : 0 });
+      const k = f.rec.f.length; f.tick(1 / 240); if (i % 10 === 0 || f.rec.f.length > k) S.panelState(f, o); if (f.rec.f.length > k) live.push([f.ac.t, JSON.parse(JSON.stringify(S.panelState(f, o)))]);
+    }
+    assert.ok(live.length > 60 && f.ac.air.onGround, `${id}: ${f.crashed} ${live.length} ${f.ac.t.toFixed(0)} s, ${f.ac.air.hWheel.toFixed(1)} m`); const whos = new Set(), pick = (P) => JSON.stringify([P.modes, P.stick, P.bus && [P.bus.law, P.bus.spl, P.bus.lever > 0.02, P.bus.abrk], P.b7 && [P.b7.sb, P.b7.add], P.gnd, P.spd.app]), n = {}, q = (k, a, b, tol) => { n[k] = Math.max(n[k] ?? 0, Math.abs(a - b) / tol); };
+    for (const [t, L] of live) { if (t < f.ac.t - 60) continue; const R = S.panelReplay(f, f.rec.at(t), o); whos.add(L.modes.ap); assert.equal(pick(R), pick(L), `${id} ${t.toFixed(1)} s, ${L.ra.toFixed(0)} ft`); q('cmd', L.spd.cmd, R.spd.cmd, 0.01); if (L.modes.ap !== 'AP') q('trim', L.trim, R.trim, 0.01); q('fuel', L.fuel.used, R.fuel.used, 0.01 * f.ac.t / 3600 * L.eng[0].ff * L.eng.length + 0.02); }
+    assert.deepEqual([...whos].sort(), ['AP', assist ? 'ASSIST' : 'MAN'], id); for (const [k, v] of Object.entries(n)) assert.ok(v <= 1, `${id}: ${k} ${v.toFixed(2)} of its tolerance`);
   }
 });
