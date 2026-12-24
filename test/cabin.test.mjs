@@ -178,7 +178,9 @@ test('lightCabin: the materials of the inside take the light while the camera is
 test('lightCabin: the pilot is no wall, a cockpit with no way in for the light is dark, a file it cannot read stays as it was', async () => {
   const lightOf = async (o) => { const p = plane(o); await p.cab.ready; const { data } = p.cab.uniforms.uCabVol.value.image, { lo, h, n } = p.cab.box; return at({ lo, h, n, data }, EYE, FWD); };
   assert.ok(await lightOf() > 0.1, 'the pilot round the eye would keep all light out'); assert.ok(await lightOf({ glass: false }) < 0.004);
-  const bad = plane({ extra: [['cabin', { pos: null, idx: null }, 'palette']].map(([k, , m]) => [k, { pos: new Float32Array(3), idx: undefined }, m]) }); await bad.cab.ready; assert.equal(bad.cab.box, null); assert.match(bad.said.join(), /cockpit light not made/);
+  // the cockpit that works cuts its displays out of the model right after this: they still shine
+  const cut = plane(); for (const o of cut.top.children) if (o.material?.name === 'AFL_display') o.geometry.index = { array: new Uint16Array(0) }; await cut.cab.ready; const own = cut.cab.uniforms.uCabLow.value.image.data; assert.ok(own.slice(own.length / 2).some((v, i) => i % 4 === 3 && v > 60), 'displays cut out');
+  const bad = plane({ extra: [['cabin', { pos: new Float32Array(3), idx: undefined }, 'palette']] }); await bad.cab.ready; assert.equal(bad.cab.box, null); assert.match(bad.said.join(), /cockpit light not made/);
   bad.draw(EYE); assert.equal(bad.cab.uniforms.uCabN.value.w, 0);
 });
 

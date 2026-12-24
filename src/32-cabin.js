@@ -341,18 +341,18 @@ function lightCabin(model) {
   };
   cab.light = (mat, grain = false) => { enhance(mat, { key: 'cabin' + grain, frag: cabinFrag(grain), uniforms: U }); mat.onBeforeRender = update; return mat; };
   for (const k of ['AFL_palette', 'AFL_display', 'AFL_placard', 'AFL_label']) if (mats[k]) cab.light(mats[k], k === 'AFL_palette');
-  // the triangles as they stand now, in the model's own axes
+  // the triangles as they stand now, in the model's own axes; taken here and not in the slices, because buildCockpit (84-cockpit.js) cuts the displays out of them right after this
   top.updateMatrixWorld(true); const list = [], e = p.setFromMatrixPosition(seat.matrixWorld).toArray();
   const name = new Map(Object.entries(mats).map(([k, m]) => [m, k]));
   top.traverse((o) => {
     if (o.isMesh) o.onBeforeShadow = cabinCast;
     const k = o.isMesh ? name.get(o.material) || '' : 'AFL_lens'; if (/lens/.test(k)) return;
     for (let q = o; q && q !== top; q = q.parent) if (CABIN_LOOSE.test(q.name)) return;
-    list.push({ kind: k === 'AFL_glass' ? 'glass' : k === 'AFL_display' ? 'screen' : 'wall', g: o.geometry, m: o.matrixWorld.clone() });
+    list.push({ kind: k === 'AFL_glass' ? 'glass' : k === 'AFL_display' ? 'screen' : 'wall', a: o.geometry.attributes.position, idx: o.geometry.index.array, m: o.matrixWorld.clone() });
   });
   const work = (function* () {
     const parts = [], at = new THREE.Vector3();
-    for (const { kind, g, m } of list) { const a = g.attributes.position, pos = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) at.fromBufferAttribute(a, i).applyMatrix4(m).toArray(pos, 3 * i); parts.push({ kind, pos, idx: g.index.array }); yield; }
+    for (const { kind, a, idx, m } of list) { const pos = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) at.fromBufferAttribute(a, i).applyMatrix4(m).toArray(pos, 3 * i); parts.push({ kind, pos, idx }); yield; }
     return { ...yield* cabinSolve(parts, e), lamp: cabinLamp(parts, e) };
   })();
   cab.ready = cabinSlices(work).then((r) => {
