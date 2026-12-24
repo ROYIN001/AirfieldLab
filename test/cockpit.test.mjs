@@ -37,7 +37,7 @@ const PURE = new Function('THREE', 'clamp', `'use strict';\n${ENGINE}\nreturn { 
 const ROWS = { 'models/trainer.json': { type: null, model: '' }, 'models/c172s.json': { type: 'c172s', model: read('src/72-model-c172s.js') },
   'models/da40.json': { type: 'da40_180', model: read('src/73-model-da40.js') },
   ...Object.fromEntries(['da42ng', 'da42_tae125'].map((type) => [`models/${type}.json`, { type, model: read('src/74-model-da42.js') }])),
-};
+  'models/b738.json': { type: 'b737_800', model: read('src/78-model-b738.js') } };
 const TRAINER = json('data/models/trainer.json');
 const COCKPIT_TEXT = { rows: `${ROWS_TEXT}\n${ENGINE}` };
 async function open(url, { file = json('data/' + url), panels = drawers(), quality = 'high' } = {}) {
@@ -46,12 +46,13 @@ async function open(url, { file = json('data/' + url), panels = drawers(), quali
   const { top, N } = type ? typeNodes(ac, url) : { top: ac.model, N: r.N }; ac.pose({ flaps: 1 });
   return { ...r, ac, top, N, ck: ac.cockpit, panels };
 }
-const state = (over = {}) => ({ cfg: { flap: 0, flapDeg: 0, gear: 1, gearPos: 1, gearLocked: true, ...over.cfg }, eng: [{ thr: over.thr ?? 0 }, { thr: over.thr ?? 0 }], trim: over.trim ?? 0, brake: over.brake ?? 0, nav: {} });
+const state = (over = {}) => ({ cfg: { flap: 0, flapDeg: 0, gear: 1, gearPos: 1, gearLocked: true, ...over.cfg }, eng: [{ thr: over.thr ?? 0 }, { thr: over.thr ?? 0 }], trim: over.trim ?? 0, brake: over.brake ?? 0, nav: {}, ...(over.b7 && { b7: over.b7 }) });
 // where the middle of a part stands: part, which copy, the state, the pose
 const mid = (ck, top, id, copy = 0) => { const o = ck.parts.get(id).o[copy], m = o.meshes[0] || o.made[0], a = m.geometry.attributes.position.array, lo = [9, 9, 9], hi = [-9, -9, -9]; for (let i = 0; i < a.length; i++) { lo[i % 3] = Math.min(lo[i % 3], a[i]); hi[i % 3] = Math.max(hi[i % 3], a[i]); } return placeIn(m, lo.map((v, k) => (v + hi[k]) / 2), top); };
 
 // the triangles still in the big mesh the parts came from
-const kept = (ck, N) => { const { material } = ck.parts.values().next().value.o[0].meshes[0]; return N.fuselage.children.find((c) => c.geometry && c.material === material).geometry.index.array.length / 3; };
+const nodesOf = (row) => [...new Set([row.node || 'fuselage', ...row.parts.filter((p) => p.pick).map((p) => p.node || row.node || 'fuselage')])];   // the cockpit's node, and any other a part names
+const kept = (ck, N) => { const { material } = ck.parts.values().next().value.o[0].meshes[0]; return nodesOf(ck.row).reduce((s, n) => s + N[n].children.find((c) => c.geometry && c.material === material).geometry.index.array.length / 3, 0); };
 
 test('the connected pieces of a mesh, against a plain flood over shared corners', () => {
   for (const url of Object.keys(ROWS)) {
@@ -83,9 +84,9 @@ test('every row fits its file: all parts and screens found, no triangle lost or 
     assert.deepEqual([...ck.parts.keys()], ck.row.parts.map((p) => p.id)); assert.deepEqual(ck.screens.map((s) => s.spec.id), ck.row.screens.map((s) => s.id)); assert.deepEqual(ck.hots.map((h) => h.spec.id), ck.row.hot.map((h) => h.id));
     for (const p of ck.row.parts) assert.equal(ck.parts.get(p.id).o.length, 1 + (p.also || []).length, p.id);
     // each lever's triangles stand where they stood in the file
-    const was = triangles(m, ['fuselage'], 'AFL_palette'), taken = [...ck.parts.values()].flatMap((p) => p.o.flatMap((o) => o.meshes)), sum = taken.reduce((s, x) => s + x.geometry.index.array.length / 3, 0); assert.equal(kept(ck, N) + sum, was.length, 'palette triangles');
+    const was = triangles(m, nodesOf(ck.row), 'AFL_palette'), taken = [...ck.parts.values()].flatMap((p) => p.o.flatMap((o) => o.meshes)), sum = taken.reduce((s, x) => s + x.geometry.index.array.length / 3, 0); assert.equal(kept(ck, N) + sum, was.length, 'palette triangles');
     const key = (tri) => tri.map((p) => p.map((v) => Math.round(v * 1e4 + 0.137)).join()).join('|'), old = new Set(was.map(key));   // to 0.1 mm, off the round figures so that no corner sits on the edge of a step
-    for (const p of ck.parts.values()) for (const o of p.o) for (const x of o.meshes) { const a = x.geometry.attributes.position.array, ix = x.geometry.index.array; for (let i = 0; i < ix.length; i += 3) assert.ok(old.has(key([0, 1, 2].map((k) => [0, 1, 2].map((j) => a[ix[i + k] * 3 + j] + o.at[j])))), `${p.spec.id}: triangle ${i / 3}`); }
+    for (const p of ck.parts.values()) for (const o of p.o) for (const x of o.meshes) { const a = x.geometry.attributes.position.array, ix = x.geometry.index.array; for (let i = 0; i < ix.length; i += 3) assert.ok(old.has(key([0, 1, 2].map((k) => m.NODES[p.spec.node || nodesOf(ck.row)[0]].place([0, 1, 2].map((j) => a[ix[i + k] * 3 + j] + o.at[j]))))), `${p.spec.id}: triangle ${i / 3}`); }
     // the screens: each cut to its rectangle, the canvas texture brings that rectangle to 0…1
     ck.update(state(), 0.02); for (const s of ck.screens) {
       const uv = s.o.geometry.attributes.uv.array, [u0, v0, u1, v1] = s.uv, pad = (s.spec.pad || 0) / ck.row.atlas + 1e-6; for (let i = 0; i < uv.length; i += 2) assert.ok(uv[i] >= u0 - pad && uv[i] <= u1 + pad && uv[i + 1] >= v0 - pad && uv[i + 1] <= v1 + pad, s.spec.id);
@@ -119,6 +120,12 @@ const P0 = {}, MOVES = {
     ['gear', { S: { cfg: { gear: 0 } } }, P0, 1, -0.05, -0.015], ...[1, 2].map((i) => ['flaps', { S: { cfg: { flap: i - 1 } } }, { S: { cfg: { flap: i } } }, 1, -0.016, -0.004]),
     ['pedalR', P0, { pose: { dr: -27 * DEG } }, 0, 0.01, 0.03], ['pedalL', P0, { pose: { dr: -27 * DEG } }, 0, -0.03, -0.01], ['pedalL', P0, { pose: { dr: 27 * DEG } }, 0, 0.01, 0.03], ['brakeR', P0, { pose: { dr: -27 * DEG } }, 0, 0.02, 0.05],
   ]])),
+  'models/b738.json': [
+    ['column', P0, { pose: { de: -22.2 * DEG } }, 0, -0.09, -0.03], ['column', P0, { pose: { de: 19.3 * DEG } }, 0, 0.02, 0.07], ['yoke', P0, { pose: { da: 18 * DEG } }, 2, 0.005, 0.05], ['yoke', P0, { pose: { da: -18 * DEG } }, 2, -0.05, -0.005], ['yoke', P0, { pose: { de: -22.2 * DEG } }, 0, -0.13, -0.08],
+    ['pedalR', P0, { pose: { dr: -26 * DEG } }, 0, 0.015, 0.06], ['pedalL', P0, { pose: { dr: -26 * DEG } }, 0, -0.06, -0.015], ['brakeR', P0, { pose: { dr: -26 * DEG } }, 0, 0.03, 0.08], ['brakeL', P0, { S: { brake: 1 } }, 0, 0.005, 0.03],
+    ['thr1', P0, { S: { thr: 1 } }, 0, 0.08, 0.18], ['thr2', P0, { S: { thr: 1 } }, 0, 0.08, 0.18], ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => ['flaps', { S: { cfg: { flap: i - 1 } } }, { S: { cfg: { flap: i } } }, 0, -0.03, -0.012]),
+    ['speedbrake', P0, { S: { b7: { sb: 1 } } }, 0, -0.04, -0.01], ['speedbrake', { S: { b7: { sb: 1 } } }, { S: { b7: { sb: 2 } } }, 0, -0.16, -0.06], ['gear', { S: { cfg: { gear: 0 } } }, P0, 1, -0.09, -0.04],
+  ],
 };
 test('every lever moves the way the real one does, on both pilots\' sides', async () => {
   for (const [url, moves] of Object.entries(MOVES)) {
@@ -153,6 +160,16 @@ test('the DA40\'s quadrant: three levers for the petrol engine, one in the middl
   const wheel = ck.parts.get('trim').o[0].pivot; at({ trim: 5 }); assert.ok(wheel.rotation.z > 0.5, 'the top of the wheel goes aft'); at({ trim: -5 }); assert.ok(wheel.rotation.z < -0.5);
 });
 
+test('the 737: the trim wheels turn aft for nose up, every lever stands at its name on the plate it comes out of, each pilot has the PFD outboard and the ND inboard', async () => {
+  const names = {}, g = { a: [1, 0, 0, 1, 0, 0] }, { ck, top } = await open('models/b738.json'), turn = (trim) => { ck.update(state({ trim }), 1); return ['trim1', 'trim2'].map((id) => ck.parts.get(id).o[0].pivot.rotation.z); }, zero = turn(0); turn(2).forEach((v, k) => assert.ok(v > zero[k] + 0.5)); turn(-2).forEach((v, k) => assert.ok(v < zero[k] - 0.5));
+  // the plate's drawing: 2 units a millimetre, its middle at x = 16.26; the names by where they are written
+  const env = { clamp, DEG, AC: SIM.AC, PK: {}, pkD: DEG, pkText: (_, t, x, y) => { (names[t] ||= []).push([x, y]); }, pkBox() {}, pkLine() {}, pkPoly() {}, pkDisc() {}, pkStill: (q, mem, key, x, y, w, h, paint) => paint(q) }, C = new Function('COCKPITS', ...Object.keys(env), `'use strict';\n${read('src/84-cockpit-b738.js')}\nfunction ckStick() {} function ckPedal() {} function ckThr() {} function ckFlap() {} function ckTrim() {} function ckBrake() {} function ckGear() {}\nlet ckDrawer = (d) => { throw d; }; return COCKPITS;`)({}, ...Object.values(env))['models/b738.json'];
+  let quad = null; try { C.parts.find((p) => p.id === 'quadrant').tick({ made: [{ material: { emissiveMap: { image: {} } } }] }, { type: 'b737_800' }, { glow: 0.9 }, 1); } catch (d) { quad = d; } const levers = json('data/aircraft/b737_800.json').aero.flaps.detents.v.map((d) => ({ label: String(d.name) })); quad.draw(g, { cfg: { flaps: levers }, trimN: 0 }, {});
+  const x = (t) => 16.26 - (names[t][0][1] - 420) / 2000, slot = (id) => { const o = ck.parts.get(id).o[0], m = o.pivot, v = 0.3735 - m.position.y, w = mid(ck, top, id); return m.position.x + (w[0] - m.position.x) / (w[1] - m.position.y) * v; };   // where the line from the pivot to the middle of the lever meets the plate
+  levers.forEach((d, i) => { for (let k = 0; k < 120; k++) ck.update(state({ cfg: { flap: i } }), 1 / 60); near(slot('flaps'), x(d.label), 0.006, `flaps ${d.label}`); }); ['DOWN', 'ARMED', 'UP'].forEach((t, sb) => { for (let k = 0; k < 120; k++) ck.update(state({ b7: { sb } }), 1 / 60); const at = t === 'UP' ? 16.26 - (names.UP.find((p) => p[0] < 290)[1] - 420) / 2000 : x(t); near(slot('speedbrake'), at, 0.006, `speed brake ${t}`); });
+  const z = (id) => { const a = ck.screens.find((s) => s.spec.id === id).o.geometry.attributes.position.array, l = [], r = []; for (let i = 2; i < a.length; i += 3) (a[i] < 0 ? l : r).push(a[i]); return [l, r].map((q) => (Math.min(...q) + Math.max(...q)) / 2); }; const [pl, pr] = z('pfd'), [nl, nr] = z('nd'); assert.ok(pl < nl && nr < pr, `${[pl, nl, nr, pr]}`); near(pl, -pr, 0.002); near(nl, -nr, 0.002);
+});
+
 test('the trainer\'s gear lamps: green down and locked, red on the way and with the handle against the legs, dark when up', async () => {
   const { ck, ac } = await open('models/trainer.json'), lamp = (cfg) => { ck.update(state({ cfg }), 0.02); return ck.parts.get('lamps').o.map((o) => { const l = o.made.filter((m) => m.name === 'lamp'); assert.equal(l.length, 3); return l.map((m) => (m.material.emissiveIntensity > 0 ? (m.material.emissive.hex > 0xff0000 ? 'red' : 'green') : 'dark')).join(); }); };
   assert.deepEqual(lamp({}), ['green,green,green', 'green,green,green']); assert.equal(lamp({ gear: 0, gearPos: 0.6, gearLocked: false })[0], 'red,red,red'); assert.equal(lamp({ gear: 1, gearPos: 0, gearLocked: false })[0], 'red,red,red'); assert.equal(lamp({ gear: 0, gearPos: 0, gearLocked: false })[0], 'dark,dark,dark');
@@ -185,7 +202,7 @@ test('what does not fit stays as it is: no drawers, one that fails, a file that 
   const url = 'models/c172s.json';
   const bare = await open(url, { panels: null }); assert.deepEqual(bare.said, []); assert.deepEqual(bare.ck.screens.map((s) => s.spec.id), ['strip'], 'without the registry only the drawing of the row itself'); bare.ck.update(state(), 0.1);
   // a drawer that throws: one warning, the picture stays there, the other screens go on
-  const panels = drawers({ g1000_mfd: { draw() { throw new Error('no map'); } } }), r = await open(url, { panels }); for (let i = 0; i < 60; i++) r.ck.update(state(), 1 / 20); assert.equal(r.said.length, 1); assert.match(String(r.said[0]), /no map/); const mfd = r.ck.screens.find((s) => s.spec.id === 'mfd'); assert.ok(mfd.o.material === mfd.base && mfd.off); assert.ok(panels.g1000_pfd.n > 20);
+  const panels = drawers({ g1000_mfd: { draw() { throw new Error('no map'); } }, g1000_pfd: { hz: 20 } }), r = await open(url, { panels }); for (let i = 0; i < 60; i++) r.ck.update(state(), 1 / 20); assert.equal(r.said.length, 1); assert.match(String(r.said[0]), /no map/); const mfd = r.ck.screens.find((s) => s.spec.id === 'mfd'); assert.ok(mfd.o.material === mfd.base && mfd.off); assert.ok(panels.g1000_pfd.n > 20);
   // a file whose flap lever has moved 3 cm, whose throttle has lost a corner: those two stay in the mesh, one warning names them
   const file = json('data/' + url), whole = await open(url), m = openFile(file), pr = m.json.meshes[m.NODES.fuselage.n.mesh].primitives.find((q) => m.json.materials[q.material].name === 'AFL_palette'), v = m.json.accessors[pr.attributes.POSITION], view = m.json.bufferViews[v.bufferView], from = 20 + m.bin.readUInt32LE(12) + 8 + (view.byteOffset || 0) + (v.byteOffset || 0), bin = Buffer.from(m.bin);
   for (let i = 0; i < v.count; i++) { const p = [0, 4, 8].map((k) => bin.readFloatLE(from + i * 12 + k)); if (p[0] > 0.594 && p[0] < 0.645 && p[1] > -0.186 && p[1] < -0.17 && p[2] > 0.16 && p[2] < 0.192) bin.writeFloatLE(p[2] + 0.05, from + i * 12 + 8); }

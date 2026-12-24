@@ -163,6 +163,15 @@ const PN_MEM = new WeakMap();                       // what a flight's instrumen
 // glide path 10 NM within 8°; nothing behind the antennas. Outside it the needles are flagged. The RNP path of 03R has no such limit.
 const PN_COVER = { loc: [[10, 25], [35, 17]], gs: [8, 10] };
 
+// What only the 737's screens and levers show, S.b7: alphaW, the angle of attack at which the stall warning comes on now (°; the pitch limit marks and the lower
+// red bar stand on it), elev, the field (ft; the landing altitude), lda, the landing distance declared for the runway (m, AIP AD 2.13), n1: the thrust limit, % N1 (the
+// take-off figure of PN_ENG, ค่าประมาณ), ref: Vref by landing flap, from the card's table, m: the mass flown (kg), sb: the speed brake
+// lever, 0 DOWN, 1 ARMED, 2 UP (the automatic ground spoilers of Aircraft.groundSpoilers), add: what the wind adds to Vref (kt)
+function pnBoeing(S, M, fl, En) {
+  const ac = fl.ac, B = S.b7 || (S.b7 = {}), R = AC.spd.ref; if (!M.refs) M.refs = ['30', '40'].map((k) => ({ k, v: SPD.col(R, AC.m, k, AC.spd.land) }));
+  B.alphaW = aWarnAt(ac.flaps) * RAD; B.elev = FIELD.elev / FT; B.lda = RWY_END[FIELD.rwy].declared.lda; B.n1 = En.n1[2]; B.ref = M.refs; B.m = AC.m; B.add = fl.appr.Vapp - fl.appr.Vref; B.sb = ac.spOut ? 2 : ac.spArm ? 1 : 0;
+}
+
 // The state of every instrument at this moment. o: { type (id), card (its card), date (Date or ms at the start of the flight: the
 // clocks), night 0…1 (0), bright 0…1 (1: the material that carries a screen dims it at night, so it is not done twice), rng (NM, else by itself) }. The object is the same one at every call for a flight; a paused
 // flight keeps its filters where they are, one that went back in time starts them again.
@@ -234,6 +243,7 @@ function panelState(fl, o = {}) {
     for (const q in warm) e[q] = lag(q + k, warm[q], 45);
   }
   M.used = (fresh ? 0 : M.used) + burn * dt / 3600; const U = S.fuel; U.l = Math.max(0, T.fuel[0] - M.used / 2); U.r = Math.max(0, T.fuel[1] - M.used / 2); U.total = U.l + U.r; U.cap = T.fuel[2]; U.unit = T.fu; U.used = M.used;
+  if (AC.spd && AC.spd.kind === 'boeing') pnBoeing(S, M, fl, En);
   // map: the smallest range that holds the threshold, a little late to change back
   const m = S.map; m.e = x[1]; m.n = x[0]; m.psi = a.psi * RAD; const need = Math.max(N.dist, vor.dme) * 1.12;
   if (o.rng) m.rng = o.rng; else if (fresh || need > m.rng || need < 0.72 * (PN_RANGES[PN_RANGES.indexOf(m.rng) - 1] || 0)) m.rng = PN_RANGES.find((v) => v >= need) || PN_RANGES[PN_RANGES.length - 1];

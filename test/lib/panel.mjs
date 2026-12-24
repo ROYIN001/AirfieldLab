@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import { PURE } from '../harness.mjs';
 
-const at = (p) => new URL('../../' + p, import.meta.url), DRAW = ['81-panel-kit.js', '82-panel-ga.js', '83-panel-jet.js'].filter((f) => fs.existsSync(at('src/' + f)));
+const at = (p) => new URL('../../' + p, import.meta.url), DRAW = fs.readdirSync(at('src/')).filter((f) => /^8[123]-panel-.*\.js$/.test(f)).sort();
 export const CARDS = Object.fromEntries(fs.readdirSync(at('data/aircraft')).map((f) => [f.replace('.json', ''), JSON.parse(fs.readFileSync(at('data/aircraft/' + f), 'utf8'))]));
 // a world of its own: AC, FIELD and the runway in use are not those of the harness. There is no document in Node: a name of the DOM at the top level of a file throws here
 export const K = new Function('"use strict";\n' + PURE.concat(DRAW).map((f) => fs.readFileSync(at('src/' + f), 'utf8')).join('\n') + `
